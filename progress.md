@@ -1563,3 +1563,12 @@ to the new one. 578/578 frontend, 1010/1010 backend.
   drawer.
 - All gates stay raw: no bar, no doors, no composer on sign-in/register;
   screenshot verified.
+
+**Mastery / craft pass.** Deliberate finishing details across both bundles:
+layered primary-button fills with inner highlight and depth, cards with a
+top-light gradient and inset edge, tabular numbers for stats, active nav lead
+bars, press and hover motion on controls, icon-backed empty states, toast and
+dialog entrances, custom thin scrollbars, tabular type. Phone adds press
+feedback on doors and reactions, toast motion, and the same card treatment.
+Reduced-motion and no-blur fallbacks remain in place. Real-browser screenshots
+captured at 1440px and 390px; 578/578 frontend pass.
