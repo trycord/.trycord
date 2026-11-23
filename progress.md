@@ -1582,3 +1582,9 @@ card grids, directories, status timeline, docs layout, split account pages and
 a new footer. Screenshots captured at 1440px (home, login) and 390px (home).
 The shared furniture script repaired register.html; the public auth-page tests
 were corrected for cross-realm object comparisons. Public suite 82/82.
+
+**RC1 versioning.** Backend package version set to `7.2.0-rc1` (the value the
+instance reports). Static site received the last visual lead: all classes the
+pages use are now ruled, the missing section/floater/band/stack classes were
+added, and the decorative floaters were removed at the operator's request.
+Public suite 82/82. Tagged `v7.2.0-rc1`.
