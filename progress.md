@@ -1508,3 +1508,43 @@ The Email card existed but was read-only.
   documents through `views/misc.js` (8). DESK_ONLY in renderers.test.js is
   empty: every one of the 100 registry pages has a phone renderer. Frontend
   suite 577/577. Work tree committed and pushed at the operator's request.
+
+**Ground-up visual rebuild (in progress, verified layer by layer).** Backup made
+first: tag `pre-visual-rebuild` at 95a816e plus CSS copies in
+~/opencode-backups/trycord-pre-visual/. No old layout or style copied: fresh
+token-driven system written from scratch in css/tokens.css (semantic names over
+trycord-assets v2), base.css, components.css, shell.css (one narrow line at
+860px), features.css (page families) and entry.css; mobile/css/mobile.css is a
+separate phone design. Bundles rebuilt (desktop 61 KB, down from 149 KB).
+- All 578 frontend tests pass, including styles.test.js (every class ruled),
+  browser-layout.test.js (real Chromium at 8 widths, 0 faults),
+  accessibility and module-boundary checks.
+- Page-specific character: router sets `data-page` on the document (desk) and
+  the phone root; accents and surface treatments differ by family — ember for
+  conversations and communities, info blue for settings and developer tools,
+  amber for admin, green for federation/status. Verified with screenshots at
+  1280px for home/admin/developer and on the phone at 320/390/720.
+- Language pass: stilted UI strings replaced with plain words across the new
+  phone views (e.g. "The name, as it will be typed between colons" -> "Emoji
+  name").
+- Glassmorphism is now a real setting: `glass` in both prefs stores,
+  `rememberGlass`/`applyGlass`, applied at shell boot and on pref change, a
+  switch in desk Appearance and a row on phone Appearance, translucent surfaces
+  with blur in both bundles and a solid fallback when blur is unsupported.
+  Screenshots taken with it on; 578/578 still pass.
+- The phone's extension page is now a real console (registry, installed,
+  policy, workflows; install/enable/disable) on the same /api/extensions routes
+  the desk uses.
+- Shells rebuilt structurally (the larger job): the desk frame now composes a
+  three-zone command bar and a `shell-body` wrapper around rail / column /
+  stage, with the inspector and dock kept as floating layers; the phone shell
+  wraps its chrome in `m-chrome__top` and `m-chrome__body` around the screen
+  and composer. All exported APIs and refs unchanged. A backdrop that was
+  covering the whole desk was found in a real-browser screenshot and fixed:
+  the scrim is shown only when the nav is an overlay. Both shells screenshotted
+  from their real modules; 578/578 pass.
+- Auth screens are now truly standalone on the phone: `m-chrome--raw` hides the
+  app bar, bottom doors and composer; verified with a real-browser screenshot
+  of the sign-in screen. The backend name check was failing because its script
+  required `eslint-scope` without declaring it; added as a devDependency and
+  installed, 1/1 green.
