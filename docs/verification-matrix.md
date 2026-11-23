@@ -84,7 +84,7 @@ separate databases and separate keys, not against a mock.
 | Admin providers | `/api/admin/providers` | `services/providers/registry.js` | `tests/integration/providers.test.js` — every setting the catalogue names exists, and every provider it offers is one the service accepts |
 | Admin Continuum | `/admin/continuum` | `features/adminInfra.js` | `tests/continuum/` — two instances, separate databases, separate keys, a message crossing in both directions |
 | Instances | `/instances` | `features/instances.js` | `public/tests/resolver*.test.js` — the instance's address is checked before it is accepted |
-| Sign in | `/login` | `features/auth.js` | `frontend/tests/auth-gates.test.js` — the gate stands alone, and the request carries what the server requires |
+| Sign in | `/login` (the public site) and `/app/login` (the client-only fallback) | `public/login.html`, `public/js/login.js`, `features/auth.js` | `public/tests/login.test.js` runs the site form, and `tests/integration/site-login.test.js` proves the session it mints opens `/api/me`; `frontend/tests/auth-gates.test.js` keeps the gate standing alone |
 | Register | `/register` | `features/auth.js` | `tests/integration/auth.test.js` and `frontend/tests/legal.test.js` — the versions the instance publishes are the ones sent |
 | Forgot password | `/forgot` | `features/auth.js` | `tests/integration/auth.test.js` and the recovery contract against a real instance |
 | Invite | `/invite/:code` | `features/documents.js` | `tests/integration/community.test.js` |
