@@ -1572,3 +1572,13 @@ dialog entrances, custom thin scrollbars, tabular type. Phone adds press
 feedback on doors and reactions, toast motion, and the same card treatment.
 Reduced-motion and no-blur fallbacks remain in place. Real-browser screenshots
 captured at 1440px and 390px; 578/578 frontend pass.
+
+**Static site rebuilt from the ground up.** Backup first: tag
+`pre-static-rebuild` plus copies of public/css, public/js and every page in
+~/opencode-backups/trycord-static-pages/. `public/css/site.css` replaced (93 KB
+-> 32 KB) with a fresh editorial design on the shared tokens: proper dropdown
+masthead matching the markup's ARIA state, large type hero, product mockups,
+card grids, directories, status timeline, docs layout, split account pages and
+a new footer. Screenshots captured at 1440px (home, login) and 390px (home).
+The shared furniture script repaired register.html; the public auth-page tests
+were corrected for cross-realm object comparisons. Public suite 82/82.
