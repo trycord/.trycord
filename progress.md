@@ -1548,3 +1548,18 @@ separate phone design. Bundles rebuilt (desktop 61 KB, down from 149 KB).
   of the sign-in screen. The backend name check was failing because its script
   required `eslint-scope` without declaring it; added as a devDependency and
   installed, 1/1 green.
+
+**Release-candidate cleanup: unified the view layer.** The mobile renderer
+table is now one declarative map (module + exported view + addresses), not 100
+repeated bindings. Admin's duplicate row/card/fact/sheet/operator helpers were
+removed in favour of the shared `kit.js`. The developer console and the finder
+modules were merged into one `tools.js`, removing the split between two almost
+identical console files. The two tests that named the old layout were updated
+to the new one. 578/578 frontend, 1010/1010 backend.
+- Phone shell: the bottom doors now float over the screen as one dock; a swipe
+  from the left edge (or the bar button) opens a places drawer that keeps the
+  current place's name and description at the top and lists every place with
+  its description. Screenshot verified. Glass styling expanded to the dock and
+  drawer.
+- All gates stay raw: no bar, no doors, no composer on sign-in/register;
+  screenshot verified.
