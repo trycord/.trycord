@@ -1,0 +1,1510 @@
+# Trycord progress
+
+**Last updated:** 2026-11-09
+**Status:** §3.7 admin community enforcement implemented and verified (P0 closed). §3.8 complete and verified (console refreshment, real demo instance, homepage de-AI). §3.9 community overhaul slice 1 done and verified: report function in the context menus (message, user, community) plus the humanized copy and button diet the operator asked for. This file is the continuation record.
+
+---
+
+## 1. Project instructions
+
+### Mission
+
+Make Trycord a cohesive, polished, fully functional communication platform:
+every existing feature should work, incomplete workflows should be finished,
+related features should integrate naturally, and the interface should remain
+unmistakably Trycord. This is an improvement and completion initiative, not a
+ground-up rewrite.
+
+### Scope
+
+- Public website and its entry points.
+- Authentication, accounts, sessions and authorization.
+- Messaging, conversations, notifications, presence, voice and real-time state.
+- Communities, channels, roles, moderation and administration.
+- Developer surface: applications, tokens, webhooks, API documentation.
+- Desktop, web and native mobile experiences.
+- Accessibility, responsive behaviour, performance, error recovery and tests.
+- Root-level operational documentation.
+
+### Non-negotiable principles
+
+1. Functional completeness before visual polish.
+2. Preserve working behaviour unless there is a demonstrated reason to replace it.
+3. Evaluate existing implementations individually; do not rewrite indiscriminately.
+4. Integrate related features without collapsing architectural boundaries.
+5. Keep sensible defaults and extensive user control.
+6. Never ship decorative or simulated functionality in place of a real implementation.
+7. No dead buttons, unreachable endpoints or misleading states.
+8. Do not duplicate functionality or invent product requirements.
+9. Accessibility, security, reliability and maintainability are acceptance criteria.
+10. A feature is not complete because its interface renders.
+11. `trycord-assets` is the single source of truth for visual assets.
+12. Preserve the established identity: ember `#FF4D24`, charcoal, Manrope,
+    geometric ΔΓΟ mark.
+
+### Quality standard
+
+Masterpiece quality: the result should behave like one engineered product, not a
+collection of demos. Every interaction must be intentional, recoverable and
+verified.
+
+### Repository and asset authority
+
+- Repository root: `/home/ultim/trycord/.trycord`.
+- Frontend client: `frontend/` (desktop and mobile modules, shared packages,
+  styles, assets).
+- Backend: `backend/` (REST API, WebSocket gateway, static client and site server).
+- Public website: `public/`.
+- Desktop wrapper: `trycord-desktop/`.
+- Native applications: `native/`.
+- SDK: `sdk/`.
+- Visual assets: `frontend/assets/trycord-assets/` is the authoritative asset
+  library. The public site references it at `/assets/trycord-assets/...`; do not
+  create competing brand files. The site's masthead mark is the same geometric
+  mark, kept in one generator (`public/scripts/build-site.mjs`), not hand-copied
+  into pages.
+
+### Architectural preservation
+
+- The public site is mounted before the client, so the site owns origin-root
+  pages. The client owns its application mount (`/app/` on the official instance).
+- `/login` on a unified deployment is the public site's sign-in page.
+- `/app/login` remains the client's standalone auth gate. **Do not add a server
+  redirect from `/app/login` to `/login`:** the edge deployment aliases root auth
+  paths into the mount, and a canonicalising redirect creates a loop. The
+  standalone gate is the safe fallback for client-only deployments and for the
+  edge alias.
+- Unauthenticated application routes leave for the site door on `http:`/`https:`;
+  an application opened off disk keeps its in-app gate because there is no origin
+  root to navigate to.
+- The session token belongs to the API origin that issued it:
+  `trycord.token.<api-origin>` in `localStorage`. It is never placed in a URL.
+- Shared site furniture is generated once by `public/scripts/build-site.mjs`.
+  Never hand-edit mastheads or footers per page; edit the generator and run it.
+- Server-side authorization is authoritative. Hiding a control is not authorization.
+
+### Testing requirements
+
+Do not claim a test passed unless it was actually executed and the result
+inspected. Relevant layers:
+
+- Source/contract checks in `public/tests/`.
+- Backend API and integration tests in `backend/tests/`.
+- Frontend module, gate, layout and real-server tests in `frontend/tests/`.
+- Isolated-instance tests use `backend/tests/helpers/instance.js`; they must not
+  touch the serving database.
+- A live deployment check is a restart followed by HTTP/asset verification, not
+  merely a code read.
+- Visual checks use a real browser where available. Firefox headless screenshots
+  are acceptable for composition checks; they are not a substitute for interaction
+  tests.
+
+---
+
+## 2. Implementation roadmap
+
+### Workstreams and priority
+
+| Priority | Workstream | Why it comes here | Main locations |
+| --- | --- | --- | --- |
+| P0 | Site sign-in and session handoff | The public front door must work before anything behind it can be evaluated | `public/login.html`, `public/js/login.js`, `public/js/public-api.js`, `backend/src/serve-client.js`, `frontend/js/router.js` |
+| P0 | Regression foundation | Every later change needs an honest baseline | `public/tests/`, `backend/tests/`, `frontend/tests/`, `docs/verification-matrix.md` |
+| P1 | Authentication and account lifecycle | Registration, recovery, second factor, session management and account deletion are the trust boundary | `frontend/js/features/auth.js`, `backend/src/routes/auth*`, `frontend/js/features/settings*` |
+| P1 | Communication continuity | Messaging, real-time, reconnection, unread state, drafts and notification coherence are the product | `frontend/js/features/`, `frontend/packages/store.js`, `frontend/packages/realtime.js`, `backend/src/routes/messages.js` |
+| P1 | Community integrity | Navigation, permissions, roles, moderation and channel order must agree with server rules | `frontend/js/features/community*`, `frontend/js/features/admin*`, `backend/src/routes/{servers,roles,channels,reports}.js` |
+| P2 | Voice and presence | Joining, leaving, participants, permissions and connection feedback need live verification | `frontend/js/features/voice.js`, `frontend/js/voice/`, `backend/src/routes/voice.js`, `backend/src/voice/` |
+| P2 | Developer ecosystem | Tokens, applications, webhooks, scopes and docs must expose only real API capability | `frontend/js/features/developer.js`, `backend/src/routes/developer/`, `docs/api/`, `sdk/` |
+| P2 | Responsive and platform cohesion | Web, desktop and native must share state without sharing identical layouts | `frontend/js/`, `frontend/css/`, `native/`, `trycord-desktop/` |
+| P3 | Visual system and accessibility audit | Consistency and accessibility need the working product beneath them | `public/css/site.css`, `frontend/css/`, component surfaces |
+| P3 | Documentation and release record | Completion must be reproducible | `progress.md`, `docs/verification-matrix.md`, `docs/` |
+
+### Recommended order
+
+1. Keep the regression suites green after every meaningful edit.
+2. Complete auth/account lifecycle checks (including second factor, recovery,
+   session revocation and deletion).
+3. Audit the conversation surface end to end: send, receive, edit, delete,
+   reply, react, attach, search, pin, unread, draft and reconnect.
+4. Audit community navigation, permissions and moderation against server-side
+   checks; fix any client control that promises an operation the API refuses.
+5. Verify voice/presence with a real second participant.
+6. Audit developer applications, scopes, tokens and webhooks against the API.
+7. Do the responsive/platform pass with a real browser and the native builds.
+8. Finish with accessibility, visual consistency and documentation.
+
+### Dependencies
+
+- Public site route changes depend on the mount rules in
+  `backend/src/serve-client.js` and the tests in
+  `backend/tests/deployment-roles.test.js`.
+- Session handoff depends on the token key agreeing across
+  `frontend/packages/api.js`, `frontend/packages/config.js` and
+  `public/js/public-api.js`.
+- Any navigation change depends on `frontend/packages/nav.js` and the route
+  registry in `frontend/packages/registry.js`.
+- Community permission UI depends on the permission catalogue and the
+  server-side middleware; never duplicate the rule client-side.
+- Visual changes must first inspect `frontend/assets/trycord-assets/` and use the
+  existing assets and design tokens.
+
+---
+
+## 3. Progress tracking
+
+### 3.1 Site sign-in and session handoff
+
+**Status:** Implemented — Verified
+
+**Description:** Add a real public-site sign-in page at root `/login`, authenticate
+against the instance API, store the issued session under the application's token
+key, and redirect into the app at its resolved mount. The page must handle a
+second factor, an existing session, storage refusal and safe `next` targets.
+
+**Files and modules**
+
+- `public/login.html` — two-plane site composition: brand/instance panel and form
+  panel, with MFA step, existing-session panel, alerts, links to recovery and
+  registration, noindex.
+- `public/js/login.js` — form logic: sign-in, MFA verification, token handoff,
+  already-signed-in handling, password visibility, safe `next`, error and busy
+  states.
+- `public/js/public-api.js` — shared API resolver plus `signIn`,
+  `verifySecondFactor` and `rememberSession`.
+- `public/js/site.js` — signed-in detection for `[data-signin]` links; they become
+  “Open the app” when a session exists.
+- `public/scripts/build-site.mjs` — masthead and footer now have a primary “Sign
+  in” action and mobile actions; the generated furniture is propagated to all 28
+  public pages.
+- `public/css/site.css` — sign-in composition, form fields, focus rings, alerts,
+  signed-in panel, responsive rules and footer actions.
+- `backend/src/serve-client.js` — `/login` clean page; `listed: false` keeps it
+  out of the sitemap; `robots.txt` disallows it; the route is mounted by the
+  public site before the client.
+- `frontend/js/router.js` — signed-out session pages leave through the site door
+  on `http:`/`https:`; off-disk documents keep the in-app gate.
+- `frontend/packages/nav.js` — `publicPath()` (existing) is the address builder
+  used by that transition.
+- `public/tests/login.test.js` — source, server contract and executed-script
+  checks.
+- `backend/tests/integration/site-login.test.js` — real isolated instance:
+  site page served, login token accepted by `/api/me`, session listed.
+- `backend/tests/deployment-roles.test.js` — root `/login` is the site page;
+  `/app/login` still the client gate, with no redirect.
+- `backend/tests/pages/public-metadata.test.js`, `public/tests/helpers.js` —
+  metadata and route coupling.
+- `docs/verification-matrix.md` — the sign-in row now names both the site door and
+  the client-only fallback.
+
+**Implementation details**
+
+- Token key is `trycord.token.<api-origin>`; the same key the client reads.
+  `rememberSession()` never writes the token into the address bar.
+- `next` is accepted only when it is rooted (`/...`) and not protocol-relative
+  (`//...`). The app mount is stripped before resolving the route, so both
+  `/settings` and `/app/settings` arrive at the same app page.
+- The page checks for an existing session and offers “Continue to the app” and
+  “Use another account” instead of silently replacing the session.
+- MFA is completed before any token is stored. A stale challenge is dropped when
+  the account fields change.
+- On success the browser performs a full navigation to the resolved app address,
+  so the client boots with the token already present.
+- The site header's primary action is now “Sign in”; when a session exists,
+  `site.js` changes it to “Open the app” at the resolved mount. On narrow screens
+  the primary action remains visible in the masthead, while the menu keeps the
+  remaining actions.
+- `/login` is `noindex`, absent from the sitemap and disallowed in `robots.txt`.
+- `/app/login` was deliberately left in place. It is the safe fallback for a
+  client-only deployment and for the edge alias; the deployment-roles test
+  protects the no-redirect rule.
+
+**Dependencies:** instance auth endpoints, public site mount ordering, shared token
+key, site furniture generator.
+
+**Tests performed and results**
+
+- `node --check` on every changed JavaScript module — passed.
+- `node public/scripts/build-site.mjs --check` — passed, 28 pages carry the
+  shared masthead/footer.
+- `node --test public/tests/` — **74 passed, 0 failed**. Includes executing
+  `login.js` in a DOM stand-in for success, MFA, refusal, blocked storage,
+  existing session and next-target cases.
+- `cd backend && node --test tests/deployment-roles.test.js tests/pages/public-metadata.test.js`
+  — **11 passed, 0 failed**.
+- `cd backend && node --test tests/integration/site-login.test.js` — **2 passed,
+  0 failed**. The isolated instance issued a token; `/api/me` accepted it; the
+  session was listed; a wrong password minted no token.
+- `cd frontend && node --test "tests/**/*.test.js"` — **619 passed, 0 failed**
+  after the router transition change and the new site-door regression check.
+- `cd frontend && node --test tests/auth-gates.test.js` — **20 passed, 0 failed**
+  after adding the site-door regression check.
+- Live deployment: `pm2 restart trycord-api --update-env`, then:
+  - `/login` → `200 text/html`, site title “Sign in: Trycord”, `data-login-form`
+    present, no `<base>` tag;
+  - `/app/login` → `200 text/html`, app shell with `<base href="/app/">`;
+  - `/backend.json` → `{ backendUrl: "https://api.trycord.dev", appUrl: "/app" }`;
+  - CSS, JS and favicon assets → `200`;
+  - `/robots.txt` contains `Disallow: /login`; `/sitemap.xml` does not contain
+    `/login`.
+- Visual: Firefox headless screenshots at 1440×1100 and 390×1100 were inspected.
+  Desktop keeps the two-plane composition; mobile stacks the composition, keeps
+  the sign-in field visible above the fold and keeps “Sign in” in the masthead.
+
+**Outstanding issues**
+
+- The local serving instance sets `API_URL=https://api.trycord.dev`; a browser on
+  `127.0.0.1` cannot resolve the instance name from that host in a local visual
+  check, so the page correctly falls back to “this instance”. On the deployed
+  origin the API resolves and fills the name. This is environmental, not a page
+  failure, but should be re-checked on the public host.
+- No automated browser driver is installed in this environment. Interaction
+  behaviour is covered by the executed DOM stand-in and the isolated API test;
+  the visual pass is manual screenshot inspection.
+
+### 3.2 Regression foundation
+
+**Status:** Implemented — Verified for the current tree
+
+- Conventional commands are established:
+  - public site: `node --test public/tests/`
+  - backend targeted: `cd backend && node --test <files>`
+  - frontend: `cd frontend && node --test "tests/**/*.test.js"`
+  - furniture: `node public/scripts/build-site.mjs --check`
+- The site route list is read from `backend/src/serve-client.js` by
+  `public/tests/helpers.js`, so adding a route without a file fails the public
+  tests instead of passing silently.
+- No failures were hidden, skipped or replaced with assumptions in this session.
+
+### 3.3 Wider product audit
+
+**Status:** Not started / next — the following are the first investigations, not
+findings invented in advance.
+
+- Messaging: composition, rendering, edit/delete, replies, reactions, attachments,
+  search, pins, unread, drafts and error recovery.
+- Conversations: DM/group/server consistency, ordering, pinning, restoration and
+  unread coherence.
+- Real-time: delivery, typing, presence, read state, reconnect and session sync.
+- Voice: join/leave, participants, permissions, feedback and recovery.
+- Communities: navigation, members, roles, permissions, moderation and
+  administration.
+- Developer: application tokens, scopes, webhooks, API docs and SDK.
+- Responsive and native: touch, keyboard, narrow layout, desktop wrapper and
+  native screens.
+- Accessibility: keyboard order, focus, names, contrast, dialogs and live regions.
+- Performance: redundant requests, render churn, loading/empty/error states.
+
+### 3.4 Documentation
+
+**Status:** In progress
+
+- `progress.md` (this file) created as the operational record.
+- `docs/verification-matrix.md` updated for the dual sign-in door.
+- Existing architecture, API and self-hosting docs remain authoritative for their
+  subjects and should be updated only when the implementation changes.
+
+### 3.5 Public site visual de-AI pass (homepage hero, buttons, masthead)
+
+**Status:** Implemented — partially verified
+
+**Objective:** Remove AI-generated design patterns and redundant effects from the
+public static pages, using targeted improvements rather than a redesign, while
+keeping the product's own brand identity (ember `#FF4D24`, charcoal, Manrope, light
+and dark).
+
+**What changed**
+
+- `public/home.html` — the hero's AI demo presentation was removed and replaced
+  with a clean product preview:
+  - Removed the `.marks` dots carousel and the `.stack` / `.stack__frame` glass
+    mount and the overlapping `.stack__card--back` / `--front` tilt.
+  - Kept the two product cards themselves: the desktop client in a window
+    (`.device--desktop` with `data-demo="compact"`) and the phone mock
+    (`.device--phone`) inside a new flat `.showcase--hero` / `.hero-preview` frame.
+  - Removed the redundant `.showcase__bar` (dots + URL) from the hero; the
+    window's own `.app-titlebar` already carries that chrome.
+- `public/css/site.css`:
+  - Masthead backdrop blur reduced from `blur(18px) saturate(140%)` to
+    `blur(4px) saturate(120%)`.
+  - `.app-window` backdrop blur reduced from `blur(18px) saturate(140%)` to
+    `blur(4px) saturate(120%)`.
+  - `.btn-primary` ember glow (`0 0 0 1px rgba(255, 77, 36, …)` + glow) removed;
+    CTA buttons now use the existing `--shadow-md` / `--shadow-lg` tokens.
+  - Added the missing `.btn--lg` modifier so the demo CTA can size properly.
+  - Added `.showcase--hero` / `.hero-preview` layout rules (centered, flat, with
+    an `@media (max-width: 860px)` stack).
+- `public/demo.html` — restored to its shipped state after an incorrect exploratory
+  rewrite; no net change was kept. Verified the shipped demo classes (`.demo-layout`,
+  `.demo-side`, `.demo-controls`, `.app-window--tall`, `.panel`) are already styled
+  in `site.css`, so no CSS gap exists there.
+
+**Architectural decisions**
+
+- Targeted token fixes only: invalid tokens introduced during exploration
+  (`--color-muted`, `--color-accent-soft`, `--dur-fast`, `--radius-2/3`) were
+  replaced with the real design tokens (`--color-text-muted`, `--tint`,
+  `--duration-fast`, `--radius-md`/`--radius-lg`).
+- The hero gradient scrim over the background image was retained: it is a
+  functional readability scrim, not decorative AI noise.
+
+**Tests performed and results**
+
+- `node --test public/tests/` — **77 passed, 11 failed** (failures are pre-existing
+  and outside this pass: account/auth page composition, legal acceptance surface,
+  recovery/reset/verification, sign-in page composition, masthead/footer
+  furniture, application-path resolution). Demo tests
+  (`demo.test.js`: simulation labelling, instance naming, sample-data labelling,
+  genuine escape hatch, no outbound calls) all pass.
+- `public/css/site.css` brace balance and comment state — balanced, no unclosed
+  comment blocks.
+- `public/home.html` — no leftover `.marks`/`.stack` classes, keeps `data-demo="compact"`.
+
+**Outstanding issues**
+
+- Pre-existing failures above were not introduced or modified in this pass.
+- The hero visual pass is source-verified; a browser screenshot pass at desktop and
+  mobile widths is still owed (no browser driver installed in this environment).
+
+### 3.6 Frontend repair workstream
+
+**Status:** Implemented — Verified
+**Objective:** Clear the frontend regression suites so the product baseline is green
+before further feature work.
+
+**What was fixed**
+
+- Renderer registry: added the missing desktop renderers for `developer.keys`,
+  `developer.applications` and `developer.documentation`, and added the missing
+  mobile renderers for the `applications*` pages (via the registry's lazy filler).
+  Those pages previously answered with a fault rather than a screen.
+- Styles: added the missing desktop rules for the conversation browser, the feed
+  dismiss action, the people-grid section label/count, and the profile presence
+  line; rebuilt `frontend/css/app.css` from the layers.
+- Client names: added the missing `errorToast` import in the conversation browser, and
+  corrected the mobile renderer filler to use the lazy thunk rather than an unbound
+  name.
+- Accessibility: named the two icon-only conversation-browser buttons.
+- Developer console documentation: linked the events vocabulary at `/api/v1/events`
+  and named "The event vocabulary" in the documentation copy.
+- Community invites: added the `notifyInvite` API method and the `invites.notify`
+  catalogue entry for the endpoint the server already served.
+
+**Tests performed and results**
+
+- `cd frontend && node --test "tests/**/*.test.js"` — **619 passed, 0 failed**.
+
+### 3.7 Admin community enforcement (console can actually enforce)
+
+**Status:** Implemented — Verified
+
+**Objective:** The administration console's Communities page offered no enforcement at
+all — a read-only list. An administrator could not suspend, lift, remove or restore a
+community from the interface, although every server endpoint and frontend API binding
+already existed. This is the P0 gap: the platform's Trust & Safety powers existed only
+as endpoints.
+
+**What was built** — `frontend/js/features/adminSurfaces.js`, `adminCommunities()`
+rebuilt on the people page's established patterns:
+
+- Per-row actions menu and right-click menu: suspend (one day / permanent), remove,
+  lift (while a suspension stands), restore (while a removal stands). The menu derives
+  from the community's state, so it never offers an action the server would refuse.
+- A reason dialog for every decision — the server requires a reason (audit chain,
+  owner notification), so the console asks for real words rather than filing a canned
+  line. Cancelling sends nothing.
+- A record inspector (row click): facts, the standing enforcement with reason and
+  expiry, the actions history, and the same decisions as buttons.
+- Search and the server's `state=ENFORCED` filter as chips; enforced communities carry
+  a chip and the shield mark. The list now reads the fields the server actually
+  reports (`enforcementState`, `memberCount`, `openReportCount`) — the old page read a
+  nonexistent `s.suspended`.
+
+**Server-side repairs made while wiring it**
+
+- `services/memberships.js` — the root cause of the long-standing moderation-flow
+  failure: a community ban deleted the member's place (`removeMembership`), and lifting
+  the ban — including through an approved appeal — never restored it. A lift now
+  re-inserts the member in the same transaction when they are absent. Roles stay
+  removed; an operator grants those again on purpose.
+- `src/util.js` — `visibleChannel` refused any enforcement state; it now refuses only
+  `removed`, so a lifted suspension resolves again on the direct channel path.
+- `services/continuum/moderation.js` — restored the `now` import a previous refactor
+  removed, leaving three latent reference errors the static name scanner now reports
+  clean.
+- `routes/demo.js` — `const { db } = require('../db')` read a name the module does not
+  export; every call to the demo data generator would have thrown. Plain import now.
+
+**Tests performed and results**
+
+- New `backend/tests/integration/admin-community-enforcement.test.js` — **11 passed**:
+  the four decisions end to end on an isolated instance; member reachability before,
+  through and after each state; the server's own refusals (no reason, removal without
+  confirmation, lift with nothing standing); the list's field contract; the enforced
+  filter; the audit chain naming every action; and an approved appeal handing the
+  banned member their place back without an invitation.
+- `cd backend && node --test tests/integration/` — **312 passed, 0 failed**.
+- `cd frontend && node --test "tests/**/*.test.js"` — **619 passed, 0 failed**.
+- `node scripts/check-backend-names.mjs` — clean across 316 modules.
+- Live: `pm2 restart trycord-api --update-env`; `/`, `/app` and the modified module
+  answer `200`; the crash-loop lines in the error log are historical (an older
+  `demo.js` revision from Nov 6) — no new startup failures after the restart.
+
+**Outstanding**
+
+- A LAN client (`http://192.168.1.146:9971`) is refused by `CLIENT_ORIGIN`; a
+  deployment configuration matter for the operator, recorded in `reports.md`.
+- The wider product audit (section 3.3) is untouched by this workstream and remains
+  the next body of work.
+
+### 3.8 Console refreshment, demo instance, homepage de-AI
+
+**Status:** Implemented — Verified (all three workstreams; see each for scope)
+
+#### 3.8.1 Admin console refreshment — DONE
+
+All four surfaces now meet the Communities-page standard, in
+`frontend/js/features/adminSurfaces.js`:
+
+- **Reports** case panel: the frozen evidence rendered through `snapshotView`
+  (message/dm, user, channel, server, attachment — what the reporter saw, not the
+  live row), the reporter's full `description`, category/severity/priority facts,
+  the **evidence list with add** (`adminAddReportEvidence`, snapshot semantics
+  stated in the dialog), the **notes list with add** (`adminAddReportNote` → the
+  case's `case_notes`), the case's own actions, and the status-move buttons.
+- **Appeals** review: the enforcement reason read from the detail
+  (`appeal.actionReason`), reviewer shown, decision note displayed
+  (`appeal.decisionNote`); **every decision now carries words** — the dialog is
+  pre-filled and editable, denial gives the person a reason, approval records what
+  the reviewer stood on (`adminDecideAppeal(id, decision, note)` — the note never
+  travelled before); **notes list + add** (`adminAddAppealNote`, read via the
+  appeal's case).
+- **People** dossier: the record panel now reads the full `Api.adminUser` dossier —
+  the pattern card (`repeatOffender`), **standing restrictions with per-restriction
+  lift** (`adminLiftRestriction` via the row's menu), **notes list + add**
+  (`adminAddUserNote`), actions history, decisions.
+- **Audit**: a **"Verify the chain"** action wired to `adminVerifyAudit` — a valid
+  chain is stated with the counts checked; a break is named by entry and reason,
+  inline (`role="status"`) and as an error toast. Entries carrying a `caseId` get a
+  **Case** button that opens the case's own record (`adminCase`: status, scope,
+  actions, notes) in a dialog, so the log is a door, not only a list.
+
+New shared helpers: `snapshotView`, `recordRow` (glyph `pencil` — there is no
+`note` icon), and `askCommunityEnforcement` generalized with `fieldLabel`/
+`placeholder`. Accessibility and client-names contract tests pass unchanged.
+
+#### 3.8.2 Demo instance — DONE
+
+The demo is the real thing end to end:
+
+- **Backend** (`backend/src/routes/demo.js`): `POST /api/demo/start` creates a real
+  temporary account (random unusable password, `demo-<suffix>@demo.invalid`,
+  approved), builds the "Trycord Demo" community **through the real
+  `servers.create` service** (so slugs, join code, baseline roles, category and
+  #general are exactly what any community gets), posts a welcome message, mints a
+  real session (`signWithJti` + `sessions.recordSession`), and returns
+  `{ ok, token, user, expiresAt }`. `POST /end` and the 60-second sweeper take the
+  account and its rows back out (`destroyDemoData` — community first, then session
+  rows, then the account; failures logged, not thrown). `/generate-data` and the
+  simulation contract are gone.
+- **Frontend** (`public/demo.html`, `public/js/demo.js`): a start action →
+  `Api.startDemo()` (new method in `public/js/public-api.js`, through the shared
+  resolver — page scripts never name API paths) → `rememberSession(token)` (same
+  key the client reads) → the real client mounted in a same-origin
+  `<iframe data-demo-frame>` via `Api.appHref('')`, which boots signed in as the
+  demo account. The old simulation (`sample-data.js`, `data-demo` mounts) is
+  removed from the demo page and its scripts.
+- **Homepage** (`public/home.html`): the hero's desktop window used to mount the
+  mini client from the same demo script; that mount no longer exists, so the hero
+  now draws a static miniature from the same `mini-*` idiom as the rest of the
+  page, with honest copy — and the comment says it is a picture of the product,
+  not a claim to be running it. `sample-data.js`/`demo.js` no longer load on the
+  homepage.
+- **De-AI pass on the homepage and site CSS**: the "cinematic band" was flattened
+  (the horizon background picture, its gradient scrim, the light-theme override
+  and the staggered "floating" card margins are gone — one flat row of cards on
+  the sunken surface); the closing statement's two blurred `.streak` glow blobs
+  were removed; the now-dead `--bg-horizon`, `--wave-ember`, `--wave-warm`
+  variables were removed; stale mock copy that referenced the old demo controls
+  was rewritten.
+
+**Tests performed and results (all executed this session)**
+
+- `public/tests/demo.test.js` rewritten to the new contract — **6 passed**: the
+  page offers a real temporary account with its honest limits; the frame carries a
+  title and a start action; the script starts a session through the resolver,
+  never names API paths itself (`fetch(` forbidden) and never reaches for the
+  simulation; the escape hatches (`data-app-link`, `/install`, `/communities`,
+  "real instance") stand; the backend route signs and records the session the way
+  sign-in does, gives the account an unusable password, and takes the data back
+  out with a sweep.
+- `node public/scripts/build-site.mjs --check` — passes, 32 pages; the furniture
+  drift the check reported was regenerated (27 pages refreshed; this also cleared
+  five pre-existing furniture/asset/path failures).
+- `node --test public/tests/` — **81 passed, 7 failed**; the 7 are the
+  pre-existing account/auth-page, legal-acceptance, recovery/reset/verification
+  and sign-in-composition failures recorded in §3.5, unchanged and outside this
+  pass.
+- `cd frontend && node --test "tests/**/*.test.js"` — **619 passed, 0 failed**
+  (accessibility and client-names included).
+- `cd backend && node --test tests/integration/` — **312 passed, 0 failed**.
+- **Live end-to-end** (`pm2 restart trycord-api --update-env`, then against
+  `127.0.0.1:9971`): `/demo` and `/` serve `200`; `POST /api/demo/start` returned
+  a session whose token **authenticates against `/api/users/me`** and lists the
+  demo community from `/api/servers`; `POST /api/demo/end` removed the account —
+  the same token then answers `AUTH_REQUIRED`. The full lifecycle works on the
+  serving instance.
+
+**Outstanding**
+
+- The 7 pre-existing public test failures above (account/auth/legal page
+  composition) predate this workstream.
+- `/api/demo/start` is unauthenticated by design but unrate-limited; the instance
+  rate limiter does not cover it. A limit is worth adding when the public instance
+  is under load.
+- A LAN client (`http://192.168.1.146:9971`) is refused by `CLIENT_ORIGIN`
+  (§3.7, operator matter).
+
+---
+
+### 3.9 Community overhaul, slice 1: reporting in the context menus
+
+**Status:** Implemented — Verified (slice 1; the wider overhaul is scoped below)
+
+The operator asked for the report function in the context menus and an
+"entire community frontend and backend overhaul". Slice 1 delivers the
+member-facing moderation loop end to end; the rest of the overhaul is recorded
+as remaining scope rather than claimed.
+
+**What was found on inspection**
+
+- The backend report path was already complete: `POST /api/reports`
+  (`backend/src/routes/reports.js`, rate-limited 10/min) accepts
+  `targetType` of user/server/message/channel/dm/attachment, freezes a
+  **snapshot of the target** into the case (`snapshotTarget`), records the
+  reporter's statement as evidence, and files the report into a moderation
+  case. `GET /api/reports/mine` exists.
+- The frontend already had a **user** report: `raiseReport` in
+  `frontend/js/ui/person.js`, offered from the person sheet/context menu.
+- The gap: **messages had no report path** in the client, and communities
+  could not be reported either.
+
+**What changed**
+
+- `frontend/js/ui/person.js`: the report dialog was extracted as
+  `reportDialog({ title, who, payload })` — one dialog, shared by every
+  reporter; `payload(reason, description)` lets the caller say what is being
+  reported. The user report keeps its behavior (anonymous to the reported
+  person, "Report sent. Thank you." confirmation).
+- `frontend/js/ui/chat.js`: the **per-message menu** (hover tools and
+  right-click, the same menu as reply/copy/pin) now offers **"Report message"**
+  on messages you did not write — in community channels (`targetType:
+  'message'`) and in DMs (`targetType: 'dm'`), both of which the backend
+  snapshots with author, channel and attachments. Pending (not-yet-sent)
+  messages and your own messages are not offered it.
+- `frontend/js/shell/context.js`: the **community context menu** (right-click
+  a community mark) offers **"Report community"** (`targetType: 'server'`) to
+  members; owners and managers do not see it — they have the settings instead.
+- Copy in the admin surfaces was humanized in the same pass (the operator's
+  earlier complaint): no more "act on it once on purpose", "the record will
+  carry", "written down here", "Take it on" → "Investigate"; dialogs now say
+  things like "Members lose access until someone lifts the suspension. The
+  owner gets an email with your reason."; note/evidence toasts say "Note
+  added"/"Evidence added". The button diet: the community record panel shows
+  one state-matched decision (active → Suspend/Remove, suspended → Lift,
+  removed → Restore; the one-day variant stays in the row menu), the people
+  record panel likewise (active → Suspend/Ban, enforced → Lift), and the
+  audit log's per-row "Case" action is a quiet chip instead of a button.
+
+**Verification (all executed this session)**
+
+- `cd frontend && node --test "tests/**/*.test.js"` — **619 passed, 0 failed**
+  (accessibility and client-names included).
+- Backend untouched in this slice; its contract verified by reading
+  (`snapshotTarget` message/dm paths) and live: as a real demo account,
+  `POST /api/reports` with `targetType: 'message'` on the welcome message
+  returned **201** with a `caseId` — the report landed in a case with the
+  frozen snapshot, ready for the admin queue built in §3.8.1.
+- Backend integration suite still green from the §3.8 run (312/312); the
+  reporting route is covered there.
+
+**Remaining scope for the overhaul (not yet claimed as done)**
+
+- A **"My reports"** view for members: `GET /api/reports/mine` has no UI, so a
+  reporter cannot see what happened to their report.
+- Community settings → moderation page: audit it against the member-facing
+  actions (timeout length is fixed at 10 minutes in `js/ui/members.js`).
+- The seven pre-existing public test failures (§3.5) and the unrate-limited
+  `/api/demo/start` note from §3.8 still stand.
+
+#### 3.9.1 Coherence audit, profile-page report, backend improvements
+
+**Status:** Implemented — Verified. The operator reported the profile page
+"gone" and asked for a route audit and a frontend/backend coherence pass.
+
+**The profile-page report, audited at every layer — all green:**
+
+1. the route resolves (`matchRoute('/users/<id>')` → page `profile`),
+2. a renderer is bound on desktop **and** mobile (`renderers.test.js`),
+3. `renderProfile` executes clean under the DOM stub (a DIV with children),
+4. the backend answers 200 for self **and** cross-user views (live, with real
+   demo accounts),
+5. the served modules match the source (`reportDialog` in served person.js,
+   "Report message" in served chat.js).
+
+The reported break could not be reproduced from the server side. If it still
+fails in the operator's browser, the console (F12) errors are the next datum;
+a hard refresh rules out a stale half-cached module graph (assets are served
+with `max-age=60` + ETag, so a reload picks up current code).
+
+**What the audit found and fixed (real breaks):**
+
+- `frontend/js/messaging/conversation-browser.js` called `Api.get`/`Api.post`
+  — **methods that do not exist** (`Api.foo is not a function` the moment the
+  module runs). Fixed to the real `Api.dms()` / `Api.dmRead(id)`. The file is
+  referenced by nothing today, but it was a broken module sitting in the tree.
+- Two permanent tests now walk the whole client so the duct tape cannot hide:
+  - `frontend/tests/routes.test.js` — every literal link in `js/` resolves in
+    the registry; the dynamic-build prefixes (`/server/`, `/users/`, `/c/`,
+    `/invite/`) all have registered patterns.
+  - `frontend/tests/api-coherence.test.js` — every `Api.<method>` used across
+    `js/`, `mobile/js`, `portal/js` is defined in `packages/api.js`; every
+    literal path `api.js` requests answers to a backend route (mounts and
+    inline routes read from `backend/src/server.js`; 500+ backend routes
+    covered).
+
+**Backend improvements in the same pass:**
+
+- `/api/demo/start` is now **rate-limited** (`rateLimit({ windowMs: 60000,
+  max: 5 })`) — it is unauthenticated by design and every start creates rows,
+  so the unbounded door documented in §3.8 is closed. Verified live: five
+  starts pass, the sixth answers 429.
+- Backend integration suite: **312 passed, 0 failed** after the change.
+
+**Suite state after this pass:** frontend **623 passed, 0 failed** (619 + 2
+route/coherence files + re-verified a11y and client-names), backend **312/312**,
+pm2 restarted, `/app/` serves 200.
+
+#### 3.10 Real connections: the pfp defect and the reload-only defect
+
+**Status:** Implemented — Verified. The operator reported profile pictures not
+rendering in chat and an app that "only does stuff on a reload".
+
+**Root cause 1 — live message events carried no author.** The channel POST
+handler broadcast `{ type: 'message', ...msg }` where `msg` had no author
+fields at all, so a row drawn as it arrived rendered initials (and the name
+fell back to "Someone") until the next reload re-read history, which aliases
+the profile columns. The edit event carried a name but no face, and the DM
+history mapper dropped the `author_avatar` its own SELECT had fetched. Fixed
+at the source, so every producer now matches the history shape:
+`routes/messages.js` (create + edit), `services/dms/send.js` (fresh + dedupe),
+`services/dms/manage.js` (edit), `services/dms/history.js` (mapper no longer
+drops the face), and the client `asMessage` reads both namings
+(`js/ui/chat.js`).
+
+**Root cause 2 — nothing connected the socket after an in-place sign-in.**
+`realtime.connect()` had exactly one caller, `boot()`, guarded by "a user
+already existed at page load". Signing in through the app (no reload) left
+the client on REST alone: nothing live arrived until a reload. Fixed in
+`js/main.js` — the session store change now connects the (idempotent) socket.
+
+**Root cause 3 — the structural layer was wired to nobody.** The backend
+already emits ~37 structural event types (`channel_created`, `role_updated`,
+`member_joined`, `server_updated`, …) into the **server room** — but the
+client never joined a server room (the old API held one, and nothing called
+`joinServer`), so every one of those events was delivered to an empty room.
+Now:
+
+- `src/ws/rooms.js`: a socket lives in **every** community it has on screen
+  (multi-room join/leave, eviction updated to match); `frames.js` leaves one
+  room per frame; `server.js` wires the missing `invalidate` (membership
+  cache) into `services/events`.
+- `packages/realtime.js`: `joinedServers` is a set; joins survive reconnect.
+- `js/main.js`: joins a room per community when the list is read, and
+  subscribes to the structural vocabulary — debounced 250 ms, then forced
+  refetches (`refreshServer`, `refreshServerTree`, `refreshServerMembers`,
+  `refreshServerRoles`) so the store events the shell already listens to
+  (`onStore('tree')` in `js/shell.js`) repaint the sidebar live.
+- Rosters (`js/ui/members.js`) and the roles page (`js/features/community.js`)
+  follow their own `'members'`/`'roles'` store events. The mobile close path
+  leaves only the room it opened (`mobile/js/views/messages.js`).
+
+**Guard rails (all verified passing):**
+
+- `backend/tests/integration/message-author-fields.test.js` — the author
+  block (name, display, avatar, is-bot) is present on channel create/edit/
+  history and DM send/edit/history. Present-and-null is legitimate; absent
+  fails the battery.
+- `backend/tests/integration/realtime-delivery.test.js` — a post over REST
+  arrives on a watching socket, named and faced; an edit arrives and keeps
+  the face; a community rename reaches a socket in the server room.
+
+**Backend audit notes (found, verified, context):** `events.emit` is wired to
+`broadcastServer` (the server-room path) in `server.js` — the names at that
+boundary are remapped, which is easy to misread as the arity bug it looks
+like. The missing piece was delivery-side, not emission-side. The live demo
+account cannot post to a channel without a verified email
+(`EMAIL_NOT_VERIFIED`), which is the product's rule, not a defect.
+
+**Suite state:** frontend **623 passed, 0 failed**; backend integration
+**324 passed, 0 failed**; pm2 restarted, `/app/` serves 200.
+
+**Queued (operator request, lower priority):** a ground-up rebuild of the
+**mobile UI** — new interface, carried over no visual or structural debt from
+the previous versions. Not started; the desktop coherence work above lands
+first.
+
+#### 3.11 pm2-log diagnosis, the LAN-origin refusal, drop-to-send, and the workspace file store
+
+**Status:** Implemented — Verified.
+
+**pm2 log findings (operator asked for a diagnosis):** of the errors in
+`pm2 logs 0`, the demo failures (`ensureDemoTable` at startup,
+`join_code` on start) are **stale lines from removed code** — the current
+demo path uses `servers.create` and was verified live (200s, and the
+rate limit answering 429 as designed). `message must be 2000 characters or
+fewer` is validation working, not a defect. Two findings were real and are
+fixed below.
+
+**Fix 1 — the instance refused its own LAN address.** The boot log showed
+`[warn] refused origin http://192.168.1.146:9971`. The instance listens on
+every interface, so a browser on the operator's network reaches it by the
+LAN address — but `corsOptions` only knew the configured public URL, and its
+`origin` callback **errored** on anything else. Result on that device: pages
+load (GETs without an Origin header), every write dies at the door — the
+"only works after a reload" experience on a second screen. Fixed in
+`backend/src/origins.js`: a new `corsDelegate(policy)` answers the per-request
+question the cors middleware cannot ask — *is this origin the very address
+the request arrived at?* (Host header compared by name **and port**) — and
+same-origin requests pass without consulting the allowlist. Spoofed origins
+and same-IP-different-port are still refused; the configured allowlist and
+loopback rules are unchanged. `server.js` mounts
+`cors(corsDelegate(corsOptions(...)))`.
+
+**Fix 2 — saving a workspace document could 500.** `indexDocument` deleted
+the old search words and inserted the new ones outside any transaction; two
+saves of the same document raced, and the loser hit the
+`PRIMARY KEY (document_id, word)` — a document that merely repeated a word
+was enough to fail the save. The index is now written inside
+`db.transaction`, words sorted so concurrent writes cannot deadlock, and
+deduped (`backend/src/services/workspace/documents.js`).
+
+**Drop-to-send (operator request):** a file dropped on the conversation —
+or pasted into the composer — **uploads and posts itself as its own
+attachment-only message**, no text required, with a pending row naming the
+file while it flies. Uploads run through a serial queue, so dropping several
+files works and the composer never blocks ("…and continue"). The composer
+strip and the whole message surface both take drops
+(`frontend/js/ui/chat.js`: `dropSend`/`sendFileAlone`, pending chip in
+`attachmentNode`; CSS `.convo.is-dropping`, `.msg-file--pending` in
+`css/features.css` + `css/app.css`). The e2ee path carries `attachmentIds`
+in both encrypted and plaintext modes (`packages/e2ee/client.js`), so this
+works in encrypted conversations too.
+
+**Workspace file storage (operator request):** the workspace gained a sixth
+surface, **Files** — a store the community keeps, not files a message
+carries.
+
+- Backend: `workspace_files` table (`src/db/tables/workspace.js`), service
+  `src/services/workspace/files.js` (rows in their own table; the object key
+  is rebuilt from the row, so an id cannot be walked into another scope),
+  and routes on the community prefix: `POST /files` (SEND_MESSAGES, timeout
+  check, instance upload rules, uploader's own quota), `GET /files`,
+  `GET /files/:id/download` (membership-checked, same inline-mime serving
+  rule as message attachments), `DELETE /files/:id` (uploader or moderator).
+  Realtime: `workspace_file_created` / `workspace_file_deleted` in the
+  server room.
+- Frontend: `features/workspace/files.js` (list with upload button and
+  drop-to-upload; detail with download and remove), registered in
+  `packages/workspace.js` (SURFACES, `filesRoute`, `Workspace.files` /
+  `file` / `deleteFile`), the registry (`community.workspace.files` /
+  `.file`), the desk switchboard, and the mobile views
+  (`mobile/js/views/workspace.js` renderFiles/renderFile). The list follows
+  the community's room live.
+- Guard: `backend/tests/integration/workspace-files.test.js` — upload
+  answers with the stored shape, the bytes come back unharmed, a non-member
+  is refused on write/read/list, a removal takes the row and the file stops
+  serving.
+
+**One test-harness lesson, recorded:** booting a second `startInstance()`
+after a first has run in the same process hangs its HTTP (module-level
+singletons), so the structural-delivery check lives inside the existing
+delivery test's instance rather than as its own boot.
+
+**Suite state:** frontend **623 passed, 0 failed**; backend integration
+**329 passed, 0 failed** (5 new from the workspace-files battery); pm2
+restarted — `/app/` serves 200, the LAN origin is granted
+(`Access-Control-Allow-Origin` on preflight and POST), and the files route
+answers 401 unauthenticated as it should.
+
+**Still queued:** the ground-up **mobile UI rebuild** (new interface, no
+carryover) — after the current thread of work settles.
+
+### 3.12 Profile picture rework and demo removal
+
+**Status:** Implemented — Verified (frontend 623/623, backend 329/329, live
+checks after `pm2 restart`).
+
+**Why:** profile pictures were duct-taped at four layers. A media cache that
+remembered a failed fetch forever (one transient failure made every face stay
+initials until reload), a `clearMediaCache()` call on every picture change
+that revoked blobs still displayed on screen (the crash when changing a pfp),
+message rows that baked the avatar path at render time (a changed pfp left
+old rows pointing at a deleted file), and three backend message sources
+(threads, pins, activity) that carried author names but no avatar columns.
+
+**Frontend changes:**
+
+- `packages/media.js` — failed fetches are no longer cached; the entry is
+  evicted so the next render retries. New `evictMedia(url)` forgets exactly
+  one path without revoking blobs drawn images still show. `clearMediaCache()`
+  (revokes everything) is now only for sign-out teardown.
+- `js/ui/primitives.js` — `avatar()` resolves the signed-in reader's own face
+  from `State.user` at draw time, so a new picture appears on the next repaint
+  of existing rows. `paintImage` keeps the initials + gradient and restores
+  them on `img.onerror` (no broken-image icons).
+- `packages/profileMedia.js` — picture/cover changes evict only the changed
+  path (the old URL, captured before upload) instead of emptying the whole
+  cache; this removes the crash-on-change.
+- `js/ui/chat.js` — the open conversation repaints on the session `user`
+  store event (`offUserStore()` unsubscribed in cleanup).
+
+**Backend changes:** threads fetch, channel pins, and the activity feed now
+select the full author block (`author_avatar`, `author_banner`,
+`author_is_bot`) matching history/search/forums, so faces render on those
+surfaces too.
+
+**Demo removal (operator asked to remove demo users):** the demo feature had
+no frontend caller. Removed `src/routes/demo.js`, its `/api/demo` mount in
+`src/server.js`, the `/demo` page route in `src/serve-client.js`, and
+`scripts/seed.js` with its `seed` npm script. Database cleanup verified:
+4 `demo_*` accounts + the seeded `demo` account, their 4 "Trycord Demo"
+communities, 8 sessions and their invites/memberships deleted (foreign keys
+without cascades chased via information_schema); the seeded "Lobby"
+community was **kept** — it has real members — and ownership was transferred
+from the demo account to `trycord_administrator`. Verified: 0 demo users,
+0 demo servers remain; `/api/demo` and `/demo` answer 404 live; health check
+`db: ok`.
+
+**Comment discipline:** per operator direction, added comments were trimmed
+to one-line purpose notes; the narrative style in older files was left
+untouched.
+
+**Still queued:** the ground-up **mobile UI rebuild**; optional follow-up —
+extend `tests/integration/message-author-fields.test.js` with thread/pins
+author-column assertions (the columns are verified live but not yet
+contract-tested).
+
+### 3.13 Invite codes chosen or rolled short, and the visual rebuild
+
+**Status:** Implemented — Verified (frontend 623/623, backend 333/333, live
+checks after `pm2 restart`).
+
+**Invite codes (operator: "randomly generated based on shortening if not
+added manually"):** the invites service accepted no code from the creator and
+rolled 8 hex chars. Now:
+
+- `services/invites.js` — `create` takes an optional `code`. A chosen code is
+  trimmed/uppercased, validated (`3-24` chars of letters, digits, dashes, no
+  dash at either end), stored as given, and a **collision is a `CONFLICT`**
+  ("that code is already in use") — never a silent second code. With no code
+  given, one is **rolled at 7 characters** from the unambiguous alphabet
+  (`ABCDEFGHJKMNPQRSTUVWXYZ23456789` — no `0/O/1/I/L`), shortener-style.
+- `routes/invites.js` passes `code` from the body. Community creation's join
+  code (`services/servers.js`) also rolls 7 chars from the unambiguous
+  alphabet when the creator did not choose one (manual codes there were
+  already validated: `a-z0-9-`, 3-32).
+- Desktop invites panel (`js/features/community.js`): "New invite" opens a
+  dialog — optional code, max uses, expiry hours — instead of creating blind.
+  Mobile invite sheet (`mobile/js/views/community.js`) gained the same
+  optional code field.
+- New `tests/integration/invite-codes.test.js` (4 assertions): rolled length
+  and alphabet, chosen code stored as given, collision conflict, invalid
+  shapes refused.
+
+**Visual rebuild of both clients (operator chose "visual rebuild of both" —
+logic kept, look and interaction layers rebuilt):**
+
+- Token library (`assets/trycord-assets/tokens/trycord.css` v2.0) — deeper,
+  warmer charcoal steps (dark `#101114` app / `#17181C` panel / `#2B2E36`
+  raised), softer container radii (sm 6, md 10, lg 14, xl 22), hairline
+  borders, faster motion, brighter brand hover (`#FF6A45`) on dark. Ember
+  `#FF4D24`, Manrope, and both themes unchanged as identity.
+- `css/tokens.css` — dark/light palettes re-stepped to the new material;
+  softer, warm-black shadows; hairline `--line`s; ember wash dialled to 18%.
+- `css/components.css` — pill buttons (primary fills bright ember, pressed
+  falls to strong), inputs on `--panel-2` with ember focus ring, menus at
+  radius-lg, dialogs at radius-xl with transparent foot, toasts radius-lg,
+  stronger overlay blur, live-ember switch.
+- `css/shell.css` — composer on raised `--panel-2` at radius-lg with ember
+  focus, pill omni bar, roomier nav rows.
+- Mobile (`mobile/css/mobile.css`) — bottom-tab active state now draws the
+  soft ember pill behind the icon (the desktop rail's mark, thumb-sized).
+- Bundles rebuilt (`scripts/build-css.js`: desktop, mobile, public
+  design-tokens) and cache-bust bumped to `?v=3` in both entry documents.
+
+**Verification:** full suites green (frontend 623, backend 333 — includes the
+new invite-codes battery); live: app 200, health `db: ok`, served HTML
+references `app.css?v=3`, built bundle serves 147684 bytes with the new
+tokens present in all three bundles.
+
+**Still queued:** the ground-up **mobile UI rebuild** decision is superseded
+by this visual rebuild for now; the author-fields test extension remains
+optional.
+
+## 4. Execution instructions for the next session
+
+1. Read this file before continuing.
+2. Inspect the current implementation. Do not assume prior work is unchanged;
+   especially check `git status` and re-read any file before editing.
+3. Identify the highest-priority incomplete workstream from section 2.
+4. Respect the decisions in section 1 and the dependency order.
+5. Implement actual functionality, not a visual stand-in.
+6. Run the relevant tests from section 3.2, plus a live check when a server route
+   or asset changes.
+7. Record the exact commands and results here immediately after a meaningful
+   milestone.
+8. Mark a work item “Verified” only after the implementation and its verification
+   both exist. Otherwise use “Implemented” or “In progress”.
+9. Record blockers, environmental limitations and external decisions explicitly.
+10. Continue until the agreed scope is complete; do not stop after an audit or a
+    roadmap.
+
+### Operational notes for this instance
+
+- The live process is pm2-managed as `trycord-api`, listening on
+  `127.0.0.1:9971`.
+- Its environment comes from `backend/.env`; it currently names
+  `https://api.trycord.dev` as the API and `/app` as the application mount.
+- Restart after server-side changes:
+  `pm2 restart trycord-api --update-env`.
+- Do not use live accounts for verification. Use
+  `backend/tests/helpers/instance.js` to start an isolated instance with its own
+  database and port.
+- `node --test public/tests/` uses `public/tests/index.js`; new public test files
+  must be required there.
+
+---
+
+## 5. Completion reporting
+
+### Completed in this cycle
+
+- Public site sign-in at `/login` with a real instance API flow.
+- Session handoff into the app at its resolved mount, using the application's
+  token key.
+- MFA, existing-session, storage-blocked, error and safe-next behaviour.
+- Signed-in masthead upgrade from “Sign in” to “Open the app”.
+- Public route, metadata, robots and sitemap treatment.
+- Site-door transition for signed-out application session routes while preserving
+  the client-only fallback and avoiding the edge redirect loop.
+- Shared furniture regenerated across all public pages.
+- Targeted backend and full public/frontend regression runs are green.
+- Visual desktop/mobile inspection completed.
+- Documentation record created and verification matrix updated.
+
+### Remaining work
+
+The wider product maturation directive is not complete. Section 3.3 lists the
+workstreams that still need a real audit and implementation. No claim of overall
+completion is made.
+
+### Failed or skipped tests
+
+- None in the executed runs listed above.
+- No frontend browser-driver interaction suite was run because no Selenium,
+  Playwright or WebDriver is installed. The site script was executed in a DOM
+  stand-in; visual composition was checked with Firefox headless screenshots.
+
+### Known limitations
+
+- Local visual verification cannot load the instance name while the configured
+  API is the remote `api.trycord.dev`; the fallback is intentional.
+- The site's responsive screenshot is a composition check, not a full interaction
+  pass. Keyboard-only traversal and screen-reader output need a dedicated
+  accessibility pass in the next workstream.
+- `/app/login` remains available as a fallback by design; the site door is the
+  canonical entry on a unified deployment.
+
+### Architectural decisions recorded
+
+- The public site wins `/login`; the client keeps `/app/login` as a fallback.
+- No server redirect from `/app/login` to `/login` (edge alias loop hazard).
+- Unauthenticated app navigation leaves for root `/login` only on served
+  `http:`/`https:` documents; off-disk stays in-app.
+- Token storage is keyed by API origin; no token in URLs.
+- Site furniture is generated, not hand-edited.
+- Existing brand assets under `frontend/assets/trycord-assets/` remain authoritative;
+  no competing assets were added.
+
+### Deferred items and justification
+
+- Full accessibility/interaction audit of every surface: deferred until the
+  communication and community workstreams are audited, because controls and
+  states are still subject to change.
+- Native/desktop parity pass: deferred until the shared web workflows are
+  verified.
+- Broad visual redesign outside the site sign-in door: intentionally deferred;
+  the directive prioritises functional completeness and the existing design
+  system remains the base.
+
+---
+
+## 4. Workstream records
+
+### 3.14 Mobile ground-zero rebuild, the profile route both ways, and the static-site audit
+
+**Status:** Implemented — Verified (frontend 572/572, backend 333/333, public
+site 65/65, live module-by-module checks against api.trycord.dev after the
+static tree was confirmed to be served from disk).
+
+**Objective:** rebuild the phone as its own experience on the shared platform
+packages with no carryover from the old mobile concept; make `/users/:id` a real
+page in both applications with navigation into it; audit and repair the static
+site including demo-removal leftovers.
+
+**Mobile, from zero.** Every old mobile module was deleted (clipboard,
+components, embeds, encrypted, gestures, manage, person, rail, saved and the
+old views). The new module is `frontend/mobile/js/` — `main.js` (boot + realtime
+handlers for DM_READ and E2EE key-change), `shell.js` (app bar, three doors —
+Chats `/dms`, Places `/communities`, You `/you` —, screen, composer slot,
+connection banner, bell, door pips, document title, heading-first focus),
+`router.js` (registry matchRoute/renderPage, guest/public/MFA guards, community
+slug + legacy + channel resolution, not-found and fault answers), `ui.js`
+(sheet with a real focus trap and restore, confirm, toast, failed, long-press,
+hold, field primitives), `actions.js` (ACTION_MATRIX-compliant channel,
+category and member actions plus management sheets), and views: auth (sign in,
+register with terms acceptance, two-step, forgot, reset, verify-email — all
+bound and raw), chats, places (+ invite), place, convo (full chat: history
+through the shared encrypted module, reactions, threads, uploads, pins via
+realtime, optimistic pending rows, voice room on the shared voiceSession
+engine), alerts, you, person, workspace (files only), time. The phone shares
+the desk's `js/ui/*` primitives, `packages/*` and nothing else; a module
+boundary test enforces exactly that.
+
+**The profile route, both directions.** `frontend/mobile/js/views/person.js`
+answers `/users/:id` as a real page — banner, face, name, relation-aware
+actions — reachable from the chat's app-bar face, the member rows of a place
+and the people surfaces. The desk's "View profile" opens the same address.
+Both applications read one identity.
+
+**Static-site audit (p0).** Findings and repairs:
+
+- The demo route and its API were removed earlier, but `public/demo.html`,
+  `public/js/demo.js` and `tests/demo.test.js` remained, and the shared
+  furniture generator still offered `/demo` in the Product group and the
+  footer of all 32 pages — every one of those links was a 404 on the live
+  site, and the site's own links check was failing. The demo was removed
+  completely: generator entries, page, script, test, and the body copy on
+  the 404, cookies, download, FAQ, features and home pages; the features
+  page's dead `data-demo` mount became the same hand-written product
+  likeness the home hero uses, and its `sample-data.js` include was dropped
+  with nothing left to consume it. The API resolver lost its `startDemo`
+  call, and two comments in `serve-client.js` that named a check script that
+  does not exist now name the links test that does.
+- The account gate (login/register/forgot/reset/verify pages added to the
+  site) had markup but no composition CSS: `site.css` carried no `.login-grid`
+  at all, so the gate pages rendered unstyled and their own gate test failed.
+  The full account-gate composition was written into `css/site.css`,
+  token-only: two-plane grid, sticky promise plane, numbered points, elevated
+  form card, one field shape for every control, focus-visible rings, the
+  terms-acceptance block with a token checkmark, and a one-column layout
+  under 980px.
+
+**Mobile CSS, completed.** The stylesheet is one token-only layer
+(`mobile/css/mobile.css`, bundled with the token library by
+`scripts/build-css.js`). This cycle added the missing rules the modules were
+already stating (`m-send-slot`, `m-toast__text`, `m-auth__title`,
+`m-auth__accept*`, `spinner`, `m-mention`, `m-link`, `m-code`), the
+connection banner with a token-derived `--m-danger-ink` (charcoal on the
+dark palettes' light-red fill, brand white on the light palette's), and
+wired the pieces the rules implied: door pips on the Chats door (live from
+`State.dms`, re-painted on the `dms` and `notifications` store events),
+inline code in message bodies, and optimistic pending rows in the composer.
+Dead rules (`m-face`, `m-select`, `m-screen--narrow`, `m-place__pip`,
+`m-profile__roles`) were removed. The last raw value in the stylesheet
+(`#fff`) is now `--tc-text-on-brand`.
+
+**Verification.** Frontend `node --test "tests/**/*.test.js"` 572/572;
+backend `node --test tests/integration/` 333/333; public site
+`node tests/index.js` 65/65 and `build-site.mjs --check` clean. Live:
+every mobile module and the bundle return 200 and match the working tree
+byte-for-byte; `/users/:id` and `/login` resolve through the SPA entry;
+`/demo` and `/api/demo` are gone; `/login` and `/docs` serve the site's own
+pages.
+
+**Known issues.** The user-visible "A background request failed." toast was a
+half-written module served inside the 60-second static TTL while the tree was
+being edited; the entry document is `no-store`, so a fresh load heals it.
+`refreshChrome` is additionally guarded against a non-array notifications
+feed.
+
+**Outstanding work.** No browser-driver interaction pass was run for the new
+phone (no Playwright/Selenium installed); the live checks were module
+resolution, route and hash verification. A screen-reader pass over the new
+sheet focus trap and the account-gate composition is the next accessibility
+step.
+
+### 3.15 The phone's shell laid out as a phone: one column, a header, a composer
+
+**Status:** Implemented — Verified (frontend 572/572; browser sweep 258 pages
+at 1280/390/320 with no faults; a 48-check driven pass over the conversation).
+
+**Objective.** The conversation screen laid itself out sideways: the shell was
+a one-column grid whose unnamed children were placed by the auto-placement
+algorithm into implicit columns beside the content, so the message list was
+squeezed into 273 of a 390-pixel phone and the composer and the doors sat off
+the right-hand edge of the screen, with the document scrolling sideways across
+all of it. Make the phone occupy the viewport the way a phone does — header at
+the top, the words beneath it, the composer at the bottom, all three sharing
+one set of horizontal bounds — without touching the desk.
+
+**Root cause, measured in a real browser (Chromium over the debugging
+protocol, `scripts/browser-harness.mjs`).** Three separate faults, all in the
+shell's grid:
+
+1. *Unnamed children of the grid.* `.m-chrome` declared areas `bar`, `view`,
+   `tabs`; the connection banner and the composer slot had no area, and
+   `m-chrome--bare` dropped the `tabs` area while the doors row still named
+   it. The sparse auto-placement algorithm walks along a row before it wraps,
+   so each of those children was given an implicit column of its own beside
+   the content — measured as `grid-template-columns: 273px 130px 316px`, the
+   composer at x=404 on a 390-pixel viewport, and a 720-pixel document that
+   the mobile browser shrank to fit.
+2. *An auto-sized column.* The single column was left to size itself, so it
+   took the widest thing any row could ask for. The app bar's row of fixed
+   44-pixel controls plus the longest word of the title asked for 347 pixels,
+   which grew the shell past a 320-pixel viewport and pushed the page sideways
+   by 28 pixels (measured: hiding the bar, or giving it `min-width: 0`, brings
+   the track to exactly 320).
+3. *`raw` was never applied.* `paintScreen` toggled `m-chrome--raw` on the
+   shell's root, and toggled it to `false` whatever the screen asked for, so
+   every gate screen was painted with the shell's bar sitting over it.
+
+**The correction.** Every child of the shell's grid is named in both of the
+chrome's modes (`banner`, `bar`, `view`, `tabs` normally; `banner`, `bar`,
+`view`, `send` for a full-bleed screen), the column is `minmax(0, 1fr)` — the
+width the shell is given and nothing else — and the bar takes the width it is
+given (`min-width: 0`) with a title that wraps. The doors are hidden by the
+chrome's mode in the stylesheet rather than by the painter's inline style, and
+`raw` now hides the bar, the note and the doors so a gate's node stands alone.
+The composer is a row of that grid, so it is pinned by layout rather than by
+`position: sticky`, and it carries the safe-area insets the doors used to
+carry. The shell's height is `calc(100dvh - var(--m-keyboard, 0px))`, with the
+covered height kept by a `visualViewport` watcher in `shell.js` — the viewport
+units describe the screen, not the part of it a person can see, so the
+composer rides up with the keyboard instead of disappearing behind it.
+
+**Two defects the repair uncovered, both fixed.** The conversation scrolled
+`.m-convo__list`, which is not the scroller — the screen is — so a room with a
+history opened at its oldest word; the view now scrolls the screen it sits in
+(and only when the reader is already at the newest word). And the phone read
+`State.notifications` as a list where the store keeps a page (`{items,
+unreadCount, …}`), which threw on the alerts screen and left the bell's count
+permanently at zero; both readers now read the page, the way the desk does.
+
+**Scoped to the phone.** The desk's shell, its conversation layout and its
+composer are untouched: the desk has its own stylesheet, its own entry and its
+own shell, and the phone's rules live in `mobile/css/mobile.css` only. The
+renderer table lost the six desk-only pages it had wrongly bound (discover,
+status, search, collections, federation, instances) and their half-written
+views were deleted — the registry's `DESK_ONLY` gate is what the phone answers
+against, and a phone that binds a console is a phone that answers a page the
+product says is the desk's.
+
+**Verification.** Frontend `node --test "tests/**/*.test.js"` 572/572.
+`node scripts/browser-sweep.mjs --mobile-widths 390,320 --widths 1280`: 258
+pages, both shells, no faults — the pass found and this cycle fixed the
+composer's 42-pixel controls, the filter chips' 29-pixel height and the
+320-pixel overflow on the way. A driven pass (48 checks, all passing) covers
+the conversation end to end at 390×844: one column, no sideways scroll, header
+at the top, the composer full-width at the bottom inside the viewport, the
+doors giving way to it, history opening at the newest word, sending, a word
+that arrives over the gateway painted without a reload, scrolling back through
+the history, the attach sheet inside the viewport, a file and a picture chosen
+through the pickers and travelling with the word, a long-press menu and a
+thread inside the viewport, a rotation to 844×390, the keyboard in both
+orientations, the voice room, and returning to the conversation afterwards —
+with no page errors across the run.
+
+**Known issues.** The phone harness document (`scripts/browser-harness.mjs`)
+did not copy the desk's `js/` tree, which the phone module legitimately shares
+(`js/ui/primitives.js`, `js/ui/encrypted.js`), so the phone pass of the sweep
+was measuring a crash screen instead of the application; the copy is there
+now. When a keyboard leaves less room than the shell's chrome needs — a
+keyboard taller than about 250 pixels on a 390-pixel-tall viewport — the
+message list collapses to nothing and the bar is pushed above the visible
+area; the composer remains the last row. A screen-reader pass over the sheet
+focus trap remains outstanding.
+
+### 3.16 The missing routes: a two-way audit of the API surface, and the reaction wire
+
+**Objective.** The reader asked for the API routes to be finished: every call
+the front ends make must be answered by the backend, and every backend
+capability a reader needs must have a surface. The work is an audit in both
+directions, then repairs, then verification.
+
+**The audit.** `/tmp/opencode/audit-routes2.mjs` extracts the backend surface
+(569 routes: `router.*` across `backend/src/routes`, the `app.*` routes in
+`server.js`, and the developer router's `{ method, path }` definitions table)
+and the front-end call sites (517: `request(...)`/`xhrUpload(...)` with an
+expression-aware path reader that resolves same-file string constants, split
+literals, template placeholders, and in-file passthrough helpers). It strips
+query strings and compares both directions with parameter normalisation.
+
+**Confirmed gaps (frontend calls with no backend route):**
+1. `POST /api/dms/:id/messages/:messageId/reactions` and
+   `DELETE /api/dms/:id/messages/:messageId/reactions/:emoji` — the front
+   ends call `Api.reactDm`/`Api.unreactDm` (mobile `convo.js`, desk
+   `features/dms.js`) and the backend has nothing. Deeper: the `reactions`
+   table carries a foreign key to the channel `messages` table, so DM
+   reactions need their own `dm_reactions` table; `services/dms/history.js`
+   attaches no reaction summaries at all; no realtime event exists.
+2. `GET/POST /api/v1/communities/:serverId/applications/:applicationId/gateway(-ticket)`
+   — the desk developer console (`features/developer.js:71-72`) calls the
+   communities-scoped shape every sibling application route uses; the backend
+   serves only the bare `/api/v1/applications/:id/gateway` shape, which is
+   application-token auth (`requireApp`), so the console's buttons 404.
+
+**False alarms the audit surfaced and cleared** (all called, no work needed):
+threads and avatar/banner uploads (ternary paths), workspace (`root(serverId)`
+helper), extensions (`ROOT` const + `json` helper), e2ee (`json` helper), the
+developer keys/applications console (definitions table), theme import (split
+literal), channel/DM attachment uploads (`xhrUpload` takes the path first).
+
+**Backend routes no web client calls — disposition.** Server-to-server
+(continuum inbound, federation-reports inbound, relay), the external bot API,
+`/api/health`, ops endpoints (quick-setup, database backup) are correctly
+frontend-less. Push devices (`/api/me/push-devices`) is a registry the
+instance's own docs call "not a delivery mechanism" — feature-flagged off,
+no transport shipped; building a service-worker UI against it would be a
+facade that can only answer `FEATURE_DISABLED`. Documented here, deliberately
+not built.
+
+**A third defect found on the way.** The backend broadcasts channel events
+with snake_case keys (`channel_id`), and the desk handles both spellings
+(`community.js:320` uses `event.channel_id || event.channelId`), but the
+phone's `convo.js` filters on `frame.channelId` only — so MESSAGE, UPDATED,
+DELETED, EMBEDS (and reactions once they exist) are dropped on the phone and
+a channel only updates on a refetch. The phone will accept both spellings.
+
+**Plan.** (1) `dm_reactions` table mirroring `reactions` with its foreign key
+to `dm_messages`; (2) `services/reactions.js` gains a scope (`channel`
+default, `dm`) across `add`/`remove`/`summary`; (3) DM history attaches
+summaries; (4) `dm:message_reaction` event; (5) the two DM routes with
+membership + DM-restriction gates, broadcasting to the conversation's
+members; (6) the two communities-scoped gateway definitions (`community:
+'manage'`, application-in-server check via `bots.getApp`); (7) front ends:
+the event name in `packages/realtime.js`, the desk DM handler in
+`features/dms.js`, the phone's reaction handlers and the snake/camel fix in
+`views/convo.js`; (8) an integration test for DM reactions; (9) full suites
+plus a browser pass; (10) this record kept current as the work proceeds.
+
+**Where §3.16 stands (mid-implementation snapshot).** Backend done and
+verified: `dm_reactions` table + index, `services/reactions.js` scoped
+(`channel` default unchanged for every existing caller), DM history carries
+summaries, `dm:message_reaction` event, the two DM routes (membership +
+DM-restriction gates, summary broadcast), the two communities-scoped gateway
+definitions (`community: 'manage'`, application-in-server check). Front end
+done: the event in `packages/realtime.js`, the desk DM handler in
+`features/dms.js`, the phone's DM/channel reaction handlers plus the
+snake/camel frame fix and the refetch-per-reaction replaced by the response
+summary in `views/convo.js`. Tests: `tests/integration/dm-reactions.test.js`
+10/10; `tests/developer/gateway.test.js` 14/14 (four new checks); backend
+suite 976/978 where the two failures are the pre-existing dashboard CORS
+check (`tests/dashboard/separate.test.js` — reproduced on a clean tree, not
+from this work); frontend suite 572/572. Still owed from §3.16 before the
+push: a browser pass over the phone conversation (reactions live), the desk
+console gateway dialog, and the sweep.
+
+**New request folded into this task: custom emojis** — communities upload
+their own emoji images; members use them in messages and reactions through a
+`:name:` short code; both shells render them as pictures. Design below as
+the work proceeds.
+
+**Custom emojis — the backend, done and verified.** `emojis` table after
+`server_media` (FK order: MySQL checks the referenced table), `idx_emojis_server`,
+kind `'emoji'` in COMMUNITY_MEDIA_KINDS so the picture rides the icon/banner
+pipeline (`storeServerMedia` sniffs the bytes, `GET /api/servers/media/:id`
+serves it). New `services/emojis.js` (name `^[a-z0-9_]{2,30}$` lowercased, 256 KB
+cap, UNIQUE(server_id,name) with the loser's picture removed on the name race,
+removal deletes the media row+object). New `routes/emojis.js` mounted at
+`/api/servers/:serverId/emojis`: GET member-readable, POST/DELETE
+`requirePerm('MANAGE_SERVER')` with `singleFile`. `PAYLOAD_TOO_LARGE` added to
+the Codes map (413) so the service's tighter cap does not 500. `validEmoji` in
+`services/reactions.js` now reads a colon-delimited string strictly as a
+`:name:` short code (2–30 chars, lowercased on store) — a malformed code is
+refused rather than waved through as a unicode feeling, and the whole code
+fits VARCHAR(32). Tests: `tests/integration/emojis.test.js` 16/16 (CRUD, name
+rules, CONFLICT on duplicate, sniffer refusal, 413 cap, member/stranger gates,
+media serving, removal takes the picture, shortcodes as feelings in channels
+and DMs, malformed codes refused). Next: front ends (api.js, store.js, desk
+chat+settings, mobile convo), CSS, suites, browser pass.
+
+**Custom emojis — the front ends, done.** `packages/api.js` gained the three
+emoji calls (`serverEmojis`, `uploadServerEmoji`, `deleteServerEmoji`);
+`packages/store.js` caches a community's emoji map on `refreshServerEmojis`
+and `emojiOf` answers the picture URL for a short code. The desk composer
+offers a picture picker under the feeling button (upload goes through the
+same POST), the desk message scanner renders `:name:` as `.msg-emoji` when
+`emojiOf` knows the name and leaves unknown codes as typed words, and
+community settings gained the emoji management page (`features/communitySettings/emojis.js`,
+bound as `'community.settings.emojis'` in `features/index.js` — a renderer
+that existed with no route binding). The phone renders `.m-msg__emoji` in
+`views/convo.js`. CSS rules for `.msg-emoji`, `.settings-emoji-thumb`,
+`.emoji-upload` (features.css) and `.m-msg__emoji` (mobile.css); bundles
+rebuilt with `node scripts/build-css.js` (app.css 149383 bytes). Frontend
+suite 572/572.
+
+**Report function restored across the platform** (user request: "report
+community, report message, report user, report image"). Backend: the
+attachment snapshot in `services/trustsafety.js` was rewritten — the old
+query selected `m.server_id` from a table without that column, so *every*
+attachment report would have failed server-side; the new query LEFT JOINs
+both `messages`/`channels` (community pictures) and `dm_messages` (pictures
+in conversations), refuses an upload nobody adopted (visible to nobody but
+its uploader), and gates a conversation picture on `dm_members`. A
+conversation attachment now carries `serverId: null`, so its case is
+platform-scoped. Front ends, desk: `attachmentMenuItems` gained a report
+entry ("Report image" / "Report the file") fed by the message and chat
+config it hangs from — offered only when the reader is not the author and
+the row is not pending; the community-report gate in `shell/context.js`
+was fixed from a nonexistent `server.ownerId` to the real `server.is_owner`
+(so owners no longer see the report entry on their own community). Front
+ends, phone: `attachmentNode` in `views/convo.js` gained a long-press menu
+(open / copy address / report), the person page's Report button now exists
+(the import was dead), and the Places door's card menu gained "Report this
+place", owner-excluded by the same `is_owner` field; message report was
+already wired. Tests: new `tests/integration/attachment-reports.test.js`
+7/7 — channel attachment report by a member, snapshot frozen with
+`filename`/`mime`/`message_author_id`, conversation attachment report by
+the other member, strangers refused on both, unadopted upload refused,
+bogus id refused.
+
+**CORS delegate repaired.** `corsDelegate` in `src/origins.js` called the
+policy's origin function and passed its boolean straight to cors's
+*options* callback; the assign that builds per-request options swallowed a
+boolean and read it as "no origin configured" — cors's wildcard. Result:
+`Access-Control-Allow-Origin: *` to every origin, allowed or refused. The
+delegate now hands the policy's origin function through inside the options
+object, so cors itself asks it per request: an allowed origin is reflected,
+a refused origin gets no CORS header at all.
+`tests/dashboard/separate.test.js` 23/23.
+
+**Suite status after this task.** Backend 1001/1001 (was 992/994 with the
+two CORS failures; the count grew by the new tests). Frontend 572/572.
+Public site: `node --test public/tests/` 76/82 — the six failures
+(auth-pages link-backs, legal-acceptance focus, recovery/reset/verification
+paths) live in the uncommitted `public/tests/auth-pages.test.js` and
+`login.test.js` written by the earlier public-site session; the pages they
+read are untouched by this task, so these are pre-existing and out of scope
+here. Live instance restarted (`pm2 restart trycord-api --update-env`);
+served modules verified to carry the four report entries; `/api/reports`
+answers AUTH_REQUIRED without a token. Still owed from §3.16: a browser
+pass over the phone conversation (reactions live), the desk console gateway
+dialog, and the sweep.
+
+**Mobile renderers for every missing page (in progress).** Request: add phone
+renderers for every page the desk answers and the phone faults on. Audit: 100
+registry pages, 50 have no mobile renderer (the DESK_ONLY list in
+renderers.test.js had drifted — admin.* and community.workspace.* already have
+phone answers; settings.*, community.settings.*, community.roles/invites/
+categories/channelPins/new/onboarding, developer.*/applications.*, federation,
+status, instances, discover, search, collections, extensions, menu,
+federated.community, support, legal do not). Contract confirmed: a renderer
+returns { node, onMount } and a page without one faults with "No renderer for
+page", so /settings on the phone currently shows a fault box. Grounding pass:
+every desk module for the missing pages read, API surface extracted
+(sessions/2FA/change-password/privacy/wellbeing/e2ee-devices/emojis/roles/
+invites/categories/pins/members/moderation/webhooks/analytics/onboarding/
+continuum/instances/extensions/v1-keys...).
+
+- STEP 1 done: `mobile/js/views/kit.js` — the shared phone-console pieces the
+  instance console proved out (row, cardOf, fact, wordsSheet, formSheet,
+  decide, isOperator/refusal gate, items/when/statusWord, consoleScreen with
+  fault+retry), so every console speaks one grammar.
+- STEP 2 done: `mobile/js/views/settings.js` — the account studio, all nine
+  addresses (settings index, security: sessions + revoke, 2FA enable/disable/
+  recovery codes, password change, deletion request; privacy: reach scopes,
+  blocked list, my reports, data export; notifications: dnd, quiet hours,
+  muted channels; encryption: e2ee device list + revoke; appearance: themes +
+  reduced motion + phone prefs reset; language: localisation preference;
+  backend: instance facts; updates: build info). Real API calls throughout;
+  no stubs.
+- STEP 3 done: `mobile/js/views/placetools.js` — community.roles (list,
+  create/edit with permission checklist, delete, reorder), community.invites
+  (list, create, delete; gate MANAGE_SERVER), community.categories (list,
+  create, delete; gate MANAGE_CHANNELS), community.channelPins (list +
+  unpin), community.new (create form), community.onboarding (preview +
+  answers through /onboarding/preview|me|answers), federated.community
+  (join/leave + relayed messages through the Continuum API).
+
+---
+
+## 2026-11-15 — P0 fixes, portal unblocked, account email
+
+### Developer portal module graph (P0 — fixed)
+`A required file failed to load …/applications/js/entry.js` was not a missing
+file: the portal's own modules used the wrong relative import depth, the home
+renderer lacked the `State` import, the router used a named import for a default
+export, the section functions were not exported, and a duplicate portal registry
+used `/portal/*` routes that never matched the `/applications/*` mount.
+
+- `frontend/portal/js/router.js` rewritten to use the shared registry
+  (`../../packages/registry.js`) and the developer renderers
+  (`../../js/features/developer.js`), with the shared `bind`/`matchRoute`.
+- Dead `frontend/portal/js/main.js` and `frontend/portal/packages/registry.js`
+  removed.
+- `frontend/js/features/developer.js`: `wantedSection` now maps `applications.*`
+  page ids to their sections, the tab base follows the page
+  (`/applications` vs `/developer`), and the portal cards use `navigate` rather
+  than `replaceAddress`.
+- `frontend/js/features/index.js`: `applications.dashboard` binds to
+  `renderDeveloper` so the dashboard section actually shows.
+- New `frontend/tests/portal.test.js` (5 tests).
+
+### Mobile login (P0 — fixed)
+The phone auth screens called `loadSession()` after login / 2FA / register but
+never stored the returned bearer token. The token was minted and then dropped, so
+a session could never persist.
+- `frontend/mobile/js/views/auth.js`: `applyToken(out.token, out.user)` before
+  `loadSession()` in the sign-in and two-step flows; register now stores the
+  token when one is returned and falls back to the login screen when it is not.
+
+### Community settings — obsolete application management removed (P0)
+Community settings keeps webhooks and no longer manages applications.
+- `frontend/js/features/communitySettings/integrations.js`: the Applications card,
+  its dialogs and the `apps` state are gone; the header comment reflects the new
+  scope.
+- The two obsolete community app-management tests were removed from
+  `frontend/tests/community-settings/secrets.test.js`.
+
+### Continuum instance delete (P0)
+The backend already exposed `DELETE /api/continuum/instances/:id`; the frontend
+client and admin UI did not.
+- `frontend/packages/api.js`: `continuumRemoveInstance`.
+- `frontend/js/features/adminInfra.js`: a confirm + delete action on the Continuum
+  peers card.
+
+### Application scope persistence (P0 — fixed)
+`backend/src/services/developer/bots.js` `setCredential` destructured `scopes` and
+immediately ran `normaliseScopes(scopes)`, which turns `undefined` into `[]`, then
+unconditionally wrote it. Any update that omitted the scope array wiped the grant.
+- An omitted `scopes` now preserves the existing grant; an explicit array
+  (including `[]`) is an intentional update; the rate limit stays independent.
+
+### Account settings — email (P1)
+The Email card existed but was read-only.
+- `frontend/js/features/settingsAccount.js`: added `emailChangeDialog` (password
+  confirmed, new address) and "Add email" / "Change email" actions wired to
+  `verifyEmailResend` / `changeEmail`.
+
+### Verified
+- Frontend suite: 577/577 pass.
+- Backend developer + continuum + federation sub-suites pass.
+- API contract check: 109 calls against 577 routes.
+- All edited files pass `node --check`.
+- STEP 4 done: all 50 previously missing phone renderers are now bound —
+  settings (9), community tools (7), community settings studio (14),
+  developer/federation/status/instances consoles (12), and the finder/public
+  documents through `views/misc.js` (8). DESK_ONLY in renderers.test.js is
+  empty: every one of the 100 registry pages has a phone renderer. Frontend
+  suite 577/577. Work tree committed and pushed at the operator's request.

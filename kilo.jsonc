@@ -1,0 +1,51 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "default_agent": "code",
+  "permissions": {
+    "bash": "allow",
+    "read": "allow",
+    "edit": "allow",
+    "write": "allow",
+    "glob": "allow",
+    "grep": "allow",
+    "task": "allow",
+    "webfetch": "allow",
+    "websearch": "allow",
+    "kilo_memory_recall": "allow",
+    "kilo_memory_save": "allow",
+    "kilo_memory_recall": "allow",
+    "kilo_memory_save": "allow",
+    "kilo_local_recall": "allow",
+    "board_post": "allow",
+    "board_read": "allow",
+    "board_post": "allow",
+    "board_read": "allow",
+    "schedule_wakeup": "allow",
+    "cron_create": "allow",
+    "cancel_wakeup": "allow",
+    "cancel_wakeup": "allow",
+    "cron_create": "allow",
+    "cron_delete": "allow",
+    "cron_list": "allow",
+    "link_pr": "allow",
+    "plan_exit": "allow",
+    "question": "allow",
+    "suggest": "allow",
+    "skill": "allow",
+    "*": "allow"
+  },
+  "indexing": {
+    "enabled": true,
+    "provider": "ollama",
+    "ollama": {
+      "baseURL": "http://127.0.0.1:11434"
+    },
+    "model": "nomic-embed-text-v2-moe:latest"
+  },
+  "commands": {
+    "path": ".kilo/commands"
+  },
+  "agents": {
+    "path": ".kilo/agents"
+  }
+}
