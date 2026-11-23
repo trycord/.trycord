@@ -1588,3 +1588,12 @@ instance reports). Static site received the last visual lead: all classes the
 pages use are now ruled, the missing section/floater/band/stack classes were
 added, and the decorative floaters were removed at the operator's request.
 Public suite 82/82. Tagged `v7.2.0-rc1`.
+
+**Public pages rebuilt from zero.** Only the routes, the shared masthead/footer
+framework and the live JS hooks were kept. Every informational page was
+rewritten with plain, specific copy using the shared token layer; login and
+register lost their large inline raw-colour style blocks and now draw from
+design-tokens.css like every other page. Legal text was left intact as
+instructed. Shared furniture and the API resolver script were restored across
+all 31 pages by the existing build script. Public suite 82/82; frontend 578/578.
+Version is 1.0.0-rc1, tagged v1.0.0-rc1.
