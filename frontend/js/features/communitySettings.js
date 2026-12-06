@@ -36,6 +36,7 @@ import {
 } from '../community/manage.js';
 import { overviewSection } from './communitySettings/overview.js';
 import { moderationSection } from './communitySettings/moderation.js';
+import { memorySection } from './communitySettings/memory.js';
 import { rulesSection } from './communitySettings/rules.js';
 import { integrationsSection } from './communitySettings/integrations.js';
 import { voiceSection } from './communitySettings/voice.js';
@@ -427,6 +428,7 @@ export function communitySettingsSections() {
     ['roles', rolesSection],
     ['invites', invitesSection],
     ['moderation', moderationSection],
+    ['memory', memorySection],
     ['rules', rulesSection],
     ['voice', voiceSection],
     ['onboarding', onboardingSection],

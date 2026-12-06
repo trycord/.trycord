@@ -105,7 +105,11 @@ const measure = `
 
   // The landmarks a screen reader navigates by.
   var landmarks = {
-    banner: document.querySelectorAll('header, [role="banner"]').length,
+    // A header nested in main/article/section is a section heading, not a
+    // second banner landmark. Only the masthead is the page's banner.
+    banner: [...document.querySelectorAll('header, [role="banner"]')].filter(function (n) {
+      return !n.closest('main, article, section, aside, nav');
+    }).length,
     main: document.querySelectorAll('main, [role="main"]').length,
     contentinfo: document.querySelectorAll('footer, [role="contentinfo"]').length,
     nav: document.querySelectorAll('nav, [role="navigation"]').length,
@@ -136,6 +140,10 @@ const measure = `
     if (node.children.length) continue;
     var style = getComputedStyle(node);
     if (style.display === 'none' || style.visibility === 'hidden') continue;
+    // A visually-hidden heading gives screen readers a section name; its
+    // words are clipped on purpose and are not text the reader is losing.
+    if (style.clip && style.clip !== 'auto') continue;
+    if (style.clipPath && style.clipPath !== 'none') continue;
     if (style.overflow !== 'hidden' && style.overflowX !== 'hidden') continue;
     if (node.clientWidth <= 0) continue;
     if (node.scrollWidth <= node.clientWidth + 2) continue;
@@ -153,7 +161,8 @@ const measure = `
     var style = getComputedStyle(node);
     if (style.display === 'none' || style.visibility === 'hidden') continue;
     if (node.closest('[hidden]')) continue;
-    var rect = node.getBoundingClientRect();
+    // A checkbox is pressed through its label; the label is the target.
+    var rect = (node.closest('label') || node).getBoundingClientRect();
     if (!rect.width || !rect.height) continue;
     if (rect.height + 1 < MIN_TARGET && node.tagName !== 'A') {
       problems.push('a ' + node.tagName.toLowerCase() + ' is ' + Math.round(rect.height)

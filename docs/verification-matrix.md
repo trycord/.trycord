@@ -16,7 +16,7 @@ column on the right says which test does it.
 ```
 cd backend && npm test                    # everything
 cd ../frontend && npm test                # the client
-cd ../public && node --test "tests/**/*.test.js"   # the public website
+cd ../public && node tests/index.js               # the public website
 cd ../sdk/trycord-botjs && npm test        # the SDK
 cd ../frontend && npm run sweep            # every route of the application, in a browser
 cd ../frontend && npm run check:site       # every page of the public site, in a browser
@@ -91,7 +91,7 @@ separate databases and separate keys, not against a mock.
 | Public pages | `/legal/:doc`, `/support` | `features/documents.js` | `public/tests/legal.test.js` — the operator placeholders are never invented |
 | Public status | `/status` | `public/js/status.js`, `public/js/incidents.js` | `public/tests/status.test.js` and `public/tests/incidents.test.js` — the probes use the resolved API address, and the timeline shows only what was written |
 | Community directory | `/communities` | `public/js/communities.js` | `public/tests/directory.test.js` — the icons resolve against the API, not the site |
-| The demo | `/demo` | `public/js/demo.js` | `public/tests/demo.test.js` — the page says which half is live and which is sample data |
+| Site sign-in | `/login` | `public/js/login.js` | `public/tests/login.test.js` — the site door, token handoff, MFA, safe `next`; `backend/tests/integration/site-login.test.js` against a real instance |
 
 ## The subsystems that are not screens
 

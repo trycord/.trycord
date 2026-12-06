@@ -94,7 +94,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ### 3. Initialize and start the server
 
 ```bash
-npm run seed
+npm run migrate
 npm start
 ```
 

@@ -14,8 +14,16 @@
   grid-template-columns: var(--rail-w) var(--context-w) minmax(0, 1fr);
   min-height: 0;
 }
-.ws[data-nav="collapsed"] { --context-w: 0px; }
+/* A hidden context column must not leave its track behind, or the stage
+ * sits in the narrow column and the rest of the desk is blank. The shell
+ * writes --context-w in one place (applyLayoutWidths); this mirrors it for
+ * robustness and is no longer an !important fight. */
+.ws[data-nav="collapsed"], .ws[data-nav="hidden"],
+.ws[data-context="closed"] { --context-w: 0px; }
 .ws[data-context="closed"] .context { display: none; }
+.rail { grid-column: 1; }
+.context { grid-column: 2; }
+.stage { grid-column: 3; }
 
 /* --- command strip ---------------------------------------------------------- */
 
@@ -195,6 +203,7 @@
 /* One line where the navigation column stops being a column. */
 @media (max-width: 860px) {
   .shell-body { grid-template-columns: 56px minmax(0, 1fr); }
+  .stage { grid-column: 2; }
   .ws .context { position: fixed; top: 52px; left: 56px; bottom: 0; z-index: 22; width: min(320px, 86vw);
     box-shadow: var(--shadow-3); display: none; }
   .ws[data-context="open"] .context { display: grid; }

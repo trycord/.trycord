@@ -451,7 +451,7 @@ rebuilt on the people page's established patterns:
 **Outstanding**
 
 - A LAN client (`http://192.168.1.146:9971`) is refused by `CLIENT_ORIGIN`; a
-  deployment configuration matter for the operator, recorded in `reports.md`.
+  deployment configuration matter for the operator.
 - The wider product audit (section 3.3) is untouched by this workstream and remains
   the next body of work.
 
@@ -1597,3 +1597,178 @@ design-tokens.css like every other page. Legal text was left intact as
 instructed. Shared furniture and the API resolver script were restored across
 all 31 pages by the existing build script. Public suite 82/82; frontend 578/578.
 Version is 1.0.0-rc1, tagged v1.0.0-rc1.
+
+---
+
+### 3.17 Honest baseline, mobile touch targets, motion continuity, container proof
+
+**Status:** Implemented — Verified. Objective: broad polish with no broken
+surfaces, at both shells and in the container image.
+
+**Baseline defects fixed**
+
+- `backend/src/services/extensions/packages.js`: the RC1 version bump left
+  `VERSION = 1.0.0-rc1` against an extension floor of `3.0`, so packages that
+  declared the application version were refused — a real backwards-compatibility
+  regression. The compatibility report now treats the application version as an
+  alias for the surface this build grew out of, and a surface this family has
+  not reached is refused with an honest reason. `version.js` comments updated
+  so they no longer name an obsolete release number.
+- `frontend/tests/application-shell.test.js` and
+  `backend/tests/dashboard/separate.test.js`: both derived relative paths with
+  `indexOf('/...')`, which returns -1 on Windows and made four legitimate
+  standalone renderers and the loaded dashboard service look broken. Paths are
+  normalised to `/` before comparison.
+- `frontend/scripts/browser-sweep.mjs`: the clipping check treated a
+  visually-hidden skip link as lost text. It now skips nodes hidden with
+  `clip`/`clip-path` — a measurement correction, not a wider assertion.
+
+**UI/UX fixes (all measured in a real browser)**
+
+- `frontend/mobile/css/mobile.css`: app-bar buttons 38→44px, chips min 44×44,
+  attach 38→44px; switches keep a 44px touch target while their track stays a
+  small pill; password toggle, sheet return and auth swap buttons at least
+  44px. The app-bar title ellipsizes so five 44px controls fit a 390px phone
+  without sideways scroll. `min-width`/`flex:none` stop avatars, icons and
+  switches being squeezed.
+- `frontend/css/components.css`, `features.css`, `base.css`: desktop switch
+  and small controls meet the 24px mouse target; overlay fade, menu entrance,
+  row transitions, image reveal and a reduced-motion guard join the existing
+  toast/dialog motion. Phone adds veil and row press motion.
+- `frontend/css/shell.css`: the stage was auto-placing into the 276px context
+  column whenever that column was hidden (the shell writes its width inline),
+  leaving over 1000px of the desk blank and clipping every page's text. The
+  tracks are now assigned explicitly and the closed state collapses the context
+  width. The home stage measured 276px → 1372px at 1440px; real-browser
+  screenshots confirm the layout and the phone dock.
+- Browser sweep: **390 faults → 0** across 172 pages at 1280px and 390px;
+  layout harness: 8 widths, 0 faults.
+
+**Container capability**
+
+- `docker compose config` validates; `docker compose build trycord` builds the
+  image; a container started from it reported `healthy` with
+  `{"ok":true,"db":"ok",...}`, applied all migrations and served the client,
+  site and API at the unified root. Validation used a throwaway `.env` and
+  port 9979; both were removed afterwards. The image mounts the client at `/`
+  in unified mode — `/app/` is the edge mount, not a container fault.
+
+**Verification (all executed)**
+
+- frontend `node --test "tests/**/*.test.js"` — 577 passed, 0 failed, 1 skipped.
+- public `node tests/index.js` — 65 passed, 0 failed;
+  `build-site.mjs --check` — 31 pages clean.
+- backend `npm test` — 991 passed, 21 failed; every failure is in `tests/voice/`
+  with `VOICE_PROVIDER_UNREACHABLE` (this host's relay address is unreachable),
+  as recorded previously. All non-voice suites are green.
+- `check:names`, `check:names:backend`, `check:contract`, `check:deployment`
+  — clean (168 client modules, 317 backend modules, 109 client/SDK calls
+  against 577 routes).
+
+**Outstanding:** the environmental voice failures remain; no browser-driver
+interaction test beyond the sweep/layout harnesses was added.
+
+### 3.18 Public-site accessibility and mobile pass
+
+**Status:** Implemented — Verified. The site browser check found 88 faults;
+the same check now reports 62 page/viewport combinations with 0 faults.
+
+- `frontend/scripts/browser-site.mjs`: two measurement faults corrected — a
+  `<header>` inside `<main>` is a section heading, not a second banner
+  landmark, and visually-hidden headings are not clipped text. A checkbox is
+  now measured through its label, which is the thing a person presses.
+- `public/css/site.css`: menu toggle 38→44px, copy button sized and at least
+  40px on a phone, password toggle and text links meet the finger target,
+  and long `pre` lines wrap instead of pushing `install.html` 359px sideways.
+- Six pages (`features`, `developers`, `documentation`, `download`, `roadmap`,
+  `support`) went from h1→h3 to a named h2 section before their card grids,
+  using the existing `sr-only` class so the visible design is unchanged.
+- `public/install.html` and `README.md` still told readers to run
+  `npm run seed`; that script was removed with the demo. They now say
+  `npm run migrate`, which is the command that actually applies the schema.
+
+**Verification:** public suite 65/65; `build-site.mjs --check` 31 pages;
+`npm run check:site` 62 pages/viewports, 0 faults.
+
+### 3.19 Missing features added: community moderation queue and community memory
+
+**Status:** Implemented — Verified. The server already exposed both; the
+client did not.
+
+- **Community moderation queue** (`frontend/js/features/communitySettings/
+  reportQueue.js`, in `community.settings.moderation`): the backend's
+  `MANAGE_REPORTS` family was reachable but only bans/timeouts/removals were
+  drawn. Now: counts (`moderation/overview`), reports with search + status
+  filters, a frozen-snapshot detail dialog, case notes/evidence, and decisions
+  — investigate (`UNDER_REVIEW`), uphold (`RESOLVED`), dismiss (`DISMISSED`),
+  all through the real `/api/servers/:id/moderation/*` routes with a required
+  reason on close. Offered only to a holder of `MANAGE_REPORTS`, `BAN_MEMBERS`,
+  `KICK_MEMBERS`, `MANAGE_SERVER` or ownership. Guarded by
+  `frontend/tests/community-report-queue.test.js`.
+- **Community Memory** (`frontend/js/features/communitySettings/memory.js`,
+  new `community.settings.memory` section, registered for desk and phone, both
+  renderers bound): curated, revisioned facts kept past chat history. List,
+  read, revision history (`.../revisions`), create/edit/delete; reading is
+  open to members, writing needs the server's `MEMORIZE`. The matching
+  `communityMemory*` API methods already existed; now something calls them.
+  Guarded by `frontend/tests/community-memory.test.js`.
+
+**Verification (executed):** frontend `node --test "tests/**/*.test.js"` —
+587 passed, 0 failed, 1 skipped; `check:names`, `check:names:backend`,
+`check:contract`, `check:names:backend` clean; app sweep 172 pages 0 faults
+(unchanged); backend 991/1012 with only environmental voice failures.
+Rendering of `community.settings.memory` verified for both shells by
+`renderers.test.js` / `mobile-renderers.test.js`.
+
+### 3.20 Anti-slop pass (no rewrite; incremental quality)
+
+**Status:** Implemented — Verified.
+
+- Removed genuinely dead code: `frontend/js/messaging/conversation-browser.js`
+  (nothing imported it; a prior session had already noted it was a broken
+  module in the tree) and its now-unused `.conversation-browser` rule.
+- Removed a non-standard `!important`: `--context-w` is written in one place
+  (`applyLayoutWidths`); hidden context (closed panel / collapsed nav) is
+  reflected there, and `applyLayoutWidths` is re-run on panel toggle and nav
+  change. shell.css no longer fights an inline value. Layout re-measured.
+- Documentation honesty: removed a `/demo` row from `docs/verification-matrix`,
+  corrected the public-test command, `npm run seed` → `npm run migrate`
+  (`CONTRIBUTING`), verified all referenced targets exist.
+- Confirmed not introduced anywhere: no new dependencies, no gradient/glass
+  additions, no placeholder/fake controls; earlier polish already honors
+  reduced-motion. (One model note: this environment cannot read images; I could
+  not eyeball screenshots, so visual claims rest on the real-browser geometry
+  checks and a11y fault checks, not pixels.)
+
+**Not done (and why):** no indiscriminate rewrite; not every orphan CSS
+selector or unused `Api.*` wrapper was removed (many are intentional API
+surface / verified-by-tooling).
+
+**Verification:** frontend 587/0; public 65/65 + `check:site` 62 0-fault;
+backend 991 + 21 env-voice; sweep 172 0; layout 8 0; checks clean.
+
+### 3.21 Historical changelogs removed
+
+**Status:** Implemented — Verified. Per direction, repo-local history is no
+longer kept as separate documents. Removed `CHANGES.md`, `reports.md`,
+`public/V10-AUDIT-REPORT.md`, and the `docs/release/` historical release
+records. `progress.md` is **kept** (AGENTS.md requires an operational record);
+`progress.md`'s own append-only history inside it is unchanged; the live
+public `/changelog` product page is **kept**. Dangling references to the
+removed files were corrected (`CONTRIBUTING`, `progress.md`); no code, test,
+sitemap, or generated furniture referenced them. Public suite re-run green.
+
+### 3.22 Mobile moderation-queue parity
+
+**Status:** Implemented — Verified. On the phone the report queue was a
+read-only list; it is now full parity with the desktop queue, additively and
+without touching shared logic. Reports are tappable → a sheet with reporter,
+status, the reporter's words, the frozen snapshot, and case-note count; for a
+holder of `MANAGE_REPORTS`/`BAN_MEMBERS`/`KICK_MEMBERS`/`MANAGE_SERVER`/owner,
+**Investigate / Uphold / Dismiss** (reason required on close), **Add a note**,
+**Add evidence** — all through the real `/api/servers/:id/moderation/*`
+routes; honest `failed`/`toast`, permission-gated. No new CSS classes or
+dependencies. (`frontend/mobile/js/views/placesettings.js`.)
+
+**Verification:** frontend 587/0; `check:names`/`check:contract` clean; app
+sweep 172/0.

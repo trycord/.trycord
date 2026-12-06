@@ -62,16 +62,16 @@ const PROTOCOL_VERSION = 'trycord-continuum/1.0';
 // release that adds features, or fixes faults, or changes the interface the
 // application offers, leaves every installed extension working.
 //
-// The ceiling is the application version: the newest surface the family has
-// reached. A package built for something beyond it is asking for a surface
-// this instance cannot know about.
+// The ceiling is the later of this surface and the application version: the
+// newest surface the family has reached. A package built for something beyond
+// it is asking for a surface this instance cannot know about.
 const EXTENSION_API_VERSION = '3.0';
 
 // The oldest extension surface this family still supports.
 //
-// It is 3.0 because the surface has not broken: the 4.0 release changed
-// what the application does, and none of it is what an extension may ask
-// the host to do. A release that does change that moves this up, and the
+// It is 3.0 because the surface has not broken: later application releases
+// changed what the application does, and none of it is what an extension may
+// ask the host to do. A release that does change that moves this up, and the
 // packages built against what came before it are refused then.
 const EXTENSION_API_FLOOR = '3.0';
 

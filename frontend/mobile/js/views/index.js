@@ -44,7 +44,7 @@ const VIEWS = [
     'community.settings', 'community.settings.overview', 'community.settings.appearance',
     'community.settings.emojis', 'community.settings.channels', 'community.settings.categories',
     'community.settings.members', 'community.settings.roles', 'community.settings.invites',
-    'community.settings.moderation', 'community.settings.rules', 'community.settings.voice',
+    'community.settings.moderation', 'community.settings.memory', 'community.settings.rules', 'community.settings.voice',
     'community.settings.ownership', 'community.settings.analytics', 'community.settings.integrations',
   ]],
   ['./tools.js', 'renderConsole', [

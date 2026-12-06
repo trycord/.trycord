@@ -153,7 +153,7 @@ test('the separate dashboard service', async (t) => {
     assert.match(env, /JOBS_WORKERS=0/);
 
     // And it never loaded the modules that would give it one.
-    const loaded = loadedModules(SERVICE);
+    const loaded = loadedModules(SERVICE).map((file) => file.replace(/\\/g, '/'));
     const marker = '/backend/src/';
     const src = loaded
       .filter((file) => file.includes(marker))

@@ -214,7 +214,12 @@ export function applyDensity() {
 export function applyLayoutWidths(root) {
   if (!root) return;
   const prefs = readPrefs();
-  root.style.setProperty('--context-w', prefs.contextWidth + 'px');
+  // A context column that is not drawn must not hold open its track: without
+  // this the stage sits in the narrow column and the rest of the desk is
+  // blank. One place writes the width; no CSS override fights it.
+  const contextHidden = root.dataset.context === 'closed'
+    || root.dataset.nav === 'collapsed' || root.dataset.nav === 'hidden';
+  root.style.setProperty('--context-w', contextHidden ? '0px' : prefs.contextWidth + 'px');
   root.style.setProperty('--inspector-w', prefs.inspectorWidth + 'px');
   root.style.setProperty('--stage-w', prefs.stageWidth + 'px');
 }

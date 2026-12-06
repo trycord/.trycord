@@ -101,6 +101,14 @@ img, svg, video { display: block; max-width: 100%; }
 @keyframes tc-spin { to { transform: rotate(360deg); } }
 .typing-dots::after { content: "…"; animation: tc-pulse 1s ease-in-out infinite; }
 @keyframes tc-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
