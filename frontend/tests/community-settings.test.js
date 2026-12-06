@@ -30,7 +30,7 @@ const { SETTINGS_SECTIONS } = await import('../js/views/settings-sections.js').c
 // The thirteen sections the console offers.
 const SECTIONS = [
   'overview', 'appearance', 'channels', 'categories', 'members', 'roles',
-  'invites', 'moderation', 'rules', 'voice', 'ownership', 'analytics',
+  'invites', 'moderation', 'memory', 'rules', 'voice', 'ownership', 'analytics',
   'integrations',
 ];
 

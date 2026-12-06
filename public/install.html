@@ -139,7 +139,7 @@ npm install</code></pre>
         <p>Copy the example environment file, set a signing secret and choose the database profile. Generate the secret with:</p>
         <pre class="panel"><code>node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"</code></pre>
         <h2>3. Initialise and start</h2>
-        <pre class="panel"><code>npm run seed
+        <pre class="panel"><code>npm run migrate
 npm start</code></pre>
         <p>The server listens on <span class="mono">http://localhost:9971</span> by default and serves the API, the web clients and the public site from that port. If your client directory is not in the default location, set <span class="mono">TRYCORD_CLIENT_DIR</span> to the directory that contains <span class="mono">index.html</span>.</p>
         <p><a class="text-link" href="/docs">Full configuration reference</a></p>

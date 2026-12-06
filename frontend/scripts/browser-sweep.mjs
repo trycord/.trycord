@@ -136,6 +136,10 @@ const measure = (minTarget, access) => `
     if (node.children.length) continue;
     var style = getComputedStyle(node);
     if (style.display === 'none' || style.visibility === 'hidden') continue;
+    // A visually-hidden skip link is clipped on purpose: its words appear
+    // only when it takes focus. It is not text the reader is losing.
+    if (style.clip && style.clip !== 'auto') continue;
+    if (style.clipPath && style.clipPath !== 'none') continue;
     if (style.overflow !== 'hidden' && style.overflowX !== 'hidden') continue;
     if (node.clientWidth <= 0) continue;
     if (node.scrollWidth <= node.clientWidth + 2) continue;

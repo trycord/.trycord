@@ -175,6 +175,7 @@ function syncNavMode() {
     frame.root.dataset.nav = wasOverlay ? 'expanded' : frame.root.dataset.nav;
   }
   frame.navToggle.setAttribute('aria-expanded', String(frame.root.dataset.nav !== 'hidden'));
+  applyLayoutWidths(frame.root);
 }
 
 function collapseNav() {

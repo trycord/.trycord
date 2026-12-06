@@ -15,6 +15,7 @@ import { confirmDialog, openDialog, errorToast } from '../../ui/overlays.js';
 import { can, isOwner } from '../../../packages/store.js';
 import { communityApi } from '../../../packages/communitySettings.js';
 import { reporter } from './parts.js';
+import { reportQueue } from './reportQueue.js';
 
 // How long a timeout may last, and what each one is called.
 const TIMEOUTS = [
@@ -63,6 +64,7 @@ export function moderationSection(ctx) {
   const selected = new Set();
 
   const report = reporter();
+  const queue = reportQueue({ serverId, report, canWork: canWorkReports });
 
   const load = async () => {
     host.replaceChildren(hold('Reading the moderation lists'));
@@ -78,6 +80,7 @@ export function moderationSection(ctx) {
       members = (page && page.items) || [];
       notes = (noteRows && noteRows.notes) || [];
       paint();
+      await queue.load();
     } catch (error) {
       host.replaceChildren(fold([fault(error, load)]));
     }
@@ -86,6 +89,15 @@ export function moderationSection(ctx) {
   // The permissions the server enforces. The controls are not offered to
   // somebody who cannot use them: an action that is always refused is worse
   // than no action.
+  // The server's REPORTS grant: the queue is visible to the same people who
+  // may work it, and nobody else is offered a control it would refuse.
+  function canWorkReports() {
+    return isOwner(serverId)
+      || can(serverId, 'MANAGE_REPORTS')
+      || can(serverId, 'BAN_MEMBERS')
+      || can(serverId, 'KICK_MEMBERS')
+      || can(serverId, 'MANAGE_SERVER');
+  }
   function canModerate() {
     return can(serverId, 'BAN_MEMBERS') || isOwner(serverId);
   }
@@ -551,9 +563,10 @@ export function moderationSection(ctx) {
       head({
         kicker: 'Community',
         title: 'Moderation',
-        lede: 'Who is kept out, and for how long.',
+        lede: 'What was reported, and who is kept out for how long.',
         actions: null,
       }),
+      queue.node,
       host,
     ]),
     onMount: load,

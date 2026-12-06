@@ -155,11 +155,16 @@ function compatibilityReport(declared) {
         + newest + ' this instance reaches',
     };
   }
+  // While the extension surface shared the application's version, every
+  // package declared the application release it was built for. Those packages
+  // still install: the surface was later given a number of its own, but the
+  // application version is an alias for a surface this build grew out of.
+  if (isApplicationSurface(api)) return { ok: true, api, minInstance, maxInstance };
   if (compareApiVersions(api, EXTENSION_API_FLOOR) < 0) {
     return {
       ok: false,
-      reason: 'the package targets extension API ' + api + ', which is older than the '
-        + EXTENSION_API_FLOOR + ' this instance still supports',
+      reason: 'the package targets extension API ' + api + ', which is not a surface this instance '
+        + 'implements; the ' + EXTENSION_API_FLOOR + ' generation is the oldest it still supports',
     };
   }
   if (minInstance && compareVersions(VERSION, minInstance) < 0) {
@@ -184,10 +189,30 @@ function compatibilityReport(declared) {
 // rule can only ever accept more than it used to.
 function newestSurface() {
   const surface = parseApiVersion(EXTENSION_API);
-  const application = parseApiVersion(VERSION);
+  const application = parseApiVersion(applicationVersion());
   if (!surface) return EXTENSION_API;
   if (!application) return EXTENSION_API;
-  return compareApiVersions(VERSION, EXTENSION_API) > 0 ? VERSION.split('.').slice(0, 2).join('.') : EXTENSION_API;
+  return compareApiVersions(application, surface) > 0
+    ? applicationVersion().split('.').slice(0, 2).join('.')
+    : EXTENSION_API;
+}
+
+// The application release as a version a package author can declare: without
+// a release suffix such as "-rc1", which is not part of the surface number.
+function applicationVersion() {
+  return String(VERSION).split('-')[0];
+}
+
+// A declaration from the era when the extension surface shared the
+// application's version: the same major, at or below the running release.
+function isApplicationSurface(api) {
+  const declared = parseApiVersion(api);
+  const application = parseApiVersion(applicationVersion());
+  if (!declared || !application || declared[0] !== application[0]) return false;
+  for (let i = 1; i < 3; i++) {
+    if (declared[i] !== application[i]) return declared[i] < application[i];
+  }
+  return true;
 }
 
 // The extension API version is written the way a package author writes it -

@@ -242,6 +242,14 @@ img, svg, video { display: block; max-width: 100%; }
 @keyframes tc-spin { to { transform: rotate(360deg); } }
 .typing-dots::after { content: "…"; animation: tc-pulse 1s ease-in-out infinite; }
 @keyframes tc-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -304,9 +312,9 @@ textarea.input, .field textarea { min-height: 88px; resize: vertical; line-heigh
 .input--file { padding: var(--tc-space-2); }
 .input--color { padding: 3px; width: 44px; height: 36px; }
 .checkbox { width: 16px; height: 16px; accent-color: var(--brand); }
-.switch { width: 38px; height: 22px; border-radius: var(--r-pill); background: var(--surface-2);
+.switch { width: 38px; height: 24px; flex: none; border-radius: var(--r-pill); background: var(--surface-2);
   border: 1px solid var(--line); position: relative; transition: background var(--fast) var(--ease); }
-.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+.switch::after { content: ""; position: absolute; top: 3px; left: 2px; width: 16px; height: 16px;
   border-radius: 50%; background: var(--ink-2); transition: transform var(--fast) var(--ease), background var(--fast) var(--ease); }
 .switch[aria-checked="true"], .switch[data-on="true"], .switch:checked { background: var(--brand-fill); border-color: var(--brand-fill); }
 .switch[aria-checked="true"]::after, .switch[data-on="true"]::after, .switch:checked::after { transform: translateX(16px); background: var(--brand-ink); }
@@ -542,8 +550,16 @@ textarea.input, .field textarea { min-height: 88px; resize: vertical; line-heigh
   grid-template-columns: var(--rail-w) var(--context-w) minmax(0, 1fr);
   min-height: 0;
 }
-.ws[data-nav="collapsed"] { --context-w: 0px; }
+/* A hidden context column must not leave its track behind, or the stage
+ * sits in the narrow column and the rest of the desk is blank. The shell
+ * writes --context-w in one place (applyLayoutWidths); this mirrors it for
+ * robustness and is no longer an !important fight. */
+.ws[data-nav="collapsed"], .ws[data-nav="hidden"],
+.ws[data-context="closed"] { --context-w: 0px; }
 .ws[data-context="closed"] .context { display: none; }
+.rail { grid-column: 1; }
+.context { grid-column: 2; }
+.stage { grid-column: 3; }
 
 /* --- command strip ---------------------------------------------------------- */
 
@@ -723,6 +739,7 @@ textarea.input, .field textarea { min-height: 88px; resize: vertical; line-heigh
 /* One line where the navigation column stops being a column. */
 @media (max-width: 860px) {
   .shell-body { grid-template-columns: 56px minmax(0, 1fr); }
+  .stage { grid-column: 2; }
   .ws .context { position: fixed; top: 52px; left: 56px; bottom: 0; z-index: 22; width: min(320px, 86vw);
     box-shadow: var(--shadow-3); display: none; }
   .ws[data-context="open"] .context { display: grid; }
@@ -849,7 +866,7 @@ textarea.input, .field textarea { min-height: 88px; resize: vertical; line-heigh
 .conversation-title { font-size: var(--fs-xl); }
 .conversation-empty, .conversation-system, .friendtile-tools, .placecard-go { color: var(--ink-2); font-size: var(--fs-sm); }
 .conversation-empty-subtext { color: var(--ink-3); }
-.conversation-browser { display: grid; gap: var(--tc-space-2); }
+
 .friendtile-main, .placecard-main { min-width: 0; flex: 1; }
 .placecard--federated { border: 1px dashed var(--line); }
 .placelist, .peoplegrid, .requestlist { display: grid; gap: var(--tc-space-2); }
@@ -1004,6 +1021,7 @@ textarea.input, .field textarea { min-height: 88px; resize: vertical; line-heigh
 .lightbox-close { top: 12px; right: 12px; }
 .lightbox-zoom { bottom: 12px; right: 12px; }
 .sheet-top, .sheet-body, .sheet-name, .sheet-return { display: flex; align-items: center; gap: var(--tc-space-2); }
+.sheet-return { min-height: 24px; }
 .disclosure-list { display: grid; gap: var(--tc-space-2); }
 .federation-glyph { color: var(--info); }
 .notice, .anticipation-line, .grip--inspector { color: var(--ink-2); }
@@ -1054,7 +1072,7 @@ textarea.input, .field textarea { min-height: 88px; resize: vertical; line-heigh
 .msg-thread-badge-label { font-size: var(--fs-xs); }
 .msg-thread-badge__count { padding: 0 5px; border-radius: var(--r-pill); background: var(--surface-2); font-weight: 800; }
 .palette-group { display: grid; gap: 2px; }
-.password-toggle { border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sm); }
+.password-toggle { border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sm); min-height: 24px; }
 .password-meter-label { color: var(--ink-2); font-size: var(--fs-xs); }
 .role-separator { height: 1px; margin: var(--tc-space-2) 0; background: var(--line); }
 .role-colour, .role-colour__swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -1187,6 +1205,19 @@ textarea.input, .field textarea { min-height: 88px; resize: vertical; line-heigh
 @keyframes tc-toast-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 .dialog, .palette { animation: tc-dialog-in var(--normal) var(--ease); }
 @keyframes tc-dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.99); } }
+
+/* The rest of the shell arrives with the same short, quiet motion. */
+.overlay { animation: tc-veil-in var(--fast) var(--ease); }
+@keyframes tc-veil-in { from { opacity: 0; } }
+.menu { transform-origin: top left; animation: tc-menu-in var(--fast) var(--ease); }
+@keyframes tc-menu-in { from { opacity: 0; transform: scale(0.97) translateY(-3px); } }
+.cardrow { transition: background var(--fast) var(--ease); }
+.holdline { animation: tc-hold-pulse 1.4s ease-in-out infinite; }
+@keyframes tc-hold-pulse { 50% { opacity: 0.55; } }
+.avatar-img, .banner { animation: tc-image-in var(--normal) var(--ease); }
+@keyframes tc-image-in { from { opacity: 0; } }
+svg { flex: none; }
+.avatar { aspect-ratio: 1; }
 * { scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 99px; }

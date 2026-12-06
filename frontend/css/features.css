@@ -100,7 +100,7 @@
 .conversation-title { font-size: var(--fs-xl); }
 .conversation-empty, .conversation-system, .friendtile-tools, .placecard-go { color: var(--ink-2); font-size: var(--fs-sm); }
 .conversation-empty-subtext { color: var(--ink-3); }
-.conversation-browser { display: grid; gap: var(--tc-space-2); }
+
 .friendtile-main, .placecard-main { min-width: 0; flex: 1; }
 .placecard--federated { border: 1px dashed var(--line); }
 .placelist, .peoplegrid, .requestlist { display: grid; gap: var(--tc-space-2); }
@@ -255,6 +255,7 @@
 .lightbox-close { top: 12px; right: 12px; }
 .lightbox-zoom { bottom: 12px; right: 12px; }
 .sheet-top, .sheet-body, .sheet-name, .sheet-return { display: flex; align-items: center; gap: var(--tc-space-2); }
+.sheet-return { min-height: 24px; }
 .disclosure-list { display: grid; gap: var(--tc-space-2); }
 .federation-glyph { color: var(--info); }
 .notice, .anticipation-line, .grip--inspector { color: var(--ink-2); }
@@ -305,7 +306,7 @@
 .msg-thread-badge-label { font-size: var(--fs-xs); }
 .msg-thread-badge__count { padding: 0 5px; border-radius: var(--r-pill); background: var(--surface-2); font-weight: 800; }
 .palette-group { display: grid; gap: 2px; }
-.password-toggle { border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sm); }
+.password-toggle { border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sm); min-height: 24px; }
 .password-meter-label { color: var(--ink-2); font-size: var(--fs-xs); }
 .role-separator { height: 1px; margin: var(--tc-space-2) 0; background: var(--line); }
 .role-colour, .role-colour__swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -438,6 +439,19 @@
 @keyframes tc-toast-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 .dialog, .palette { animation: tc-dialog-in var(--normal) var(--ease); }
 @keyframes tc-dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.99); } }
+
+/* The rest of the shell arrives with the same short, quiet motion. */
+.overlay { animation: tc-veil-in var(--fast) var(--ease); }
+@keyframes tc-veil-in { from { opacity: 0; } }
+.menu { transform-origin: top left; animation: tc-menu-in var(--fast) var(--ease); }
+@keyframes tc-menu-in { from { opacity: 0; transform: scale(0.97) translateY(-3px); } }
+.cardrow { transition: background var(--fast) var(--ease); }
+.holdline { animation: tc-hold-pulse 1.4s ease-in-out infinite; }
+@keyframes tc-hold-pulse { 50% { opacity: 0.55; } }
+.avatar-img, .banner { animation: tc-image-in var(--normal) var(--ease); }
+@keyframes tc-image-in { from { opacity: 0; } }
+svg { flex: none; }
+.avatar { aspect-ratio: 1; }
 * { scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 99px; }

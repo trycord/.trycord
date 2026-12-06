@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { installDomStub, installFetchStub } from './helpers/dom-stub.js';
-import { MODULES, read, walk } from './helpers/source.js';
+import { MODULES, read, relative, walk } from './helpers/source.js';
 
 installDomStub();
 installFetchStub();
@@ -54,11 +54,11 @@ test('the application keeps the application', async (t) => {
     for (const file of files) {
       const source = fs.readFileSync(file, 'utf8');
       if (!/raw:\s*true/.test(source)) continue;
-      const relative = file.slice(file.indexOf('frontend/'));
-      const isGate = /features\/auth\.js$|views\/auth\.js$/.test(relative);
-      const isDocument = /features\/documents\.js$|views\/plain\.js$|views\/misc\.js$|views\/tools\.js$/.test(relative);
+      const name = relative(file).replace(/\\/g, '/');
+      const isGate = /features\/auth\.js$|views\/auth\.js$/.test(name);
+      const isDocument = /features\/documents\.js$|views\/plain\.js$|views\/misc\.js$|views\/tools\.js$/.test(name);
       if (isGate || isDocument) continue;
-      problems.push(relative + ' renders standalone');
+      problems.push(name + ' renders standalone');
     }
     assert.deepEqual(problems, [],
       'these renderers take the whole application with them: ' + problems.join(', '));

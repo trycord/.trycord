@@ -85,7 +85,7 @@ Fill in `JWT_SECRET` and the database configuration as described in `.env.exampl
 Then:
 
 ```bat
-npm run seed
+npm run migrate
 npm start
 ```
 
@@ -182,7 +182,7 @@ matter most, and what each is for:
 | `docs/extensions.md` | The extension model, the capability grants, and what the sandbox does and does not do |
 | `docs/api/` | The developer platform: the versioned surface, the scopes, the events |
 | `docs/audit/` | The security, licensing and performance reviews, each finding marked verified or read |
-| `docs/release/3.0/` | The 3.0 release records: the capability inventory, the plan, the state, the test log, the decisions, the migration notes |
+| `progress.md` | The current operational record: what is done, what is verified, what is outstanding |
 
 ## Deployment
 

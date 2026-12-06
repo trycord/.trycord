@@ -46,6 +46,7 @@ async function index(host, ctx) {
     row({ title: 'Roles', lead: el('span', { class: 'm-row__chevron' }, icon('shield', { size: 16 })), chevron: true, onClick: () => navigate(path('/server/' + serverId + '/settings/roles')) }),
     row({ title: 'Invitations', lead: el('span', { class: 'm-row__chevron' }, icon('mail', { size: 16 })), chevron: true, onClick: () => navigate(path('/server/' + serverId + '/settings/invites')) }),
     row({ title: 'Moderation', lead: el('span', { class: 'm-row__chevron' }, icon('gavel', { size: 16 })), chevron: true, onClick: () => navigate(path('/server/' + serverId + '/settings/moderation')) }),
+    row({ title: 'Memory', lead: el('span', { class: 'm-row__chevron' }, icon('book', { size: 16 })), chevron: true, onClick: () => navigate(path('/server/' + serverId + '/settings/memory')) }),
     row({ title: 'Rules', lead: el('span', { class: 'm-row__chevron' }, icon('book', { size: 16 })), chevron: true, onClick: () => navigate(path('/server/' + serverId + '/settings/rules')) }),
     row({ title: 'Voice', lead: el('span', { class: 'm-row__chevron' }, icon('mic', { size: 16 })), chevron: true, onClick: () => navigate(path('/server/' + serverId + '/settings/voice')) }),
     row({ title: 'Analytics', lead: el('span', { class: 'm-row__chevron' }, icon('activity', { size: 16 })), chevron: true, onClick: () => navigate(path('/server/' + serverId + '/settings/analytics')) }),
@@ -492,6 +493,71 @@ async function moderation(host, ctx) {
     }
   };
 
+  // The same grant the server checks: only somebody who may work the queue
+  // is offered the controls it would obey.
+  const canWorkReports = isOwner(serverId)
+    || can(serverId, 'MANAGE_REPORTS') || can(serverId, 'BAN_MEMBERS')
+    || can(serverId, 'KICK_MEMBERS') || can(serverId, 'MANAGE_SERVER');
+
+  const decide = async (id, status, needsReason, done) => {
+    let note = '';
+    if (needsReason) {
+      note = await new Promise((res) => wordsSheet({
+        title: status === 'RESOLVED' ? 'Uphold this report?' : 'Dismiss this report?',
+        fieldLabel: 'Reason', confirmLabel: status === 'RESOLVED' ? 'Uphold' : 'Dismiss',
+        placeholder: 'What the decision rests on',
+      }, res));
+      if (!note) return;
+    } else if (!(await confirm({ title: 'Investigate this report?', text: 'Marks it in review.', confirmLabel: 'Investigate' }))) {
+      return;
+    }
+    try {
+      await Api.updateModerationReport(serverId, id, { status, note: note || undefined });
+      toast(status === 'UNDER_REVIEW' ? 'In review' : status === 'RESOLVED' ? 'Uphold' : 'Dismissed');
+      closeSheet();
+      await done();
+    } catch (error) { failed(error); }
+  };
+
+  const openReport = async (report, done) => {
+    try {
+      const detail = await Api.moderationReport(serverId, report.id);
+      const caseRow = detail.case || {};
+      const snap = (detail.targetSnapshot && (detail.targetSnapshot.snapshot || detail.targetSnapshot)) || {};
+      const layer = sheet({ title: 'Report: ' + (detail.reason || 'a report'),
+        note: statusWord(detail.status) + (detail.createdAt ? ' · ' + when(detail.createdAt) : '') });
+      layer.body.appendChild(el('p', { class: 'm-auth__lede' }, detail.description || 'The reporter gave no further words.'));
+      const seen = snap.title || snap.content || snap.authorName || snap.filename;
+      if (seen) layer.body.appendChild(el('p', { class: 'm-sheet__note' }, String(seen).slice(0, 600)));
+      const notes = caseRow.notes || [];
+      if (notes.length) layer.body.appendChild(el('p', { class: 'm-sheet__note' }, notes.length + ' note(s) on the case.'));
+      if (canWorkReports) {
+        const actions = el('div', { class: 'm-stack' });
+        if (detail.status !== 'UNDER_REVIEW') actions.appendChild(el('button', { class: 'm-go m-go--block', type: 'button',
+          onClick: () => decide(detail.id, 'UNDER_REVIEW', false, done) }, 'Investigate'));
+        if (detail.status !== 'RESOLVED') actions.appendChild(el('button', { class: 'm-go m-go--block', type: 'button',
+          onClick: () => decide(detail.id, 'RESOLVED', true, done) }, 'Uphold'));
+        if (detail.status !== 'DISMISSED') actions.appendChild(el('button', { class: 'm-go m-go--quiet m-go--block', type: 'button',
+          onClick: () => decide(detail.id, 'DISMISSED', true, done) }, 'Dismiss'));
+        actions.appendChild(el('button', { class: 'm-go m-go--quiet m-go--block', type: 'button',
+          onClick: async () => {
+            const text = await new Promise((res) => wordsSheet({ title: 'Add a note', fieldLabel: 'Note', confirmLabel: 'Add', placeholder: 'What the next moderator should know' }, res));
+            if (!text) return;
+            try { await Api.addModerationReportNote(serverId, detail.id, text); toast('Note added'); await openReport(detail, done); }
+            catch (error) { failed(error); }
+          } }, 'Add a note'));
+        actions.appendChild(el('button', { class: 'm-go m-go--quiet m-go--block', type: 'button',
+          onClick: async () => {
+            const text = await new Promise((res) => wordsSheet({ title: 'Add evidence', fieldLabel: 'Evidence', confirmLabel: 'Add', placeholder: 'What you saw' }, res));
+            if (!text) return;
+            try { await Api.addModerationReportEvidence(serverId, detail.id, { kind: 'NOTE', content: text }); toast('Evidence added'); await openReport(detail, done); }
+            catch (error) { failed(error); }
+          } }, 'Add evidence'));
+        layer.body.appendChild(actions);
+      }
+    } catch (error) { failed(error); }
+  };
+
   const paintQueue = async () => {
     queue.replaceChildren(el('div', { class: 'm-kicker' }, 'The report queue'), hold());
     try {
@@ -502,6 +568,7 @@ async function moderation(host, ctx) {
           title: report.reason || 'A report',
           sub: statusWord(report.targetType || report.target_type) + (report.createdAt ? ' · ' + when(report.createdAt) : ''),
           side: el('span', { class: 'm-row__note' }, statusWord(report.status)),
+          onClick: () => openReport(report, paintQueue),
         })) : [emptyState('flag', 'No reports', 'A report a member files in this place arrives here.')]));
     } catch (error) {
       queue.replaceChildren(el('div', { class: 'm-kicker' }, 'The report queue'), failure(error, paintQueue));
@@ -509,6 +576,68 @@ async function moderation(host, ctx) {
   };
 
   await Promise.all([paintBans(), paintQueue()]);
+}
+
+// -- memory -------------------------------------------------------------------
+
+async function memory(host, ctx) {
+  const serverId = ctx.serverId;
+  const write = isOwner(serverId) || can(serverId, 'MEMORIZE') || can(serverId, 'MANAGE_SERVER');
+  const list = cardOf('The memory', []);
+  host.appendChild(list);
+
+  const editor = (entry, done) => {
+    const title = el('input', { class: 'm-input', value: entry ? entry.title : '', 'aria-label': 'The title' });
+    const body = el('textarea', { class: 'm-input', rows: '5', 'aria-label': 'The entry' });
+    if (entry) body.value = entry.body;
+    formSheet({ title: entry ? 'Edit this entry' : 'Write something down', confirmLabel: 'Save' },
+      [['Title', title], ['Entry', body]], async () => {
+        const cleanTitle = String(title.value || '').trim();
+        const cleanBody = String(body.value || '').trim();
+        if (!cleanTitle || !cleanBody) { failed(new Error('A title and some words are both needed.')); return; }
+        if (entry) await Api.updateCommunityMemory(serverId, entry.id, { title: cleanTitle, body: cleanBody });
+        else await Api.createCommunityMemory(serverId, { title: cleanTitle, body: cleanBody });
+        toast(entry ? 'Entry updated' : 'Entry written down');
+        await done();
+      });
+  };
+
+  const openEntry = async (entry, done) => {
+    try {
+      const detail = await Api.getCommunityMemory(serverId, entry.id);
+      const revisions = await Api.communityMemoryRevisions(serverId, entry.id);
+      const layer = sheet({ title: detail.title, note: (detail.authorName || 'a member')
+        + (detail.updatedAt ? ' · ' + when(detail.updatedAt) : '') });
+      layer.body.appendChild(el('p', { class: 'm-auth__lede' }, detail.body));
+      if (revisions.length) layer.body.appendChild(el('p', { class: 'm-sheet__note' },
+        revisions.length + ' earlier revision(s) are kept.'));
+      if (write) layer.body.appendChild(el('button', {
+        class: 'm-go m-go--quiet m-go--block', type: 'button',
+        onClick: () => { closeSheet(); editor(detail, done); },
+      }, 'Edit'));
+    } catch (error) { failed(error); }
+  };
+
+  const paint = async () => {
+    list.replaceChildren(el('div', { class: 'm-kicker' }, 'The memory'), hold());
+    try {
+      const rows = items(await Api.communityMemory(serverId));
+      list.replaceChildren(el('div', { class: 'm-kicker' }, 'The memory'),
+        ...(rows.length ? rows.map((entry) => row({
+          title: entry.title,
+          sub: (entry.authorName || 'a member') + (entry.updatedAt ? ' · ' + when(entry.updatedAt) : ''),
+          onClick: () => openEntry(entry, paint),
+        })) : [emptyState('book', 'Nothing written down', 'A fact this community keeps arrives here.')]),
+        write ? el('button', {
+          class: 'm-go m-go--quiet m-go--block', type: 'button',
+          onClick: () => editor(null, paint),
+        }, 'Write something down') : null);
+    } catch (error) {
+      list.replaceChildren(failure(error, paint));
+    }
+  };
+
+  await paint();
 }
 
 // -- rules --------------------------------------------------------------------
@@ -761,6 +890,7 @@ const SECTIONS = {
   'community.settings.roles': rolesSection,
   'community.settings.invites': invitesSection,
   'community.settings.moderation': moderation,
+  'community.settings.memory': memory,
   'community.settings.rules': rules,
   'community.settings.voice': voice,
   'community.settings.ownership': ownership,
