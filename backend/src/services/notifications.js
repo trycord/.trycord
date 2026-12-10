@@ -27,10 +27,14 @@ const TYPES = [
   // recipient can join without the sender having to paste it elsewhere.
   'community_invite', 'community_event',
   // Trust & Safety. These are decision notifications, not a live feed of
-  // investigation detail: they name the action and point at the case/appeal,
-  // and never carry internal notes or evidence.
+  // investigation detail: public ones name the action + point at the
+  // case/appeal, without internal notes or evidence; `community_moderation_reason`
+  // is a separate private copy of the reason, sent only to the person acted on.
   'moderation_action', 'moderation_warning', 'moderation_lift',
   'report_update', 'appeal_update', 'community_moderation',
+  // A separate private copy of the reason, sent only to the person acted on;
+  // the public `community_moderation` notice stays reason-free.
+  'community_moderation_reason',
 ];
 
 // The category a type belongs to. Preferences are stored by category, and a
@@ -57,6 +61,7 @@ const CATEGORY_OF = {
   report_update: 'moderation',
   appeal_update: 'moderation',
   community_moderation: 'moderation',
+  community_moderation_reason: 'moderation',
 };
 
 function categoryOf(type) {
@@ -110,7 +115,7 @@ async function create(userId, type, actorId, referenceId, options = {}) {
     id: uuid(), user_id: userId, type,
     actor_id: actorId || null, reference_id: referenceId || null,
     dedupe_key: opts.dedupeKey ? String(opts.dedupeKey).slice(0, 128) : null,
-    detail: opts.detail ? String(opts.detail).slice(0, 500) : null,
+    detail: opts.detail ? String(opts.detail) : null,
     created_at: now(), read_at: null,
   };
   try {

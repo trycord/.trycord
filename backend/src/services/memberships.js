@@ -424,14 +424,21 @@ async function recordCommunityAction(serverId, actorId, targetId, actionType, re
       detail: options.detail || ('A community moderation action was applied in ' + srv.name + '.'),
       dedupeKey: 'community-action:' + actionId,
     });
+    // The punished member receives the reason privately, separately from the
+    // reason-free notice. Reason + evidence are otherwise optional; the reason
+    // recorded for enforcement reaches only the person it was recorded about.
+    await notifications.create(targetId, 'community_moderation_reason', actorId, actionId, {
+      detail: 'Reason from ' + srv.name + ' moderation: ' + reason,
+      dedupeKey: 'community-action-reason:' + actionId,
+    });
   } catch { /* the action is already durable */ }
   return { actionId, caseId, serverId, targetId, actionType, expiresAt: options.expiresAt || null };
 }
 
 async function kick(serverId, actorId, targetId, { reason } = {}) {
   const cleanReason = String(reason || '').trim();
-  if (!cleanReason || cleanReason.length > 500) {
-    throw { code: 'VALIDATION_ERROR', message: 'A reason is required before kicking a member. It can be up to 500 characters.' };
+  if (!cleanReason) {
+    throw { code: 'VALIDATION_ERROR', message: 'A reason is required before kicking a member.' };
   }
   const out = await db.transaction(async (t) => {
     await assertManageable(serverId, actorId, targetId, 'kicked', t);
@@ -470,8 +477,8 @@ async function ban(serverId, actorId, targetId, { reason, minutes, reportId } = 
   const target = await db.get('SELECT id FROM users WHERE id = ?', [targetId]);
   if (!target) throw { code: 'NOT_FOUND', message: 'User not found' };
   const cleanReason = String(reason || '').trim();
-  if (!cleanReason || cleanReason.length > 500) {
-    throw { code: 'VALIDATION_ERROR', message: 'A reason is required before banning a member. It can be up to 500 characters.' };
+  if (!cleanReason) {
+    throw { code: 'VALIDATION_ERROR', message: 'A reason is required before banning a member.' };
   }
   const out = await db.transaction(async (t) => {
     await assertManageable(serverId, actorId, targetId, 'banned', t);
@@ -573,8 +580,8 @@ async function listBans(serverId) {
 async function timeout(serverId, actorId, targetId, minutes, { reason, reportId } = {}) {
   const cleanReason = String(reason || '').trim();
   const isClear = minutes === 0 || minutes === '0';
-  if (!isClear && (!cleanReason || cleanReason.length > 500)) {
-    throw { code: 'VALIDATION_ERROR', message: 'A reason is required before timing a member out. It can be up to 500 characters.' };
+  if (!isClear && !cleanReason) {
+    throw { code: 'VALIDATION_ERROR', message: 'A reason is required before timing a member out.' };
   }
   const out = await db.transaction(async (t) => {
     await assertManageable(serverId, actorId, targetId, 'timed out', t);
@@ -624,8 +631,8 @@ async function timeout(serverId, actorId, targetId, minutes, { reason, reportId 
 
 async function warn(serverId, actorId, targetId, { reason, minutes, expiresInDays, reportId, category, severity } = {}) {
   const cleanReason = String(reason || '').trim();
-  if (!cleanReason || cleanReason.length > 500) {
-    throw { code: 'VALIDATION_ERROR', message: 'A reason is required before warning a member. It can be up to 500 characters.' };
+  if (!cleanReason) {
+    throw { code: 'VALIDATION_ERROR', message: 'A reason is required before warning a member.' };
   }
   const srv = await db.get('SELECT moderation_settings FROM servers WHERE id = ?', [serverId]);
   const settings = moderationSettings(srv);
