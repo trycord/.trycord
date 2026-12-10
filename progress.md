@@ -1849,7 +1849,8 @@ unverified items unchanged.
 
 **Verification (executed):** frontend 591/0; backend 994 + env-voice re-run
 (cross-instance flaky standalone-green); `community-private-reason` new;
-`moderation-flow` re-run; `check-names`; `check-contract`. 
+`moderation-flow` re-run; `check-names`; `check-contract`.
+
 ### 3.25 BIG slices checkpoint - DM invitations + pinning; compaction safety
 
 **Objective:** Finish previously verified implementable work before any Part 2
@@ -1868,7 +1869,7 @@ Prior verified work: RC2 session revocation; member + community reports +
 evidence + optional reasons + private reason; member appeals; community warnings/
 cases/appeals/audit/settings; moderation mobile parity; per-community
 notifications; Community Memory; announcement create/edit/delete; docs + version;
-conditional reconstruction audit §3.17-3.24 + Phase-0.
+conditional reconstruction audit Â§3.17-3.24 + Phase-0.
 
 **Files modified this slice + functionality:**
 
@@ -1878,8 +1879,8 @@ conditional reconstruction audit §3.17-3.24 + Phase-0.
     `POST /api/dms/invites/:inviteId/decline`; refresh + navigate; errors;
     verified fields `id conversationId displayName name memberCount inviter`;
     accept reads `conversation.id`, fallback `conversationId`.
-  - `Pinned` for one-to-one + group; `Pin/Unpin` `Api.pinDm` `POST /api/dms/:id/
-    pins` `{messageId}`; `Api.unpinDm` `DELETE /api/dms/:id/pins/:messageId`;
+  - `Pinned` for one-to-one + group; `Pin/Unpin` `Api.pinDm` `POST /api/dms/:id/pins` `{messageId}`;
+    `Api.unpinDm` `DELETE /api/dms/:id/pins/:messageId`;
     `DM_PINNED` + `DM_UNPINNED`; `openPins`; `surface.api.pinned`; jump to
     currently loaded message or honest not-loaded; pinned state; `openGroupSettings`.
 - `frontend/js/features/dm-panels.js`
@@ -1945,7 +1946,7 @@ Rename/Add, conversation title/lede actually reach stage head. Pre-existing
   check-desktop` absent; `check-client-modules` absent; `public check:site`
   absent; corrected `trycord-desktop check`, no check-client-modules target,
   `frontend check:site`. No claim based on failed command invocation.
-- Full verification in §3.23-3.24 not all re-run. **Unverified:** real-server
+- Full verification in ï¿½3.23-3.24 not all re-run. **Unverified:** real-server
   two-user DM e2e, real TURN/WebRTC/voice, native, Desktop package, Conditional,
   MySQL, SMTP, object store, production, independent E2EE crypto review, secret
   history, screen-reader, pixel, full e2e, SDK re-run. Known `cross-instance`
@@ -1976,5 +1977,7 @@ No concrete blocker/full parity/migration/rollback/approval currently supplied.
 `git diff`, last progress records; inspect actual implementation + tests; recover
 repo state not conversation. Current files listed above. Current request =
 finish verified previous work + BIG slices + compaction safety; Part 2 conditional.
-Checkpoint commit/push result appended when complete; until then `git diff`.
+Checkpoint commit `ae0865a42c1b1e255f9d6135428a2122ab9519fe` pushed to
+`origin/main`; verify `git rev-parse HEAD` + `git ls-remote origin main`.
+Checkpoint-formatting corrections are committed separately; `git status`.
 
