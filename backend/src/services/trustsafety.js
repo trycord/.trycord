@@ -592,6 +592,8 @@ async function submitAppeal(input) {
   const actionId = String((input && input.actionId) || '');
   const reason = String((input && input.reason) || '').trim().slice(0, 4000) || 'No reason given';
   if (!actionId) bad('actionId is required');
+  const evidence = String((input && input.evidence) || '').trim().slice(0, 100000);
+  const referenceId = String((input && input.referenceId) || '').trim().slice(0, 64);
   const action = await db.get('SELECT * FROM moderation_actions WHERE id = ?', [actionId]);
   if (!action) notFound('action not found');
   const live = await actionLiveState(action);
@@ -636,6 +638,14 @@ async function submitAppeal(input) {
   );
   await cases.linkAppeal(caseId, id);
   await cases.addEvent(caseId, appellantId, 'APPEAL_SUBMITTED', reason, { appealId: id, actionId });
+  if (evidence || referenceId) {
+    await cases.addEvidence(caseId, appellantId, {
+      kind: referenceId ? 'ATTACHMENT' : 'NOTE',
+      ...(evidence ? { content: evidence } : {}),
+      ...(referenceId ? { referenceId } : {}),
+      note: 'Evidence submitted with appeal',
+    });
+  }
   await audit.record(appellantId, 'APPEAL_SUBMITTED', 'appeal', id, reason, {
     reportId: action.report_id || null,
     caseId,

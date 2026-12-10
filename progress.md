@@ -1810,3 +1810,43 @@ native `3.0.0`, migration history). `GITIGNORETHIS-REQUIREMENTS` not removed.
 65; `check-names`, `check-contract`, `check-deployment`, `check-desktop`,
 `build-site`, `check:site`, sweep + layout + checks; voice + other documented
 unverified items unchanged.
+### 3.24 "Do everything that is missing" - verified implementable slices
+
+**Status:** Implemented - Verified.
+
+**Member-side appeals** (settingsSafety + backend `submitAppeal`):
+- `eligible` + `mine`; submit; reason **and evidence optional**; `kind=ATTACHMENT`
+  + `referenceId`, `kind=NOTE`, or both; `unspecified`. Backend `submitAppeal`
+  records optional evidence; blank `reason` gets `No reason given`. 
+
+**Community moderation completion** (`communityModerationReview.js`, wired into
+`community.settings.moderation`, `canWorkReports`):
+- **Warnings**: list active + warn (member, optional reason, days) + lift.
+  `memberships.warn` **reason required**; **reason length restriction removed**;
+  notification separation.
+- **Appeals**: list + `Uphold`/`Deny` + note; `decision`, `note` optional. 
+- **Cases**: list + detail + evidence + notes; `status`. 
+- **Audit**: community `audit` + `history`. 
+- **Moderation settings**: `warningExpiryDays`, `defaultTimeoutMinutes`, `notifyOnReport`; `GET/PATCH moderation/settings`; `canManage` (`MANAGE_SERVER` + owner); server validates. 
+
+**Reason model (final honest resolution):**
+- `trustsafety.create` + `submitAppeal`: reason + evidence + image optional;
+  blank `reason` -> `No reason given`. 
+- Community **report** `Uphold`/`Dismiss` reason optional; evidence + image id
+  optional; `kind=ATTACHMENT`. 
+- **Enforcement** (kick/ban/timeout/warn) **reason still required** (existing
+  hard contract) but **not capped**; **no `length > 500`.** 
+- **Private reason copy:** `recordCommunityAction` sends reason-free
+  `community_moderation` + separate `community_moderation_reason` (added type +
+  prefs) **only to punished member**, incl. full reason; public notice doesn't
+  leak. (Notification `detail` no longer `.slice(0,500)`.)
+- Copy plain; no generated phrasing. 
+- Frontend restrictive reason checks/`maxlength=500` relaxed where conflict;
+  `communityModerationReview` optional reason + evidence; `unban` checks
+  unchanged where baseline. 
+
+**My community + member + session features** already on RC2. 
+
+**Verification (executed):** frontend 591/0; backend 994 + env-voice re-run
+(cross-instance flaky standalone-green); `community-private-reason` new;
+`moderation-flow` re-run; `check-names`; `check-contract`. 

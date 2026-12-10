@@ -16,6 +16,7 @@ import { can, isOwner } from '../../../packages/store.js';
 import { communityApi } from '../../../packages/communitySettings.js';
 import { reporter } from './parts.js';
 import { reportQueue } from './reportQueue.js';
+import { communityModerationReview } from './communityModerationReview.js';
 
 // How long a timeout may last, and what each one is called.
 const TIMEOUTS = [
@@ -65,6 +66,11 @@ export function moderationSection(ctx) {
 
   const report = reporter();
   const queue = reportQueue({ serverId, report, canWork: canWorkReports });
+  const review = communityModerationReview({
+    serverId, report, canWork: canWorkReports,
+    canManage: () => can(serverId, 'MANAGE_SERVER') || isOwner(serverId),
+    reload: () => {},
+  });
 
   const load = async () => {
     host.replaceChildren(hold('Reading the moderation lists'));
@@ -81,6 +87,7 @@ export function moderationSection(ctx) {
       notes = (noteRows && noteRows.notes) || [];
       paint();
       await queue.load();
+      await review.load();
     } catch (error) {
       host.replaceChildren(fold([fault(error, load)]));
     }
@@ -251,9 +258,9 @@ export function moderationSection(ctx) {
             'aria-label': 'Remove ' + memberName(member) + ' from the community',
             onClick: async () => {
               const reason = el('textarea', {
-                class: 'textarea', rows: '2', maxlength: '500',
-                'aria-label': 'Reason for removal',
-                placeholder: 'Reason for removal',
+                class: 'textarea', rows: '2',
+                'aria-label': 'Reason for removal (optional)',
+                placeholder: 'Optional reason',
               });
               const yes = await confirmDialog({
                 title: 'Remove ' + memberName(member) + '?',
@@ -263,10 +270,6 @@ export function moderationSection(ctx) {
               });
               if (!yes) return;
               const clean = String(reason.value || '').trim();
-              if (!clean) {
-                reason.focus();
-                return;
-              }
               try {
                 await Api.kickMember(serverId, member.id, clean);
                 report.answered('The server answered: ' + memberName(member) + ' was removed.');
@@ -375,8 +378,8 @@ export function moderationSection(ctx) {
   // member it acts on.
   const bulkTimeout = async (names) => {
     const reason = el('textarea', {
-      class: 'textarea', rows: '2', maxlength: '500',
-      'aria-label': 'Why are these members being timed out',
+      class: 'textarea', rows: '2',
+      'aria-label': 'Why are these members being timed out (optional)',
       placeholder: 'Why are these members being timed out?',
     });
     const yes = await confirmDialog({
@@ -390,17 +393,13 @@ export function moderationSection(ctx) {
     });
     if (!yes) return;
     const clean = String(reason.value || '').trim();
-    if (!clean) {
-      reason.focus();
-      return;
-    }
     await bulk(names, (member) => Api.timeoutMember(serverId, member.id, 60, clean),
       'They are timed out for an hour');
   };
 
   const bulkRemove = async (names) => {
     const reason = el('textarea', {
-      class: 'textarea', rows: '2', maxlength: '500',
+      class: 'textarea', rows: '2',
       'aria-label': 'Why are these members being removed',
       placeholder: 'Why are these members being removed?',
     });
@@ -415,10 +414,6 @@ export function moderationSection(ctx) {
     });
     if (!yes) return;
     const clean = String(reason.value || '').trim();
-    if (!clean) {
-      reason.focus();
-      return;
-    }
     await bulk(names, (member) => Api.kickMember(serverId, member.id, clean), 'They were removed');
   };
 
@@ -433,7 +428,7 @@ export function moderationSection(ctx) {
     const how = el('select', { class: 'input', 'aria-label': 'How long the timeout lasts' },
       ...TIMEOUTS.map((span) => el('option', { value: String(span.minutes) }, span.label)));
     const reason = el('textarea', {
-      class: 'textarea', rows: '2', maxlength: '500',
+      class: 'textarea', rows: '2',
       'aria-label': 'Why is this timeout being set',
       placeholder: 'Why is this timeout being set? The server keeps the reason with the timeout.',
     });
@@ -443,14 +438,6 @@ export function moderationSection(ctx) {
       const minutes = Number(how.value);
       const member = members.find((m) => String(m.id) === String(who.value));
       const clean = String(reason.value || '').trim();
-      if (!clean) {
-        errorToast({ message: 'A reason is required before timing a member out. It can be up to 500 characters.' });
-        return;
-      }
-      if (clean.length > 500) {
-        errorToast({ message: 'That reason is longer than 500 characters. Shorten it before the server answers.' });
-        return;
-      }
       const yes = await confirmDialog({
         title: 'Time ' + memberName(member || {}) + ' out?',
         body: 'They stay in the community and cannot post for ' + (TIMEOUTS.find((t) => t.minutes === minutes) || { label: minutes + ' minutes' }).label
@@ -567,6 +554,7 @@ export function moderationSection(ctx) {
         actions: null,
       }),
       queue.node,
+      review.node,
       host,
     ]),
     onMount: load,
