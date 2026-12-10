@@ -1,0 +1,53 @@
+// Who is signed in, as one small store.
+//
+// The token is the authority; the user object is what the server said about
+// it. bootSession asks /api/users/me only when a token exists, and a 401 is
+// the one answer that means the token is gone rather than the network being
+// down - so only a 401 clears it.
+
+import { Api, ApiError, type SessionAnswer, type SessionUser } from './api';
+import { createStore } from './store';
+import { readToken, writeToken } from './token';
+
+export interface SessionState {
+  status: 'loading' | 'signed-out' | 'signed-in';
+  user: SessionUser | null;
+  error: string | null;
+}
+
+export const session = createStore<SessionState>({ status: 'loading', user: null, error: null });
+
+export async function bootSession(): Promise<void> {
+  if (!readToken()) {
+    session.set({ status: 'signed-out', user: null, error: null });
+    return;
+  }
+  try {
+    const user = await Api.me();
+    session.set({ status: 'signed-in', user, error: null });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      writeToken(null);
+      session.set({ status: 'signed-out', user: null, error: null });
+      return;
+    }
+    // The instance may be unreachable; the token is not the problem, so it
+    // is kept and the reason is shown instead of silently signing out.
+    session.set({
+      status: 'signed-out',
+      user: null,
+      error: error instanceof Error ? error.message : 'The session could not be read.',
+    });
+  }
+}
+
+export function signIn(answer: SessionAnswer): void {
+  writeToken(answer.token);
+  session.set({ status: 'signed-in', user: answer.user, error: null });
+}
+
+export async function signOut(): Promise<void> {
+  try { await Api.logout(); } catch { /* the local session ends either way */ }
+  writeToken(null);
+  session.set({ status: 'signed-out', user: null, error: null });
+}

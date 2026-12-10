@@ -12,7 +12,7 @@ import { icon } from '../../packages/icons.js';
 import Api from '../../packages/api.js';
 import { EVENTS, on, joinChannel, leaveChannel } from '../../packages/realtime.js';
 import {
-  State, on as onStore, refreshServerTree, refreshServerRoles, can, isOwner, serverById, channelById,
+  State, on as onStore, refreshServerTree, refreshServerRoles, refreshFriends, can, isOwner, serverById, channelById,
 } from '../../packages/store.js';
 import { path, navigate } from '../../packages/nav.js';
 import { head, card, row, blank, fault, fold, hold } from '../ui/page.js';
@@ -487,6 +487,11 @@ export function renderInvites(ctx) {
             onClick: () => copyText(link, 'Invite link'),
           }, 'Copy'),
           el('button', {
+            class: 'btn btn--default btn--sm', type: 'button',
+            'aria-label': 'Notify somebody of invite ' + code,
+            onClick: () => notify(invite),
+          }, 'Notify'),
+          el('button', {
             class: 'btn btn--danger btn--sm', type: 'button',
             'aria-label': 'Revoke the invite ' + code,
             onClick: async () => {
@@ -499,6 +504,45 @@ export function renderInvites(ctx) {
           }, 'Revoke')) : null,
       });
     }));
+  };
+
+  const notify = async (invite) => {
+    const inviteId = invite.id;
+    let candidates = (State.friends || []).slice();
+    if (!candidates.length) {
+      try { candidates = await refreshFriends(); }
+      catch (error) { errorToast(error); return null; }
+    }
+    if (!candidates.length) {
+      toast('Add a friend before sending this invitation.', { type: 'error' });
+      return null;
+    }
+    const list = el('div', { class: 'rowlist' });
+    const layer = openDialog({
+      title: 'Send this invitation',
+      sub: 'They receive a notification; no new invitation is created.',
+      body: list,
+    });
+    for (const friend of candidates) {
+      list.appendChild(el('button', {
+        class: 'cardrow cardrow--link', type: 'button',
+        'aria-label': 'Notify ' + (friend.displayName || friend.username || 'this person') + ' of the invitation',
+        onClick: async () => {
+          try {
+            const out = await Api.notifyInvite(serverId, inviteId, friend.id);
+            layer.close();
+            if (out && out.suppressed) toast('That person has suppressed this notification.');
+            else if (out && out.held) toast('The notification is held by their preferences.');
+            else if (out && out.notified) toast('Invitation sent to ' + (friend.displayName || friend.username || 'them'));
+            else toast('No notification was sent.', { type: 'error' });
+          } catch (e) { errorToast(e); }
+        },
+      },
+      el('span', { class: 'cardrow-main' },
+        el('span', { class: 'cardrow-title' }, friend.displayName || friend.username || 'Someone'),
+        el('span', { class: 'cardrow-sub' }, '@' + (friend.username || '')))));
+    }
+    return layer;
   };
 
   const newInvite = () => {

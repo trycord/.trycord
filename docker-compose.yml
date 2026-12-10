@@ -51,6 +51,29 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # The ground-zero frontend rebuild, served by Vite for development. It is a
+  # separate profile because the default stack is the product; this is the
+  # workbench beside it. The API proxy points at the application container,
+  # not the host, and its dependencies live in a volume of their own so the
+  # host's Windows `node_modules` never reach the Linux container.
+  #
+  #   docker compose --profile rebuild up -d trycord-web-next
+  trycord-web-next:
+    image: node:22-bookworm-slim
+    container_name: trycord-web-next
+    profiles: ["rebuild"]
+    working_dir: /workspace/frontend/rebuild
+    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173"
+    environment:
+      TRYCORD_DEV_API: http://trycord:9971
+    volumes:
+      - .:/workspace
+      - trycord-web-next-modules:/workspace/frontend/rebuild/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - trycord
+
   # The voice subsystem: the instance's own STUN and TURN relay.
   #
   # It is a second process from the same image because it fails differently
@@ -103,3 +126,4 @@ services:
 volumes:
   trycord-data:
   trycord-uploads:
+  trycord-web-next-modules:

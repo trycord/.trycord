@@ -67,3 +67,50 @@ test('a code that is not letters and digits is refused', async (t) => {
     assert.equal(made.status, 400, '"' + bad + '" is refused');
   }
 });
+
+test('an invitation can be sent to one person as a notification', async (t) => {
+  const instance = await startInstance();
+  t.after(() => instance.stop());
+
+  const owner = await registerUser(instance, 'owner');
+  const friend = await registerUser(instance, 'friend');
+  const api = apiClient(instance.baseUrl, owner.token);
+  const friendApi = apiClient(instance.baseUrl, friend.token);
+  const community = await api.post('/api/servers', { name: 'Doors' });
+  const serverId = community.data.serverId;
+  const made = await api.post('/api/servers/' + serverId + '/invites', {});
+  assert.equal(made.status, 200);
+  const inviteId = made.data.id;
+
+  const sent = await api.post('/api/servers/' + serverId + '/invites/' + inviteId + '/notify', { userId: friend.user.id });
+  assert.equal(sent.status, 200, JSON.stringify(sent.data));
+  assert.equal(sent.data.notified, true);
+
+  // It is a durable row the recipient can read, in the community category,
+  // carrying the code so the join route is already in their hands.
+  const inbox = await friendApi.get('/api/notifications?category=community');
+  assert.equal(inbox.status, 200);
+  const invitation = inbox.data.items.find((entry) => entry.type === 'community_invite');
+  assert.ok(invitation, 'the recipient has the invitation');
+  assert.equal(invitation.referenceId, made.data.code);
+
+  // Sending it twice is the same message, not a second one.
+  const again = await api.post('/api/servers/' + serverId + '/invites/' + inviteId + '/notify', { userId: friend.user.id });
+  assert.equal(again.status, 200);
+  const after = await friendApi.get('/api/notifications?category=community');
+  assert.equal(after.data.items.filter((entry) => entry.type === 'community_invite').length, 1);
+
+  // Somebody already in, an unknown person, and a non-manager are each refused
+  // for their own reason.
+  const joined = await friendApi.post('/api/invites/' + made.data.code + '/join');
+  assert.equal(joined.status, 200, JSON.stringify(joined.data));
+  const memberNotify = await api.post('/api/servers/' + serverId + '/invites/' + inviteId + '/notify', { userId: friend.user.id });
+  assert.equal(memberNotify.status, 400);
+  assert.equal(memberNotify.data.error.code, 'ALREADY_MEMBER');
+  const unknown = await api.post('/api/servers/' + serverId + '/invites/' + inviteId + '/notify', { userId: 'no-such-user' });
+  assert.equal(unknown.status, 404);
+  const outsider = await registerUser(instance, 'outsider');
+  const outsiderApi = apiClient(instance.baseUrl, outsider.token);
+  const refused = await outsiderApi.post('/api/servers/' + serverId + '/invites/' + inviteId + '/notify', { userId: outsider.user.id });
+  assert.equal(refused.status, 403);
+});

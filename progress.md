@@ -1987,3 +1987,76 @@ no valid repo push credential currently available. Re-run `git status`,
 `git push origin main`. Local commits + this checkpoint + repo + external backup
 retained; no rewrite. **Remote sync of checkpoint commits pending, not claimed.**
 
+
+### 3.26 Part 2 - ground-zero frontend rebuild started (React + Vite + TypeScript)
+
+**Status:** In progress - foundation and first two screens verified. No cutover.
+**Part 2 is not complete.** The current client still serves every unported screen.
+
+**Direction from the owner:** a ground-zero rebuild of the frontend, not another
+polish pass. Chosen track: an internal design-system layer over the stack
+(answered as "D-lite internal framework" + "React + Vite + TypeScript"). This is
+what was built: React + Vite + TypeScript, with the design system as the
+internal layer every screen draws from.
+
+**Migration strategy (no big-bang):** the rebuild lives beside the client it
+replaces in `frontend/rebuild/` and is ported screen by screen behind the same
+URLs. The current client keeps running until full parity; the cutover is one
+switch at the end. That is the only way to honour "ground zero" without breaking
+a working product mid-rebuild.
+
+**Added (all real, none mocked):**
+- `frontend/rebuild/` - React 19, Vite 8, TypeScript 5.9, Vitest 5; `package-lock.json`
+  committed; own `.gitignore` for `node_modules/` + `dist/`.
+- Foundation: `src/platform/config.ts` (stored -> backend.json -> serving origin
+  -> default, pure resolver tested), `token.ts` (session filed under the issuing
+  origin, claims read not trusted), `api.ts` (one request(), ApiError with
+  code/status/details, timeout/network mapping, typed Api), `store.ts` +
+  `useStore.ts` (useSyncExternalStore), `router.ts` (history URLs, longest
+  prefix, segment boundaries).
+- Design system: `src/ui/primitives.tsx` (Button, TextField, Card, Notice,
+  Spinner) + `src/styles/tokens.css` importing the canonical token library
+  (`frontend/assets/trycord-assets/tokens/trycord.css`, not copied) and its own
+  semantic layer; `base.css`; reduced motion; 44px touch targets on coarse
+  pointers; focus-visible.
+- Screens: `SignIn` (real `POST /api/auth/login` + `POST /api/auth/2fa/verify`,
+  enforcement/lockout details from the server answer) and `Home`
+  (`GET /api/servers`, real community list; no dead links to unported screens).
+- `README.md`: layout, commands, parity gates (real contract, server auth,
+  honest states, both widths, E2EE through existing modules, tests), voice rules.
+- Tests: 6 files, 22 tests (config precedence, per-origin tokens + claims,
+  router boundaries, store, HTTP client, sign-in SSR) - all passed.
+
+**Copy research applied ("research human speech"):** short sentences (~15 words),
+active voice, "you"/"we", specific labels, technical states in human words, calm
+in errors, one term per thing. Recorded in `frontend/rebuild/README.md` under
+`## Voice` so it survives compaction.
+
+**Docker (kept running and updated for development, per direction):**
+- `.dockerignore`: excludes `frontend/rebuild/node_modules/` and
+  `frontend/rebuild/dist/` so the image context stays small.
+- `docker-compose.yml`: new `trycord-web-next` service behind the `rebuild`
+  profile - Node running Vite, repo bind-mounted, its own Linux `node_modules`
+  volume, API proxy pointed at the `trycord` container (not the host).
+- Verified running: `trycord` healthy on 9971, `trycord-voice` running
+  (relay address still unreachable from clients - known voice limitation),
+  `trycord-web-next` serving the rebuild at http://localhost:5173 (HTTP 200,
+  entry module 200, `/api/health` proxied 200).
+- Main image rebuilt with the current tree; `/api/health` ok.
+
+**Verification (executed):** rebuild `tsc --noEmit` clean; `vite build` 29
+modules; `vitest` 22/22; existing frontend suite 597 total - 596 passed, 0
+failed, 1 skipped; `check:names` 170 modules; `check:contract` 109 calls vs 577
+routes; Docker health checks above.
+
+**Not done yet:** every screen except sign-in and the community list, the
+mobile shell, realtime, E2EE conversation rendering, settings, moderation and
+admin, developer surfaces, workspace, voice, and the final cutover. They stay on
+the current client until ported and verified. Native, production, MySQL, SMTP,
+object storage, voice relay/TURN/UDP, independent E2EE review and full e2e
+remain unverified, as before.
+
+**Remote:** the push credential is still unavailable in this environment, so
+these commits can be ahead of `origin/main`; `git ls-remote origin main` is the
+proof, not this note.
+

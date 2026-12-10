@@ -1,0 +1,173 @@
+// The HTTP surface of the rebuild.
+//
+// One request() and everything goes through it, so authorization, the error
+// shape, timeouts and the base address are decided in one place. Failures
+// arrive as an ApiError carrying { code, message, status, retryAfter, details }
+// - what screens switch on instead of parsing message strings.
+
+import { backendUrl } from './config';
+import { readToken } from './token';
+
+const REQUEST_TIMEOUT_MS = 25_000;
+
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly retryAfter: number;
+  readonly details: unknown;
+
+  constructor(code: string, message: string, status = 500, retryAfter = 0, details: unknown = null) {
+    super(message || code);
+    this.name = 'ApiError';
+    this.code = code || 'INTERNAL';
+    this.status = status;
+    this.retryAfter = retryAfter;
+    this.details = details;
+  }
+}
+
+// What a status means when the server said nothing of its own. The server's
+// own message always wins: it knows more than a status code does.
+const BY_STATUS: Record<number, string> = {
+  400: 'That request was not understood. Try again.',
+  401: 'Your session has ended. Sign in again to continue.',
+  403: "You don't have permission to do that.",
+  404: "That's no longer there.",
+  405: 'That cannot be done here.',
+  409: 'Someone else got there first. Refresh and try again.',
+  413: 'That file is too large.',
+  415: 'That file is not a kind of file this accepts.',
+  422: 'Some of that is not right. Check the details and try again.',
+  429: 'Too many of those in a row. Wait a moment and try again.',
+  500: 'Something went wrong on our side. It has been logged.',
+  502: 'The server is not answering. Try again in a moment.',
+  503: 'That is not available right now. Try again in a moment.',
+  504: 'The server took too long to answer. Try again in a moment.',
+};
+
+interface ErrorEnvelope {
+  error?: { code?: string; message?: string; details?: unknown };
+  code?: string;
+  message?: string;
+  details?: unknown;
+}
+
+async function readError(res: Response): Promise<ApiError> {
+  let parsed: ErrorEnvelope | null = null;
+  try { parsed = (await res.json()) as ErrorEnvelope; } catch { /* the body was not json */ }
+  const envelope = parsed?.error ?? parsed;
+  const code = String(envelope?.code || 'INTERNAL');
+  const message = String(envelope?.message || BY_STATUS[res.status] || 'Something went wrong.');
+  const retryAfter = Number(res.headers.get?.('retry-after') || 0) || 0;
+  return new ApiError(code, message, res.status, retryAfter, envelope?.details ?? null);
+}
+
+export interface RequestOptions {
+  body?: unknown;
+  auth?: boolean;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+export async function request<T = unknown>(
+  method: string,
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const url = backendUrl().replace(/\/+$/, '') + path;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (options.auth !== false) {
+    const token = readToken();
+    if (token) headers.Authorization = 'Bearer ' + token;
+  }
+
+  let body: BodyInit | undefined;
+  if (options.body instanceof FormData) {
+    body = options.body;
+  } else if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(options.body);
+  }
+
+  const controller = new AbortController();
+  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  options.signal?.addEventListener('abort', onAbort, { once: true });
+
+  try {
+    const res = await fetch(url, {
+      method,
+      headers,
+      body,
+      signal: controller.signal,
+      credentials: 'same-origin',
+    });
+    if (!res.ok) throw await readError(res);
+    if (res.status === 204) return undefined as T;
+    const text = await res.text();
+    if (!text) return undefined as T;
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      return text as unknown as T;
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    const aborted = error instanceof Error && error.name === 'AbortError';
+    if (aborted) {
+      throw new ApiError('TIMEOUT', 'The server took too long to answer. Try again.', 0);
+    }
+    throw new ApiError('NETWORK', 'Trycord cannot reach the instance right now. Check your connection and try again.', 0);
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+// -- the contracts the first screens read --------------------------------------
+
+export interface SessionUser {
+  id: string;
+  username: string;
+  displayName: string;
+  createdAt?: string;
+}
+
+export interface SessionAnswer {
+  token: string;
+  user: SessionUser;
+}
+
+export interface MfaChallenge {
+  mfaRequired: true;
+  challengeToken: string;
+  expiresInSeconds: number;
+}
+
+export interface InstanceSummary {
+  name?: string;
+  version?: string;
+}
+
+// Only the fields the rebuild actually reads are named; the rest of the row
+// is the server's to add without breaking this type.
+export interface ServerSummary {
+  id: string;
+  name: string;
+  slug?: string | null;
+  description?: string | null;
+  icon_url?: string | null;
+  member_count?: number;
+}
+
+export const Api = {
+  instance: () => request<InstanceSummary>('GET', '/api/instance', { auth: false }),
+  login: (body: { username: string; password: string }) =>
+    request<SessionAnswer | MfaChallenge>('POST', '/api/auth/login', { body, auth: false }),
+  verifySecondFactor: (body: { challengeToken: string; code: string }) =>
+    request<SessionAnswer>('POST', '/api/auth/2fa/verify', { body, auth: false }),
+  logout: () => request<unknown>('POST', '/api/auth/logout'),
+  me: () => request<SessionUser>('GET', '/api/users/me'),
+  servers: () => request<ServerSummary[]>('GET', '/api/servers'),
+};

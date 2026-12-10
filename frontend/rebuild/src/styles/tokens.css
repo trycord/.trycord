@@ -1,0 +1,56 @@
+/* The rebuild's design foundation.
+ *
+ * The raw brand values are the canonical library's, imported rather than
+ * copied: ember #FF4D24, the charcoal surfaces, Manrope, the radii and the
+ * motion curve have one source of truth. The names below are this design's
+ * semantic layer, written from zero on top of those values.
+ */
+
+@import '../../../assets/trycord-assets/tokens/trycord.css';
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces, three steps apart, with a line between each. */
+  --canvas: var(--tc-bg);
+  --canvas-deep: var(--tc-bg-deep);
+  --surface: var(--tc-surface);
+  --surface-2: var(--tc-surface-hover);
+  --edge: var(--tc-border);
+  --text: var(--tc-text);
+  --text-dim: var(--tc-text-muted);
+
+  /* Ember is an accent, not a background. */
+  --brand: var(--tc-brand);
+  --brand-hover: var(--tc-brand-hover);
+  --brand-strong: var(--tc-brand-strong);
+  --brand-ink: var(--tc-text-on-brand);
+  --focus: var(--tc-brand-focus);
+
+  --good: var(--tc-success);
+  --warn: var(--tc-warning);
+  --bad: var(--tc-danger);
+
+  /* Type: one scale, readable measure. */
+  --font: var(--tc-font-sans);
+  --mono: var(--tc-font-mono);
+
+  /* Shape, rhythm and motion. */
+  --radius-sm: var(--tc-radius-sm);
+  --radius-md: var(--tc-radius-md);
+  --radius-lg: var(--tc-radius-lg);
+  --radius-xl: var(--tc-radius-xl);
+  --space-1: var(--tc-space-1);
+  --space-2: var(--tc-space-2);
+  --space-3: var(--tc-space-3);
+  --space-4: var(--tc-space-4);
+  --space-5: var(--tc-space-5);
+  --space-6: var(--tc-space-6);
+  --space-8: var(--tc-space-8);
+  --motion: var(--tc-motion-normal);
+  --ease: var(--tc-ease);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}

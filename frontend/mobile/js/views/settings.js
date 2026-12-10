@@ -225,8 +225,9 @@ async function privacy(host) {
   const reachCard = cardOf('Who may reach you', []);
   const blocksCard = cardOf('Blocked', []);
   const reportsCard = cardOf('Your reports', []);
+  const appealsCard = cardOf('Appeals against action', []);
   const dataCard = cardOf('Your data', []);
-  host.append(reachCard, blocksCard, reportsCard, dataCard);
+  host.append(reachCard, blocksCard, reportsCard, appealsCard, dataCard);
 
   const SCOPES = [['friendRequests', 'Friend requests'], ['dms', 'Messages'], ['presence', 'Presence']];
   const VALUES = [['everyone', 'Everyone'], ['friends', 'Friends'], ['nobody', 'Nobody']];
@@ -280,6 +281,91 @@ async function privacy(host) {
     }
   };
 
+  const actionWord = (value) => String(value || 'A moderation action').toLowerCase().replace(/_/g, ' ');
+
+  const submitAppeal = (item) => {
+    // Reason + evidence are optional; blank reasons are recorded by the server
+    // as "No reason given". Evidence is an existing image / attachment id.
+    const reason = el('textarea', {
+      class: 'm-area', rows: '3', maxlength: '4000',
+      'aria-label': 'Why you think this is wrong (optional)',
+      placeholder: 'Optional: what you want a reviewer to see',
+    });
+    const evidence = el('input', {
+      class: 'm-input', type: 'text', maxlength: '64',
+      'aria-label': 'Image or attachment id (optional)',
+      placeholder: 'Optional image or attachment id',
+    });
+    return formSheet({
+      title: 'Appeal: ' + actionWord(item.actionType),
+      confirmLabel: 'Submit appeal',
+      note: 'A reviewer checks the original evidence + your words. What happens stays active until a decision is made.',
+    }, [
+      ['Your reason (optional)', reason],
+      ['Image / evidence id (optional)', evidence],
+    ], async () => {
+      const reference = String(evidence.value || '').trim();
+      await Api.appeals({
+        actionId: item.actionId,
+        reason: String(reason.value || '').trim(),
+        ...(reference ? { kind: 'ATTACHMENT', referenceId: reference } : {}),
+      });
+      toast('Appeal sent');
+      await paintAppeals();
+    });
+  };
+
+  async function paintAppeals() {
+    try {
+      const [eligibleRaw, mineRaw] = await Promise.all([
+        Api.eligibleAppeals(),
+        Api.myAppeals(),
+      ]);
+      const eligible = items(eligibleRaw);
+      const mine = items(mineRaw);
+      const canAppeal = eligible.filter((item) => {
+        const status = item.appeal && item.appeal.status;
+        return !(status === 'OPEN' || status === 'UNDER_REVIEW' || status === 'APPROVED');
+      });
+      const appealsBody = [];
+      if (!eligible.length) {
+        appealsBody.push(emptyState('flag', 'Nothing you can appeal', 'Appeals open on an active action against you.'));
+      } else if (!canAppeal.length) {
+        appealsBody.push(el('div', { class: 'm-row__note' }, 'Your active actions already have an appeal, or a reviewer has finished.'));
+      } else {
+        for (const item of canAppeal) {
+          appealsBody.push(row({
+            title: actionWord(item.actionType) + (item.reason ? ' · ' + item.reason : ''),
+            sub: (item.serverName ? item.serverName + ' · ' : '')
+              + (item.createdAt ? when(item.createdAt) : '')
+              + (item.appeal ? ' · appeal ' + String(item.appeal.status).toLowerCase() : ''),
+            side: el('button', {
+              class: 'm-go m-go--quiet', type: 'button', 'aria-label': 'Appeal ' + actionWord(item.actionType),
+              onClick: () => submitAppeal(item),
+            }, 'Appeal'),
+          }));
+        }
+      }
+      const mineNodes = mine.length ? mine.map((a) => row({
+        title: 'Appeal: ' + actionWord(a.actionType || a.targetType),
+        sub: statusWord(a.status)
+          + (a.createdAt ? ' · ' + when(a.createdAt) : '')
+          + (a.reason ? ' · ' + a.reason : ''),
+        side: el('span', { class: 'm-row__note' },
+          a.status === 'APPROVED' ? 'Upheld' : a.status === 'DENIED' ? 'Denied' : statusWord(a.status)),
+      })) : [el('div', { class: 'm-row__note' }, 'No appeals sent yet.')];
+      appealsCard.replaceChildren(
+        el('div', { class: 'm-kicker' }, 'Appeals against action'),
+        el('div', { class: 'm-row__note' }, 'Can appeal now'),
+        ...appealsBody,
+        el('div', { class: 'm-row__note' }, 'Your appeals'),
+        ...mineNodes);
+    } catch (error) {
+      appealsCard.replaceChildren(
+        el('div', { class: 'm-kicker' }, 'Appeals against action'), failure(error, paintAppeals));
+    }
+  }
+
   const paintReports = async () => {
     try {
       const rows = items(await Api.myReports());
@@ -313,7 +399,7 @@ async function privacy(host) {
     },
   }));
 
-  await Promise.all([paintBlocks(), paintReports()]);
+  await Promise.all([paintBlocks(), paintReports(), paintAppeals()]);
 }
 
 // -- notifications ------------------------------------------------------------
