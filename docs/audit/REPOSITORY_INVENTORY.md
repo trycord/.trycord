@@ -1,0 +1,102 @@
+# Repository Inventory
+
+**Phase 0 read-only.** Paths are repo-root relative. "Active" = referenced in
+builds/tests/routes; "legacy/unknown" marked honestly; nothing deleted in
+Phase 0.
+
+## Top-level layout (root `.trycord/`)
+
+```
+backend/          Node.js API + realtime + jobs + static server (CommonJS, Express 5)
+  src/            server.js; routes/ (73); services/; db/; auth/; middleware/; ws/; voice/;
+                  dashboard/; status-monitor/; serve-client.js; serve-frontend.js; version.js
+  scripts/        migrate.js; db-backup.js; db-restore.js; check-*.mjs; db-import; ...
+  tests/          unit/ integration/ voice/ e2ee/ extensions/ workflows/ workspace/ reports/
+                  dashboard/ developer/ continuum/ pages/ community*/ + helpers/
+frontend/         Web client, no bundler, no runtime deps
+  js/             shell/ features/ (67) ui/ (13) messaging/ voice/ ...
+  mobile/         purpose-built phone app: js/ (23) css/ ; bound renderer for all pages
+  packages/       api store registry router nav dom icons e2ee/ vendor/noble-curves.js + shared
+  css/            tokens base components shell features entry + built app.css
+  mobile/css/     mobile.css + built app.css
+  public + tests  (frontend tests 91 files; real-browser harness scripts/)
+public/           public marketing + legal + auth-adjacent pages (31 HTML); css/site.css;
+                  js/; scripts/build-site.mjs; tests/ (aggregated 65 checks); assets
+native/           native phone app (app/ scripts/ README VERIFICATION); static check ok
+trycord-desktop/ Electron wrapper (+electron-updater); check-desktop ok; not packaged
+sdk/trycord-botjs/  TypeScript SDK `@trycord` botjs? name trycord-botjs 0.2.0; build+24 tests;
+                    emits ESM+CJS; types; contract-checked against server routes
+docs/             architecture/ selfhosting/ verification-matrix/ voice/ continuum/ api/ audit/
+                  production-readiness.md; screenshots/; decisions may live in progress.md
+GITIGNORETHIS-REQUIREMENTS.md  tracked extra directive (duplicates AGENTS.md)  [flagged]
+AGENTS.md         project engineering constitution
+INSTRUCTIONS.MD   local session instructions (gitignored per file header; present on disk)
+progress.md       operational progress record (required by AGENTS.md; append-only history)
+kilo.jsonc        Kilo agent config (duplicate keys removed)
+ecosystem.config.js  PM2 process definitions
+Dockerfile / docker-compose.yml / .env.docker.example / .dockerignore   container
+Dockerfile.monitor? no; docker-compose.monitor.yml   monitoring compose
+.github/          release-desktop workflow; (checks removed per CHANGES)
+LICENSE MIT; SECURITY.md; CONTRIBUTING.md; README.md; version 1.0.0-rc1
+```
+
+## Backend modules (`backend/src/`)
+
+- `routes/`: 73 routers; mounted under `/api/*` + root health; full catalogue
+  → `API_ROUTE_CATALOGUE.md`. Families: auth, accounts, me, users, friends,
+  servers(communities), channels, categories, roles, memberships, invites,
+  messages, dms, threads, reactions, pins, search, attachments/uploads, voice,
+  reports, moderation(`serverModeration`,`appeals`,`federation-reports`,
+  `communityMemory`,`cases`...), admin, settings, extensions, workflows, bots,
+  webhooks, developer (API keys/apps/OpenAPI/events/scopes), themes, emojis,
+  localisation, notifications, push, presence, collections, saved-search,
+  federation/continuum, pages, dashboard, incidents, retention, backup,
+  discovery, status.
+- `services/`: ~80 modules + subpackages `dms`, `e2ee`, `continuum`,
+  `extensions`, `workflows`, `workspace`, `mail`, `storage`, `uploads`,
+  `providers`, `voice`, `community`, `developer`. 
+- `middleware/`: `auth`, `optionalAuth`, `adminGuard`, `ratelimit`,
+  `serverAccess` (resolveServer/requireMember/requirePerm/requireAnyPerm),
+  `upload`.
+- `ws/`: `events`, `frames`, `presence`, `registry`, `rooms`, `tickets`;
+  root `ws.js`. 
+- `auth/`: passwords (bcrypt), recovery, mail templates, email mail, gateway
+  placeholders. `twofactor`, `sessions`, `apiKeys`, `bots`. 
+- `db/`: `sqlite`, `mysql`, `schema`, `migrations`, `tables/*`; `config`.
+- `voice/` + `services/voice-mesh.js` + `services/turn.js` +
+  `services/voice/` (adapters,address,config,diagnostics,local-ticket,
+  registry,relay,sfu). **In-house mesh only**; separate voice process.
+- `version.js`, `features.js`, `errors.js`, `util.js`, `origins.js`,
+  `headers.js`, `legal.js`, `serve-client.js`, `serve-frontend.js`,
+  `deployment-role.js`, `clock.js`.
+
+## Frontend (`frontend/`)
+
+- **No framework, no bundler.** ES modules served raw. Shared packages; custom
+  DOM helper `el()`; custom router; registry-driven pages; renderer tables for
+  desktop + phone (checked complete); design tokens `trycord-assets`.
+- **CSS built** from source layers via `scripts/build-css.js`; reduced-motion;
+  light+dark+glass; density; custom theme packages.
+- Public site shared furniture generated by `public/scripts/build-site.mjs`;
+  no per-page masthead/footer hand-edits.
+
+## Migration infra
+
+`migrations.js` versioned ledger + schema fingerprint + baseline; separate
+identity; backup/restore; retention; `docs/migrations`. `db:import`;
+`storage-migrate`. 
+
+## Configuration
+
+`.env.example` (backend), `.env.docker.example`, `kilo.jsonc`, `backend.json`
+(served), `ecosystem.config.js`, `Dockerfile`, `docker-compose*.yml`.
+Environment-variable scan vs docs exists in testing (`environment-template`
+test). Secrets required `JWT_SECRET`, `SERVER_HOST_TYPE`, DB profile; never
+committed; `.gitignore` hardened + comments mentioning a historical leak.
+
+## Assets
+
+`frontend/assets/trycord-assets/` authoritative (tokens, app icon, brand);
+public serves them; screenshots in `docs/`. `conversation-browser` orphan
+removed earlier. **Unknown:** exhaustive diff of duplicate/competing brand
+assets not performed in Phase 0.
