@@ -35,13 +35,20 @@ export function adminAnnouncements() {
         lead: el('span', { class: 'role-dot' }, icon('bell', { size: 15 })),
         title: a.title || 'An announcement',
         sub: a.body ? String(a.body).slice(0, 90) : '',
-        side: el('button', {
-          class: 'btn btn--danger btn--sm', type: 'button',
-          'aria-label': 'Delete the announcement ' + (a.title || ''),
-          onClick: () => remove(a),
-        }, 'Delete'),
+        side: el('span', { class: 'rowtools' },
+          el('button', {
+            class: 'btn btn--ghost btn--sm', type: 'button',
+            'aria-label': 'Edit the announcement ' + (a.title || ''),
+            onClick: () => compose(a),
+          }, 'Edit'),
+          el('button', {
+            class: 'btn btn--danger btn--sm', type: 'button',
+            'aria-label': 'Delete the announcement ' + (a.title || ''),
+            onClick: () => remove(a),
+          }, 'Delete')),
         // The same thing, raised by a right-click on the row.
         menu: () => [
+          { label: 'Edit the announcement', icon: 'edit', onSelect: () => compose(a) },
           { label: 'Delete the announcement', icon: 'trash', danger: true, onSelect: () => remove(a) },
         ],
       })) : [blank({
@@ -53,29 +60,36 @@ export function adminAnnouncements() {
     }
   };
 
-  const compose = () => {
+  const compose = (existing) => {
     const title = el('input', {
       class: 'input', type: 'text', 'aria-label': 'Announcement title',
-      placeholder: 'What it says at a glance',
+      placeholder: 'What it says at a glance', value: existing ? (existing.title || '') : '',
     });
     const text = el('textarea', {
       class: 'input', rows: '4', 'aria-label': 'Announcement body',
       placeholder: 'What everyone is told',
     });
+    if (existing && existing.body) text.value = existing.body;
     const dialog = openDialog({
-      title: 'New announcement',
+      title: existing ? 'Edit announcement' : 'New announcement',
       body: el('form', {
         class: 'fold', onSubmit: async (event) => {
           event.preventDefault();
           try {
-            await Api.createAnnouncement({ title: title.value.trim(), body: text.value });
-            dialog.close();
-            toast('The announcement is up');
+            if (existing) {
+              await Api.updateAnnouncement(existing.id, { title: title.value.trim(), body: text.value });
+              dialog.close();
+              toast('Announcement updated');
+            } else {
+              await Api.createAnnouncement({ title: title.value.trim(), body: text.value });
+              dialog.close();
+              toast('The announcement is up');
+            }
             paintRows();
           } catch (e) { errorToast(e); }
         },
       }, title, text,
-        el('button', { class: 'btn btn--primary btn--sm', type: 'submit' }, 'Announce')),
+        el('button', { class: 'btn btn--primary btn--sm', type: 'submit' }, existing ? 'Save' : 'Announce')),
     });
     title.focus();
   };
