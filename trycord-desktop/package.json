@@ -1,6 +1,6 @@
 {
   "name": "trycord-desktop",
-  "version": "1.0.0-rc1",
+  "version": "1.0.0-rc2",
   "private": true,
   "description": "The Trycord desktop application: the same web client in a window of its own.",
   "license": "SEE LICENSE IN ../LICENSE",
@@ -33,7 +33,9 @@
   "build": {
     "appId": "dev.trycord.desktop",
     "linux": {
-      "target": ["AppImage"],
+      "target": [
+        "AppImage"
+      ],
       "category": "Network",
       "icon": "../frontend/assets/trycord-assets/brand/trycord-logo.png",
       "syncDesktopName": true

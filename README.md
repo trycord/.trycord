@@ -4,7 +4,7 @@
 
 Trycord is a self-hostable communication platform for communities that want to own their conversations, identity and data. Run it on your own hardware or use an instance someone else operates — the platform works the same way in both.
 
-[![Release: 1.0.0-rc1](https://img.shields.io/badge/release-1.0.0--rc1-FF4D24?style=for-the-badge)](https://github.com/trycord/.trycord/releases)
+[![Release: 1.0.0-rc2](https://img.shields.io/badge/release-1.0.0--rc2-FF4D24?style=for-the-badge)](https://github.com/trycord/.trycord/releases)
 ![Self-hosted](https://img.shields.io/badge/self--hosted-yes-3ECF8E?style=for-the-badge)
 ![License: MIT](https://img.shields.io/badge/license-MIT-5B9CF6?style=for-the-badge)
 
