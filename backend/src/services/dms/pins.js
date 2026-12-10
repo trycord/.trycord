@@ -24,7 +24,7 @@ async function list(userId, conversationId) {
   await memberOrThrow(conversationId, userId);
   const rows = await db.all(
     `SELECT p.pinned_at, p.pinned_by,
-            dm.id, dm.conversation_id, dm.seq, dm.content, dm.created_at, dm.edited_at, dm.thread_root_id,
+            dm.id, dm.conversation_id, dm.author_id, dm.seq, dm.content, dm.created_at, dm.edited_at, dm.thread_root_id,
             u.username AS author_name, u.display_name AS author_display, u.avatar_url AS author_avatar,
             pu.username AS pinner_name, pu.display_name AS pinner_display
      FROM dm_pins p
@@ -49,6 +49,8 @@ async function list(userId, conversationId) {
       editedAt: row.edited_at || null,
       authorId: row.author_id,
       authorName: row.author_display || row.author_name,
+      authorAvatar: row.author_avatar || null,
+      pinned: true,
       threadRootId: row.thread_root_id || null,
       attachments: files[row.id] || [],
       pinnedAt: row.pinned_at,

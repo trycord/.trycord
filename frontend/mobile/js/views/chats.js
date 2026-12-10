@@ -8,7 +8,7 @@ import { el, clear } from '../../../packages/dom.js';
 import { icon } from '../../../packages/icons.js';
 import Api from '../../../packages/api.js';
 import {
-  State, nameOf, normalizeUser, refreshDms, refreshFriends, signedIn,
+  State, nameOf, normalizeUser, refreshDms, refreshFriends, refreshDmInvites, on as onStore, signedIn,
 } from '../../../packages/store.js';
 import { navigate, path } from '../../../packages/nav.js';
 import { avatar } from '../../../js/ui/primitives.js';
@@ -21,7 +21,7 @@ export function renderChats(ctx) {
   let version = 0;
   async function load() {
     const mine = ++version;
-    await Promise.allSettled([refreshDms(), refreshFriends()]);
+    await Promise.allSettled([refreshDms(), refreshFriends(), refreshDmInvites()]);
     if (mine !== version) return;
     paint();
   }
@@ -105,6 +105,44 @@ export function renderChats(ctx) {
     } catch (e) { failed(e); }
   }
 
+  async function answerInvite(invite, accept) {
+    try {
+      const out = accept ? await Api.acceptDmInvite(invite.id) : await Api.declineDmInvite(invite.id);
+      await refreshDms();
+      await refreshDmInvites();
+      paint();
+      if (accept) {
+        const conversation = out && out.conversation;
+        const id = (conversation && conversation.id) || invite.conversationId;
+        if (id) navigate(path('/dms/' + id));
+      }
+    } catch (e) { failed(e); }
+  }
+
+  function invitationsStrip() {
+    const invitations = (State.dmInvites || []).slice();
+    if (!invitations.length) return null;
+    return section('Group invitations', el('div', { class: 'm-card' }, invitations.map((invite) => {
+      const inviter = invite.inviter || {};
+      const title = invite.displayName || invite.name || 'Group conversation';
+      const memberCount = Number(invite.memberCount || 0);
+      return el('div', { class: 'm-row' },
+        el('div', { class: 'm-row__body' },
+          el('div', { class: 'm-row__name' }, title),
+          el('div', { class: 'm-row__note' },
+            (inviter.displayName || inviter.username || 'Someone') + ' invited you'
+              + (memberCount ? ' · ' + memberCount + ' people' : ''))),
+        el('button', {
+          class: 'm-send__attach', type: 'button', 'aria-label': 'Accept',
+          onClick: () => answerInvite(invite, true),
+        }, icon('check', { size: 18 })),
+        el('button', {
+          class: 'm-send__attach', type: 'button', 'aria-label': 'Decline',
+          onClick: () => answerInvite(invite, false),
+        }, icon('x', { size: 18 })));
+    })));
+  }
+
   function paint() {
     clear(host);
     const friends = (State.friends || []).slice(0, 12);
@@ -115,6 +153,8 @@ export function renderChats(ctx) {
     }
     const requests = requestsStrip();
     if (requests) host.appendChild(requests);
+    const invitations = invitationsStrip();
+    if (invitations) host.appendChild(invitations);
 
     if (dms.length) {
       host.appendChild(section('Conversations', el('div', { class: 'm-card' }, dms.map(dmRow))));
@@ -125,6 +165,7 @@ export function renderChats(ctx) {
   }
 
   host.appendChild(hold());
+  const stopInvites = onStore('dm-invites', paint);
   load().catch((e) => { clear(host); host.appendChild(failure(e, load)); });
 
   return {
@@ -132,7 +173,7 @@ export function renderChats(ctx) {
     head: { title: 'Chats', actions: [el('a', { class: 'm-bar__btn', href: path('/friends'), 'aria-label': 'Find friends' }, icon('user-plus', { size: 21 }))] },
     door: '/dms',
     onMount: load,
-    cleanup() { version += 1; },
+    cleanup() { version += 1; stopInvites(); },
   };
 }
 

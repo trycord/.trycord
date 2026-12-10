@@ -219,6 +219,7 @@ export function openGroupSettings(conversationId, opts) {
   let dm = options.dm || null;
   let closed = false;
   let invited = new Set();
+  let invitationIds = new Map();
 
   const body = el('div', { class: 'fold fold--tight' });
   const layer = openDialog({
@@ -396,14 +397,29 @@ export function openGroupSettings(conversationId, opts) {
         for (const friend of candidates) {
           const tools = el('span', { class: 'rowmeta-pair' });
           if (invited.has(String(friend.id))) {
-            tools.appendChild(el('span', { class: 'chip chip--quiet' }, 'Invited'));
+            const key = String(friend.id);
+            const invitationId = invitationIds.get(key);
+            if (invitationId) {
+              tools.appendChild(el('button', {
+                class: 'btn btn--ghost btn--sm', type: 'button',
+                onClick: () => apply(async () => {
+                  await Api.cancelDmInvite(conversationId, invitationId);
+                  invited.delete(key);
+                  invitationIds.delete(key);
+                }, 'Invitation cancelled'),
+              }, 'Cancel invitation'));
+            } else {
+              tools.appendChild(el('span', { class: 'chip chip--quiet' }, 'Invited'));
+            }
           } else {
             tools.appendChild(el('button', {
               class: 'btn btn--default btn--sm', type: 'button',
               onClick: () => {
                 apply(async () => {
-                  await Api.inviteDmGroup(conversationId, friend.id);
-                  invited.add(String(friend.id));
+                  const invitation = await Api.inviteDmGroup(conversationId, friend.id);
+                  const key = String(friend.id);
+                  invited.add(key);
+                  if (invitation && invitation.id) invitationIds.set(key, invitation.id);
                 }, 'Invitation sent to ' + nameOf(friend));
               },
             }, 'Invite'));
