@@ -1850,3 +1850,131 @@ unverified items unchanged.
 **Verification (executed):** frontend 591/0; backend 994 + env-voice re-run
 (cross-instance flaky standalone-green); `community-private-reason` new;
 `moderation-flow` re-run; `check-names`; `check-contract`. 
+### 3.25 BIG slices checkpoint - DM invitations + pinning; compaction safety
+
+**Objective:** Finish previously verified implementable work before any Part 2
+frontend remake; make real verified slices; preserve all API/data/E2EE/Continuum/
+voice/admin + mobile parity + visual identity + no breaking changes. Do not claim
+production, voice/native, SMTP, MySQL, object-storage, full E2EE independent
+review, SDK, or full e2e verification. Preserve checkpoint + backups + history.
+**Part 2 has not started.**
+
+**Current repository:** `main`, base `2c0f347`; version remains `1.0.0-rc2`; no
+version/tag changes; no force-push/history rewrite/backup deletion/secret output.
+Repo was clean at `2c0f347`. External backup `%TEMP%\trycord-backups\
+20261210-205032-big-slices-dm` + earlier checkpoints. `progress.md`,
+`GITIGNORETHIS-REQUIREMENTS.md`, `/changelog`, backups retained.
+Prior verified work: RC2 session revocation; member + community reports +
+evidence + optional reasons + private reason; member appeals; community warnings/
+cases/appeals/audit/settings; moderation mobile parity; per-community
+notifications; Community Memory; announcement create/edit/delete; docs + version;
+conditional reconstruction audit §3.17-3.24 + Phase-0.
+
+**Files modified this slice + functionality:**
+
+- `frontend/js/features/dms.js`
+  - incoming `Api.dmInvites` `GET /api/dms/invites`; Accept `Api.acceptDmInvite`
+    `POST /api/dms/invites/:inviteId/accept`; Decline `Api.declineDmInvite`
+    `POST /api/dms/invites/:inviteId/decline`; refresh + navigate; errors;
+    verified fields `id conversationId displayName name memberCount inviter`;
+    accept reads `conversation.id`, fallback `conversationId`.
+  - `Pinned` for one-to-one + group; `Pin/Unpin` `Api.pinDm` `POST /api/dms/:id/
+    pins` `{messageId}`; `Api.unpinDm` `DELETE /api/dms/:id/pins/:messageId`;
+    `DM_PINNED` + `DM_UNPINNED`; `openPins`; `surface.api.pinned`; jump to
+    currently loaded message or honest not-loaded; pinned state; `openGroupSettings`.
+- `frontend/js/features/dm-panels.js`
+  - reuse + call existing encrypted `openPins`, Unpin, realtime, jump;
+  - reuse + call `openGroupSettings`; `Api.inviteDmGroup`; `Api.cancelDmInvite`
+    `DELETE /api/dms/:id/invites/:inviteId`; sender + owner/admin server checks;
+    session-local sent pending list + cancel; **not persistent pending-sent list**.
+- `frontend/js/ui/chat.js`: DM `canManage`, `pin`, pinned flag; pinned preserved
+  when update event omits it; real DM `renderDmConversation` `pin`, not just wiring.
+- `frontend/mobile/js/views/convo.js`: DM Pin/Unpin no longer community-only;
+  `Pinned messages`; pinned sheet; Unpin; encrypted `readRows`; realtime; group.
+- `frontend/mobile/js/views/chats.js`: incoming invitations; Accept/Decline;
+  refresh; navigate; realtime subscription + cleanup; verified fields.
+- `backend/src/services/dms/history.js`: `pinned` hydration on history + reload;
+  plaintext + encrypted; no schema break.
+- `backend/src/services/dms/pins.js`: `authorId`, `authorAvatar`, `pinned`,
+  `pinnedAt`, `pinnedBy`, `pinnedByName`, `createdAt`, `editedAt`, `content`,
+  `threadRootId`, attachments; added `author_id` + avatar + author fields in query;
+  no removals.
+- `backend/tests/integration/social-v10.test.js`: pinned reload + author +
+  timestamp + avatar + `pinned`; existing invitation + pin tests retained.
+- `frontend/tests/dm-invites-pins.test.js`: incoming Accept + Decline; pinned +
+  pinned hydration + `Pinned`; real rendered actions + real `Api.*`.
+- `progress.md`: checkpoint.
+
+**Architecture / preservation:** no duplicate services/modules, dependencies,
+schema migration, route/API removal, data contract break, E2EE replacement,
+Continuum change, frontend rebuild. Existing `dm_invites`, `dm_pins`,
+`conversationSurface`, `dm-panels`, shared `renderMessage`, realtime events,
+encryption, E2EE readRows, permissions reused. Server authoritative:
+conversation membership; privacy `canOpenDm`; group; max members; invitation
+pending + invitee/inviter + cancel roles; pin member; message belongs to conversation;
+pin already-set/not-pinned; message not found; required verified auth. Client
+`canManage` display only. Group `Add somebody` remains direct; `Invite` separate.
+Return `renderDmConversation.head` so existing + new `Pinned`, `Group settings`,
+Rename/Add, conversation title/lede actually reach stage head. Pre-existing
+`paintFault` layout not rewritten. Honest empty/loading/error + toasts retained.
+
+**Verification performed + results inspected:**
+
+- Frontend full `node --test "tests/**/*.test.js"`: **593 passed, 0 failed,
+  1 skipped; 594 total**. Baseline 591 + added tests; one pre-existing skipped.
+- Focused `dm-invites-pins`, `dm-groups`, `dm-group-dialog`: passed;
+  `renderers`, `realtime`, focused total **20 passed, 0 failed**; mobile checks.
+- Backend `node --test tests/integration/social-v10.test.js`: **6 passed, 0**.
+- Backend **non-voice** `node --test` `tests/voice/**` excluded:
+  **938 passed, 0 failed**.
+- Full `backend npm test`: **994 passed, 21 failed; 1015 total**. All 21 are in
+  `backend/tests/voice/**`. Voice failure `VOICE_PROVIDER_UNREACHABLE`, relay
+  binding address not reachable / relay readiness failures or downstream voice
+  assertions; `VOICE_PROVIDER_UNREACHABLE` confirmed in at least 9. Non-voice
+  separately clean. **Voice runtime + relay/TURN/UDP unverified.**
+- `check:names` **170 modules**; `check:names:backend` **317 modules**;
+  `check:contract` **109 calls vs 577 routes**; `check:deployment`;
+  `trycord-desktop check`; backend `css` outputs + no drift; `git diff --check`.
+- `frontend check:site` **62 checks, 2 widths + light, 0 faults**;
+  `sweep` **172 checks, 0 faults**; `browser-layout` **8 widths, 0 faults**;
+  `public` tests **65 passed**; `public` generated **31 pages**;
+  `public scripts/build-site.mjs --check`; `public` `check:site` not location:
+  actual `check:site` is `frontend`.
+- Public `node tests/index.js`, `node scripts/build-site.mjs --check`.
+- **Incorrect exploratory commands corrected, not regressions:** `backend
+  check-desktop` absent; `check-client-modules` absent; `public check:site`
+  absent; corrected `trycord-desktop check`, no check-client-modules target,
+  `frontend check:site`. No claim based on failed command invocation.
+- Full verification in §3.23-3.24 not all re-run. **Unverified:** real-server
+  two-user DM e2e, real TURN/WebRTC/voice, native, Desktop package, Conditional,
+  MySQL, SMTP, object store, production, independent E2EE crypto review, secret
+  history, screen-reader, pixel, full e2e, SDK re-run. Known `cross-instance`
+  full-run flake + voice baseline + conflicting branches/tags + all remaining
+  blockers unchanged + honest.
+
+**Known issues / outstanding:** remaining verified admin backend-only leftovers;
+broader mobile parity; member-appeal phone parity; Community Memory extras;
+persistent pending-sent invitation list + cancel after reopen; mobile sending
+group invites; phone group settings + pins where not covered; pinned list only
+jumps if loaded; encrypted conversations cannot server-search pinned content;
+no real independent DM invite/pin test against live two-user server in this
+slice. Nothing incomplete is marked verified end-to-end. 
+
+**Recommended next + Part 2 gate:** finish/disposition remaining verified BIG
+slices; re-run full verification; commit + push. Part 2 frontend remake requires
+explicit approval + concrete reproducible verified blocker + which conditional
+rebuild applies (A design-system, B component/screen remake, C shell replacement,
+D-lite framework) + full feature/API/data/E2EE/Continuum/voice/admin/mobile/
+moderation parity + no breaking + migration + rollback + tests; version target
+requires separate `backwards-compatibility` + `configuration-ownership` checks.
+No concrete blocker/full parity/migration/rollback/approval currently supplied.
+**`make BIG slices` alone does not authorize unconditional rebuild.**
+
+**Compaction resume:** read `AGENTS.md`, `progress.md`, `docs/architecture.md`,
+`docs/audit/RECONSTRUCTION_RECOMMENDATION.md`, `docs/audit/FEATURE_INVENTORY.md`,
+`docs/audit/API_ROUTE_CATALOGUE.md`, `docs/verification-matrix.md`, `git status`,
+`git diff`, last progress records; inspect actual implementation + tests; recover
+repo state not conversation. Current files listed above. Current request =
+finish verified previous work + BIG slices + compaction safety; Part 2 conditional.
+Checkpoint commit/push result appended when complete; until then `git diff`.
+

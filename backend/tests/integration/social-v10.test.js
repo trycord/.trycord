@@ -242,6 +242,14 @@ test('the social surface', async (t) => {
     assert.equal(pins.status, 200, details(pins));
     assert.equal(pins.data.length, 1);
     assert.equal(pins.data[0].content, 'pinned world');
+    assert.equal(pins.data[0].authorId, bob.user.id);
+    assert.equal(pins.data[0].pinned, true);
+    assert.ok(pins.data[0].authorAvatar !== undefined);
+    assert.ok(pins.data[0].pinnedAt);
+    const reloaded = await ada.get('/api/dms/' + groupId);
+    const reloadedMessage = (reloaded.data.messages || []).find((entry) => entry.id === message.data.id);
+    assert.ok(reloadedMessage, 'the pinned message is still in conversation history');
+    assert.equal(reloadedMessage.pinned, true, 'pinned state is hydrated on reload');
     const search = await ada.get('/api/dms/' + groupId + '/messages/search?q=pinned');
     assert.equal(search.status, 200, details(search));
     assert.ok(search.data.some((entry) => entry.id === message.data.id));

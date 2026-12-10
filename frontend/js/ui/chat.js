@@ -616,7 +616,14 @@ export function conversationSurface(config) {
     if (!norm) return null;
     const had = byId.get(norm.id);
     if (!had) return insert(norm);
-    Object.assign(had, norm, { id: had.id, seq: had.seq === null ? norm.seq : had.seq, pending: false });
+    Object.assign(had, norm, {
+      id: had.id,
+      seq: had.seq === null ? norm.seq : had.seq,
+      pending: false,
+      // Some update events (for example an author edit) do not repeat pinned
+      // state. Absence must not clear a pin that another event set.
+      pinned: m.pinned === undefined || m.pinned === null ? had.pinned : norm.pinned,
+    });
     sortItems();
     return norm;
   };

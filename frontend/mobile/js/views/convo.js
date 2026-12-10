@@ -414,7 +414,16 @@ export function renderConversation(context, scope) {
       catch { toast('This device will not copy.', { type: 'danger' }); }
     } });
     if (message.replyCount > 0) items.push({ label: 'Read the replies', icon: 'message', onClick: () => threadSheet(message) });
-    if (!isDm && scope.serverId) {
+    if (isDm) {
+      items.push({ label: message.pinned ? 'Take off the pins' : 'Pin here', icon: 'pin', onClick: async () => {
+        try {
+          if (message.pinned) await Api.unpinDm(scope.id, message.id);
+          else await Api.pinDm(scope.id, message.id);
+          message.pinned = !message.pinned; paint();
+        } catch (e) { failed(e); }
+      } });
+      items.push({ label: 'Pinned messages', icon: 'pin', onClick: () => pinnedSheet() });
+    } else if (scope.serverId) {
       items.push({ label: message.pinned ? 'Take off the pins' : 'Pin here', icon: 'pin', onClick: async () => {
         try {
           if (message.pinned) await Api.unpinMessage(scope.serverId, scope.id, message.id);
@@ -451,6 +460,45 @@ export function renderConversation(context, scope) {
       } });
     }
     return items;
+  }
+
+  async function pinnedSheet() {
+    const layer = sheet({ title: 'Pinned messages' });
+    async function load() {
+      clear(layer.body);
+      layer.body.appendChild(hold());
+      try {
+        const pins = await Api.dmPins(scope.id);
+        const rows = await encrypted.readRows(pins, scope.id);
+        clear(layer.body);
+        if (!rows.length) {
+          layer.body.appendChild(emptyState('message', 'Nothing pinned yet', 'Pin a message from its menu to keep it within reach.'));
+          return;
+        }
+        const list = el('div', { class: 'm-card' });
+        for (const pin of rows) {
+          const words = el('div', { class: 'm-msg__note' });
+          if (pin.unreadable) words.textContent = pin.content || 'This message cannot be opened on this device.';
+          else renderRich(words, pin.content || 'An attachment.', null);
+          const unpin = el('button', {
+            class: 'm-send__attach', type: 'button', 'aria-label': 'Unpin message',
+            onClick: async () => {
+              try { await Api.unpinDm(scope.id, pin.id); await load(); }
+              catch (e) { failed(e); }
+            },
+          }, icon('x', { size: 18 }));
+          list.appendChild(el('div', { class: 'm-row' },
+            el('div', { class: 'm-row__body' },
+              el('div', { class: 'm-row__name' }, pin.authorName || 'Someone'), words), unpin));
+        }
+        layer.body.appendChild(list);
+      } catch (e) {
+        clear(layer.body);
+        layer.body.appendChild(failure(e, load));
+      }
+    }
+    await load();
+    return layer;
   }
 
   function reactionSheet(message) {

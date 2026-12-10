@@ -39,7 +39,11 @@ async function resolveSeq(conversationId, id) {
 }
 
 const SELECT = `SELECT dm.*, u.username AS author_name, u.display_name AS author_display,
-       u.avatar_url AS author_avatar, u.banner_url AS author_banner, u.is_bot AS author_is_bot
+       u.avatar_url AS author_avatar, u.banner_url AS author_banner, u.is_bot AS author_is_bot,
+       EXISTS (
+         SELECT 1 FROM dm_pins p
+         WHERE p.conversation_id = dm.conversation_id AND p.message_id = dm.id
+       ) AS pinned
   FROM dm_messages dm JOIN users u ON u.id = dm.author_id`;
 
 async function history(userId, conversationId, { before = null, after = null, limit = 50 } = {}) {
@@ -109,6 +113,8 @@ async function history(userId, conversationId, { before = null, after = null, li
       replyCount: counts[m.id] || 0,
       attachments: files[m.id] || [],
       reactions: feelings[m.id] || [],
+      // Pinned state is hydrated on reload, not only delivered in live events.
+      pinned: !!m.pinned,
       // Present and empty rather than absent: an arriving card needs a tray, and a missing
       // key is indistinguishable from a preview that never came.
       embeds: cards[m.id] || [],
