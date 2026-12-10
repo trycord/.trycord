@@ -179,22 +179,34 @@ export function reportQueue({ serverId, report, canWork }) {
   const addEvidence = async (id, done) => {
     const body = el('textarea', {
       class: 'textarea', rows: '3', maxlength: '2000',
-      'aria-label': 'The evidence', placeholder: 'What you saw, in your own words',
+      'aria-label': 'The evidence (optional)', placeholder: 'What you saw, in your own words (optional)',
+    });
+    const imageRef = el('input', {
+      class: 'input', type: 'text', maxlength: '64',
+      'aria-label': 'Attachment id for image evidence (optional)',
+      placeholder: 'Optional image/attachment id',
     });
     const yes = await confirmDialog({
       title: 'Add evidence',
-      body: el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'Evidence'), body),
+      body: fold([
+        el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'Evidence (optional)'), body),
+        el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'Image / attachment id (optional)'), imageRef),
+      ]),
       confirmLabel: 'Add the evidence',
     });
     if (!yes) return;
     const clean = String(body.value || '').trim();
-    if (!clean) {
-      errorToast({ message: 'Write the evidence before adding it.' });
-      body.focus();
-      return;
-    }
+    const reference = String(imageRef.value || '').trim();
+    // Evidence itself is optional; confirming with nothing adds nothing rather
+    // than blocking. Anything given - words, an image reference, or both - is
+    // sent. An image reference needs no separate prose.
+    if (!clean && !reference) return;
     try {
-      await Api.addModerationReportEvidence(serverId, id, { kind: 'NOTE', content: clean });
+      await Api.addModerationReportEvidence(serverId, id, {
+        kind: reference ? 'ATTACHMENT' : 'NOTE',
+        ...(clean ? { content: clean } : {}),
+        ...(reference ? { referenceId: reference } : {}),
+      });
       report.answered('The server answered: the evidence was added to the case.');
       await done();
     } catch (error) {
@@ -255,13 +267,13 @@ export function reportQueue({ serverId, report, canWork }) {
       }
     };
 
-    const decide = async (status, needsReason) => {
+    const decide = async (status) => {
       let note = '';
-      if (needsReason) {
+      if (status === 'RESOLVED' || status === 'DISMISSED') {
         const reason = el('textarea', {
           class: 'textarea', rows: '3', maxlength: '2000',
-          'aria-label': 'The reason for this decision',
-          placeholder: 'What the decision rests on',
+          'aria-label': 'Reason (optional)',
+          placeholder: 'Optional reason',
         });
         const yes = await confirmDialog({
           title: status === 'RESOLVED' ? 'Uphold this report?' : 'Dismiss this report?',
@@ -270,18 +282,13 @@ export function reportQueue({ serverId, report, canWork }) {
               status === 'RESOLVED'
                 ? 'The report is upheld and the case is closed. The reporter is told the outcome.'
                 : 'The report is dismissed and the case is closed. The reporter is told the outcome.'),
-            el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'Reason'), reason),
+            el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'Reason (optional)'), reason),
           ]),
           confirmLabel: status === 'RESOLVED' ? 'Uphold' : 'Dismiss',
           danger: true,
         });
         if (!yes) return;
         note = String(reason.value || '').trim();
-        if (!note) {
-          errorToast({ message: 'A reason is required before closing a report.' });
-          reason.focus();
-          return;
-        }
       } else {
         const yes = await confirmDialog({
           title: 'Investigate this report?',
@@ -304,19 +311,19 @@ export function reportQueue({ serverId, report, canWork }) {
     if (detail.status !== 'UNDER_REVIEW') {
       actions.appendChild(el('button', {
         class: 'btn btn--default btn--sm', type: 'button',
-        onClick: () => decide('UNDER_REVIEW', false),
+        onClick: () => decide('UNDER_REVIEW'),
       }, 'Investigate'));
     }
     if (detail.status !== 'RESOLVED') {
       actions.appendChild(el('button', {
         class: 'btn btn--default btn--sm', type: 'button',
-        onClick: () => decide('RESOLVED', true),
+        onClick: () => decide('RESOLVED'),
       }, 'Uphold'));
     }
     if (detail.status !== 'DISMISSED') {
       actions.appendChild(el('button', {
         class: 'btn btn--ghost btn--sm', type: 'button',
-        onClick: () => decide('DISMISSED', true),
+        onClick: () => decide('DISMISSED'),
       }, 'Dismiss'));
     }
 

@@ -132,6 +132,7 @@ export function reportDialog(options) {
   const who = opts.who ? ' ' + opts.who : '';
 
   const reason = el('select', { class: 'input', 'aria-label': 'Reason' }, ...[
+    ['unspecified', 'No reason / prefer not to say'],
     ['harassment', 'Harassment or abuse'],
     ['spam', 'Spam or a scam'],
     ['impersonation', 'Pretending to be someone else'],

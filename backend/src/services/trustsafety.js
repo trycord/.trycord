@@ -288,9 +288,9 @@ async function snapshotTarget(targetType, targetId, reporterId, suppliedServerId
 async function create(reporterId, input) {
   const targetType = String((input && input.targetType) || '').toLowerCase().slice(0, 32);
   const targetId = String((input && input.targetId) || '').slice(0, 64);
-  const reason = String((input && input.reason) || '').trim().slice(0, 255);
+  const reason = String((input && input.reason) || '').trim().slice(0, 255) || 'No reason given';
   const description = String((input && input.description) || '').trim().slice(0, 4000);
-  if (!targetType || !targetId || !reason) bad('targetType, targetId and reason are required');
+  if (!targetType || !targetId) bad('targetType and targetId are required');
   if (!/^(user|server|message|channel|dm|attachment)$/.test(targetType)) bad('unsupported report target type');
   const category = upper(input.category, cases.CATEGORIES, 'OTHER', 'report category');
   const severity = upper(input.severity, cases.SEVERITIES, 'MEDIUM', 'severity');
@@ -590,8 +590,8 @@ async function appellantFor(action) {
 
 async function submitAppeal(input) {
   const actionId = String((input && input.actionId) || '');
-  const reason = String((input && input.reason) || '').trim().slice(0, 4000);
-  if (!actionId || !reason) bad('actionId and reason are required');
+  const reason = String((input && input.reason) || '').trim().slice(0, 4000) || 'No reason given';
+  if (!actionId) bad('actionId is required');
   const action = await db.get('SELECT * FROM moderation_actions WHERE id = ?', [actionId]);
   if (!action) notFound('action not found');
   const live = await actionLiveState(action);

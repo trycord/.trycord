@@ -499,15 +499,14 @@ async function moderation(host, ctx) {
     || can(serverId, 'MANAGE_REPORTS') || can(serverId, 'BAN_MEMBERS')
     || can(serverId, 'KICK_MEMBERS') || can(serverId, 'MANAGE_SERVER');
 
-  const decide = async (id, status, needsReason, done) => {
+  const decide = async (id, status, done) => {
     let note = '';
-    if (needsReason) {
+    if (status === 'RESOLVED' || status === 'DISMISSED') {
       note = await new Promise((res) => wordsSheet({
         title: status === 'RESOLVED' ? 'Uphold this report?' : 'Dismiss this report?',
-        fieldLabel: 'Reason', confirmLabel: status === 'RESOLVED' ? 'Uphold' : 'Dismiss',
-        placeholder: 'What the decision rests on',
+        fieldLabel: 'Reason (optional)', confirmLabel: status === 'RESOLVED' ? 'Uphold' : 'Dismiss',
+        placeholder: 'Optional reason', required: false,
       }, res));
-      if (!note) return;
     } else if (!(await confirm({ title: 'Investigate this report?', text: 'Marks it in review.', confirmLabel: 'Investigate' }))) {
       return;
     }
@@ -534,11 +533,11 @@ async function moderation(host, ctx) {
       if (canWorkReports) {
         const actions = el('div', { class: 'm-stack' });
         if (detail.status !== 'UNDER_REVIEW') actions.appendChild(el('button', { class: 'm-go m-go--block', type: 'button',
-          onClick: () => decide(detail.id, 'UNDER_REVIEW', false, done) }, 'Investigate'));
+          onClick: () => decide(detail.id, 'UNDER_REVIEW', done) }, 'Investigate'));
         if (detail.status !== 'RESOLVED') actions.appendChild(el('button', { class: 'm-go m-go--block', type: 'button',
-          onClick: () => decide(detail.id, 'RESOLVED', true, done) }, 'Uphold'));
+          onClick: () => decide(detail.id, 'RESOLVED', done) }, 'Uphold'));
         if (detail.status !== 'DISMISSED') actions.appendChild(el('button', { class: 'm-go m-go--quiet m-go--block', type: 'button',
-          onClick: () => decide(detail.id, 'DISMISSED', true, done) }, 'Dismiss'));
+          onClick: () => decide(detail.id, 'DISMISSED', done) }, 'Dismiss'));
         actions.appendChild(el('button', { class: 'm-go m-go--quiet m-go--block', type: 'button',
           onClick: async () => {
             const text = await new Promise((res) => wordsSheet({ title: 'Add a note', fieldLabel: 'Note', confirmLabel: 'Add', placeholder: 'What the next moderator should know' }, res));
@@ -547,11 +546,22 @@ async function moderation(host, ctx) {
             catch (error) { failed(error); }
           } }, 'Add a note'));
         actions.appendChild(el('button', { class: 'm-go m-go--quiet m-go--block', type: 'button',
-          onClick: async () => {
-            const text = await new Promise((res) => wordsSheet({ title: 'Add evidence', fieldLabel: 'Evidence', confirmLabel: 'Add', placeholder: 'What you saw' }, res));
-            if (!text) return;
-            try { await Api.addModerationReportEvidence(serverId, detail.id, { kind: 'NOTE', content: text }); toast('Evidence added'); await openReport(detail, done); }
-            catch (error) { failed(error); }
+          onClick: () => {
+            const text = el('textarea', { class: 'm-input', rows: '4', maxlength: '2000', 'aria-label': 'Evidence (optional)' });
+            const img = el('input', { class: 'm-input', type: 'text', maxlength: '64', 'aria-label': 'Image or attachment id (optional)' });
+            formSheet({ title: 'Add evidence', confirmLabel: 'Add' },
+              [['Evidence (optional)', text], ['Image or attachment id (optional)', img]], async () => {
+                const clean = String(text.value || '').trim();
+                const reference = String(img.value || '').trim();
+                if (!clean && !reference) return;
+                await Api.addModerationReportEvidence(serverId, detail.id, {
+                  kind: reference ? 'ATTACHMENT' : 'NOTE',
+                  ...(clean ? { content: clean } : {}),
+                  ...(reference ? { referenceId: reference } : {}),
+                });
+                toast('Evidence added');
+                await openReport(detail, done);
+              });
           } }, 'Add evidence'));
         layer.body.appendChild(actions);
       }

@@ -1772,3 +1772,41 @@ dependencies. (`frontend/mobile/js/views/placesettings.js`.)
 
 **Verification:** frontend 587/0; `check:names`/`check:contract` clean; app
 sweep 172/0.
+
+### 3.23 RC2 increment: session revocation + version reconciliation to `1.0.0-rc2`
+
+**Status:** Implemented - Verified.
+
+**Feature - session revocation, both shells:** sign out other sessions + sign out
+everywhere on `settings.security`, desktop + phone. `revoke-others` re-applies
+the server-returned replacement token (`applyToken`); `revoke-all` `signOut()`;
+real server session version bump + revocation + disconnect; confirm + honest
+failure; list re-read. **Fixed real bug:** session list read `.items`; server
+returns `{ sessions }`. Guard `frontend/tests/session-revoke.test.js`.
+
+**Reason + evidence now optional:** member reports (`reason` gets a neutral
+default; `description` + image/attachment evidence optional; `unspecified`
+reason choice); community report decisions `Uphold`/`Dismiss` reason optional;
+evidence itself optional; image / attachment id optional. Backend `reports` +
+`appeals` accept blank `reason`, default `No reason given`. `kind='ATTACHMENT'`
+with `referenceId`, or `kind='NOTE'` with `content`, or both; nothing submitted
+if evidence is skipped. **Copy** checked plain; no generated-sounding phrasing;
+short + direct; named actions; no `rests on`, no `please`/`sorry`, no `OOPS`,
+no `invalid`-style blame; nothing added. 
+
+**Versioning + repo recovery (no force-push / history rewrite; backups kept):**
+conflicts found (app `1.0.0-rc1`, locks `7.2.0`, `v1.0.0-rc1` local+remote,
+`v1.6.4`, `release/3.0.0`, native `3.0.0`, extension API `3.0`, Conditional
+`1.0`, migration `6.0.0`, `version.js` stale `3.0.0`, `progress` `7.2.0`,
+remote `main` replace). **Cannot set `2.0.0-rc.1` / `v2.0.0-rc.1`** without
+breaking verified `backwards-compatibility` + `configuration-ownership`; no
+test weakening; no breaking changes. **Set product version `1.0.0-rc2`, tag
+`v1.0.0-rc2`.** backend pkg+lock, `trycord-desktop` pkg+lock, `README`,
+`public/about`, `public/home`, `public/changelog`, `version.js`. **Separate
+axes unchanged** (HTTP `1`, Conditional `1.0`, extension `3.0`, SDK `0.2.0`,
+native `3.0.0`, migration history). `GITIGNORETHIS-REQUIREMENTS` not removed.
+
+**Verification (executed):** frontend 591/0; backend 991 + env-voice; public
+65; `check-names`, `check-contract`, `check-deployment`, `check-desktop`,
+`build-site`, `check:site`, sweep + layout + checks; voice + other documented
+unverified items unchanged.

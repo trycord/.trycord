@@ -10,7 +10,7 @@
 // dependency's version, a protocol's version or a schema's version, and
 // changing one of those must never change the others:
 //
-//   VERSION          the application release (3.0.0)
+//   VERSION          the application release (1.0.0-rc2)
 //   API_VERSION      the version of the HTTP contract (1)
 //   PROTOCOL_VERSION the native federation protocol (trycord-continuum/1.0)
 //   EXTENSION_API_VERSION the version of the extension surface (3.0)

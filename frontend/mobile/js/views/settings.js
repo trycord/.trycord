@@ -11,7 +11,7 @@ import {
   describeValue,
 } from './kit.js';
 import { navigate, path } from '../../../packages/nav.js';
-import { nameOf, refreshMutes, State } from '../../../packages/store.js';
+import { nameOf, refreshMutes, State, applyToken, signOut } from '../../../packages/store.js';
 import { request } from '../../../packages/api.js';
 import { readPrefs, resetPrefs, rememberGlass } from '../prefs.js';
 
@@ -68,7 +68,9 @@ async function security(host) {
   const paintSessions = async () => {
     sessionsCard.replaceChildren(el('div', { class: 'm-kicker' }, 'Sessions'), hold());
     try {
-      const rows = items(await Api.sessions());
+      const payload = await Api.sessions();
+      const rows = Array.isArray(payload) ? payload
+        : ((payload && (payload.items || payload.sessions)) || []);
       sessionsCard.replaceChildren(el('div', { class: 'm-kicker' }, 'Sessions'),
         ...(rows.length ? rows.map((session) => row({
           title: session.label || session.userAgent || 'A device',
@@ -83,10 +85,26 @@ async function security(host) {
               } catch (error) { failed(error); }
             },
           }, 'End'),
-        })) : [emptyState('shield', 'No other sessions', 'The devices reading this account appear here.')]));
+        })) : [emptyState('shield', 'No other sessions', 'The devices reading this account appear here.')]),
+        el('button', { class: 'm-go m-go--quiet m-go--block', type: 'button', onClick: revokeOthers }, 'Sign out other sessions'),
+        el('button', { class: 'm-go m-go--danger m-go--block', type: 'button', onClick: revokeAll }, 'Sign out everywhere'));
     } catch (error) {
       sessionsCard.replaceChildren(el('div', { class: 'm-kicker' }, 'Sessions'), failure(error, paintSessions));
     }
+  };
+
+  const revokeOthers = async () => {
+    if (!(await confirm({ title: 'Sign out other sessions?', text: 'Every other session is ended. This device stays.', confirmLabel: 'Sign out others' }))) return;
+    try {
+      const answer = await Api.revokeOthers();
+      if (answer && answer.token) applyToken(answer.token, answer.user);
+      toast('Other sessions are out');
+      await paintSessions();
+    } catch (error) { failed(error); }
+  };
+  const revokeAll = async () => {
+    if (!(await confirm({ title: 'Sign out everywhere?', text: 'Every session, including this device, is ended.', confirmLabel: 'Sign out everywhere', danger: true }))) return;
+    try { await Api.revokeAllSessions(); signOut(); } catch (error) { failed(error); }
   };
 
   const paintFactors = async () => {
