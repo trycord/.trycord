@@ -1959,7 +1959,7 @@ persistent pending-sent invitation list + cancel after reopen; mobile sending
 group invites; phone group settings + pins where not covered; pinned list only
 jumps if loaded; encrypted conversations cannot server-search pinned content;
 no real independent DM invite/pin test against live two-user server in this
-slice. Nothing incomplete is marked verified end-to-end. 
+slice. Nothing incomplete is marked verified end-to-end.
 
 **Recommended next + Part 2 gate:** finish/disposition remaining verified BIG
 slices; re-run full verification; commit + push. Part 2 frontend remake requires
@@ -1978,6 +1978,12 @@ No concrete blocker/full parity/migration/rollback/approval currently supplied.
 repo state not conversation. Current files listed above. Current request =
 finish verified previous work + BIG slices + compaction safety; Part 2 conditional.
 Checkpoint commit `ae0865a42c1b1e255f9d6135428a2122ab9519fe` pushed to
-`origin/main`; verify `git rev-parse HEAD` + `git ls-remote origin main`.
-Checkpoint-formatting corrections are committed separately; `git status`.
+`origin/main`; **remote `origin/main` verified at `ae0865a`, not local `HEAD`.**
+Checkpoint-formatting commit `200f2e0` + corrections are **committed locally,
+not pushed**. Latest push attempts failed in Git Credential Manager /
+non-interactive authentication; `GH_TOKEN` could not authenticate to GitHub;
+no valid repo push credential currently available. Re-run `git status`,
+`git rev-parse HEAD`, `git ls-remote origin main`; when credentials are fixed,
+`git push origin main`. Local commits + this checkpoint + repo + external backup
+retained; no rewrite. **Remote sync of checkpoint commits pending, not claimed.**
 
