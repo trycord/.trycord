@@ -225,6 +225,23 @@ export interface DmSummary {
   people?: PersonSummary[];
 }
 
+export interface FriendPerson extends PersonSummary {
+  presence?: string | null;
+  avatarUrl?: string | null;
+}
+
+export interface FriendRequest {
+  id: string;
+  from?: PersonSummary | null;
+  to?: PersonSummary | null;
+  createdAt?: string;
+}
+
+export interface FriendRequests {
+  incoming?: FriendRequest[];
+  outgoing?: FriendRequest[];
+}
+
 export interface DmAttachment {
   id?: string;
   filename?: string;
@@ -319,6 +336,23 @@ export const Api = {
   me: () => request<SessionUser>('GET', '/api/users/me'),
   servers: () => request<ServerSummary[]>('GET', '/api/servers'),
   server: (id: string) => request<ServerSummary>('GET', '/api/servers/' + encodeURIComponent(id)),
+
+  friends: () => request<FriendPerson[]>('GET', '/api/friends'),
+  friendRequests: () => request<FriendRequests>('GET', '/api/friends/requests'),
+  sendFriendRequest: (userId: string) =>
+    request<{ id?: string; status?: string; autoAccepted?: boolean }>('POST', '/api/friends/requests', { body: { userId } }),
+  acceptFriendRequest: (id: string) =>
+    request<unknown>('POST', '/api/friends/requests/' + encodeURIComponent(id) + '/accept'),
+  declineFriendRequest: (id: string) =>
+    request<unknown>('POST', '/api/friends/requests/' + encodeURIComponent(id) + '/decline'),
+  cancelFriendRequest: (id: string) =>
+    request<unknown>('DELETE', '/api/friends/requests/' + encodeURIComponent(id)),
+  removeFriend: (userId: string) =>
+    request<unknown>('DELETE', '/api/friends/' + encodeURIComponent(userId)),
+  searchUsers: (query: string) =>
+    request<FriendPerson[]>('GET', '/api/users/search?q=' + encodeURIComponent(query)),
+  createDm: (userId: string) =>
+    request<{ id: string }>('POST', '/api/dms', { body: { userId } }),
 
   privacy: () => request<PrivacySettings>('GET', '/api/me/privacy'),
   setPrivacy: (body: Partial<PrivacySettings>) =>

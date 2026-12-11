@@ -2361,3 +2361,11 @@ adapter but has not been exercised against a signed-in two-user session here.
 
 **Verification (executed):** ackend/tests/integration/realtime-delivery.test.js - new test: a typing frame reaches the other member's socket with channel id + user + username, and the sender receives none; file **5/5 passed**. Old frontend suite **596 passed, 0 failed, 1 skipped**. Rebuild **43/43**, typecheck clean, production build. check:names 170 modules; check:names:backend 317 modules.
 
+
+### 3.41 Part 2 - rebuild: Friends destination
+
+**Status:** In progress - implemented and verified.
+
+**Added:** Friends at /friends (linked from the home column), on the real contracts: the friends list and \{ incoming, outgoing }\ requests; accept, decline, cancel, remove; add by username through user search + friend request; \Message\ creates or opens the DM through \POST /api/dms\ and lands on the ported conversation. Tabs All / Pending; loading, empty, error and success states; no invented data.
+
+**Verification (executed):** typecheck clean; itest **46/46** (15 files) - list + real conversation navigation, accepting a request, searching and sending a request; production build; headless Chrome loads the route.

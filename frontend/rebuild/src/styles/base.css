@@ -409,6 +409,19 @@ button, input, textarea, select { font: inherit; color: inherit; }
   .tb-msg--continued { padding-left: 48px; }
 }
 
+.tb-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--edge); }
+.tb-tab {
+  padding: 7px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font-weight: 650;
+  cursor: pointer;
+}
+.tb-tab:hover { color: var(--text); }
+.tb-tab.is-current { color: var(--text); border-bottom-color: var(--brand); }
+
 .tb-stack { display: grid; gap: 14px; }
 .tb-inline {
   display: flex;

@@ -16,6 +16,7 @@ import { ChannelConversation } from '../screens/ChannelConversation';
 import { CommunityOverview } from '../screens/CommunityOverview';
 import { DirectMessages } from '../screens/DirectMessages';
 import { DmConversation } from '../screens/DmConversation';
+import { Friends } from '../screens/Friends';
 import { Home } from '../screens/Home';
 import { NotificationSettings } from '../screens/NotificationSettings';
 import { PrivacySettings } from '../screens/PrivacySettings';
@@ -35,7 +36,7 @@ function boot(): Promise<void> {
   return bootPromise;
 }
 
-const ROUTES = ['/login', '/', '/home', '/dms', '/dms/:id', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications'] as const;
+const ROUTES = ['/login', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications'] as const;
 
 function NotPorted({ pathname }: { pathname: string }) {
   return (
@@ -70,6 +71,9 @@ export function App() {
   }
   if (match?.pattern === '/dms') {
     return <Shell><DirectMessages /></Shell>;
+  }
+  if (match?.pattern === '/friends') {
+    return <Shell><Friends /></Shell>;
   }
   if (match?.pattern === '/server/:id/channel/:channel') {
     return (
