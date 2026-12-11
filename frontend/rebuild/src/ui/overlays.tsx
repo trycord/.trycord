@@ -10,6 +10,8 @@ import {
   useEffect, useRef, type MouseEvent, type ReactNode,
 } from 'react';
 
+import { Icon } from './Icon';
+
 export function Tooltip({ label, children }: { label: string; children: ReactNode }) {
   // The bubble is drawn by the stylesheet from this attribute; the label is
   // also the accessible name the wrapped control should already carry.
@@ -88,7 +90,7 @@ export function Dialog({ open, title, description, children, actions, onClose, w
         <div className="ui-dialog-head">
           <h2 className="ui-dialog-title">{title}</h2>
           <button type="button" className="ui-dialog-close" aria-label="Close" onClick={onClose}>
-            <span aria-hidden="true">×</span>
+            <Icon name="x" size={16} />
           </button>
         </div>
         {description ? <p className="ui-dialog-text">{description}</p> : null}

@@ -19,6 +19,7 @@ import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { MessageTimeline } from '../features/messages/Timeline';
 import { Button, Notice } from '../ui/primitives';
+import { Icon } from '../ui/Icon';
 import { Dialog } from '../ui/overlays';
 
 function message(error: unknown): string {
@@ -334,7 +335,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
           onChange={(event) => void sendFile(event.target.files?.[0])}
           aria-label="Attach a file"
         />
-        <Button tone="quiet" onClick={() => fileInput.current?.click()} aria-label="Attach a file">+</Button>
+        <Button tone="quiet" onClick={() => fileInput.current?.click()} aria-label="Attach a file">
+          <Icon name="plus" size={16} />
+        </Button>
         <textarea
           className="tb-composer-input"
           rows={1}

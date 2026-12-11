@@ -8,7 +8,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 
-import type { ChannelTree } from '../platform/api';
+import { Api, type ChannelTree, type FriendPerson } from '../platform/api';
 import { loadChannels } from '../platform/channels';
 import { loadPlaces, places } from '../platform/places';
 import { matchRoute, navigate, usePathname } from '../platform/router';
@@ -16,6 +16,7 @@ import { session, signOut } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Link } from '../ui/Link';
 import { Button } from '../ui/primitives';
+import { Icon } from '../ui/Icon';
 import mark from '../../../assets/trycord-assets/app/favicon.svg';
 
 const SETTINGS_SECTIONS: ReadonlyArray<{ to: string; title: string }> = [
@@ -61,12 +62,18 @@ function Rail({ pathname }: { pathname: string }) {
           aria-label="Retry reading your communities"
           onClick={() => void loadPlaces(true)}
         >
-          !
+          <Icon name="alert" size={18} />
         </button>
       ) : null}
       <div className="tb-rail-sep" role="separator" />
+      <Link
+        className={'tb-rail-link' + (pathname === '/dms' || pathname.startsWith('/dms/') ? ' is-current' : '')}
+        to="/dms" aria-label="Direct messages" title="Direct messages"
+      >
+        <Icon name="message" size={18} />
+      </Link>
       <Link className={'tb-rail-link' + (isSettings ? ' is-current' : '')} to="/settings" aria-label="Settings" title="Settings">
-        <span aria-hidden="true">⚙</span>
+        <Icon name="settings" size={18} />
       </Link>
     </nav>
   );
@@ -79,15 +86,59 @@ function HomeColumn({ pathname }: { pathname: string }) {
       <Link className={'tb-column-link' + (pathname === '/' || pathname === '/home' ? ' is-current' : '')} to="/">
         <span>Home</span>
       </Link>
+      <Link className={'tb-column-link' + (pathname === '/settings' ? ' is-current' : '')} to="/settings">
+        <span>Settings</span>
+      </Link>
+    </>
+  );
+}
+
+// The conversation area's column: the people this account has friended, each
+// one a press away from their conversation. The list is the server's.
+function DmsColumn({ pathname }: { pathname: string }) {
+  const [friends, setFriends] = useState<FriendPerson[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    Api.friends()
+      .then((rows) => { if (live) setFriends(Array.isArray(rows) ? rows : []); })
+      .catch((e: unknown) => { if (live) setError(message(e)); });
+    return () => { live = false; };
+  }, []);
+
+  async function open(friend: FriendPerson): Promise<void> {
+    try {
+      const dm = await Api.createDm(friend.id);
+      navigate('/dms/' + dm.id);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+
+  return (
+    <>
+      <p className="tb-column-title">Messages</p>
       <Link className={'tb-column-link' + (pathname === '/dms' ? ' is-current' : '')} to="/dms">
-        <span>Direct messages</span>
+        <span>All conversations</span>
       </Link>
       <Link className={'tb-column-link' + (pathname === '/friends' ? ' is-current' : '')} to="/friends">
         <span>Friends</span>
       </Link>
-      <Link className={'tb-column-link' + (pathname === '/settings' ? ' is-current' : '')} to="/settings">
-        <span>Settings</span>
-      </Link>
+      <p className="tb-column-title">Friends</p>
+      {error ? <p className="tb-column-note">{error}</p>
+        : friends === null ? <p className="tb-column-note" role="status">Reading your friends…</p>
+          : friends.length === 0 ? <p className="tb-column-note">No friends yet.</p>
+            : friends.map((friend) => (
+              <button
+                key={friend.id}
+                type="button"
+                className="tb-column-link tb-column-person"
+                onClick={() => void open(friend)}
+              >
+                <span>{friend.displayName || friend.username}</span>
+              </button>
+            ))}
     </>
   );
 }
@@ -151,6 +202,9 @@ function Column({ pathname }: { pathname: string }) {
   const community = matchRoute(['/server/:id'], pathname);
   if (community) return <CommunityColumn serverId={community.params.id || ''} pathname={pathname} />;
   if (pathname === '/settings' || pathname.startsWith('/settings/')) return <SettingsColumn pathname={pathname} />;
+  if (pathname === '/dms' || pathname.startsWith('/dms/') || pathname === '/friends') {
+    return <DmsColumn pathname={pathname} />;
+  }
   return <HomeColumn pathname={pathname} />;
 }
 

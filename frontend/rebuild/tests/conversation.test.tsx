@@ -43,7 +43,10 @@ describe('the message timeline', () => {
     expect(view.container.querySelectorAll('.tb-daysep').length).toBe(2);
     const reaction = view.getByRole('button', { name: /🔥 2/ });
     expect(reaction.className).toContain('is-mine');
-    expect(view.container.querySelectorAll('.tb-msg--continued').length).toBe(1);
+    // Two containers (Ada's run, Lin's message), three lines in total: a run
+    // by one author is merged rather than stacked as separate blocks.
+    expect(view.container.querySelectorAll('.tb-msg').length).toBe(2);
+    expect(view.container.querySelectorAll('.tb-msg-line').length).toBe(3);
   });
 
   it('offers only the actions it was handed', () => {

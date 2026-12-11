@@ -2381,3 +2381,16 @@ The inspector is hidden below 1100px by the established responsive rule; the tog
 
 **Verification:** typecheck clean; itest **49/49** (16 files) - member page rendering, server-side narrowing, About facts; production build; headless Chrome renders the app.
 
+
+### 3.43 Part 2 - rebuild: established icons, merged message containers, friends in the DM column
+
+**Status:** In progress - implemented and verified.
+
+**Icons:** ui/Icon mounts the established icon catalogue (bridged unchanged from rontend/packages/icons.js) into React, so the rebuild uses the same stroke and set as the client it replaces. The rail (messages, settings, retry), dialog close, composer attach and message tools now use it instead of text glyphs.
+
+**Merged messages:** the timeline now builds one container per run - consecutive messages by one author inside the five-minute window share one face and one name, and each further message is its own line with its own actions and reactions. A gap, another author or a new day starts a new container.
+
+**Navigation:** the column for the conversation area lists the account's friends (the server's list), each one a press from their conversation (POST /api/dms then the ported DM screen); All conversations and Friends sit above it. The home column is back to Home and Settings, and the rail has a direct-messages entry.
+
+**Verification:** typecheck clean; itest **49/49** (16 files) - merged containers (2 containers, 3 lines), existing grouping/day/reaction/menu tests, member sidebar, friends; production build; headless Chrome renders the app.
+

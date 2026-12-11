@@ -30,6 +30,9 @@ export interface LegacyAccount {
 // picture is fetched with the session and handed back as an object URL.
 // @ts-ignore -- the established modules are plain JavaScript without declarations.
 import { mediaUrl as legacyMediaUrl } from '../../../packages/media.js';
+// The established icon set: one catalogue, one stroke, one fallback.
+// @ts-ignore -- the established modules are plain JavaScript without declarations.
+import { icon as legacyIcon } from '../../../packages/icons.js';
 // The realtime gateway, from the established module: the same socket and the
 // same event names the current client uses.
 // @ts-ignore -- the established modules are plain JavaScript without declarations.
@@ -73,6 +76,13 @@ export const channelEvents = {
 
 export function mediaUrl(address: string): Promise<string> {
   return (legacyMediaUrl as (value: string) => Promise<string>)(address);
+}
+
+// The old icon function draws its SVG with DOM calls; the React wrapper mounts
+// the result, so the rebuild uses the same catalogue and stroke as the client
+// it replaces instead of a second, drifting icon set.
+export function createIcon(name: string, options?: { size?: number; weight?: number }): SVGElement {
+  return (legacyIcon as (name: string, options?: unknown) => SVGElement)(name, options);
 }
 
 export interface EncryptedSurface {

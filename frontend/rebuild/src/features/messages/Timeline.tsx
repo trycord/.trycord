@@ -1,14 +1,19 @@
-// The message timeline, shared by direct messages and (next) channels.
+// The message timeline, shared by direct messages and channels.
 //
-// It draws what the server sent and owns only presentation: grouping,
-// day separators, attachments, reactions and the hover actions. Every action
-// is a callback - the timeline never fetches, and it never decides what a
-// reader may do. Media is resolved by the caller, so this module stays free of
-// the platform bridge and can be tested on its own.
+// Consecutive messages from one author inside the grouping window are one
+// container, not a stack of near-identical blocks: the face and the name are
+// said once, and each further line is just its words. A gap, another author
+// or a new day starts a new container.
+//
+// It draws what the server sent and owns only presentation. Every action is a
+// callback - the timeline never fetches, and it never decides what a reader
+// may do. Media is resolved by the caller, so this module stays free of the
+// platform bridge and can be tested on its own.
 
 import { useEffect, useState, type ReactNode } from 'react';
 
 import type { DmAttachment, DmMessage } from '../../platform/api';
+import { Icon } from '../../ui/Icon';
 import { Menu, type MenuItem } from '../../ui/overlays';
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -98,9 +103,10 @@ function Attachment({ attachment, resolveMedia }: {
   );
 }
 
-function MessageRow({ message, continued, mine, actions }: {
+// One line inside a container. It carries its own actions, because each line
+// is a message even when they share a face.
+function MessageLine({ message, mine, actions }: {
   message: DmMessage;
-  continued: boolean;
   mine: boolean;
   actions: TimelineActions;
 }) {
@@ -121,75 +127,55 @@ function MessageRow({ message, continued, mine, actions }: {
   }
   if (mine && !message.pending && (actions.onEdit || actions.onDelete)) {
     items.push({ separator: true });
-    if (actions.onEdit) {
-      items.push({ label: 'Edit message', onSelect: () => actions.onEdit?.(message) });
-    }
-    if (actions.onDelete) {
-      items.push({ label: 'Delete message', danger: true, onSelect: () => actions.onDelete?.(message) });
-    }
+    if (actions.onEdit) items.push({ label: 'Edit message', onSelect: () => actions.onEdit?.(message) });
+    if (actions.onDelete) items.push({ label: 'Delete message', danger: true, onSelect: () => actions.onDelete?.(message) });
   }
 
-  const reactions = message.reactions || [];
-
   return (
-    <article className={'tb-msg' + (continued ? ' tb-msg--continued' : '') + (message.pending ? ' is-pending' : '')}>
-      {continued ? null : (
-        <span className="tb-msg-face" aria-hidden="true">
-          {message.authorAvatar
-            ? <img className="tb-msg-avatar" src={message.authorAvatar} alt="" width="34" height="34" />
-            : <span className="tb-msg-avatar tb-msg-avatar--fallback">{String(message.authorName || '?').slice(0, 1).toUpperCase()}</span>}
-        </span>
-      )}
-      <div className="tb-msg-main">
-        {continued ? null : (
-          <div className="tb-msg-head">
-            <span className="tb-msg-author">{message.authorName || 'Someone'}</span>
-            {message.authorIsBot ? <span className="tb-msg-bot">BOT</span> : null}
-            <time className="tb-msg-time">{timeOf(message)}</time>
-            {message.pinned ? <span className="tb-msg-pin" title="Pinned">📌</span> : null}
-          </div>
-        )}
-        {message.unreadable ? (
-          <p className="tb-msg-text tb-msg-text--muted">{message.content || 'This message could not be opened on this device.'}</p>
-        ) : message.content ? (
-          <p className="tb-msg-text">{message.content}</p>
-        ) : null}
-        {(message.attachments || []).map((attachment, index) => (
-          <Attachment key={(attachment.id || 'file') + index} attachment={attachment} resolveMedia={actions.resolveMedia} />
-        ))}
-        {reactions.length ? (
-          <div className="tb-reactions">
-            {reactions.map((reaction) => {
-              const active = reaction.me === true;
-              return (
-                <button
-                  key={reaction.emoji || 'feeling'}
-                  type="button"
-                  className={'tb-reaction' + (active ? ' is-mine' : '')}
-                  aria-pressed={active}
-                  onClick={() => actions.onReact?.(message, reaction.emoji || '', active)}
-                >
-                  {reaction.emoji} {reaction.count || (reaction.users || []).length || 1}
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-        {message.editedAt ? <span className="tb-msg-edited">edited</span> : null}
-        {message.pending ? <span className="tb-msg-edited">sending…</span> : null}
-      </div>
+    <div className="tb-msg-line">
+      {message.unreadable ? (
+        <p className="tb-msg-text tb-msg-text--muted">
+          {message.content || 'This message could not be opened on this device.'}
+        </p>
+      ) : message.content ? (
+        <p className="tb-msg-text">{message.content}</p>
+      ) : null}
+      {(message.attachments || []).map((attachment, index) => (
+        <Attachment key={(attachment.id || 'file') + index} attachment={attachment} resolveMedia={actions.resolveMedia} />
+      ))}
+      {(message.reactions || []).length ? (
+        <div className="tb-reactions">
+          {message.reactions?.map((reaction) => {
+            const active = reaction.me === true;
+            return (
+              <button
+                key={reaction.emoji || 'feeling'}
+                type="button"
+                className={'tb-reaction' + (active ? ' is-mine' : '')}
+                aria-pressed={active}
+                onClick={() => actions.onReact?.(message, reaction.emoji || '', active)}
+              >
+                {reaction.emoji} {reaction.count || (reaction.users || []).length || 1}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      {message.editedAt ? <span className="tb-msg-edited">edited</span> : null}
+      {message.pending ? <span className="tb-msg-edited">sending…</span> : null}
+
       <div className="tb-msg-tools">
         {actions.onReact ? (
           <button
             type="button" className="tb-tool" aria-label="React to this message"
             onClick={(event) => setMenuAt({ x: event.clientX || 0, y: event.clientY || 0, kind: 'reactions' })}
-          >☺</button>
+          ><Icon name="smile" size={15} /></button>
         ) : null}
         {items.length ? (
           <button
             type="button" className="tb-tool" aria-label="More actions for this message"
             onClick={(event) => setMenuAt({ x: event.clientX || 0, y: event.clientY || 0, kind: 'actions' })}
-          >⋯</button>
+          ><Icon name="more" size={15} /></button>
         ) : null}
       </div>
       {menuAt ? (
@@ -206,6 +192,37 @@ function MessageRow({ message, continued, mine, actions }: {
             : items}
         />
       ) : null}
+    </div>
+  );
+}
+
+// One container: the face and name said once, then a line per message.
+function MessageGroup({ messages, meId, actions }: {
+  messages: DmMessage[];
+  meId?: string;
+  actions: TimelineActions;
+}) {
+  const first = messages[0] as DmMessage;
+  const mine = (message: DmMessage) => !!meId && String(message.authorId) === String(meId);
+
+  return (
+    <article className={'tb-msg' + (messages.some((entry) => entry.pending) ? ' is-pending' : '')}>
+      <span className="tb-msg-face" aria-hidden="true">
+        {first.authorAvatar
+          ? <img className="tb-msg-avatar" src={first.authorAvatar} alt="" width="34" height="34" />
+          : <span className="tb-msg-avatar tb-msg-avatar--fallback">{String(first.authorName || '?').slice(0, 1).toUpperCase()}</span>}
+      </span>
+      <div className="tb-msg-main">
+        <div className="tb-msg-head">
+          <span className="tb-msg-author">{first.authorName || 'Someone'}</span>
+          {first.authorIsBot ? <span className="tb-msg-bot">BOT</span> : null}
+          <time className="tb-msg-time">{timeOf(first)}</time>
+          {first.pinned ? <span className="tb-msg-pin" title="Pinned"><Icon name="pin" size={12} /></span> : null}
+        </div>
+        {messages.map((message) => (
+          <MessageLine key={message.id} message={message} mine={mine(message)} actions={actions} />
+        ))}
+      </div>
     </article>
   );
 }
@@ -215,36 +232,39 @@ export function MessageTimeline({ messages, meId, actions = {} }: {
   meId?: string;
   actions?: TimelineActions;
 }) {
-  // One pass: a day separator when the day changes, a compact row when the
-  // same person keeps talking within the grouping window.
+  // One pass: a day separator when the day changes, and a new container only
+  // when the author changes or the last message is older than the window.
   const out: ReactNode[] = [];
-  let last = '';
-  let prev: DmMessage | null = null;
+  let lastDay = '';
+  let group: DmMessage[] = [];
+
+  const flush = () => {
+    if (!group.length) return;
+    out.push(<MessageGroup key={'group-' + (group[0] as DmMessage).id} messages={group} meId={meId} actions={actions} />);
+    group = [];
+  };
+
   for (const message of messages) {
     const day = dayKey(message);
-    if (day && day !== last) {
-      last = day;
+    if (day && day !== lastDay) {
+      flush();
+      lastDay = day;
       out.push(
         <div key={'day-' + day} className="tb-daysep" role="separator">
           <span>{readableDay(day)}</span>
         </div>,
       );
     }
-    const previousAt = prev ? stampOf(prev) : null;
+    const previous = group[group.length - 1];
+    const previousAt = previous ? stampOf(previous) : null;
     const at = stampOf(message);
-    const continued = !!prev && String(prev.authorId) === String(message.authorId)
+    const close = !!previous
+      && String(previous.authorId) === String(message.authorId)
       && !!previousAt && !!at && at.getTime() - previousAt.getTime() < GROUP_WINDOW_MS;
-    out.push(
-      <MessageRow
-        key={message.id}
-        message={message}
-        continued={continued}
-        mine={!!meId && String(message.authorId) === String(meId)}
-        actions={actions}
-      />,
-    );
-    prev = message;
+    if (close) group.push(message);
+    else { flush(); group = [message]; }
   }
+  flush();
 
   return <div className="tb-timeline">{out}</div>;
 }
