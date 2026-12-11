@@ -2261,3 +2261,8 @@ over the real E2EE path), group creation, friends, voice UI, member sidebar,
 contextual panels, mobile shell, remaining settings/moderation/admin/
 developer/workspace surfaces, cutover.
 
+
+### 3.34 Part 2 - rebuild: theme choice
+
+**Status:** In progress - verified. platform/theme.ts resolves dark/light/system from the reader's choice and the system preference, writes data-theme on the root (the canonical token library owns both palettes) and remembers the choice; no colours are defined outside the token library. Tests: resolve + apply. itest **36/36** (12 files), typecheck clean. Remaining stages: messaging timeline + composer, contextual components, members/voice, settings/admin parity, mobile shell, screenshot QA, cutover.
+
