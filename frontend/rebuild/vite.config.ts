@@ -16,6 +16,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // The dev server runs in a Linux container over a Windows bind mount,
+    // where native file events are not delivered. Polling is what makes an
+    // edit on the host actually reach the browser.
+    watch: { usePolling: true, interval: 400 },
     fs: { allow: [here, frontendRoot] },
     // In development the backend runs on 9971 (natively or in Docker); the
     // rebuild talks to the same API as the client it is replacing.

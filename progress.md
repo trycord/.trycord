@@ -2208,3 +2208,34 @@ real E2EE path), DMs, voice UI, member sidebar, contextual panels, mobile
 shell, and the remaining settings/moderation/admin/developer/workspace
 surfaces. No cutover.
 
+
+### 3.32 Part 2 - rebuild: workspace CSS restored; dev watcher fixed
+
+**Status:** In progress - implemented and verified in the rebuild. No cutover.
+
+**Fixed:** the multi-column workspace had its markup but not its
+stylesheet - `Shell` was drawing rail, column and stage while `base.css`
+still carried the removed top-bar rules, so 5173 showed the regions stacked
+as plain blocks. The workspace styles now exist and the dead top-bar styles
+are gone:
+- grid `64px 248px minmax(0,1fr)` (+ a 264px inspector when supplied);
+- sticky, independently scrolling rail and column; the column foot holds the
+  account name and sign out;
+- rail links (hover grows the radius, the current place is ember), separator,
+  retry state;
+- column titles/links/current/note states;
+- 1100px hides the inspector, 900px collapses the column to a 56px rail.
+
+**Dev fix:** Vite runs in a Linux container over a Windows bind mount, where
+native file events do not arrive - an edit could sit unserved. `server.watch`
+now uses polling (400ms), so host edits reach the browser.
+
+**Verification (executed):** typecheck clean; `vite build`; `vitest` 32/32;
+the Docker dev server (restarted) answers
+`http://localhost:5173/src/styles/base.css` with `.tb-workspace`,
+`.tb-rail`, `.tb-column` present and the old `.tb-shell` gone.
+
+**Still outstanding:** the messaging engine and E2EE conversation rendering,
+DM experience, voice UI, member sidebar, contextual panels, mobile shell,
+remaining settings/moderation/admin/developer/workspace surfaces, cutover.
+
