@@ -2323,3 +2323,14 @@ group settings, voice, member list, mobile conversation layout, notification
 markers - the next stages. The E2EE send/read path is wired to the preserved
 adapter but has not been exercised against a signed-in two-user session here.
 
+
+### 3.37 Part 2 - rebuild: live DM updates and typing
+
+**Status:** In progress - implemented; typecheck, tests, build and browser smoke verified. Live delivery itself is not verified without a signed-in two-user session.
+
+**Added:** the realtime gateway bridged from the established module (connect, on, joinDm, leaveDm, 	yping). The DM conversation joins its conversation, opens arriving rows on this device before drawing them, applies updates, deletions and reaction summaries, shows a typing line, sends typing at most once every three seconds, and unsubscribes + leaves on unmount.
+
+**Verification:** typecheck clean; itest 42/42; production build; headless Chrome renders the app with the realtime bridge imported.
+
+**Not verified / not done:** live frames against a signed-in session, message editing, replies/threads, in-conversation search, group settings, voice, member list, mobile conversation layout.
+

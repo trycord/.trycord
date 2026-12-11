@@ -30,6 +30,33 @@ export interface LegacyAccount {
 // picture is fetched with the session and handed back as an object URL.
 // @ts-ignore -- the established modules are plain JavaScript without declarations.
 import { mediaUrl as legacyMediaUrl } from '../../../packages/media.js';
+// The realtime gateway, from the established module: the same socket and the
+// same event names the current client uses.
+// @ts-ignore -- the established modules are plain JavaScript without declarations.
+import * as realtimeModule from '../../../packages/realtime.js';
+
+export interface RealtimeSurface {
+  connect(): void;
+  disconnect(): void;
+  on(type: string, handler: (event: unknown) => void): () => void;
+  joinDm(conversationId: string): void;
+  leaveDm(): void;
+  typing(conversationId: string): void;
+}
+
+export const realtime = realtimeModule as unknown as RealtimeSurface;
+
+// The DM event names the gateway sends, read from the established catalogue.
+// The cast is the bridge boundary: the module is JavaScript, and these five
+// names are the ones its DM frames use.
+const events = (realtimeModule as unknown as { EVENTS: Record<string, string> }).EVENTS;
+export const dmEvents = {
+  message: events.DM_MESSAGE,
+  updated: events.DM_MESSAGE_UPDATED,
+  deleted: events.DM_MESSAGE_DELETED,
+  reaction: events.DM_MESSAGE_REACTION,
+  typing: events.DM_TYPING,
+} as Record<'message' | 'updated' | 'deleted' | 'reaction' | 'typing', string>;
 
 export function mediaUrl(address: string): Promise<string> {
   return (legacyMediaUrl as (value: string) => Promise<string>)(address);

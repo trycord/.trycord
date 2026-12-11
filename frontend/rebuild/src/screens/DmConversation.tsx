@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Api, type DmDetail, type DmMessage,
 } from '../platform/api';
-import { encrypted, mediaUrl } from '../platform/legacy';
+import { dmEvents, encrypted, mediaUrl, realtime } from '../platform/legacy';
 import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { MessageTimeline } from '../features/messages/Timeline';
@@ -83,8 +83,11 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
+  const [typingWho, setTypingWho] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const lastTyping = useRef(0);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   async function load(): Promise<void> {
     setError(null);
@@ -100,6 +103,62 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   }
 
   useEffect(() => { void load(); }, [conversationId]);
+
+  // Live updates from the shared gateway: the same socket and event names as
+  // the current client. An arriving row is opened on this device before it is
+  // drawn, exactly like a loaded one.
+  useEffect(() => {
+    realtime.connect();
+    realtime.joinDm(conversationId);
+    const keep = (event: unknown) => String((event as { conversationId?: string }).conversationId || '') === String(conversationId);
+    const offs = [
+      realtime.on(dmEvents.message, (event) => {
+        if (!keep(event)) return;
+        encrypted.readRow(event, conversationId)
+          .then((row) => setMessages((previous) => {
+            const next = asMessage(row);
+            return (previous || []).some((entry) => entry.id === next.id)
+              ? previous : [...(previous || []), next];
+          }))
+          .catch(() => { /* the row is picked up on the next open */ });
+      }),
+      realtime.on(dmEvents.updated, (event) => {
+        if (!keep(event)) return;
+        encrypted.readRow(event, conversationId)
+          .then((row) => {
+            const next = asMessage(row);
+            setMessages((previous) => (previous || []).map((entry) => (
+              entry.id === next.id ? { ...entry, ...next } : entry
+            )));
+          })
+          .catch(() => {});
+      }),
+      realtime.on(dmEvents.deleted, (event) => {
+        if (!keep(event)) return;
+        const id = (event as { id?: string }).id;
+        setMessages((previous) => (previous || []).filter((entry) => entry.id !== id));
+      }),
+      realtime.on(dmEvents.reaction, (event) => {
+        if (!keep(event)) return;
+        const frame = event as { id?: string; reactions?: DmMessage['reactions'] };
+        setMessages((previous) => (previous || []).map((entry) => (
+          entry.id === frame.id ? { ...entry, reactions: frame.reactions || [] } : entry
+        )));
+      }),
+      realtime.on(dmEvents.typing, (event) => {
+        if (!keep(event)) return;
+        const who = (event as { username?: string }).username || 'Someone';
+        setTypingWho(who);
+        if (typingTimer.current) clearTimeout(typingTimer.current);
+        typingTimer.current = setTimeout(() => setTypingWho(null), 4200);
+      }),
+    ];
+    return () => {
+      for (const off of offs) off();
+      realtime.leaveDm();
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+    };
+  }, [conversationId]);
 
   useEffect(() => {
     const box = scroller.current;
@@ -177,6 +236,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
 
       <div className="tb-convo-scroll" ref={scroller}>
         {error ? <Notice tone="bad">{error}</Notice> : null}
+        {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
         {messages === null ? (
           <p className="tb-muted" role="status">Reading the conversation…</p>
         ) : messages.length === 0 ? (
@@ -233,7 +293,16 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
           className="tb-composer-input"
           rows={1}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            // The gateway needs to know somebody is writing; once every few
+            // seconds is enough for a "is typing" line.
+            const at = Date.now();
+            if (at - lastTyping.current > 3000 && event.target.value) {
+              lastTyping.current = at;
+              realtime.typing(conversationId);
+            }
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault();

@@ -368,6 +368,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 .tb-attachment-image { max-width: min(360px, 100%); max-height: 240px; border-radius: var(--radius-sm); display: block; }
 
+.tb-typing { margin: 0; color: var(--text-dim); font-size: 12px; }
+
 .tb-composer {
   display: flex;
   align-items: flex-end;
