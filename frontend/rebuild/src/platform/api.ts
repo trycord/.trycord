@@ -245,6 +245,7 @@ export const Api = {
   logout: () => request<unknown>('POST', '/api/auth/logout'),
   me: () => request<SessionUser>('GET', '/api/users/me'),
   servers: () => request<ServerSummary[]>('GET', '/api/servers'),
+  server: (id: string) => request<ServerSummary>('GET', '/api/servers/' + encodeURIComponent(id)),
 
   privacy: () => request<PrivacySettings>('GET', '/api/me/privacy'),
   setPrivacy: (body: Partial<PrivacySettings>) =>

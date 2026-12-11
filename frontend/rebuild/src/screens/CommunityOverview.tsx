@@ -1,0 +1,47 @@
+// One community, as the rail opens it: who it is, and the channels that
+// belong to it (drawn by the column). GET /api/servers/:token is the same
+// authoritative read the product uses.
+
+import { useEffect, useState } from 'react';
+
+import { Api, type ServerSummary } from '../platform/api';
+
+export function CommunityOverview({ serverId }: { serverId: string }) {
+  const [server, setServer] = useState<ServerSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setServer(null);
+    setError(null);
+    Api.server(serverId)
+      .then((value) => { if (live) setServer(value); })
+      .catch((e: unknown) => {
+        if (live) setError(e instanceof Error ? e.message : 'This community could not be read.');
+      });
+    return () => { live = false; };
+  }, [serverId]);
+
+  return (
+    <main className="tb-page">
+      <header className="tb-page-head">
+        <div>
+          <p className="tb-kicker">Community</p>
+          <h1 className="tb-title">{server ? server.name : 'A community'}</h1>
+          <p className="tb-lede">{server?.description || 'Its channels are listed beside the page.'}</p>
+        </div>
+      </header>
+      {error ? <p className="ui-notice ui-notice--bad" role="alert">{error}</p> : null}
+      {server ? (
+        <ul className="tb-list">
+          <li className="tb-list-row">
+            <span className="tb-list-main">
+              <span className="tb-list-title">{server.member_count ?? 0} members</span>
+              <span className="tb-list-sub">{server.slug ? '/' + server.slug : server.id}</span>
+            </span>
+          </li>
+        </ul>
+      ) : null}
+    </main>
+  );
+}

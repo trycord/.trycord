@@ -2188,3 +2188,23 @@ path, voice interface, member sidebar content, contextual panels, mobile
 shell, remaining settings/moderation/admin/developer/workspace surfaces, and
 the cutover. They stay on the current client until ported and verified.
 
+
+### 3.31 Part 2 - rebuild: community overview from the rail
+
+**Status:** In progress - implemented and verified in the rebuild. No cutover.
+
+**Added:** `/server/:id` (and `/home` as an alias of `/`) in the route table;
+`CommunityOverview` reading `GET /api/servers/:token` and showing the name,
+description, slug and member count. The rail's community buttons now open a
+real page, and the column beside it lists that community's channels.
+
+**Verification (executed):** typecheck clean; `vite build`; `vitest`
+**32/32** (10 files); the Docker dev stack was restarted and verified -
+`trycord` healthy, `trycord-web-next` serving `http://localhost:5173`
+(HTTP 200) with `/api/health` proxied, `trycord-voice` healthy.
+
+**Still outstanding:** channel conversations (the messaging engine and the
+real E2EE path), DMs, voice UI, member sidebar, contextual panels, mobile
+shell, and the remaining settings/moderation/admin/developer/workspace
+surfaces. No cutover.
+
