@@ -60,12 +60,6 @@ export function Home({ user }: { user: SessionUser | null }) {
           </ul>
         )}
       </Card>
-
-      <p className="tb-muted tb-footnote">
-        This is the ground-zero rebuild. It talks to the same instance as the current
-        client. Screens move over one at a time, and the current client stays until
-        the last one does.
-      </p>
     </main>
   );
 }

@@ -11,6 +11,7 @@ import { loadStaticConfig } from '../platform/config';
 import { matchRoute, usePathname } from '../platform/router';
 import { bootSession, session } from '../platform/session';
 import { useStore } from '../platform/useStore';
+import { Link } from '../ui/Link';
 import { Home } from '../screens/Home';
 import { NotificationSettings } from '../screens/NotificationSettings';
 import { PrivacySettings } from '../screens/PrivacySettings';
@@ -38,13 +39,11 @@ function NotPorted({ pathname }: { pathname: string }) {
       <header className="tb-page-head">
         <div>
           <p className="tb-kicker">Not here yet</p>
-          <h1 className="tb-title">This page is not in the rebuild</h1>
-          <p className="tb-lede">
-            {pathname} is still served by the current client. The rebuild adds
-            screens one at a time.
-          </p>
+          <h1 className="tb-title">This page is not available</h1>
+          <p className="tb-lede">{pathname} has not been built yet.</p>
         </div>
       </header>
+      <Link className="tb-list-link" to="/">Back home</Link>
     </main>
   );
 }

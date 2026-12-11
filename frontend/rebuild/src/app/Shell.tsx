@@ -1,17 +1,158 @@
-// The frame every signed-in screen sits in: the bar, the places that are
-// really ported, and the one way out. A nav entry is added when its screen
-// exists - never before, so nothing here is a dead door.
+// The workspace, kept from the product and improved: a rail of places, the
+// column that belongs to the open place, and the stage. The inspector is a
+// fourth region the stage may fill when a page has something to say beside it.
+//
+// The rail is the communities strip; the column is the navigation beside the
+// page - channels of a community, the sections of settings, the places of
+// home. A link exists only when its screen exists.
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
-import { navigate } from '../platform/router';
-import { signOut } from '../platform/session';
+import { Api, type ChannelTree } from '../platform/api';
+import { loadPlaces, places } from '../platform/places';
+import { matchRoute, navigate, usePathname } from '../platform/router';
+import { session, signOut } from '../platform/session';
+import { useStore } from '../platform/useStore';
 import { Link } from '../ui/Link';
 import { Button } from '../ui/primitives';
 import mark from '../../../assets/trycord-assets/app/favicon.svg';
 
-export function Shell({ children }: { children: ReactNode }) {
+const SETTINGS_SECTIONS: ReadonlyArray<{ to: string; title: string }> = [
+  { to: '/settings', title: 'All settings' },
+  { to: '/settings/privacy', title: 'Privacy' },
+  { to: '/settings/notifications', title: 'Notifications' },
+];
+
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : 'Something went wrong.';
+}
+
+function Rail({ pathname }: { pathname: string }) {
+  const state = useStore(places);
+  const community = matchRoute(['/server/:id'], pathname);
+  const isHome = pathname === '/' || pathname === '/home';
+  const isSettings = pathname === '/settings' || pathname.startsWith('/settings/');
+
+  return (
+    <nav className="tb-rail" aria-label="Your places">
+      <Link className={'tb-rail-link' + (isHome ? ' is-current' : '')} to="/" aria-label="Home" title="Home">
+        <img src={mark} alt="" width="22" height="22" />
+      </Link>
+      <div className="tb-rail-sep" role="separator" />
+      {state.servers.map((server) => (
+        <Link
+          key={server.id}
+          className={'tb-rail-link' + (community?.params.id === server.id ? ' is-current' : '')}
+          to={'/server/' + server.id}
+          title={server.name}
+          aria-label={server.name}
+        >
+          {String(server.name || '?').slice(0, 1).toUpperCase()}
+        </Link>
+      ))}
+      {state.status === 'loading' ? <span className="tb-rail-note" role="status">…</span> : null}
+      {state.status === 'failed' ? (
+        <button
+          type="button"
+          className="tb-rail-link tb-rail-link--retry"
+          title={state.error || 'Could not read your communities'}
+          aria-label="Retry reading your communities"
+          onClick={() => void loadPlaces(true)}
+        >
+          !
+        </button>
+      ) : null}
+      <div className="tb-rail-sep" role="separator" />
+      <Link className={'tb-rail-link' + (isSettings ? ' is-current' : '')} to="/settings" aria-label="Settings" title="Settings">
+        <span aria-hidden="true">⚙</span>
+      </Link>
+    </nav>
+  );
+}
+
+function HomeColumn({ pathname }: { pathname: string }) {
+  return (
+    <>
+      <p className="tb-column-title">Your places</p>
+      <Link className={'tb-column-link' + (pathname === '/' || pathname === '/home' ? ' is-current' : '')} to="/">
+        <span>Home</span>
+      </Link>
+      <Link className={'tb-column-link' + (pathname === '/settings' ? ' is-current' : '')} to="/settings">
+        <span>Settings</span>
+      </Link>
+    </>
+  );
+}
+
+function SettingsColumn({ pathname }: { pathname: string }) {
+  return (
+    <>
+      <p className="tb-column-title">Preferences</p>
+      {SETTINGS_SECTIONS.map((section) => (
+        <Link
+          key={section.to}
+          className={'tb-column-link' + (pathname === section.to ? ' is-current' : '')}
+          to={section.to}
+        >
+          <span>{section.title}</span>
+        </Link>
+      ))}
+    </>
+  );
+}
+
+// The channels of one community, read from the same tree the product serves.
+function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: string }) {
+  const [tree, setTree] = useState<ChannelTree | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const state = useStore(places);
+  const server = state.servers.find((entry) => String(entry.id) === String(serverId));
+
+  useEffect(() => {
+    let live = true;
+    setTree(null);
+    setError(null);
+    Api.channels(serverId)
+      .then((value) => { if (live) setTree(value); })
+      .catch((e: unknown) => { if (live) setError(message(e)); });
+    return () => { live = false; };
+  }, [serverId]);
+
+  const channels = tree?.channels || [];
+
+  return (
+    <>
+      <p className="tb-column-title">{server ? server.name : 'This community'}</p>
+      {error ? <p className="tb-column-note">{error}</p>
+        : tree === null ? <p className="tb-column-note" role="status">Reading the channels…</p>
+          : channels.length === 0 ? <p className="tb-column-note">No channels yet.</p>
+            : channels.map((channel) => (
+              <Link
+                key={channel.id}
+                className={'tb-column-link' + (pathname.endsWith('/' + channel.id) ? ' is-current' : '')}
+                to={'/server/' + serverId + '/channel/' + channel.id}
+              >
+                <span># {channel.name}</span>
+              </Link>
+            ))}
+    </>
+  );
+}
+
+function Column({ pathname }: { pathname: string }) {
+  const community = matchRoute(['/server/:id'], pathname);
+  if (community) return <CommunityColumn serverId={community.params.id || ''} pathname={pathname} />;
+  if (pathname === '/settings' || pathname.startsWith('/settings/')) return <SettingsColumn pathname={pathname} />;
+  return <HomeColumn pathname={pathname} />;
+}
+
+export function Shell({ children, inspector }: { children: ReactNode; inspector?: ReactNode }) {
+  const pathname = usePathname();
+  const sessionState = useStore(session);
   const [leaving, setLeaving] = useState(false);
+
+  useEffect(() => { void loadPlaces(); }, []);
 
   async function leave(): Promise<void> {
     setLeaving(true);
@@ -24,21 +165,23 @@ export function Shell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="tb-shell">
-      <header className="tb-bar">
-        <Link className="tb-bar-brand" to="/">
-          <img src={mark} alt="" width="20" height="20" />
-          <span>Trycord</span>
-        </Link>
-        <nav className="tb-bar-nav" aria-label="Main">
-          <Link to="/">Home</Link>
-          <Link to="/settings">Settings</Link>
-        </nav>
-        <Button tone="quiet" onClick={() => void leave()} disabled={leaving}>
-          {leaving ? 'Signing out…' : 'Sign out'}
-        </Button>
-      </header>
-      <div className="tb-stage">{children}</div>
+    <div className={'tb-workspace' + (inspector ? ' has-inspector' : '')}>
+      <Rail pathname={pathname} />
+      <aside className="tb-column" aria-label="This place">
+        <div className="tb-column-body">
+          <Column pathname={pathname} />
+        </div>
+        <div className="tb-column-foot">
+          <span className="tb-column-user">
+            {sessionState.user ? sessionState.user.displayName || sessionState.user.username : ''}
+          </span>
+          <Button tone="quiet" onClick={() => void leave()} disabled={leaving}>
+            {leaving ? 'Signing out…' : 'Sign out'}
+          </Button>
+        </div>
+      </aside>
+      <main className="tb-stage" id="stage">{children}</main>
+      {inspector ? <aside className="tb-inspector" aria-label="Details">{inspector}</aside> : null}
     </div>
   );
 }

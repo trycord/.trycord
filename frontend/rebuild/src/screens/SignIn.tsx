@@ -139,11 +139,6 @@ export function SignIn() {
           </div>
         </form>
       )}
-
-      <p className="tb-muted tb-footnote">
-        The current client still handles registration, password recovery and the rest
-        of the account lifecycle. This rebuild ports them next.
-      </p>
     </main>
   );
 }

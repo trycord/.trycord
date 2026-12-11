@@ -20,10 +20,6 @@ const PORTED = [
   },
 ] as const;
 
-const STILL_CURRENT = [
-  'Security', 'Encryption', 'Appearance', 'Language', 'The connection', 'The build',
-] as const;
-
 export function SettingsIndex() {
   return (
     <main className="tb-page">
@@ -31,11 +27,11 @@ export function SettingsIndex() {
         <div>
           <p className="tb-kicker">Preferences</p>
           <h1 className="tb-title">Settings</h1>
-          <p className="tb-lede">What the rebuild answers so far, and what the current client still does.</p>
+          <p className="tb-lede">Your account, and how this client behaves.</p>
         </div>
       </header>
 
-      <Card title="In the rebuild">
+      <Card title="Sections">
         <ul className="tb-list">
           {PORTED.map((entry) => (
             <li key={entry.to} className="tb-list-row">
@@ -46,10 +42,6 @@ export function SettingsIndex() {
             </li>
           ))}
         </ul>
-      </Card>
-
-      <Card title="Still in the current client">
-        <p className="tb-muted">{STILL_CURRENT.join(' · ')}</p>
       </Card>
     </main>
   );

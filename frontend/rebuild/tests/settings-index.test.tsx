@@ -4,13 +4,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { SettingsIndex } from '../src/screens/SettingsIndex';
 
 describe('the settings index', () => {
-  it('links only the ported sections and names the rest honestly', () => {
+  it('links only the sections whose screens exist', () => {
     const html = renderToStaticMarkup(<SettingsIndex />);
     expect(html).toContain('href="/settings/privacy"');
     expect(html).toContain('href="/settings/notifications"');
-    expect(html).toContain('Still in the current client');
-    expect(html).toContain('Security');
-    // An unported section is named, never a link.
+    // An unported section is not a link, and the page does not talk about
+    // itself or about a migration.
     expect(html).not.toContain('href="/settings/security"');
+    expect(html.toLowerCase()).not.toContain('rebuild');
+    expect(html.toLowerCase()).not.toContain('current client');
   });
 });

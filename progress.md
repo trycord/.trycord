@@ -2154,3 +2154,37 @@ exists.
 **Still outstanding:** all other screens, mobile, realtime, E2EE
 conversations, moderation/admin, workspace, voice, and the cutover.
 
+
+### 3.30 Part 2 - the multi-column workspace, kept from the product
+
+**Status:** In progress - implemented and verified in the rebuild. No cutover.
+
+**Direction:** keep the existing three-pane workspace (rail, place column,
+stage, optional inspector) and improve it; Discord is the reference for
+information architecture, Trycord for identity. No self-referential
+"this is a rebuild" copy in the interface.
+
+**Added:**
+- `Shell` is now the product workspace: `tb-workspace` grid with the rail
+  (home, communities, settings, retry on a failed read), the place column and
+  the stage, plus the inspector slot when a page supplies one.
+- The column is contextual, as in the product: settings sections, the channels
+  of a community (`GET /api/servers/:id/channels`), or the home places.
+- `platform/places.ts`: the communities list read once and shared by the rail,
+  the column and the home page.
+- Sign out and the signed-in name live at the foot of the column, as in the
+  product shell.
+- Meta copy removed: no "ground-zero rebuild", "current client" or migration
+  notes in Home, SignIn, Settings or the fallback page.
+- Responsive: below 900px the column collapses and the stage takes the width.
+
+**Verification (executed):** typecheck clean; `vite build`; `vitest`
+**32/32** (10 files) including the workspace's four regions and the rail's
+community link; the Docker dev server answers `/settings` with HTTP 200.
+
+**Still outstanding (from the Part 2 specification):** DM list + conversation
+experience, community/channel workspace, messaging engine with the real E2EE
+path, voice interface, member sidebar content, contextual panels, mobile
+shell, remaining settings/moderation/admin/developer/workspace surfaces, and
+the cutover. They stay on the current client until ported and verified.
+
