@@ -8,6 +8,8 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
+
 import { Api, type ChannelTree, type FriendPerson } from '../platform/api';
 import { loadChannels } from '../platform/channels';
 import { loadPlaces, places } from '../platform/places';
@@ -212,6 +214,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
   const pathname = usePathname();
   const sessionState = useStore(session);
   const [leaving, setLeaving] = useState(false);
+  const [density, setDensity] = useState<Density>(storedDensity);
 
   useEffect(() => { void loadPlaces(); }, []);
 
@@ -233,9 +236,30 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
           <Column pathname={pathname} />
         </div>
         <div className="tb-column-foot">
-          <span className="tb-column-user">
-            {sessionState.user ? sessionState.user.displayName || sessionState.user.username : ''}
-          </span>
+          <div className="tb-user">
+            <span className="tb-user-face" aria-hidden="true">
+              {String(sessionState.user?.displayName || sessionState.user?.username || '?').slice(0, 1).toUpperCase()}
+            </span>
+            <span className="tb-user-main">
+              <span className="tb-user-name">
+                {sessionState.user ? sessionState.user.displayName || sessionState.user.username : ''}
+              </span>
+              {sessionState.user?.username
+                ? <span className="tb-user-sub">@{sessionState.user.username}</span>
+                : null}
+            </span>
+          </div>
+          <label className="tb-density">
+            <span className="tb-side-note">Density</span>
+            <select
+              className="ui-input"
+              value={density}
+              aria-label="Interface density"
+              onChange={(event) => setDensity(applyDensity(event.target.value as Density))}
+            >
+              {DENSITIES.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
           <Button tone="quiet" onClick={() => void leave()} disabled={leaving}>
             {leaving ? 'Signing out…' : 'Sign out'}
           </Button>

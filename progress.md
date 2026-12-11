@@ -2394,3 +2394,11 @@ The inspector is hidden below 1100px by the established responsive rule; the tog
 
 **Verification:** typecheck clean; itest **49/49** (16 files) - merged containers (2 containers, 3 lines), existing grouping/day/reaction/menu tests, member sidebar, friends; production build; headless Chrome renders the app.
 
+
+### 3.44 Part 2 - rebuild: layered shell, density and user panel
+
+**Status:** In progress - implemented and verified.
+
+**Added:** elevation tokens and a density system on the root element (compact / comfortable / spacious), read by every region - column rows, panel padding, page gaps, message spacing, card bodies - and chosen from the user panel, so one control changes the whole interface rather than one label. The rail's current place is now a tinted surface plus a vertical indicator (not colour alone). The column foot is the product's user panel: avatar initial, display name, username, density choice and sign out, on a raised surface.
+
+**Verification:** typecheck clean; itest **52/52** (17 files) including density profile storage and application; production build; headless Chrome renders the app.

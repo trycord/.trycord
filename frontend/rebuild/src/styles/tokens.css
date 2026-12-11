@@ -49,6 +49,39 @@
   --space-8: var(--tc-space-8);
   --motion: var(--tc-motion-normal);
   --ease: var(--tc-ease);
+
+  /* Elevation, for the layered navigation rather than every card. */
+  --elev-1: 0 1px 2px color-mix(in srgb, var(--canvas-deep) 55%, transparent);
+  --elev-2: 0 6px 18px color-mix(in srgb, var(--canvas-deep) 45%, transparent);
+  --elev-3: 0 18px 44px color-mix(in srgb, var(--canvas-deep) 55%, transparent);
+
+  /* Density. The root's data-density profile overrides these; every region
+     reads them, so one control changes the whole interface. */
+  --row-h: 34px;
+  --panel-pad: 12px;
+  --stack-gap: 10px;
+  --msg-pad-y: 2px;
+}
+
+[data-density="compact"] {
+  --row-h: 28px;
+  --panel-pad: 8px;
+  --stack-gap: 6px;
+  --msg-pad-y: 1px;
+}
+
+[data-density="comfortable"] {
+  --row-h: 34px;
+  --panel-pad: 12px;
+  --stack-gap: 10px;
+  --msg-pad-y: 2px;
+}
+
+[data-density="spacious"] {
+  --row-h: 40px;
+  --panel-pad: 16px;
+  --stack-gap: 14px;
+  --msg-pad-y: 5px;
 }
 
 [data-theme="light"] {
