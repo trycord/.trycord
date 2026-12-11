@@ -41,6 +41,8 @@ export interface RealtimeSurface {
   on(type: string, handler: (event: unknown) => void): () => void;
   joinDm(conversationId: string): void;
   leaveDm(): void;
+  joinChannel(channelId: string): void;
+  leaveChannel(): void;
   typing(conversationId: string): void;
 }
 
@@ -57,6 +59,15 @@ export const dmEvents = {
   reaction: events.DM_MESSAGE_REACTION,
   typing: events.DM_TYPING,
 } as Record<'message' | 'updated' | 'deleted' | 'reaction' | 'typing', string>;
+
+// The channel frames use their own names; the gateway does not send a
+// channel typing event, so none is invented here.
+export const channelEvents = {
+  message: events.MESSAGE,
+  updated: events.MESSAGE_UPDATED,
+  deleted: events.MESSAGE_DELETED,
+  reaction: events.MESSAGE_REACTION,
+} as Record<'message' | 'updated' | 'deleted' | 'reaction', string>;
 
 export function mediaUrl(address: string): Promise<string> {
   return (legacyMediaUrl as (value: string) => Promise<string>)(address);

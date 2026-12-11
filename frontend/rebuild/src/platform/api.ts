@@ -159,6 +159,8 @@ export interface ServerSummary {
   description?: string | null;
   icon_url?: string | null;
   member_count?: number;
+  is_owner?: boolean;
+  permissions?: string[];
 }
 
 // -- privacy, safety and appeals ----------------------------------------------
@@ -387,4 +389,41 @@ export const Api = {
     request<unknown>('DELETE', '/api/mutes/' + encodeURIComponent(channelId)),
   channels: (serverId: string) =>
     request<ChannelTree>('GET', '/api/servers/' + encodeURIComponent(serverId) + '/channels'),
+
+  channelMessages: (channelId: string, options?: { before?: string; limit?: number }) => {
+    const params = new URLSearchParams();
+    if (options?.before) params.set('before', options.before);
+    if (options?.limit) params.set('limit', String(options.limit));
+    const query = params.toString();
+    return request<DmMessage[]>('GET', '/api/channels/' + encodeURIComponent(channelId) + '/messages'
+      + (query ? '?' + query : ''));
+  },
+  sendChannelMessage: (channelId: string, body: unknown) =>
+    request<DmMessage>('POST', '/api/channels/' + encodeURIComponent(channelId) + '/messages', { body }),
+  updateChannelMessage: (channelId: string, messageId: string, body: unknown) =>
+    request<DmMessage>('PATCH', '/api/channels/' + encodeURIComponent(channelId) + '/messages/'
+      + encodeURIComponent(messageId), { body }),
+  deleteChannelMessage: (channelId: string, messageId: string) =>
+    request<unknown>('DELETE', '/api/channels/' + encodeURIComponent(channelId) + '/messages/'
+      + encodeURIComponent(messageId)),
+  reactChannel: (channelId: string, messageId: string, emoji: string) =>
+    request<{ reactions?: DmReaction[] }>('POST', '/api/channels/' + encodeURIComponent(channelId)
+      + '/messages/' + encodeURIComponent(messageId) + '/reactions', { body: { emoji } }),
+  unreactChannel: (channelId: string, messageId: string, emoji: string) =>
+    request<{ reactions?: DmReaction[] }>('DELETE', '/api/channels/' + encodeURIComponent(channelId)
+      + '/messages/' + encodeURIComponent(messageId) + '/reactions/' + encodeURIComponent(emoji)),
+  uploadChannelAttachment: (channelId: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<{ id: string }>('POST', '/api/channels/' + encodeURIComponent(channelId) + '/attachments', { body: form });
+  },
+  listPins: (serverId: string, channelId: string) =>
+    request<DmMessage[]>('GET', '/api/servers/' + encodeURIComponent(serverId)
+      + '/channels/' + encodeURIComponent(channelId) + '/pins'),
+  pinMessage: (serverId: string, channelId: string, messageId: string) =>
+    request<unknown>('POST', '/api/servers/' + encodeURIComponent(serverId)
+      + '/channels/' + encodeURIComponent(channelId) + '/pins', { body: { messageId } }),
+  unpinMessage: (serverId: string, channelId: string, messageId: string) =>
+    request<unknown>('DELETE', '/api/servers/' + encodeURIComponent(serverId)
+      + '/channels/' + encodeURIComponent(channelId) + '/pins/' + encodeURIComponent(messageId)),
 };

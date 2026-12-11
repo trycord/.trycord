@@ -8,7 +8,8 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { Api, type ChannelTree } from '../platform/api';
+import type { ChannelTree } from '../platform/api';
+import { loadChannels } from '../platform/channels';
 import { loadPlaces, places } from '../platform/places';
 import { matchRoute, navigate, usePathname } from '../platform/router';
 import { session, signOut } from '../platform/session';
@@ -116,7 +117,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
     let live = true;
     setTree(null);
     setError(null);
-    Api.channels(serverId)
+    loadChannels(serverId)
       .then((value) => { if (live) setTree(value); })
       .catch((e: unknown) => { if (live) setError(message(e)); });
     return () => { live = false; };

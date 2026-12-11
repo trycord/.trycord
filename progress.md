@@ -2339,3 +2339,14 @@ adapter but has not been exercised against a signed-in two-user session here.
 
 **Status:** In progress - implemented and verified. The composer switches to an edit context (visible line + cancel); saving calls PATCH /api/dms/:id/messages/:messageId and merges the server answer; the timeline offers Edit only on the reader's own, non-pending rows and only when the caller hands the action. Tests: menu offers edit on own rows only. itest 43/43 (14 files), typecheck clean, production build. Not done: editing encrypted payload parity is whatever the established route accepts (unchanged backend), replies/threads, search, group settings, voice, member list, mobile conversation.
 
+
+### 3.39 Part 2 - rebuild: community channel conversation
+
+**Status:** In progress - implemented; typecheck, tests, build and browser smoke verified. The signed-in conversation itself is not verified without a session.
+
+**Added:** ChannelConversation at /server/:id/channel/:channel, the same engine as the DM view over the channel routes: history (GET /api/channels/:id/messages), E2EE send/read through the preserved adapter, upload, pin/unpin (/api/servers/:id/channels/:cid/pins, offered only when the server-computed permissions include MANAGE_MESSAGES or the owner), reactions, edit, delete, pinned dialog, and live frames (message/updated/deleted/reaction) over the shared gateway. A shared platform/channels.ts reads a community's tree once for the column and the page. Channel typing is not sent: the gateway has no channel typing event, so none is invented.
+
+**Verification:** typecheck clean; itest 43/43; production build; headless Chrome renders the app.
+
+**Not done:** member sidebar content, profile popovers, voice UI, threads, search, settings/admin parity, the dedicated mobile shell, screenshot QA, cutover.
+
