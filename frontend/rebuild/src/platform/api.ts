@@ -161,6 +161,57 @@ export interface ServerSummary {
   member_count?: number;
 }
 
+// -- privacy, safety and appeals ----------------------------------------------
+
+export type PrivacyScope = 'anyone' | 'friends' | 'nobody';
+
+export interface PrivacySettings {
+  friendRequests?: PrivacyScope;
+  dms?: PrivacyScope;
+  presence?: PrivacyScope;
+  profileVisibility?: PrivacyScope;
+  discoverable?: boolean;
+}
+
+export interface BlockedUser {
+  id: string;
+  username?: string;
+  displayName?: string;
+}
+
+export interface ReportRow {
+  id?: string;
+  reason?: string;
+  status?: string;
+  targetType?: string;
+  createdAt?: string;
+}
+
+export interface EligibleAppeal {
+  actionId: string;
+  actionType?: string;
+  reason?: string;
+  serverName?: string;
+  createdAt?: string;
+  appeal?: { status?: string } | null;
+}
+
+export interface MemberAppeal {
+  id?: string;
+  actionType?: string;
+  targetType?: string;
+  status?: string;
+  reason?: string;
+  createdAt?: string;
+}
+
+export interface AppealDraft {
+  actionId: string;
+  reason?: string;
+  kind?: 'ATTACHMENT' | 'NOTE';
+  referenceId?: string;
+}
+
 export const Api = {
   instance: () => request<InstanceSummary>('GET', '/api/instance', { auth: false }),
   login: (body: { username: string; password: string }) =>
@@ -170,4 +221,19 @@ export const Api = {
   logout: () => request<unknown>('POST', '/api/auth/logout'),
   me: () => request<SessionUser>('GET', '/api/users/me'),
   servers: () => request<ServerSummary[]>('GET', '/api/servers'),
+
+  privacy: () => request<PrivacySettings>('GET', '/api/me/privacy'),
+  setPrivacy: (body: Partial<PrivacySettings>) =>
+    request<PrivacySettings>('PATCH', '/api/me/privacy', { body }),
+  blocks: () => request<BlockedUser[]>('GET', '/api/me/blocks'),
+  unblockUser: (userId: string) =>
+    request<unknown>('DELETE', '/api/me/blocks/' + encodeURIComponent(userId)),
+  myReports: () => request<ReportRow[]>('GET', '/api/reports/mine'),
+
+  eligibleAppeals: () => request<EligibleAppeal[]>('GET', '/api/appeals/eligible'),
+  myAppeals: () => request<MemberAppeal[]>('GET', '/api/appeals/mine'),
+  appeals: (body: AppealDraft) => request<unknown>('POST', '/api/appeals', { body }),
+
+  exportMyData: (format?: string) =>
+    request<unknown>('GET', '/api/me/export' + (format ? '?format=' + encodeURIComponent(format) : '')),
 };

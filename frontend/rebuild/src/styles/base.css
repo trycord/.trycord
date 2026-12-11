@@ -75,6 +75,50 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 .tb-form-actions { display: flex; gap: 8px; justify-content: flex-end; }
 
+/* -- the signed-in frame --------------------------------------------------- */
+
+.tb-shell { min-height: 100%; display: grid; grid-template-rows: auto 1fr; }
+.tb-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: color-mix(in srgb, var(--canvas) 88%, transparent);
+  border-bottom: 1px solid var(--edge);
+  backdrop-filter: blur(8px);
+}
+.tb-bar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 750;
+  letter-spacing: -.01em;
+  color: var(--text);
+  text-decoration: none;
+}
+.tb-bar-nav { display: flex; gap: 4px; flex: 1; }
+.tb-bar-nav a {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  text-decoration: none;
+  font-weight: 600;
+}
+.tb-bar-nav a:hover { background: var(--surface-2); color: var(--text); }
+.tb-stage { min-width: 0; }
+
+.tb-stack { display: grid; gap: 14px; }
+.tb-subhead {
+  margin: 6px 0 0;
+  font-size: 12px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
 /* -- the signed-in page ---------------------------------------------------- */
 
 .tb-page {

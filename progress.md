@@ -2060,3 +2060,45 @@ remain unverified, as before.
 these commits can be ahead of `origin/main`; `git ls-remote origin main` is the
 proof, not this note.
 
+
+### 3.27 Part 2 - rebuild: app frame + Privacy screen
+
+**Status:** In progress - implemented and verified in the rebuild. No cutover.
+
+**Added:**
+- `Shell` (`src/app/Shell.tsx`): the signed-in frame - brand, the nav
+  entries whose screens exist (Home, Privacy), sign out. No dead doors.
+- `Link` (`src/ui/Link.tsx`): history routing for a plain left click, the
+  browser's own behaviour for a new tab or a held modifier.
+- Route `/settings/privacy` and an honest `NotPorted` page for addresses the
+  rebuild does not answer yet.
+- `PrivacySettings` (`src/screens/PrivacySettings.tsx`), five independent
+  cards, each with its own read, failure and reload:
+  - reach: `GET/PATCH /api/me/privacy` (verified scopes `anyone`/`friends`/
+    `nobody`; the server normalizes `everyone` too);
+  - blocked people + `Unblock` (`GET /api/me/blocks`,
+    `DELETE /api/me/blocks/:userId`);
+  - your reports (`GET /api/reports/mine`);
+  - appeals (`GET /api/appeals/eligible`, `GET /api/appeals/mine`,
+    `POST /api/appeals`) - reason and evidence id optional; the action stays
+    until a reviewer decides;
+  - data export (`GET /api/me/export`).
+- `Api` grows exactly those methods, all existing routes.
+- jsdom + Testing Library added; `tests/privacy.test.tsx` proves save reach,
+  unblock + list reload, and appeal submission with optional evidence.
+
+**Verification (executed):** typecheck clean; `vite build` 32 modules;
+`vitest` **25/25** (7 files).
+
+**Docker (per the standing direction):** the stack had been brought up and
+verified earlier in this session (application healthy, rebuild dev server
+serving and proxying). Docker Desktop then stopped on this machine; restart
+attempts did not bring the engine back within the wait window, so **the dev
+stack is not currently running**. Nothing in this slice depends on it: the
+rebuild is verified natively. When Docker Desktop is running again,
+`docker compose --profile rebuild up -d trycord trycord-web-next` restores it.
+
+**Still outstanding:** every other screen, mobile, realtime, E2EE
+conversations, moderation/admin, workspace, voice, and the cutover. The
+current client remains the served product.
+

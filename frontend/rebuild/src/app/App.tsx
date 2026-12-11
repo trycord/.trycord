@@ -2,7 +2,8 @@
 //
 // The route table is deliberately short. Every ported page is added to it by
 // the same matcher the current client uses, so the rebuild answers the same
-// addresses - it does not invent a second URL scheme.
+// addresses - it does not invent a second URL scheme. An address that is not
+// ported yet says so instead of pretending to be a page.
 
 import { useEffect } from 'react';
 
@@ -11,7 +12,9 @@ import { matchRoute, usePathname } from '../platform/router';
 import { bootSession, session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Home } from '../screens/Home';
+import { PrivacySettings } from '../screens/PrivacySettings';
 import { SignIn } from '../screens/SignIn';
+import { Shell } from './Shell';
 
 let bootPromise: Promise<void> | null = null;
 
@@ -25,7 +28,24 @@ function boot(): Promise<void> {
   return bootPromise;
 }
 
-const ROUTES = ['/login', '/'] as const;
+const ROUTES = ['/login', '/', '/settings/privacy'] as const;
+
+function NotPorted({ pathname }: { pathname: string }) {
+  return (
+    <main className="tb-page">
+      <header className="tb-page-head">
+        <div>
+          <p className="tb-kicker">Not here yet</p>
+          <h1 className="tb-title">This page is not in the rebuild</h1>
+          <p className="tb-lede">
+            {pathname} is still served by the current client. The rebuild adds
+            screens one at a time.
+          </p>
+        </div>
+      </header>
+    </main>
+  );
+}
 
 export function App() {
   const pathname = usePathname();
@@ -38,8 +58,11 @@ export function App() {
   if (state.status === 'loading') {
     return <p className="tb-boot" role="status">Opening Trycord…</p>;
   }
-  if (state.status === 'signed-in' && match && match.pattern === '/') {
-    return <Home user={state.user} />;
+  if (state.status !== 'signed-in') return <SignIn />;
+  if (match?.pattern === '/login') return <SignIn />;
+  if (match?.pattern === '/settings/privacy') {
+    return <Shell><PrivacySettings /></Shell>;
   }
-  return <SignIn />;
+  if (match?.pattern === '/') return <Shell><Home user={state.user} /></Shell>;
+  return <Shell><NotPorted pathname={pathname} /></Shell>;
 }
