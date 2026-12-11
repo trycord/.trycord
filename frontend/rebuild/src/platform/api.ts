@@ -205,6 +205,33 @@ export interface MemberAppeal {
   createdAt?: string;
 }
 
+export interface PersonSummary {
+  id: string;
+  username?: string;
+  displayName?: string;
+}
+
+export interface DmSummary {
+  id: string;
+  isGroup?: boolean;
+  name?: string | null;
+  memberCount?: number;
+  updatedAt?: string;
+  unreadCount?: number;
+  lastMessage?: { content?: string; authorName?: string; authorId?: string } | null;
+  peer?: PersonSummary | null;
+  people?: PersonSummary[];
+}
+
+export interface DmInvitation {
+  id: string;
+  conversationId: string;
+  displayName?: string | null;
+  name?: string | null;
+  memberCount?: number;
+  inviter?: PersonSummary | null;
+}
+
 export interface Wellbeing {
   dndEnabled?: boolean;
   quietHoursOn?: boolean;
@@ -261,6 +288,13 @@ export const Api = {
 
   exportMyData: (format?: string) =>
     request<unknown>('GET', '/api/me/export' + (format ? '?format=' + encodeURIComponent(format) : '')),
+
+  dms: () => request<DmSummary[]>('GET', '/api/dms'),
+  dmInvites: () => request<DmInvitation[]>('GET', '/api/dms/invites'),
+  acceptDmInvite: (id: string) =>
+    request<{ conversation?: { id?: string } }>('POST', '/api/dms/invites/' + encodeURIComponent(id) + '/accept'),
+  declineDmInvite: (id: string) =>
+    request<unknown>('POST', '/api/dms/invites/' + encodeURIComponent(id) + '/decline'),
 
   wellbeing: () => request<Wellbeing>('GET', '/api/me/wellbeing'),
   setWellbeing: (body: Partial<Wellbeing>) =>

@@ -2239,3 +2239,25 @@ the Docker dev server (restarted) answers
 DM experience, voice UI, member sidebar, contextual panels, mobile shell,
 remaining settings/moderation/admin/developer/workspace surfaces, cutover.
 
+
+### 3.33 Part 2 - rebuild: Direct messages list
+
+**Status:** In progress - implemented and verified in the rebuild. No cutover.
+
+**Added:** `DirectMessages` at `/dms` (linked from the home column):
+- conversation list from `GET /api/dms`, newest first, group name or peer
+  name, last line, unread count;
+- group invitations from `GET /api/dms/invites` with `Accept` / `Decline` ->
+  `POST /api/dms/invites/:id/accept|decline`; accepting opens the
+  conversation's address from the server answer;
+- loading, empty and honest error states; a row opens `/dms/:id`, which is
+  the next screen to port (the fallback says it is not available yet).
+
+**Verification (executed):** typecheck clean; `vite build`; `vitest`
+**34/34** (11 files); the Docker dev server answers `/dms` with HTTP 200.
+
+**Still outstanding:** the conversation/chat window itself (messaging engine
+over the real E2EE path), group creation, friends, voice UI, member sidebar,
+contextual panels, mobile shell, remaining settings/moderation/admin/
+developer/workspace surfaces, cutover.
+

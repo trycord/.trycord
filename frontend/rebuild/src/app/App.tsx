@@ -13,6 +13,7 @@ import { bootSession, session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Link } from '../ui/Link';
 import { CommunityOverview } from '../screens/CommunityOverview';
+import { DirectMessages } from '../screens/DirectMessages';
 import { Home } from '../screens/Home';
 import { NotificationSettings } from '../screens/NotificationSettings';
 import { PrivacySettings } from '../screens/PrivacySettings';
@@ -32,7 +33,7 @@ function boot(): Promise<void> {
   return bootPromise;
 }
 
-const ROUTES = ['/login', '/', '/home', '/server/:id', '/settings', '/settings/privacy', '/settings/notifications'] as const;
+const ROUTES = ['/login', '/', '/home', '/dms', '/server/:id', '/settings', '/settings/privacy', '/settings/notifications'] as const;
 
 function NotPorted({ pathname }: { pathname: string }) {
   return (
@@ -62,6 +63,9 @@ export function App() {
   }
   if (state.status !== 'signed-in') return <SignIn />;
   if (match?.pattern === '/login') return <SignIn />;
+  if (match?.pattern === '/dms') {
+    return <Shell><DirectMessages /></Shell>;
+  }
   if (match?.pattern === '/server/:id') {
     return <Shell><CommunityOverview serverId={match.params.id || ''} /></Shell>;
   }

@@ -78,6 +78,9 @@ function HomeColumn({ pathname }: { pathname: string }) {
       <Link className={'tb-column-link' + (pathname === '/' || pathname === '/home' ? ' is-current' : '')} to="/">
         <span>Home</span>
       </Link>
+      <Link className={'tb-column-link' + (pathname === '/dms' ? ' is-current' : '')} to="/dms">
+        <span>Direct messages</span>
+      </Link>
       <Link className={'tb-column-link' + (pathname === '/settings' ? ' is-current' : '')} to="/settings">
         <span>Settings</span>
       </Link>
