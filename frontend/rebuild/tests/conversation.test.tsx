@@ -64,4 +64,24 @@ describe('the message timeline', () => {
     fireEvent.click(view.getByRole('button', { name: 'More actions for this message' }));
     expect(view.queryByRole('menuitem', { name: 'Delete message' })).toBeNull();
   });
+
+  it('offers edit on your own message only when the caller can edit', () => {
+    const edited: string[] = [];
+    const view = render(
+      <MessageTimeline
+        meId="u1"
+        messages={[row({ id: 'mine' }), row({ id: 'theirs', authorId: 'u2', authorName: 'Lin', createdAt: '2026-12-10T12:30:00.000Z' })] as never[]}
+        actions={{ onEdit: (entry) => edited.push(entry.id) }}
+      />,
+    );
+
+    const moreButtons = view.getAllByRole('button', { name: 'More actions for this message' });
+    fireEvent.click(moreButtons[0] as HTMLElement);
+    fireEvent.click(view.getByRole('menuitem', { name: 'Edit message' }));
+    expect(edited).toEqual(['mine']);
+
+    // The other author's message offers no edit even though the callback exists.
+    fireEvent.click(moreButtons[1] as HTMLElement);
+    expect(view.queryByRole('menuitem', { name: 'Edit message' })).toBeNull();
+  });
 });

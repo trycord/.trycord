@@ -17,6 +17,7 @@ const QUICK_REACTIONS = ['👍', '❤️', '🔥', '🎉', '👀'];
 export interface TimelineActions {
   onPin?: (message: DmMessage, pinned: boolean) => void;
   onDelete?: (message: DmMessage) => void;
+  onEdit?: (message: DmMessage) => void;
   onReact?: (message: DmMessage, emoji: string, active: boolean) => void;
   resolveMedia?: (address: string) => Promise<string>;
 }
@@ -118,9 +119,14 @@ function MessageRow({ message, continued, mine, actions }: {
       onSelect: () => actions.onPin?.(message, !message.pinned),
     });
   }
-  if (mine && actions.onDelete && !message.pending) {
+  if (mine && !message.pending && (actions.onEdit || actions.onDelete)) {
     items.push({ separator: true });
-    items.push({ label: 'Delete message', danger: true, onSelect: () => actions.onDelete?.(message) });
+    if (actions.onEdit) {
+      items.push({ label: 'Edit message', onSelect: () => actions.onEdit?.(message) });
+    }
+    if (actions.onDelete) {
+      items.push({ label: 'Delete message', danger: true, onSelect: () => actions.onDelete?.(message) });
+    }
   }
 
   const reactions = message.reactions || [];

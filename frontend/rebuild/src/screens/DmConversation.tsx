@@ -84,6 +84,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const [sending, setSending] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
   const [typingWho, setTypingWho] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; content: string } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const lastTyping = useRef(0);
@@ -187,6 +188,23 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   async function send(): Promise<void> {
     const content = draft.trim();
     if (!content || sending) return;
+    if (editing) {
+      setSending(true);
+      setError(null);
+      try {
+        const updated = await Api.updateDm(conversationId, editing.id, content);
+        setMessages((previous) => (previous || []).map((row) => (
+          row.id === editing.id ? { ...row, ...updated } : row
+        )));
+        setEditing(null);
+        setDraft('');
+      } catch (e) {
+        setError(message(e));
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     setDraft('');
     await deliver({ content });
   }
@@ -255,6 +273,10 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
                   )));
                 }).catch((e: unknown) => setError(message(e)));
               },
+              onEdit: (entry) => {
+                setEditing({ id: entry.id, content: entry.content || '' });
+                setDraft(entry.content || '');
+              },
               onDelete: (entry) => {
                 Api.deleteDm(conversationId, entry.id).then(() => {
                   setMessages((previous) => (previous || []).filter((row) => row.id !== entry.id));
@@ -277,6 +299,12 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         )}
       </div>
 
+      {editing ? (
+        <div className="tb-editing" role="status">
+          <span>Editing a message.</span>
+          <Button tone="quiet" onClick={() => { setEditing(null); setDraft(''); }}>Cancel</Button>
+        </div>
+      ) : null}
       <form
         className="tb-composer"
         onSubmit={(event) => { event.preventDefault(); void send(); }}

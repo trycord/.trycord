@@ -2334,3 +2334,8 @@ adapter but has not been exercised against a signed-in two-user session here.
 
 **Not verified / not done:** live frames against a signed-in session, message editing, replies/threads, in-conversation search, group settings, voice, member list, mobile conversation layout.
 
+
+### 3.38 Part 2 - rebuild: editing your own DM message
+
+**Status:** In progress - implemented and verified. The composer switches to an edit context (visible line + cancel); saving calls PATCH /api/dms/:id/messages/:messageId and merges the server answer; the timeline offers Edit only on the reader's own, non-pending rows and only when the caller hands the action. Tests: menu offers edit on own rows only. itest 43/43 (14 files), typecheck clean, production build. Not done: editing encrypted payload parity is whatever the established route accepts (unchanged backend), replies/threads, search, group settings, voice, member list, mobile conversation.
+
