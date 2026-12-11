@@ -232,6 +232,20 @@ module.exports = function createFrames({ rooms, registry }) {
         await postChannelMessage(ws, user, data);
         return;
 
+      case 'typing': {
+        // Ephemeral, never stored - the channel's counterpart of dm:typing.
+        // The socket is in the channel room only after a verified join, and
+        // the channel is checked again here so a stale socket cannot speak
+        // into a room it no longer belongs to. The sender is left out.
+        if (!ws.channelId || !ws.serverId) return;
+        const ch = await visibleChannel(ws.channelId, user.id);
+        if (!ch) return;
+        rooms.broadcast(ch.server_id, ch.id, {
+          type: EVENTS.TYPING, channelId: ch.id, userId: user.id, username: user.username,
+        }, ws);
+        return;
+      }
+
       case 'dm:join': {
         // Join a DM room to receive its events. Membership verified.
         const seen = await dms.visibleConversation(data.conversationId, user.id);

@@ -86,9 +86,11 @@ export function ChannelConversation({ serverId, channelId }: {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
+  const [typingWho, setTypingWho] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; content: string } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -154,10 +156,17 @@ export function ChannelConversation({ serverId, channelId }: {
           entry.id === frame.id ? { ...entry, reactions: frame.reactions || [] } : entry
         )));
       }),
+      realtime.on(channelEvents.typing, (event) => {
+        if (!keep(event)) return;
+        setTypingWho((event as { username?: string }).username || 'Someone');
+        if (typingTimer.current) clearTimeout(typingTimer.current);
+        typingTimer.current = setTimeout(() => setTypingWho(null), 4200);
+      }),
     ];
     return () => {
       for (const off of offs) off();
       realtime.leaveChannel();
+      if (typingTimer.current) clearTimeout(typingTimer.current);
     };
   }, [channelId]);
 
@@ -250,6 +259,7 @@ export function ChannelConversation({ serverId, channelId }: {
 
       <div className="tb-convo-scroll" ref={scroller}>
         {error ? <Notice tone="bad">{error}</Notice> : null}
+        {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
         {messages === null ? (
           <p className="tb-muted" role="status">Reading the channel…</p>
         ) : messages.length === 0 ? (
@@ -318,7 +328,11 @@ export function ChannelConversation({ serverId, channelId }: {
           className="tb-composer-input"
           rows={1}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            // The client throttles; the gateway relays and stores nothing.
+            if (event.target.value) realtime.channelTyping(channelId);
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault();

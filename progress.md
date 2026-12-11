@@ -2350,3 +2350,14 @@ adapter but has not been exercised against a signed-in two-user session here.
 
 **Not done:** member sidebar content, profile popovers, voice UI, threads, search, settings/admin parity, the dedicated mobile shell, screenshot QA, cutover.
 
+
+### 3.40 Part 2 - rebuild: channel typing event, made end to end
+
+**Status:** Implemented and verified (backend integration test + both frontend suites).
+
+**Backend (additive, no stored data):** ws/events.js gains TYPING: 'typing'; the gateway's 	yping frame verifies the socket is joined to a visible channel, relays { type, channelId, userId, username } to that channel room and leaves the sender out (ooms.broadcast gained an optional except-socket). Never stored.
+
+**Frontend:** the established realtime module gains the TYPING event and a throttled channelTyping(channelId) (one frame every 3s, same policy as DMs). The rebuild's channel conversation listens for typing, shows the line, clears it after 4.2s, sends throttled signals from the composer and cleans up on unmount.
+
+**Verification (executed):** ackend/tests/integration/realtime-delivery.test.js - new test: a typing frame reaches the other member's socket with channel id + user + username, and the sender receives none; file **5/5 passed**. Old frontend suite **596 passed, 0 failed, 1 skipped**. Rebuild **43/43**, typecheck clean, production build. check:names 170 modules; check:names:backend 317 modules.
+

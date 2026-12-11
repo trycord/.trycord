@@ -15,6 +15,7 @@ const EVENTS = {
   MESSAGE_DELETED: 'message_deleted',
   MESSAGE_EMBEDS: 'message_embeds',
   MESSAGE_REACTION: 'message_reaction',
+  TYPING: 'typing',
   MESSAGE_PINNED: 'message_pinned',
   MESSAGE_UNPINNED: 'message_unpinned',
 

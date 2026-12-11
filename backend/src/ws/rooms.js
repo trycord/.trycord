@@ -54,11 +54,11 @@ module.exports = function createRooms({ registry }) {
     channelRooms.get(key).add(ws);
   }
 
-  function broadcast(serverId, channelId, payload) {
+  function broadcast(serverId, channelId, payload, exceptWs) {
     const set = channelRooms.get(roomKey(serverId, channelId));
     if (!set) return;
     const data = JSON.stringify(payload);
-    set.forEach((c) => registry.deliver(c, data));
+    set.forEach((c) => { if (c !== exceptWs) registry.deliver(c, data); });
   }
 
   function leaveServerRoom(ws, serverId) {

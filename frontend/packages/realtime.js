@@ -16,6 +16,7 @@ export const EVENTS = {
   MESSAGE_DELETED: 'message_deleted',
   MESSAGE_EMBEDS: 'message_embeds',
   MESSAGE_REACTION: 'message_reaction',
+  TYPING: 'typing',
   MESSAGE_PINNED: 'message_pinned',
   MESSAGE_UNPINNED: 'message_unpinned',
 
@@ -255,6 +256,15 @@ export function typing(conversationId) {
   sendRaw({ type: 'dm:typing', conversationId });
 }
 
+// The same throttle for a channel: the gateway relays it to the channel room
+// and never stores it.
+export function channelTyping(channelId) {
+  const now = Date.now();
+  if (now - typingTimer < 3000) return;
+  typingTimer = now;
+  sendRaw({ type: 'typing', channelId });
+}
+
 export function inspect() {
   return { status, socket: !!socket, servers: [...joinedServers], channel: joinedChannel, dm: joinedDm };
 }
@@ -262,7 +272,7 @@ export function inspect() {
 const TrycordRealtime = {
   EVENTS, SESSION_EVENTS, E2EE_EVENTS, CONTINUUM_EVENTS, on, connect, disconnect,
   joinServer, leaveServer, joinChannel, leaveChannel, joinDm, leaveDm,
-  typing, statusOf, isOpen, inspect, emit,
+  typing, channelTyping, statusOf, isOpen, inspect, emit,
 };
 
 export default TrycordRealtime;

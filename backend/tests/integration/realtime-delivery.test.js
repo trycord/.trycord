@@ -126,3 +126,42 @@ test('a post over REST arrives live on a watching socket', async (t) => {
   // where its work would arrive after the database has gone.
   await new Promise((resolve) => setTimeout(resolve, 100));
 });
+
+test('a typing signal reaches the channel room and not its sender', async (t) => {
+  const instance = await startInstance();
+  t.after(() => instance.stop());
+
+  const owner = await registerUser(instance, 'owner');
+  const watcher = await registerUser(instance, 'watcher');
+  const community = await owner.post('/api/servers', { name: 'Typing' });
+  const serverId = community.data.serverId;
+  await watcher.post('/api/servers/join/' + community.data.joinCode, {});
+  const category = await owner.post('/api/servers/' + serverId + '/categories', { name: 'Rooms' });
+  const made = await owner.post('/api/servers/' + serverId + '/channels', {
+    name: 'general', type: 'text', categoryId: category.data.id,
+  });
+  const channelId = made.data.id;
+
+  const sender = await openSocket(instance, owner, channelId);
+  const listener = await openSocket(instance, watcher, channelId);
+
+
+  sender.socket.send(JSON.stringify({ type: 'typing', channelId }));
+  const event = await firstEvent(listener.events, 'typing');
+  assert.ok(event, 'the typing signal arrived without a reload');
+  assert.equal(event.channelId, channelId);
+  assert.equal(event.userId, owner.user.id);
+  assert.equal(event.username, owner.user.username);
+
+  // The writer is not told about their own typing.
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(sender.events.filter((e) => e.type === 'typing').length, 0,
+    'the sender does not receive their own typing frame');
+
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  sender.socket.close();
+  listener.socket.close();
+  // The server's socket cleanup runs asynchronously; letting it settle keeps it
+  // off the instance stop, where its work would arrive after the database is gone.
+  await new Promise((resolve) => setTimeout(resolve, 200));
+});
