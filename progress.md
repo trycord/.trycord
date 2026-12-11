@@ -2137,3 +2137,20 @@ still an external desktop app: if it stops, the stack stops with it.
 **Still outstanding:** all other screens, mobile, realtime, E2EE
 conversations, moderation/admin, workspace, voice, and the cutover.
 
+
+### 3.29 Part 2 - rebuild: Settings index
+
+**Status:** In progress - implemented and verified in the rebuild. No cutover.
+
+**Added:** `SettingsIndex` at `/settings`: the ported sections as links
+(Privacy, Notifications) and the rest named as still in the current client
+(Security, Encryption, Appearance, Language, The connection, The build). The
+shell's nav is now Home · Settings; a section is a link only when its screen
+exists.
+
+**Verification (executed):** typecheck clean; `vite build`; `vitest`
+**30/30** (9 files); the Docker dev server answers `/settings` with HTTP 200.
+
+**Still outstanding:** all other screens, mobile, realtime, E2EE
+conversations, moderation/admin, workspace, voice, and the cutover.
+
