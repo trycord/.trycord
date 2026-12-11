@@ -2266,3 +2266,8 @@ developer/workspace surfaces, cutover.
 
 **Status:** In progress - verified. platform/theme.ts resolves dark/light/system from the reader's choice and the system preference, writes data-theme on the root (the canonical token library owns both palettes) and remembers the choice; no colours are defined outside the token library. Tests: resolve + apply. itest **36/36** (12 files), typecheck clean. Remaining stages: messaging timeline + composer, contextual components, members/voice, settings/admin parity, mobile shell, screenshot QA, cutover.
 
+
+### 3.35 Part 2 - rebuild: contextual component system
+
+**Status:** In progress - verified. ui/overlays.tsx: one Dialog (focus in, Tab trapped, Escape, veil click, focus returned, content control before the close button), one Menu (roving arrow keys, Escape, outside click, separators, danger + disabled items, fixed x/y for context menus and dropdowns) and one CSS-only Tooltip (hover + focus-within, delayed, reduced-motion safe). Styling on the semantic tokens. Tests: dialog focus/close/restore, veil vs inside, menu selection/danger/disabled, tooltip markup. itest **40/40** (13 files), typecheck clean, production build. Remaining stages: message timeline + composer, member sidebar/profile popovers, voice UI, settings/admin parity, mobile shell, screenshot QA, cutover.
+
