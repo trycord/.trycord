@@ -6,6 +6,7 @@
 // down - so only a 401 clears it.
 
 import { Api, ApiError, type SessionAnswer, type SessionUser } from './api';
+import { syncLegacyAccount } from './legacy';
 import { createStore } from './store';
 import { readToken, writeToken } from './token';
 
@@ -24,6 +25,7 @@ export async function bootSession(): Promise<void> {
   }
   try {
     const user = await Api.me();
+    syncLegacyAccount(user);
     session.set({ status: 'signed-in', user, error: null });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
@@ -43,11 +45,13 @@ export async function bootSession(): Promise<void> {
 
 export function signIn(answer: SessionAnswer): void {
   writeToken(answer.token);
+  syncLegacyAccount(answer.user);
   session.set({ status: 'signed-in', user: answer.user, error: null });
 }
 
 export async function signOut(): Promise<void> {
   try { await Api.logout(); } catch { /* the local session ends either way */ }
   writeToken(null);
+  syncLegacyAccount(null);
   session.set({ status: 'signed-out', user: null, error: null });
 }

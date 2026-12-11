@@ -2271,3 +2271,55 @@ developer/workspace surfaces, cutover.
 
 **Status:** In progress - verified. ui/overlays.tsx: one Dialog (focus in, Tab trapped, Escape, veil click, focus returned, content control before the close button), one Menu (roving arrow keys, Escape, outside click, separators, danger + disabled items, fixed x/y for context menus and dropdowns) and one CSS-only Tooltip (hover + focus-within, delayed, reduced-motion safe). Styling on the semantic tokens. Tests: dialog focus/close/restore, veil vs inside, menu selection/danger/disabled, tooltip markup. itest **40/40** (13 files), typecheck clean, production build. Remaining stages: message timeline + composer, member sidebar/profile popovers, voice UI, settings/admin parity, mobile shell, screenshot QA, cutover.
 
+
+### 3.36 Part 2 - rebuild: DM conversation on the preserved E2EE surface
+
+**Status:** In progress - implemented and verified at the level stated below.
+**The signed-in E2EE round-trip is NOT verified end-to-end** (no signed-in
+browser session with keys in this environment).
+
+**Architecture decision - the E2EE bridge.** The rebuild replaces the
+interface, not the protocol. `src/platform/legacy.ts` is the only module that
+reaches into the established tree: it imports the existing E2EE adapter
+(`frontend/js/ui/encrypted.js`), the store it reads the account from, and the
+authenticated media helper, unchanged. Reimplementing the encryption glue in a
+rebuild would be an E2EE change the project forbids, and a subtle mistake there
+is the worst bug this product could ship. Both clients use the same browser keys
+(`trycord.token.<origin>`, `trycord.backendUrl`), so the bridged modules read
+the session the rebuild signed in; `syncLegacyAccount` writes the account on
+boot, sign-in and sign-out. The bridge is deleted when the E2EE surface is
+ported properly, not before.
+
+**Added:**
+- `features/messages/Timeline.tsx` - the shared timeline: grouping by author
+  within five minutes, day separators, avatars with initials fallback, time,
+  edited/pinned/pending marks, text, attachments (authenticated image URLs when
+  the caller hands a resolver; file rows otherwise), reaction pills with the
+  reader's own state, and hover/focus toolbars. Every action is a callback -
+  the timeline never fetches and never decides permissions.
+- `screens/DmConversation.tsx` at `/dms/:id`:
+  - history through `GET /api/dms/:id`, every row opened on this device;
+  - composer: Enter sends, Shift+Enter is a new line; send through the E2EE
+    adapter (`encrypted.send` -> `POST /api/dms/:id/messages`);
+  - attachment: `encrypted.upload` -> `POST /api/dms/:id/attachments`, then the
+    message carries the attachment id;
+  - pin/unpin and delete through the real routes, reactions through
+    `POST/DELETE .../reactions`, all reflected from the server answer;
+  - pinned list in the shared dialog, read through the same E2EE adapter and
+    `GET /api/dms/:id/pins`, with unpin;
+  - the conversation is marked read (`POST /api/dms/:id/read`) and the view
+    scrolls to the newest message.
+- `Api` grows exactly those existing DM routes; `DmMessage`/`DmDetail` types.
+
+**Verification (executed):** typecheck clean; `vitest` **42/42** (14 files) -
+timeline grouping/day separators/reactions, and menu actions limited to what
+the caller passed; production build succeeds with the bridged graph; a real
+headless Chrome load of http://localhost:5173 renders the sign-in screen with
+the bridge imported at boot (no module crash). Docker dev stack serving.
+
+**Not done / honest gaps:** realtime (new messages from others, typing,
+reactions arriving live), editing, replies/threads, search in the conversation,
+group settings, voice, member list, mobile conversation layout, notification
+markers - the next stages. The E2EE send/read path is wired to the preserved
+adapter but has not been exercised against a signed-in two-user session here.
+

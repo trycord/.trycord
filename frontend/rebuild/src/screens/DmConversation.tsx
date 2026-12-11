@@ -1,0 +1,256 @@
+// One direct conversation, rebuilt from zero.
+//
+// History, the composer and the pins are the real routes; the E2EE surface is
+// the established client's unchanged adapter (platform/legacy), so an
+// encrypted row is opened on this device and a message is sent as the envelope
+// the protocol makes - the rebuild never puts plaintext into an encrypted
+// conversation. Realtime, editing and threads are the next stages and are not
+// claimed here.
+
+import { useEffect, useRef, useState } from 'react';
+
+import {
+  Api, type DmDetail, type DmMessage,
+} from '../platform/api';
+import { encrypted, mediaUrl } from '../platform/legacy';
+import { session } from '../platform/session';
+import { useStore } from '../platform/useStore';
+import { MessageTimeline } from '../features/messages/Timeline';
+import { Button, Notice } from '../ui/primitives';
+import { Dialog } from '../ui/overlays';
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : 'Something went wrong. Try again.';
+}
+
+function personName(person?: { displayName?: string; username?: string } | null): string {
+  return (person && (person.displayName || person.username)) || 'Someone';
+}
+
+function titleOf(dm: DmDetail | null): string {
+  if (!dm) return 'Direct message';
+  if (dm.isGroup) return dm.name || 'A group';
+  return dm.peer ? personName(dm.peer) : 'Direct message';
+}
+
+// The opened rows already carry the message contract; this narrows what the
+// timeline needs without inventing fields the server did not send.
+function asMessage(raw: unknown): DmMessage {
+  return raw as DmMessage;
+}
+
+function PinnedList({ conversationId }: { conversationId: string }) {
+  const [rows, setRows] = useState<DmMessage[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load(): Promise<void> {
+    setError(null);
+    try {
+      const pins = await Api.dmPins(conversationId);
+      setRows((await encrypted.readRows(pins, conversationId)).map(asMessage));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+
+  useEffect(() => { void load(); }, [conversationId]);
+
+  if (error) return <Notice tone="bad">{error}</Notice>;
+  if (rows === null) return <p className="tb-muted" role="status">Reading the pins…</p>;
+  if (!rows.length) return <p className="tb-muted">Nothing pinned yet. Pin a message from its menu.</p>;
+  return (
+    <ul className="tb-list">
+      {rows.map((pin) => (
+        <li key={pin.id} className="tb-list-row">
+          <span className="tb-list-main">
+            <span className="tb-list-title">{pin.authorName || 'Someone'}</span>
+            <span className="tb-list-sub">{pin.content || 'An attachment'}</span>
+          </span>
+          <Button tone="quiet" onClick={() => {
+            Api.unpinDm(conversationId, pin.id).then(load).catch((e: unknown) => setError(message(e)));
+          }}>Unpin</Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function DmConversation({ conversationId }: { conversationId: string }) {
+  const sessionState = useStore(session);
+  const [dm, setDm] = useState<DmDetail | null>(null);
+  const [messages, setMessages] = useState<DmMessage[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [pinsOpen, setPinsOpen] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  async function load(): Promise<void> {
+    setError(null);
+    try {
+      const detail = await Api.dm(conversationId);
+      setDm(detail);
+      const rows = await encrypted.readRows(detail.messages || [], conversationId);
+      setMessages(rows.map(asMessage));
+      Api.dmRead(conversationId).catch(() => { /* the badge corrects on the next read */ });
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+
+  useEffect(() => { void load(); }, [conversationId]);
+
+  useEffect(() => {
+    const box = scroller.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [messages]);
+
+  async function deliver(payload: unknown): Promise<void> {
+    if (sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const sent = await encrypted.send(
+        conversationId,
+        payload,
+        (body) => Api.sendDm(conversationId, body),
+      );
+      const opened = await encrypted.readRow(sent, conversationId);
+      setMessages((previous) => [...(previous || []), asMessage(opened)]);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function send(): Promise<void> {
+    const content = draft.trim();
+    if (!content || sending) return;
+    setDraft('');
+    await deliver({ content });
+  }
+
+  async function sendFile(file: File | undefined): Promise<void> {
+    if (!file || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const uploaded = await encrypted.upload(
+        conversationId,
+        file,
+        (plain) => Api.uploadDmAttachment(conversationId, plain),
+      );
+      const id = typeof uploaded === 'object' && uploaded ? (uploaded as { id?: string }).id : uploaded;
+      if (!id) throw new Error('The file was uploaded but the server gave no id for it.');
+      const sent = await encrypted.send(
+        conversationId,
+        { content: '', attachmentIds: [id] },
+        (body) => Api.sendDm(conversationId, body),
+      );
+      const opened = await encrypted.readRow(sent, conversationId);
+      setMessages((previous) => [...(previous || []), asMessage(opened)]);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setSending(false);
+      if (fileInput.current) fileInput.current.value = '';
+    }
+  }
+
+  const meId = sessionState.user?.id;
+  const title = titleOf(dm);
+  const people = (dm?.people || []).map((person) => personName(person)).join(', ');
+
+  return (
+    <main className="tb-conversation">
+      <header className="tb-convo-head">
+        <div className="tb-convo-identity">
+          <h1 className="tb-convo-title">{title}</h1>
+          <p className="tb-convo-sub">{people || (dm?.isGroup ? 'A group conversation' : 'A conversation between two people')}</p>
+        </div>
+        <div className="tb-convo-actions">
+          <Button tone="quiet" onClick={() => setPinsOpen(true)}>Pinned</Button>
+        </div>
+      </header>
+
+      <div className="tb-convo-scroll" ref={scroller}>
+        {error ? <Notice tone="bad">{error}</Notice> : null}
+        {messages === null ? (
+          <p className="tb-muted" role="status">Reading the conversation…</p>
+        ) : messages.length === 0 ? (
+          <p className="tb-muted">No messages yet. Say the first thing.</p>
+        ) : (
+          <MessageTimeline
+            messages={messages}
+            meId={meId}
+            actions={{
+              resolveMedia: mediaUrl,
+              onPin: (entry, pinned) => {
+                const work = pinned ? Api.pinDm(conversationId, entry.id) : Api.unpinDm(conversationId, entry.id);
+                work.then(() => {
+                  setMessages((previous) => (previous || []).map((row) => (
+                    row.id === entry.id ? { ...row, pinned } : row
+                  )));
+                }).catch((e: unknown) => setError(message(e)));
+              },
+              onDelete: (entry) => {
+                Api.deleteDm(conversationId, entry.id).then(() => {
+                  setMessages((previous) => (previous || []).filter((row) => row.id !== entry.id));
+                }).catch((e: unknown) => setError(message(e)));
+              },
+              onReact: (entry, emoji, active) => {
+                const work = active
+                  ? Api.unreactDm(conversationId, entry.id, emoji)
+                  : Api.reactDm(conversationId, entry.id, emoji);
+                work.then((answer) => {
+                  const reactions = answer && answer.reactions;
+                  if (!Array.isArray(reactions)) return;
+                  setMessages((previous) => (previous || []).map((row) => (
+                    row.id === entry.id ? { ...row, reactions } : row
+                  )));
+                }).catch((e: unknown) => setError(message(e)));
+              },
+            }}
+          />
+        )}
+      </div>
+
+      <form
+        className="tb-composer"
+        onSubmit={(event) => { event.preventDefault(); void send(); }}
+      >
+        <input
+          ref={fileInput}
+          type="file"
+          hidden
+          onChange={(event) => void sendFile(event.target.files?.[0])}
+          aria-label="Attach a file"
+        />
+        <Button tone="quiet" onClick={() => fileInput.current?.click()} aria-label="Attach a file">+</Button>
+        <textarea
+          className="tb-composer-input"
+          rows={1}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault();
+              void send();
+            }
+          }}
+          placeholder={'Message ' + title}
+          aria-label={'Message ' + title}
+        />
+        <Button type="submit" disabled={!draft.trim() || sending}>
+          {sending ? 'Sending…' : 'Send'}
+        </Button>
+      </form>
+
+      <Dialog open={pinsOpen} title="Pinned messages" wide onClose={() => setPinsOpen(false)}>
+        {pinsOpen ? <PinnedList conversationId={conversationId} /> : null}
+      </Dialog>
+    </main>
+  );
+}

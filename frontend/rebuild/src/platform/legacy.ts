@@ -1,0 +1,55 @@
+// The migration bridge to the established platform modules.
+//
+// The rebuild replaces the interface, not the protocols. E2EE, and the store
+// the E2EE surface reads its account from, are the existing client's modules,
+// imported unchanged: reimplementing the encryption glue in a rebuild would
+// be exactly the kind of E2EE change the project forbids, and a subtle mistake
+// there is the worst bug this product could ship.
+//
+// Both clients keep the same browser state under the same keys
+// (`trycord.token.<origin>`, `trycord.backendUrl`), so the bridged modules
+// read the session the rebuild signed in. The bridge is removed when the
+// interface no longer needs the old store - not before.
+//
+// This module is intentionally the only place that reaches into the old tree.
+
+// @ts-ignore -- the established modules are plain JavaScript without declarations.
+import { State as legacyState } from '../../../packages/store.js';
+// @ts-ignore -- the established modules are plain JavaScript without declarations.
+import * as encryptedModule from '../../../js/ui/encrypted.js';
+
+export interface LegacyAccount {
+  id: string;
+  username: string;
+  displayName: string;
+}
+
+// The surface of the E2EE adapter the rebuild uses. It is declared here so the
+// React code is typed even though the module it comes from is JavaScript.
+// The authenticated media address, from the established media module: a
+// picture is fetched with the session and handed back as an object URL.
+// @ts-ignore -- the established modules are plain JavaScript without declarations.
+import { mediaUrl as legacyMediaUrl } from '../../../packages/media.js';
+
+export function mediaUrl(address: string): Promise<string> {
+  return (legacyMediaUrl as (value: string) => Promise<string>)(address);
+}
+
+export interface EncryptedSurface {
+  readRow(row: unknown, conversationId: string): Promise<unknown>;
+  readRows(rows: unknown[], conversationId: string): Promise<unknown[]>;
+  send(conversationId: string, payload: unknown, post: (body: unknown) => Promise<unknown>): Promise<unknown>;
+  upload(conversationId: string, file: File, post: (file: File) => Promise<{ id: string }>): Promise<unknown>;
+  conversationState(conversationId: string): Promise<unknown>;
+}
+
+export const encrypted = encryptedModule as unknown as EncryptedSurface;
+
+// The old modules read the signed-in account from their own store. The
+// rebuild is the authority on who is signed in, so it writes that answer
+// here whenever the session changes.
+export function syncLegacyAccount(user: LegacyAccount | null): void {
+  legacyState.user = user
+    ? { id: user.id, username: user.username, displayName: user.displayName }
+    : null;
+}

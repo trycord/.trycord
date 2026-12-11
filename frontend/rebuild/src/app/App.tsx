@@ -14,6 +14,7 @@ import { useStore } from '../platform/useStore';
 import { Link } from '../ui/Link';
 import { CommunityOverview } from '../screens/CommunityOverview';
 import { DirectMessages } from '../screens/DirectMessages';
+import { DmConversation } from '../screens/DmConversation';
 import { Home } from '../screens/Home';
 import { NotificationSettings } from '../screens/NotificationSettings';
 import { PrivacySettings } from '../screens/PrivacySettings';
@@ -33,7 +34,7 @@ function boot(): Promise<void> {
   return bootPromise;
 }
 
-const ROUTES = ['/login', '/', '/home', '/dms', '/server/:id', '/settings', '/settings/privacy', '/settings/notifications'] as const;
+const ROUTES = ['/login', '/', '/home', '/dms', '/dms/:id', '/server/:id', '/settings', '/settings/privacy', '/settings/notifications'] as const;
 
 function NotPorted({ pathname }: { pathname: string }) {
   return (
@@ -63,6 +64,9 @@ export function App() {
   }
   if (state.status !== 'signed-in') return <SignIn />;
   if (match?.pattern === '/login') return <SignIn />;
+  if (match?.pattern === '/dms/:id') {
+    return <Shell><DmConversation conversationId={match.params.id || ''} /></Shell>;
+  }
   if (match?.pattern === '/dms') {
     return <Shell><DirectMessages /></Shell>;
   }

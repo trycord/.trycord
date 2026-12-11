@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/react';
+
+import { Api } from '../src/platform/api';
+import { MessageTimeline } from '../src/features/messages/Timeline';
+
+const originals = { ...Api };
+
+afterEach(() => {
+  cleanup();
+  Object.assign(Api, originals);
+});
+
+const row = (over: Record<string, unknown>) => ({
+  id: 'm1',
+  authorId: 'u1',
+  authorName: 'Ada',
+  content: 'Hello there',
+  createdAt: '2026-12-10T12:00:00.000Z',
+  reactions: [],
+  attachments: [],
+  ...over,
+});
+
+describe('the message timeline', () => {
+  it('groups a run by one author, separates days and draws reactions', () => {
+    const view = render(
+      <MessageTimeline
+        meId="u1"
+        messages={[
+          row({ id: 'a', createdAt: '2026-12-10T12:00:00.000Z' }),
+          row({ id: 'b', createdAt: '2026-12-10T12:01:00.000Z', content: 'Second line' }),
+          row({ id: 'c', authorId: 'u2', authorName: 'Lin', createdAt: '2026-12-11T09:00:00.000Z', reactions: [{ emoji: '🔥', count: 2, me: true }] }),
+        ] as never[]}
+      />,
+    );
+
+    // The first two share a head; the third starts one.
+    expect(view.getAllByText('Ada').length).toBe(1);
+    expect(view.getByText('Lin')).toBeTruthy();
+    // Two days, two separators.
+    expect(view.container.querySelectorAll('.tb-daysep').length).toBe(2);
+    const reaction = view.getByRole('button', { name: /🔥 2/ });
+    expect(reaction.className).toContain('is-mine');
+    expect(view.container.querySelectorAll('.tb-msg--continued').length).toBe(1);
+  });
+
+  it('offers only the actions it was handed', () => {
+    const pinned: string[] = [];
+    const view = render(
+      <MessageTimeline
+        meId="u1"
+        messages={[row({ id: 'a' })] as never[]}
+        actions={{ onPin: (message, pin) => pinned.push(message.id + ':' + pin) }}
+      />,
+    );
+
+    fireEvent.click(view.getByRole('button', { name: 'More actions for this message' }));
+    fireEvent.click(view.getByRole('menuitem', { name: 'Pin message' }));
+    expect(pinned).toEqual(['a:true']);
+
+    // No delete was handed over, so it is not offered.
+    fireEvent.click(view.getByRole('button', { name: 'More actions for this message' }));
+    expect(view.queryByRole('menuitem', { name: 'Delete message' })).toBeNull();
+  });
+});

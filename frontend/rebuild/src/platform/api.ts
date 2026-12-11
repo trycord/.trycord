@@ -223,6 +223,50 @@ export interface DmSummary {
   people?: PersonSummary[];
 }
 
+export interface DmAttachment {
+  id?: string;
+  filename?: string;
+  content_type?: string;
+  size?: number;
+  url?: string;
+}
+
+export interface DmReaction {
+  emoji?: string;
+  count?: number;
+  me?: boolean;
+  users?: string[];
+}
+
+export interface DmMessage {
+  id: string;
+  seq?: number | null;
+  content?: string;
+  createdAt?: string;
+  editedAt?: string | null;
+  authorId?: string;
+  authorName?: string;
+  authorAvatar?: string | null;
+  authorIsBot?: boolean;
+  threadRootId?: string | null;
+  replyCount?: number;
+  attachments?: DmAttachment[];
+  reactions?: DmReaction[];
+  embeds?: unknown[];
+  pinned?: boolean;
+  pending?: boolean;
+  encrypted?: boolean;
+  unreadable?: boolean;
+}
+
+export interface DmDetail extends DmSummary {
+  messages?: DmMessage[];
+  permissions?: Record<string, boolean>;
+  myRole?: string;
+  ownerId?: string;
+  avatarUrl?: string | null;
+}
+
 export interface DmInvitation {
   id: string;
   conversationId: string;
@@ -295,6 +339,40 @@ export const Api = {
     request<{ conversation?: { id?: string } }>('POST', '/api/dms/invites/' + encodeURIComponent(id) + '/accept'),
   declineDmInvite: (id: string) =>
     request<unknown>('POST', '/api/dms/invites/' + encodeURIComponent(id) + '/decline'),
+  dm: (id: string) => request<DmDetail>('GET', '/api/dms/' + encodeURIComponent(id)),
+  dmMessages: (id: string, options?: { before?: string; limit?: number }) => {
+    const params = new URLSearchParams();
+    if (options?.before) params.set('before', options.before);
+    if (options?.limit) params.set('limit', String(options.limit));
+    const query = params.toString();
+    return request<DmMessage[]>('GET', '/api/dms/' + encodeURIComponent(id) + '/messages'
+      + (query ? '?' + query : ''));
+  },
+  sendDm: (id: string, body: unknown) =>
+    request<DmMessage>('POST', '/api/dms/' + encodeURIComponent(id) + '/messages', { body }),
+  updateDm: (id: string, messageId: string, content: string) =>
+    request<DmMessage>('PATCH', '/api/dms/' + encodeURIComponent(id) + '/messages/'
+      + encodeURIComponent(messageId), { body: { content } }),
+  deleteDm: (id: string, messageId: string) =>
+    request<unknown>('DELETE', '/api/dms/' + encodeURIComponent(id) + '/messages/'
+      + encodeURIComponent(messageId)),
+  reactDm: (id: string, messageId: string, emoji: string) =>
+    request<{ reactions?: DmReaction[] }>('POST', '/api/dms/' + encodeURIComponent(id)
+      + '/messages/' + encodeURIComponent(messageId) + '/reactions', { body: { emoji } }),
+  unreactDm: (id: string, messageId: string, emoji: string) =>
+    request<{ reactions?: DmReaction[] }>('DELETE', '/api/dms/' + encodeURIComponent(id)
+      + '/messages/' + encodeURIComponent(messageId) + '/reactions/' + encodeURIComponent(emoji)),
+  uploadDmAttachment: (id: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<{ id: string }>('POST', '/api/dms/' + encodeURIComponent(id) + '/attachments', { body: form });
+  },
+  dmRead: (id: string) => request<unknown>('POST', '/api/dms/' + encodeURIComponent(id) + '/read'),
+  dmPins: (id: string) => request<DmMessage[]>('GET', '/api/dms/' + encodeURIComponent(id) + '/pins'),
+  pinDm: (id: string, messageId: string) =>
+    request<unknown>('POST', '/api/dms/' + encodeURIComponent(id) + '/pins', { body: { messageId } }),
+  unpinDm: (id: string, messageId: string) =>
+    request<unknown>('DELETE', '/api/dms/' + encodeURIComponent(id) + '/pins/' + encodeURIComponent(messageId)),
 
   wellbeing: () => request<Wellbeing>('GET', '/api/me/wellbeing'),
   setWellbeing: (body: Partial<Wellbeing>) =>
