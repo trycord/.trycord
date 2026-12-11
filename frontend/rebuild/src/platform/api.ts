@@ -225,6 +225,28 @@ export interface DmSummary {
   people?: PersonSummary[];
 }
 
+// A community member, as the members page sends it. Only the fields the
+// rebuild reads are named; the rest of the row can grow without breaking it.
+export interface ServerMember {
+  id: string;
+  username?: string;
+  display_name?: string;
+  displayName?: string;
+  nickname?: string | null;
+  avatar_url?: string | null;
+  avatarUrl?: string | null;
+  presence?: string | null;
+  isOwner?: boolean;
+  is_owner?: boolean;
+  roles?: Array<{ id?: string; name?: string; color?: string | null }>;
+}
+
+export interface ServerMemberPage {
+  items: ServerMember[];
+  total?: number;
+  hasMore?: boolean;
+}
+
 export interface FriendPerson extends PersonSummary {
   presence?: string | null;
   avatarUrl?: string | null;
@@ -312,6 +334,7 @@ export interface ChannelRow {
   id: string;
   name: string;
   type?: string;
+  topic?: string | null;
 }
 
 export interface ChannelTree {
@@ -336,6 +359,16 @@ export const Api = {
   me: () => request<SessionUser>('GET', '/api/users/me'),
   servers: () => request<ServerSummary[]>('GET', '/api/servers'),
   server: (id: string) => request<ServerSummary>('GET', '/api/servers/' + encodeURIComponent(id)),
+
+  serverMembers: (id: string, options?: { limit?: number; offset?: number; q?: string }) => {
+    const params = new URLSearchParams();
+    if (options?.limit !== undefined) params.set('limit', String(options.limit));
+    if (options?.offset) params.set('offset', String(options.offset));
+    if (options?.q) params.set('q', options.q);
+    const query = params.toString();
+    return request<ServerMemberPage>('GET', '/api/servers/' + encodeURIComponent(id)
+      + '/members' + (query ? '?' + query : ''));
+  },
 
   friends: () => request<FriendPerson[]>('GET', '/api/friends'),
   friendRequests: () => request<FriendRequests>('GET', '/api/friends/requests'),

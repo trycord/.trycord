@@ -74,9 +74,11 @@ function PinsList({ serverId, channelId }: { serverId: string; channelId: string
   );
 }
 
-export function ChannelConversation({ serverId, channelId }: {
+export function ChannelConversation({ serverId, channelId, membersOpen, onToggleMembers }: {
   serverId: string;
   channelId: string;
+  membersOpen?: boolean;
+  onToggleMembers?: () => void;
 }) {
   const sessionState = useStore(session);
   const placeState = useStore(places);
@@ -253,6 +255,15 @@ export function ChannelConversation({ serverId, channelId }: {
           <p className="tb-convo-sub">{server ? server.name : 'This community'}</p>
         </div>
         <div className="tb-convo-actions">
+          {onToggleMembers ? (
+            <Button
+              tone="quiet"
+              aria-pressed={!!membersOpen}
+              onClick={onToggleMembers}
+            >
+              {membersOpen ? 'Hide members' : 'Members'}
+            </Button>
+          ) : null}
           <Button tone="quiet" onClick={() => setPinsOpen(true)}>Pinned</Button>
         </div>
       </header>

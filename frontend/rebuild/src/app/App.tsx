@@ -5,7 +5,7 @@
 // addresses - it does not invent a second URL scheme. An address that is not
 // ported yet says so instead of pretending to be a page.
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { loadStaticConfig } from '../platform/config';
 import { matchRoute, usePathname } from '../platform/router';
@@ -13,6 +13,7 @@ import { bootSession, session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Link } from '../ui/Link';
 import { ChannelConversation } from '../screens/ChannelConversation';
+import { MemberSidebar } from '../features/members/MemberSidebar';
 import { CommunityOverview } from '../screens/CommunityOverview';
 import { DirectMessages } from '../screens/DirectMessages';
 import { DmConversation } from '../screens/DmConversation';
@@ -53,6 +54,22 @@ function NotPorted({ pathname }: { pathname: string }) {
   );
 }
 
+// A channel page owns the inspector's open state: the header's control and
+// the panel beside it are the same decision.
+function ChannelRoute({ serverId, channelId }: { serverId: string; channelId: string }) {
+  const [membersOpen, setMembersOpen] = useState(true);
+  return (
+    <Shell inspector={membersOpen ? <MemberSidebar serverId={serverId} channelId={channelId} /> : undefined}>
+      <ChannelConversation
+        serverId={serverId}
+        channelId={channelId}
+        membersOpen={membersOpen}
+        onToggleMembers={() => setMembersOpen((open) => !open)}
+      />
+    </Shell>
+  );
+}
+
 export function App() {
   const pathname = usePathname();
   const state = useStore(session);
@@ -76,11 +93,7 @@ export function App() {
     return <Shell><Friends /></Shell>;
   }
   if (match?.pattern === '/server/:id/channel/:channel') {
-    return (
-      <Shell>
-        <ChannelConversation serverId={match.params.id || ''} channelId={match.params.channel || ''} />
-      </Shell>
-    );
+    return <ChannelRoute serverId={match.params.id || ''} channelId={match.params.channel || ''} />;
   }
   if (match?.pattern === '/server/:id') {
     return <Shell><CommunityOverview serverId={match.params.id || ''} /></Shell>;

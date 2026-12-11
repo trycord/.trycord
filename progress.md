@@ -2369,3 +2369,15 @@ adapter but has not been exercised against a signed-in two-user session here.
 **Added:** Friends at /friends (linked from the home column), on the real contracts: the friends list and \{ incoming, outgoing }\ requests; accept, decline, cancel, remove; add by username through user search + friend request; \Message\ creates or opens the DM through \POST /api/dms\ and lands on the ported conversation. Tabs All / Pending; loading, empty, error and success states; no invented data.
 
 **Verification (executed):** typecheck clean; itest **46/46** (15 files) - list + real conversation navigation, accepting a request, searching and sending a request; production build; headless Chrome loads the route.
+
+### 3.42 Part 2 - rebuild: toggleable member sidebar (inspector)
+
+**Status:** In progress - implemented and verified.
+
+**Added:** the channel page now owns the inspector: a Members / Hide members control in its header toggles a sidebar with two tabs.
+- Members: the server's own member page (GET /api/servers/:id/members) with server-side search (?q=, debounced), avatar or initials, presence as a dot AND an accessible word, owner flag, total count, and an honest note when the page is truncated.
+- About: the channel's name, type and topic from the shared channel tree.
+The inspector is hidden below 1100px by the established responsive rule; the toggle remains honest on wide screens only.
+
+**Verification:** typecheck clean; itest **49/49** (16 files) - member page rendering, server-side narrowing, About facts; production build; headless Chrome renders the app.
+

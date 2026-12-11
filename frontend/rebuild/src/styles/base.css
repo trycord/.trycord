@@ -203,6 +203,73 @@ button, input, textarea, select { font: inherit; color: inherit; }
   border-left: 1px solid var(--edge);
 }
 
+/* The inspector's own contents: members and what the place is. */
+.tb-side { display: grid; gap: 10px; align-content: start; }
+.tb-side-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 6px;
+}
+.tb-side-tab {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-dim);
+  font-weight: 650;
+  cursor: pointer;
+}
+.tb-side-tab:hover { background: var(--surface-2); color: var(--text); }
+.tb-side-tab.is-current { background: var(--surface-2); color: var(--text); }
+.tb-side-note { margin: 0; color: var(--text-dim); font-size: 12px; }
+.tb-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+.tb-member:hover { background: var(--surface-2); }
+.tb-member-face {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+}
+.tb-member-face--fallback {
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border: 1px solid var(--edge);
+  color: var(--brand);
+  font-weight: 700;
+  font-size: 12px;
+}
+.tb-member-main { display: grid; min-width: 0; flex: 1; }
+.tb-member-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-member-sub { color: var(--text-dim); font-size: 11.5px; }
+.tb-member-flag {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--brand);
+  flex: none;
+}
+.tb-presence {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  flex: none;
+}
+.tb-presence--online { background: var(--good); }
+.tb-presence--idle { background: var(--warn); }
+.tb-presence--dnd { background: var(--bad); }
+.tb-presence--offline, .tb-presence--invisible { background: var(--text-dim); }
+
 @media (max-width: 1100px) {
   .tb-workspace.has-inspector { grid-template-columns: 64px 248px minmax(0, 1fr); }
   .tb-inspector { display: none; }
