@@ -12,6 +12,7 @@ import { matchRoute, usePathname } from '../platform/router';
 import { bootSession, session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Home } from '../screens/Home';
+import { NotificationSettings } from '../screens/NotificationSettings';
 import { PrivacySettings } from '../screens/PrivacySettings';
 import { SignIn } from '../screens/SignIn';
 import { Shell } from './Shell';
@@ -28,7 +29,7 @@ function boot(): Promise<void> {
   return bootPromise;
 }
 
-const ROUTES = ['/login', '/', '/settings/privacy'] as const;
+const ROUTES = ['/login', '/', '/settings/privacy', '/settings/notifications'] as const;
 
 function NotPorted({ pathname }: { pathname: string }) {
   return (
@@ -62,6 +63,9 @@ export function App() {
   if (match?.pattern === '/login') return <SignIn />;
   if (match?.pattern === '/settings/privacy') {
     return <Shell><PrivacySettings /></Shell>;
+  }
+  if (match?.pattern === '/settings/notifications') {
+    return <Shell><NotificationSettings /></Shell>;
   }
   if (match?.pattern === '/') return <Shell><Home user={state.user} /></Shell>;
   return <Shell><NotPorted pathname={pathname} /></Shell>;

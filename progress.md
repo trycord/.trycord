@@ -2102,3 +2102,38 @@ rebuild is verified natively. When Docker Desktop is running again,
 conversations, moderation/admin, workspace, voice, and the cutover. The
 current client remains the served product.
 
+
+### 3.28 Part 2 - rebuild: Notifications screen
+
+**Status:** In progress - implemented and verified in the rebuild. No cutover.
+
+**Added:**
+- `Switch` design-system primitive (role=switch, aria-checked, disabled) with
+  reduced-motion-safe CSS.
+- `NotificationSettings` (`src/screens/NotificationSettings.tsx`), three cards:
+  - Peace: do not disturb (`PATCH /api/me/wellbeing { dndEnabled }`) and quiet
+    hours (`quietHoursOn`, `quietStart`, `quietEnd` as minutes of the day);
+  - Community notifications: pick a community, per-category switches
+    (`GET/PATCH /api/me/notification-prefs` with `serverId`); an unset
+    category follows the overall preference;
+  - Muted channels: `GET /api/mutes`, names resolved from the real channel
+    trees (`GET /api/servers/:id/channels`), `Unmute` ->
+    `DELETE /api/mutes/:channelId`. The tree cache belongs to the open page,
+    so a later channel is not hidden by an older tree.
+- Route `/settings/notifications` and the nav entry; `Api` grows exactly those
+  existing methods.
+
+**Verification (executed):** typecheck clean; `vite build` 33 modules;
+`vitest` **29/29** (8 files), including DND, quiet-hours minutes, mute naming
++ unmute, and a per-community toggle sending only its own key.
+
+**Docker:** Docker Desktop was started again; the engine answered, and
+`docker compose --profile rebuild up -d --build trycord trycord-web-next`
+left `trycord` healthy, `trycord-web-next` serving
+`http://localhost:5173/settings/notifications` (HTTP 200) with
+`/api/health` proxied 200, and `trycord-voice` running healthy. The engine is
+still an external desktop app: if it stops, the stack stops with it.
+
+**Still outstanding:** all other screens, mobile, realtime, E2EE
+conversations, moderation/admin, workspace, voice, and the cutover.
+

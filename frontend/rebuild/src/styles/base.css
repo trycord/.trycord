@@ -111,6 +111,14 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .tb-stage { min-width: 0; }
 
 .tb-stack { display: grid; gap: 14px; }
+.tb-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tb-inline-field { display: grid; gap: 5px; }
 .tb-subhead {
   margin: 6px 0 0;
   font-size: 12px;
@@ -224,6 +232,28 @@ button, input, textarea, select { font: inherit; color: inherit; }
   justify-content: flex-end;
   gap: 8px;
 }
+
+.ui-switch {
+  width: 40px;
+  height: 24px;
+  padding: 2px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--edge);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: background var(--motion) var(--ease), border-color var(--motion) var(--ease);
+}
+.ui-switch.is-on { background: var(--brand); border-color: var(--brand); }
+.ui-switch:disabled { opacity: .55; cursor: not-allowed; }
+.ui-switch-knob {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform var(--motion) var(--ease);
+}
+.ui-switch.is-on .ui-switch-knob { transform: translateX(16px); background: var(--brand-ink); }
 
 .ui-notice {
   margin: 0;

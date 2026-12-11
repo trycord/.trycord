@@ -205,6 +205,30 @@ export interface MemberAppeal {
   createdAt?: string;
 }
 
+export interface Wellbeing {
+  dndEnabled?: boolean;
+  quietHoursOn?: boolean;
+  quietStart?: number;
+  quietEnd?: number;
+}
+
+export interface NotificationPrefsAnswer {
+  global?: Record<string, boolean>;
+  server?: Record<string, boolean> | null;
+  categories?: string[];
+}
+
+export interface ChannelRow {
+  id: string;
+  name: string;
+  type?: string;
+}
+
+export interface ChannelTree {
+  categories?: unknown[];
+  channels?: ChannelRow[];
+}
+
 export interface AppealDraft {
   actionId: string;
   reason?: string;
@@ -236,4 +260,18 @@ export const Api = {
 
   exportMyData: (format?: string) =>
     request<unknown>('GET', '/api/me/export' + (format ? '?format=' + encodeURIComponent(format) : '')),
+
+  wellbeing: () => request<Wellbeing>('GET', '/api/me/wellbeing'),
+  setWellbeing: (body: Partial<Wellbeing>) =>
+    request<Wellbeing>('PATCH', '/api/me/wellbeing', { body }),
+  notificationPrefs: (serverId?: string) =>
+    request<NotificationPrefsAnswer>('GET', '/api/me/notification-prefs'
+      + (serverId ? '?serverId=' + encodeURIComponent(serverId) : '')),
+  setNotificationPrefs: (body: Record<string, unknown>) =>
+    request<NotificationPrefsAnswer>('PATCH', '/api/me/notification-prefs', { body }),
+  mutes: () => request<string[]>('GET', '/api/mutes'),
+  unmuteChannel: (channelId: string) =>
+    request<unknown>('DELETE', '/api/mutes/' + encodeURIComponent(channelId)),
+  channels: (serverId: string) =>
+    request<ChannelTree>('GET', '/api/servers/' + encodeURIComponent(serverId) + '/channels'),
 };

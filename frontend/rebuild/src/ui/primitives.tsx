@@ -45,6 +45,27 @@ export function TextField({
   );
 }
 
+export function Switch({ checked, onChange, label, disabled }: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      className={'ui-switch' + (checked ? ' is-on' : '')}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+    >
+      <span className="ui-switch-knob" aria-hidden="true" />
+    </button>
+  );
+}
+
 export function Card({ title, children, footer }: {
   title?: string;
   children: ReactNode;

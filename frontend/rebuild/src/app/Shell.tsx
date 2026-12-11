@@ -33,6 +33,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <nav className="tb-bar-nav" aria-label="Main">
           <Link to="/">Home</Link>
           <Link to="/settings/privacy">Privacy</Link>
+          <Link to="/settings/notifications">Notifications</Link>
         </nav>
         <Button tone="quiet" onClick={() => void leave()} disabled={leaving}>
           {leaving ? 'Signing out…' : 'Sign out'}
