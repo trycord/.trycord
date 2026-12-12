@@ -247,6 +247,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   const title = channel ? '# ' + channel.name : 'Channel';
   const server = (placeState.servers || []).find((entry) => String(entry.id) === String(serverId));
   const pinAllowed = canManage(serverId);
+  const isVoice = !!channel && ['voice', 'stage'].includes(String(channel.type || 'text'));
 
   return (
     <main className="tb-conversation">
@@ -272,7 +273,11 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       <div className="tb-convo-scroll" ref={scroller}>
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
-        {messages === null ? (
+        {isVoice ? (
+          <Notice tone="info">
+            This is a voice channel. Its voice room is not part of this rebuild yet.
+          </Notice>
+        ) : messages === null ? (
           <p className="tb-muted" role="status">Reading the channel…</p>
         ) : messages.length === 0 ? (
           <p className="tb-muted">This channel is quiet. The first message starts it.</p>
@@ -324,7 +329,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
           <Button tone="quiet" onClick={() => { setEditing(null); setDraft(''); }}>Cancel</Button>
         </div>
       ) : null}
-      <form
+      {isVoice ? null : <form
         className="tb-composer"
         onSubmit={(event) => { event.preventDefault(); void send(); }}
       >
@@ -359,7 +364,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         <Button type="submit" disabled={!draft.trim() || sending}>
           {sending ? 'Sending…' : 'Send'}
         </Button>
-      </form>
+      </form>}
 
       <Dialog open={pinsOpen} title="Pinned messages" wide onClose={() => setPinsOpen(false)}>
         {pinsOpen ? <PinsList serverId={serverId} channelId={channelId} /> : null}

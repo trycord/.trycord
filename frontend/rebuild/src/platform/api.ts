@@ -335,6 +335,8 @@ export interface ChannelRow {
   name: string;
   type?: string;
   topic?: string | null;
+  category_id?: string | null;
+  position?: number;
 }
 
 export interface ChannelTree {

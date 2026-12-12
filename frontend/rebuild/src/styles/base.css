@@ -198,6 +198,63 @@ button.tb-column-link {
   text-align: left;
   cursor: pointer;
 }
+
+/* The community at the top of its column. */
+.tb-column-place {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 10px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--edge);
+  color: var(--text);
+  text-decoration: none;
+}
+.tb-column-place-face {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--edge);
+  color: var(--brand);
+  font-weight: 700;
+  font-size: 12px;
+}
+.tb-column-place-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Channels, grouped by their categories. */
+.tb-channel-list { display: grid; gap: 2px; }
+.tb-channel-group { margin-top: 10px; display: grid; gap: 1px; }
+.tb-category {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.tb-category:hover { color: var(--text); }
+.tb-channel-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-channel { border-radius: var(--radius-sm); }
 .tb-column-link.is-current { background: var(--surface-2); color: var(--text); }
 .tb-column-link.is-disabled { opacity: .5; }
 .tb-column-note { margin: 8px; color: var(--text-dim); font-size: 12.5px; }

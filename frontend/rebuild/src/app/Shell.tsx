@@ -10,7 +10,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 
-import { Api, type ChannelTree, type FriendPerson } from '../platform/api';
+import { Api, type ChannelRow, type ChannelTree, type FriendPerson } from '../platform/api';
 import { loadChannels } from '../platform/channels';
 import { loadPlaces, places } from '../platform/places';
 import { matchRoute, navigate, usePathname } from '../platform/router';
@@ -162,10 +162,21 @@ function SettingsColumn({ pathname }: { pathname: string }) {
   );
 }
 
-// The channels of one community, read from the same tree the product serves.
+// A channel's icon says what kind of room it is; the type is the server's.
+function channelIcon(type?: string): string {
+  const value = String(type || 'text');
+  if (value === 'voice' || value === 'stage') return 'volume';
+  if (value === 'forum') return 'message';
+  if (value === 'announcement') return 'bell';
+  return 'hash';
+}
+
+// The channels of one community, grouped by the categories the server sent.
+// A category collapses; the state is this visit's, not a stored preference.
 function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: string }) {
   const [tree, setTree] = useState<ChannelTree | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const state = useStore(places);
   const server = state.servers.find((entry) => String(entry.id) === String(serverId));
 
@@ -179,23 +190,64 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
     return () => { live = false; };
   }, [serverId]);
 
-  const channels = tree?.channels || [];
+  const toggle = (id: string) => setCollapsed((previous) => {
+    const next = new Set(previous);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+
+  const categories = (tree?.categories || []) as Array<{ id: string; name: string; position?: number }>;
+  const channels = (tree?.channels || []).slice()
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+  const inCategory = (categoryId: string | null) => channels.filter(
+    (channel) => String(channel.category_id || '') === String(categoryId || ''),
+  );
+
+  const channelRow = (channel: ChannelRow) => (
+    <Link
+      key={channel.id}
+      className={'tb-column-link tb-channel'
+        + (pathname.endsWith('/' + channel.id) ? ' is-current' : '')}
+      to={'/server/' + serverId + '/channel/' + channel.id}
+      title={channel.name}
+    >
+      <Icon name={channelIcon(channel.type)} size={15} />
+      <span className="tb-channel-name">{channel.name}</span>
+    </Link>
+  );
 
   return (
     <>
-      <p className="tb-column-title">{server ? server.name : 'This community'}</p>
+      <Link className="tb-column-place" to={'/server/' + serverId}>
+        <span className="tb-column-place-face" aria-hidden="true">
+          {String(server?.name || '?').slice(0, 1).toUpperCase()}
+        </span>
+        <span className="tb-column-place-name">{server ? server.name : 'This community'}</span>
+        <Icon name="chevron-right" size={14} />
+      </Link>
       {error ? <p className="tb-column-note">{error}</p>
         : tree === null ? <p className="tb-column-note" role="status">Reading the channels…</p>
           : channels.length === 0 ? <p className="tb-column-note">No channels yet.</p>
-            : channels.map((channel) => (
-              <Link
-                key={channel.id}
-                className={'tb-column-link' + (pathname.endsWith('/' + channel.id) ? ' is-current' : '')}
-                to={'/server/' + serverId + '/channel/' + channel.id}
-              >
-                <span># {channel.name}</span>
-              </Link>
-            ))}
+            : (
+              <div className="tb-channel-list">
+                {inCategory(null).map(channelRow)}
+                {categories.map((category) => (
+                  <section key={category.id} className="tb-channel-group">
+                    <button
+                      type="button"
+                      className="tb-category"
+                      aria-expanded={!collapsed.has(category.id)}
+                      onClick={() => toggle(category.id)}
+                    >
+                      <Icon name={collapsed.has(category.id) ? 'chevron-right' : 'chevron-down'} size={12} />
+                      <span>{category.name}</span>
+                    </button>
+                    {collapsed.has(category.id) ? null : inCategory(category.id).map(channelRow)}
+                  </section>
+                ))}
+              </div>
+            )}
     </>
   );
 }

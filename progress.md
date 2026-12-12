@@ -2402,3 +2402,11 @@ The inspector is hidden below 1100px by the established responsive rule; the tog
 **Added:** elevation tokens and a density system on the root element (compact / comfortable / spacious), read by every region - column rows, panel padding, page gaps, message spacing, card bodies - and chosen from the user panel, so one control changes the whole interface rather than one label. The rail's current place is now a tinted surface plus a vertical indicator (not colour alone). The column foot is the product's user panel: avatar initial, display name, username, density choice and sign out, on a raised surface.
 
 **Verification:** typecheck clean; itest **52/52** (17 files) including density profile storage and application; production build; headless Chrome renders the app.
+
+### 3.45 Part 2 - rebuild: grouped channel navigation and community header
+
+**Status:** In progress - implemented and verified.
+
+**Added:** the community column now opens with the community identity (initial, name, a link to its overview) and lists channels grouped by the server's real categories, each collapsible, with a type icon per channel (text hash, voice volume, forum message, announcement bell) and the selected channel highlighted. A voice/stage channel no longer pretends to be a text chat: its page says the voice room is not part of the rebuild yet and offers no composer.
+
+**Verification:** typecheck clean; itest **52/52** (17 files); production build; headless Chrome renders the app.
