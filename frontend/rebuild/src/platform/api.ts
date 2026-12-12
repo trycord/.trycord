@@ -247,6 +247,19 @@ export interface ServerMemberPage {
   hasMore?: boolean;
 }
 
+// The server's voice roster for one channel.
+export interface VoiceParticipant {
+  id?: string;
+  userId?: string;
+  username?: string;
+  displayName?: string;
+  avatarUrl?: string | null;
+  joinedAt?: string;
+  muted?: boolean;
+  deafened?: boolean;
+  speaking?: boolean;
+}
+
 export interface FriendPerson extends PersonSummary {
   presence?: string | null;
   avatarUrl?: string | null;
@@ -361,6 +374,9 @@ export const Api = {
   me: () => request<SessionUser>('GET', '/api/users/me'),
   servers: () => request<ServerSummary[]>('GET', '/api/servers'),
   server: (id: string) => request<ServerSummary>('GET', '/api/servers/' + encodeURIComponent(id)),
+
+  voiceParticipants: (channelId: string) =>
+    request<VoiceParticipant[]>('GET', '/api/voice/channels/' + encodeURIComponent(channelId) + '/participants'),
 
   serverMembers: (id: string, options?: { limit?: number; offset?: number; q?: string }) => {
     const params = new URLSearchParams();

@@ -33,6 +33,9 @@ import { mediaUrl as legacyMediaUrl } from '../../../packages/media.js';
 // The established icon set: one catalogue, one stroke, one fallback.
 // @ts-ignore -- the established modules are plain JavaScript without declarations.
 import { icon as legacyIcon } from '../../../packages/icons.js';
+// The established voice session: one seat, the mesh, the server's roster.
+// @ts-ignore -- established modules are plain JavaScript without declarations.
+import * as voiceModule from '../../../packages/voiceSession.js';
 // The realtime gateway, from the established module: the same socket and the
 // same event names the current client uses.
 // @ts-ignore -- the established modules are plain JavaScript without declarations.
@@ -84,6 +87,40 @@ export function mediaUrl(address: string): Promise<string> {
 export function createIcon(name: string, options?: { size?: number; weight?: number }): SVGElement {
   return (legacyIcon as (name: string, options?: unknown) => SVGElement)(name, options);
 }
+
+export interface VoiceParticipant {
+  userId?: string;
+  speaking?: boolean;
+  connection?: string;
+  muted?: boolean;
+}
+
+export interface VoiceSeat {
+  channel: { id: string; name?: string; serverId?: string } | null;
+  joined: boolean;
+  muted: boolean;
+  deafened: boolean;
+  listenOnly?: boolean;
+  connection: string;
+  note?: string;
+  participants: VoiceParticipant[];
+}
+
+export interface VoiceSurface {
+  subscribe(listener: () => void): () => void;
+  current(): VoiceSeat;
+  join(channel: { id: string; name?: string; serverId?: string; type?: string }): Promise<unknown>;
+  leave(): Promise<unknown>;
+  setMuted(muted: boolean): void;
+  setDeafened(deafened: boolean): void;
+  setLocalUserId(id: string): void;
+  capabilities(force?: boolean): Promise<{ enabled?: boolean }>;
+}
+
+export const voiceSession = voiceModule as unknown as VoiceSurface;
+export const voiceStates = (voiceModule as unknown as {
+  CONNECTION_STATES: Record<string, string>;
+}).CONNECTION_STATES;
 
 export interface EncryptedSurface {
   readRow(row: unknown, conversationId: string): Promise<unknown>;

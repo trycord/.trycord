@@ -20,6 +20,7 @@ import { useStore } from '../platform/useStore';
 import { MessageTimeline } from '../features/messages/Timeline';
 import { Button, Notice } from '../ui/primitives';
 import { Icon } from '../ui/Icon';
+import { VoiceRoom } from './VoiceRoom';
 import { Dialog } from '../ui/overlays';
 
 function message(error: unknown): string {
@@ -266,7 +267,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
               {membersOpen ? 'Hide members' : 'Members'}
             </Button>
           ) : null}
-          <Button tone="quiet" onClick={() => setPinsOpen(true)}>Pinned</Button>
+          {isVoice ? null : <Button tone="quiet" onClick={() => setPinsOpen(true)}>Pinned</Button>}
         </div>
       </header>
 
@@ -274,9 +275,12 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
         {isVoice ? (
-          <Notice tone="info">
-            This is a voice channel. Its voice room is not part of this rebuild yet.
-          </Notice>
+          <VoiceRoom
+            serverId={serverId}
+            channelId={channelId}
+            channelName={channel?.name || 'voice'}
+            meId={sessionState.user?.id}
+          />
         ) : messages === null ? (
           <p className="tb-muted" role="status">Reading the channel…</p>
         ) : messages.length === 0 ? (

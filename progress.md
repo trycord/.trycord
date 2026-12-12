@@ -2410,3 +2410,12 @@ The inspector is hidden below 1100px by the established responsive rule; the tog
 **Added:** the community column now opens with the community identity (initial, name, a link to its overview) and lists channels grouped by the server's real categories, each collapsible, with a type icon per channel (text hash, voice volume, forum message, announcement bell) and the selected channel highlighted. A voice/stage channel no longer pretends to be a text chat: its page says the voice room is not part of the rebuild yet and offers no composer.
 
 **Verification:** typecheck clean; itest **52/52** (17 files); production build; headless Chrome renders the app.
+
+### 3.46 Part 2 - rebuild: voice channel room
+
+**Status:** In progress - implemented and verified to the level possible here. Joining a live call is NOT verified (the local relay is unreachable, known).
+
+**Added:** a voice/stage channel now opens a real voice room instead of a meta notice: the server's roster (GET /api/voice/channels/:id/participants, polled while open) with avatar, name and mute/deafen words; Join / Leave / Mute / Deafen through the established voice session (bridged unchanged); the session's own connection state and note (a refused join, an unreachable relay or a disabled instance says so). No text composer and no pin control in a voice channel.
+
+**Verification:** typecheck clean; itest 52/52; production build; headless Chrome renders the app. The voice backend cannot be reached on this machine (documented VOICE_PROVIDER_UNREACHABLE), so a real call remains unverified.
+
