@@ -134,21 +134,28 @@ const HOME_LINKS = [
   { to: '/discover', title: 'Discover', icon: 'compass' },
   { to: '/search', title: 'Search', icon: 'search' },
   { to: '/notifications', title: 'Inbox', icon: 'bell' },
+  { to: '/collections', title: 'Collections', icon: 'bookmark' },
   { to: '/you', title: 'You', icon: 'users' },
   { to: '/settings', title: 'Settings', icon: 'settings' },
 ];
 function HomeColumn({ pathname }: { pathname: string }) {
+  const { user } = useStore(session);
   return (
     <>
       <p className="tb-column-title">Your places</p>
       {HOME_LINKS.map((entry) => {
-        const active = pathname === entry.to || (entry.aliases || []).includes(pathname);
+        const active = pathname === entry.to || (entry.aliases || []).includes(pathname)
+          || (entry.to === '/collections' && pathname.startsWith('/collections/'));
         return <Link key={entry.to} className={'tb-column-link' + (active ? ' is-current' : '')}
           to={entry.to} aria-current={active ? 'page' : undefined}>
           <Icon name={entry.icon} size={15} />
           <span>{entry.title}</span>
         </Link>;
       })}
+      {user?.isAdmin === true ? <Link className={'tb-column-link' + (pathname === '/admin/announcements' ? ' is-current' : '')}
+        to="/admin/announcements" aria-current={pathname === '/admin/announcements' ? 'page' : undefined}>
+        <Icon name="shield" size={15} /><span>Announcements</span>
+      </Link> : null}
     </>
   );
 }

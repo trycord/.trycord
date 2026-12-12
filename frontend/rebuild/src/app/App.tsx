@@ -33,6 +33,8 @@ import { AccountAccess, PublicDocument } from '../screens/AccountAccess';
 import { Profile, ProfileSettings } from '../screens/ProfilePages';
 import { CommunityChannels, PinnedMessages } from '../screens/ChannelPages';
 import { CommunityInvites, CommunityMembers, CommunitySettings, CommunityStructure, JoinInvite, NewCommunity } from '../screens/CommunityPages';
+import { AdminAnnouncements } from '../features/account-surfaces/Announcements';
+import { Collections } from '../features/account-surfaces/Collections';
 
 let bootPromise: Promise<void> | null = null;
 
@@ -48,7 +50,7 @@ function boot(): Promise<void> {
 
 const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/verify-email/:token',
   '/discover', '/status', '/support', '/legal/:doc', '/terms', '/privacy',
-  '/search', '/notifications', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/servers/new',
+  '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/servers/new',
   '/server/:id/members', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
   '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
   '/c/:slug', '/settings/profile', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
@@ -118,6 +120,11 @@ export function App() {
   if (path === '/login') return <Shell><Home user={state.user} /></Shell>;
   if (path === '/search') return inside(<Search />);
   if (path === '/notifications') return inside(<Inbox />);
+  if (path === '/admin/announcements') return inside(<AdminAnnouncements />);
+  if (path === '/collections' || path === '/collections/:collectionId') {
+    const id = match?.params.collectionId || new URLSearchParams(location.search).get('id') || undefined;
+    return inside(<Collections key={id || 'directory'} collectionId={id} userId={state.user?.id || ''} />);
+  }
   if (path === '/communities' || path === '/menu') return inside(<PlacesDirectory />);
   if (path === '/you') return inside(<You userId={state.user?.id || ''} />);
   if (path === '/users/:id') return inside(<Profile key={match?.params.id} userId={match?.params.id || ''} viewerId={state.user?.id || ''} />);

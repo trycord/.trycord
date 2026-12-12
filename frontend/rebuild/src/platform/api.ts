@@ -132,6 +132,7 @@ export interface SessionUser {
   username: string;
   displayName: string;
   createdAt?: string;
+  isAdmin?: boolean;
 }
 
 export interface SessionAnswer {

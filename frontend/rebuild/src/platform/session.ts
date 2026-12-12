@@ -49,6 +49,15 @@ export function signIn(answer: SessionAnswer): void {
   writeToken(answer.token);
   syncLegacyAccount(answer.user);
   session.set({ status: 'signed-in', user: answer.user, error: null });
+  // The login response can omit presentation-only platform capabilities.
+  // Load the authoritative account before offering any administrator links.
+  if (typeof answer.user.isAdmin !== 'boolean') {
+    void Api.me().then((user) => {
+      if (readToken() !== answer.token || user.id !== answer.user.id) return;
+      syncLegacyAccount(user);
+      session.set({ status: 'signed-in', user, error: null });
+    }).catch(() => { /* Keep the established session, without admin links. */ });
+  }
 }
 
 // A server-issued replacement token (for example after "sign out the others")

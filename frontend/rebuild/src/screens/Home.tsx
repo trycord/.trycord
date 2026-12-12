@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 
 import { Api, type ServerSummary, type SessionUser } from '../platform/api';
 import { Card, Notice } from '../ui/primitives';
+import { LiveAnnouncements } from '../features/account-surfaces/Announcements';
 
 export function Home({ user }: { user: SessionUser | null }) {
   const [servers, setServers] = useState<ServerSummary[] | null>(null);
@@ -34,6 +35,7 @@ export function Home({ user }: { user: SessionUser | null }) {
         </div>
       </header>
 
+      <LiveAnnouncements />
       {error ? <Notice tone="bad">{error}</Notice> : null}
 
       <Card title="Communities">
