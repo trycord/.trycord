@@ -11,6 +11,7 @@ import {
   Api, type FriendPerson, type FriendRequests,
 } from '../platform/api';
 import { navigate } from '../platform/router';
+import { Menu } from '../ui/overlays';
 import { Button, Notice } from '../ui/primitives';
 
 function message(error: unknown): string {
@@ -31,6 +32,7 @@ export function Friends() {
   const [results, setResults] = useState<FriendPerson[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; person: FriendPerson } | null>(null);
 
   async function load(): Promise<void> {
     setError(null);
@@ -181,7 +183,14 @@ export function Friends() {
                 : (
                   <ul className="tb-list">
                     {friends.map((person) => (
-                      <li key={person.id} className="tb-list-row">
+                      <li
+                        key={person.id}
+                        className="tb-list-row"
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          setMenu({ x: event.clientX, y: event.clientY, person });
+                        }}
+                      >
                         <span className="tb-list-main">
                           <span className="tb-list-title">{personName(person)}</span>
                           <span className="tb-list-sub">
@@ -261,6 +270,30 @@ export function Friends() {
           </div>
         </section>
       )}
+
+      {menu ? (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          label={personName(menu.person)}
+          items={[
+            { label: 'Message', onSelect: () => void openConversation(menu.person) },
+            {
+              label: 'Copy username',
+              onSelect: () => { void navigator.clipboard?.writeText(menu.person.username || ''); },
+            },
+            { separator: true },
+            {
+              label: 'Remove friend',
+              danger: true,
+              onSelect: () => void act('remove-' + menu.person.id,
+                () => Api.removeFriend(menu.person.id),
+                personName(menu.person) + ' is no longer a friend.'),
+            },
+          ]}
+        />
+      ) : null}
     </main>
   );
 }
