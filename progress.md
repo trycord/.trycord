@@ -2492,3 +2492,9 @@ build; headless Chrome renders the app.
 - Group DMs can be created from friends. Current-session outgoing invites can be sent and cancelled; incoming accept and decline and membership updates use the existing gateway.
 - The narrow workspace exposes a section menu and Channels' Members/About dialog; desktop settings retains its sidebar. Security is reachable from the index. Channel actions respect effective posting permissions and moderator removal uses existing enforcement routes.
 - Verified on a new loopback SQLite instance with synthetic accounts at desktop and touch-phone sizes. Realtime channel posting, channel thread re-open after reload, file byte equality, pin, independent community notification settings, navigation, owner timeout, and live group invite transitions passed. Existing full moderation/admin surfaces, search, live voice, discovery, and all unported settings are not claimed. No backend changes or deploy.
+
+### 3.54 Part 2 - frontend page, embed and thread polish
+
+- Ember chat now renders safe, server-returned link previews. Threads dock beside the channel on wide screens and use a focused view on phones. Account and community routes, discovery, search, inbox, collections, and workspace pages use the existing API. Workspace now includes boards and files alongside spaces, documents, events and polls.
+- Verified on disposable local SQLite and independent desktop and 390px mobile Chromium sessions. The channel preview test seeded metadata separately; stock channel generation still has a conversation foreign-key bug. Direct-message preview handling ran through the ordinary queue with deterministic test metadata. No changes were made to backend code, live data or deployment.
+- Full platform admin, federation, extension/developer consoles, richer role/permission and workspace administration, mail completion and live voice remain outside the verified scope. No private preview URL was available in this workspace.
