@@ -2442,3 +2442,14 @@ The inspector is hidden below 1100px by the established responsive rule; the tog
 
 **Verification (executed):** typecheck clean; `vitest` **54/54** (18 files); production build; harness run at 1920, 1440, 1280, 1024, 768 and 390 wide: **overflowX 0 everywhere**, rail 64 px (56 below 900), column 248 px (0 below 900), stage takes the remainder. Screenshots written to `frontend/rebuild/shots/` for the owner to inspect.
 
+
+### 3.49 Part 2 - rebuild: Trycord geometry, rounder than the raw scale
+
+**Status:** In progress - implemented and verified.
+
+**Change:** the radius scale is now a deliberate adjustment of the canonical values: controls and navigation stay crisp (`6+3` px), while panels open up (`10+4`), cards sit at `14+6`, and floating surfaces - dialogs, popovers - at `22+8`. Menus use the card radius. The canonical token library remains the source; the rebuild states its own geometry on top of it.
+
+**Why it is not Discord's shape:** Discord mixes very small control radii, circular server icons and pill buttons. Trycord keeps rounded rectangles throughout - avatars stay the only circles - with a clear hierarchy from crisp controls to generous floating panels.
+
+**Verification:** production build; `vitest` **54/54** (18 files); headless Chrome renders the app.
+
