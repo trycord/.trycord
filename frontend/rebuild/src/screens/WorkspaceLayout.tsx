@@ -75,12 +75,13 @@ export function WorkspaceSpaces({ server, item }: { server: string; item?: strin
         {space.items.map((row) => {
           const label = row.title || (row.kind === 'resource' ? 'Resource link' : row.kind);
           const target = row.targetId && (row.kind === 'channel' ? communityRoute(server, row.targetId)
-            : row.kind === 'document' ? workspaceRoute(server, 'documents', row.targetId) : null);
+            : row.kind === 'document' ? workspaceRoute(server, 'documents', row.targetId)
+            : row.kind === 'board' ? workspaceRoute(server, 'boards', row.targetId) : null);
           const external = row.kind === 'resource' ? safeWorkspaceLink(row.url) : null;
           return <li className="tp-result" key={row.id}><div className="tp-result-body">
             {target ? <Link className="tb-list-link" to={target}><strong>{label}</strong></Link>
               : external ? <a href={external} target="_blank" rel="noopener noreferrer">{label}</a> : <strong>{label}</strong>}
-            <span className="tp-meta">{row.kind === 'board' ? 'Board · not available in the rebuild' : row.kind}</span>
+            <span className="tp-meta">{row.kind}</span>
           </div></li>;
         })}
       </ul> : null}
