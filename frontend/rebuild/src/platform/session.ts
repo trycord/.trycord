@@ -49,6 +49,12 @@ export function signIn(answer: SessionAnswer): void {
   session.set({ status: 'signed-in', user: answer.user, error: null });
 }
 
+// A server-issued replacement token (for example after "sign out the others")
+// is applied without asking who the user is again: the server just said.
+export function applyToken(value: string): void {
+  writeToken(value);
+}
+
 export async function signOut(): Promise<void> {
   try { await Api.logout(); } catch { /* the local session ends either way */ }
   writeToken(null);

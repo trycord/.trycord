@@ -31,6 +31,7 @@ const SETTINGS_GROUPS: ReadonlyArray<{
   {
     label: 'Safety',
     sections: [
+      { to: '/settings/security', title: 'Security', icon: 'shield' },
       { to: '/settings/privacy', title: 'Privacy', icon: 'lock' },
       { to: '/settings/notifications', title: 'Notifications', icon: 'bell' },
     ],

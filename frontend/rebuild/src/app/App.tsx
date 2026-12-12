@@ -16,6 +16,7 @@ import { AppearanceSettings } from '../screens/AppearanceSettings';
 import { ChannelConversation } from '../screens/ChannelConversation';
 import { ConnectionSettings } from '../screens/ConnectionSettings';
 import { LanguageSettings } from '../screens/LanguageSettings';
+import { SecuritySettings } from '../screens/SecuritySettings';
 import { UpdatesSettings } from '../screens/UpdatesSettings';
 import { MemberSidebar } from '../features/members/MemberSidebar';
 import { CommunityOverview } from '../screens/CommunityOverview';
@@ -42,7 +43,7 @@ function boot(): Promise<void> {
 }
 
 const ROUTES = ['/login', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
-  '/settings/language', '/settings/backend', '/settings/updates'] as const;
+  '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
 
 function NotPorted({ pathname }: { pathname: string }) {
   return (
@@ -114,6 +115,9 @@ export function App() {
   }
   if (match?.pattern === '/settings/appearance') {
     return <Shell><AppearanceSettings /></Shell>;
+  }
+  if (match?.pattern === '/settings/security') {
+    return <Shell><SecuritySettings /></Shell>;
   }
   if (match?.pattern === '/settings/language') {
     return <Shell><LanguageSettings /></Shell>;

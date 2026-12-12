@@ -352,6 +352,14 @@ export interface DmInvitation {
   inviter?: PersonSummary | null;
 }
 
+export interface SessionRow {
+  jti?: string;
+  label?: string;
+  userAgent?: string;
+  current?: boolean;
+  createdAt?: string;
+}
+
 export interface Wellbeing {
   dndEnabled?: boolean;
   quietHoursOn?: boolean;
@@ -489,6 +497,16 @@ export const Api = {
     request<unknown>('POST', '/api/dms/' + encodeURIComponent(id) + '/pins', { body: { messageId } }),
   unpinDm: (id: string, messageId: string) =>
     request<unknown>('DELETE', '/api/dms/' + encodeURIComponent(id) + '/pins/' + encodeURIComponent(messageId)),
+
+  sessions: () => request<{ sessions?: SessionRow[] } | SessionRow[]>('GET', '/api/auth/sessions'),
+  revokeSession: (jti: string) =>
+    request<unknown>('POST', '/api/auth/sessions/revoke', { body: { jti } }),
+  revokeOtherSessions: () =>
+    request<{ token?: string; user?: SessionUser }>('POST', '/api/auth/sessions/revoke-others'),
+  revokeAllSessions: () => request<unknown>('POST', '/api/auth/sessions/revoke-all'),
+  changePassword: (body: { currentPassword: string; newPassword: string }) =>
+    request<unknown>('POST', '/api/auth/change-password', { body }),
+  twoFactorStatus: () => request<{ enabled?: boolean }>('GET', '/api/auth/2fa/status'),
 
   wellbeing: () => request<Wellbeing>('GET', '/api/me/wellbeing'),
   setWellbeing: (body: Partial<Wellbeing>) =>

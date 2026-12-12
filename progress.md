@@ -2479,3 +2479,8 @@ build; headless Chrome renders the app.
 
 **Status:** In progress - verified. Right-clicking a conversation in the DM list opens the same real actions as its own tools (open conversation, copy link), matching the rail, channel, message and member menus. Typecheck, 54/54 tests and the production build are clean.
 
+
+### 3.52 Part 2 - rebuild: Security settings (sessions + password)
+
+**Status:** In progress - verified. \/settings/security\ lists the server's sessions, ends one, signs out the others (applying the server's replacement token so this device survives), signs out everywhere (which leaves for sign-in), and changes the password through the route that ends the other sessions. Two-step status is read and stated; its enable/disable flow is the next port. Settings column and index carry the entry. Typecheck, 54/54 tests and production build clean.
+
