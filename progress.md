@@ -2474,3 +2474,8 @@ The inspector is hidden below 1100px by the established responsive rule; the tog
 **Verification:** typecheck clean; `vitest` **54/54** (18 files); production
 build; headless Chrome renders the app.
 
+
+### 3.51 Part 2 - rebuild: DM conversation rows carry their menu
+
+**Status:** In progress - verified. Right-clicking a conversation in the DM list opens the same real actions as its own tools (open conversation, copy link), matching the rail, channel, message and member menus. Typecheck, 54/54 tests and the production build are clean.
+

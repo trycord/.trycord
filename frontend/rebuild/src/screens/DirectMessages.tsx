@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { Api, type DmInvitation, type DmSummary } from '../platform/api';
 import { navigate } from '../platform/router';
 import { Link } from '../ui/Link';
+import { Menu } from '../ui/overlays';
 import { Button, Card } from '../ui/primitives';
 
 function message(error: unknown): string {
@@ -37,6 +38,7 @@ export function DirectMessages() {
   const [dms, setDms] = useState<DmSummary[] | null>(null);
   const [invites, setInvites] = useState<DmInvitation[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; dm: DmSummary } | null>(null);
 
   async function load(): Promise<void> {
     setError(null);
@@ -112,7 +114,14 @@ export function DirectMessages() {
         ) : (
           <ul className="tb-list">
             {ordered.map((dm) => (
-              <li key={dm.id} className="tb-list-row">
+              <li
+                key={dm.id}
+                className="tb-list-row"
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  setMenu({ x: event.clientX, y: event.clientY, dm });
+                }}
+              >
                 <span className="tb-list-main">
                   <Link className="tb-list-title tb-list-link" to={'/dms/' + dm.id}>
                     {conversationName(dm)}
@@ -129,6 +138,22 @@ export function DirectMessages() {
           </ul>
         )}
       </Card>
+
+      {menu ? (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          label={conversationName(menu.dm)}
+          items={[
+            { label: 'Open conversation', onSelect: () => navigate('/dms/' + menu.dm.id) },
+            {
+              label: 'Copy link',
+              onSelect: () => { void navigator.clipboard?.writeText('/dms/' + menu.dm.id); },
+            },
+          ]}
+        />
+      ) : null}
     </main>
   );
 }
