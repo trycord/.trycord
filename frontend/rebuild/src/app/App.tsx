@@ -139,7 +139,7 @@ export function App() {
   if (path === '/notifications') return inside(<Inbox />);
   if (match && path && WORKSPACE_ROUTES.includes(path as WorkspacePattern)) {
     return inside(<WorkspacePage key={pathname} pattern={path as WorkspacePattern}
-      server={match.params.id || ''} item={match.params.item} viewerId={state.user?.id || ''} />);
+      server={match.params.id || ''} item={match.params.item} card={match.params.card} viewerId={state.user?.id || ''} />);
   }
   if (path === '/admin/announcements') return inside(<AdminAnnouncements />);
   if (path === '/collections' || path === '/collections/:collectionId') {
