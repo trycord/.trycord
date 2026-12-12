@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Api, type ChannelTree, type NotificationPrefsAnswer, type ServerSummary, type Wellbeing,
 } from '../platform/api';
+import { Menu } from '../ui/overlays';
 import { Button, Card, Notice, Switch } from '../ui/primitives';
 
 function message(error: unknown): string {
@@ -252,6 +253,7 @@ function MutesCard() {
   const [labels, setLabels] = useState<Map<string, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number; channelId: string } | null>(null);
   const treeCache = useRef(new Map<string, ChannelTree>());
 
   async function load(): Promise<void> {
@@ -294,7 +296,15 @@ function MutesCard() {
       ) : (
         <ul className="tb-list">
           {muted.map((channelId) => (
-            <li key={channelId} className="tb-list-row">
+            <li
+              key={channelId}
+              // The same action as the visible button, on the row itself.
+              className="tb-list-row"
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setMenuAt({ x: event.clientX, y: event.clientY, channelId });
+              }}
+            >
               <span className="tb-list-main">
                 <span className="tb-list-title">{labels.get(channelId) || 'A muted channel'}</span>
               </span>
@@ -305,6 +315,18 @@ function MutesCard() {
           ))}
         </ul>
       )}
+      {menuAt ? (
+        <Menu
+          x={menuAt.x}
+          y={menuAt.y}
+          onClose={() => setMenuAt(null)}
+          label={labels.get(menuAt.channelId) || 'Muted channel'}
+          items={[{
+            label: 'Unmute',
+            onSelect: () => void unmute(menuAt.channelId),
+          }]}
+        />
+      ) : null}
     </Card>
   );
 }
