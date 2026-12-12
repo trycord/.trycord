@@ -301,6 +301,10 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
         <span className="tb-column-place-name">{server ? server.name : 'This community'}</span>
         <Icon name="chevron-right" size={14} />
       </Link>
+      <Link className={'tb-column-link' + (pathname.startsWith('/server/' + serverId + '/workspace') ? ' is-current' : '')}
+        to={'/server/' + serverId + '/workspace'}>
+        <Icon name="layers" size={15} /><span>Workspace</span>
+      </Link>
       {error ? <p className="tb-column-note">{error}</p>
         : tree === null ? <p className="tb-column-note" role="status">Reading the channels…</p>
           : channels.length === 0 ? <p className="tb-column-note">No channels yet.</p>

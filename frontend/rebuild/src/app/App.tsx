@@ -4,22 +4,20 @@
 // not enough to render a page: an unsupported child must not fall through
 // to the corresponding chat, community, or settings index.
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 
 import { loadStaticConfig } from '../platform/config';
 import { matchRoute, usePathname } from '../platform/router';
 import { bootSession, session } from '../platform/session';
 import { useStore } from '../platform/useStore';
+import { WORKSPACE_ROUTES, type WorkspacePattern } from '../platform/workspaceRoutes';
 import { AppearanceSettings } from '../screens/AppearanceSettings';
-import { ChannelConversation } from '../screens/ChannelConversation';
 import { ConnectionSettings } from '../screens/ConnectionSettings';
 import { LanguageSettings } from '../screens/LanguageSettings';
 import { SecuritySettings } from '../screens/SecuritySettings';
 import { UpdatesSettings } from '../screens/UpdatesSettings';
 import { MemberSidebar } from '../features/members/MemberSidebar';
-import { CommunityOverview } from '../screens/CommunityOverview';
 import { DirectMessages } from '../screens/DirectMessages';
-import { DmConversation } from '../screens/DmConversation';
 import { Friends } from '../screens/Friends';
 import { Home } from '../screens/Home';
 import { NotificationSettings } from '../screens/NotificationSettings';
@@ -29,12 +27,25 @@ import { SignIn } from '../screens/SignIn';
 import { Shell } from './Shell';
 import { Dialog } from '../ui/overlays';
 import { Page, PageLink, Discover, Search, Inbox, PlacesDirectory, ServiceStatus, You } from '../screens/PageDirectory';
-import { AccountAccess, PublicDocument } from '../screens/AccountAccess';
-import { Profile, ProfileSettings } from '../screens/ProfilePages';
-import { CommunityChannels, PinnedMessages } from '../screens/ChannelPages';
-import { CommunityInvites, CommunityMembers, CommunitySettings, CommunityStructure, JoinInvite, NewCommunity } from '../screens/CommunityPages';
 import { AdminAnnouncements } from '../features/account-surfaces/Announcements';
-import { Collections } from '../features/account-surfaces/Collections';
+
+const AccountAccess = lazy(() => import('../screens/AccountAccess').then((m) => ({ default: m.AccountAccess })));
+const ChannelConversation = lazy(() => import('../screens/ChannelConversation').then((m) => ({ default: m.ChannelConversation })));
+const DmConversation = lazy(() => import('../screens/DmConversation').then((m) => ({ default: m.DmConversation })));
+const PublicDocument = lazy(() => import('../screens/AccountAccess').then((m) => ({ default: m.PublicDocument })));
+const Profile = lazy(() => import('../screens/ProfilePages').then((m) => ({ default: m.Profile })));
+const ProfileSettings = lazy(() => import('../screens/ProfilePages').then((m) => ({ default: m.ProfileSettings })));
+const CommunityOverview = lazy(() => import('../screens/CommunityOverview').then((m) => ({ default: m.CommunityOverview })));
+const CommunityChannels = lazy(() => import('../screens/ChannelPages').then((m) => ({ default: m.CommunityChannels })));
+const PinnedMessages = lazy(() => import('../screens/ChannelPages').then((m) => ({ default: m.PinnedMessages })));
+const CommunityInvites = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.CommunityInvites })));
+const CommunityMembers = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.CommunityMembers })));
+const CommunitySettings = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.CommunitySettings })));
+const CommunityStructure = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.CommunityStructure })));
+const JoinInvite = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.JoinInvite })));
+const NewCommunity = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.NewCommunity })));
+const Collections = lazy(() => import('../features/account-surfaces/Collections').then((m) => ({ default: m.Collections })));
+const WorkspacePage = lazy(() => import('../screens/WorkspacePages').then((m) => ({ default: m.WorkspacePage })));
 
 let bootPromise: Promise<void> | null = null;
 
@@ -49,6 +60,7 @@ function boot(): Promise<void> {
 }
 
 const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/verify-email/:token',
+  ...WORKSPACE_ROUTES,
   '/discover', '/status', '/support', '/legal/:doc', '/terms', '/privacy',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/servers/new',
   '/server/:id/members', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
@@ -78,13 +90,15 @@ function ChannelRoute({ serverId, channelId }: { serverId: string; channelId: st
   const inspector = <MemberSidebar serverId={serverId} channelId={channelId} />;
   return (
     <Shell inspector={!narrow && membersOpen ? inspector : undefined}>
-      <ChannelConversation
-        key={serverId + '/' + channelId}
-        serverId={serverId}
-        channelId={channelId}
-        membersOpen={narrow ? narrowOpen : membersOpen}
-        onToggleMembers={() => narrow ? setNarrowOpen((open) => !open) : setMembersOpen((open) => !open)}
-      />
+      <Suspense fallback={<p className="tb-boot" role="status">Opening conversation…</p>}>
+        <ChannelConversation
+          key={serverId + '/' + channelId}
+          serverId={serverId}
+          channelId={channelId}
+          membersOpen={narrow ? narrowOpen : membersOpen}
+          onToggleMembers={() => narrow ? setNarrowOpen((open) => !open) : setMembersOpen((open) => !open)}
+        />
+      </Suspense>
       {narrowOpen ? <Dialog open title="Channel details" onClose={() => setNarrowOpen(false)}>{inspector}</Dialog> : null}
     </Shell>
   );
@@ -106,7 +120,10 @@ export function App() {
   if (state.status === 'loading') {
     return <p className="tb-boot" role="status">Opening Trycord…</p>;
   }
-  const inside = (screen: ReactNode) => signedIn ? <Shell>{screen}</Shell> : <main className="tp-public-page">{screen}</main>;
+  const inside = (screen: ReactNode) => {
+    const content = <Suspense fallback={<p className="tb-boot" role="status">Opening page…</p>}>{screen}</Suspense>;
+    return signedIn ? <Shell>{content}</Shell> : <main className="tp-public-page">{content}</main>;
+  };
   if (path === '/discover') return inside(<Discover signedIn={signedIn} />);
   if (path === '/status') return inside(<ServiceStatus />);
   if (path === '/support' || path === '/terms' || path === '/privacy' || path === '/legal/:doc') {
@@ -120,6 +137,10 @@ export function App() {
   if (path === '/login') return <Shell><Home user={state.user} /></Shell>;
   if (path === '/search') return inside(<Search />);
   if (path === '/notifications') return inside(<Inbox />);
+  if (match && path && WORKSPACE_ROUTES.includes(path as WorkspacePattern)) {
+    return inside(<WorkspacePage key={pathname} pattern={path as WorkspacePattern}
+      server={match.params.id || ''} item={match.params.item} viewerId={state.user?.id || ''} />);
+  }
   if (path === '/admin/announcements') return inside(<AdminAnnouncements />);
   if (path === '/collections' || path === '/collections/:collectionId') {
     const id = match?.params.collectionId || new URLSearchParams(location.search).get('id') || undefined;
@@ -152,7 +173,7 @@ export function App() {
     return inside(<CommunityStructure key={pathname} serverId={match?.params.id || ''} selected={path.endsWith('/roles') ? 'roles' : 'categories'} />);
   }
   if (match?.pattern === '/dms/:id') {
-    return <Shell><DmConversation key={match.params.id} conversationId={match.params.id || ''} /></Shell>;
+    return inside(<DmConversation key={match.params.id} conversationId={match.params.id || ''} />);
   }
   if (match?.pattern === '/dms') {
     return <Shell><DirectMessages /></Shell>;
@@ -164,7 +185,7 @@ export function App() {
     return <ChannelRoute serverId={match.params.id || ''} channelId={match.params.channel || ''} />;
   }
   if (match?.pattern === '/server/:id') {
-    return <Shell><CommunityOverview serverId={match.params.id || ''} /></Shell>;
+    return inside(<CommunityOverview key={match.params.id} serverId={match.params.id || ''} />);
   }
   if (match?.pattern === '/settings') {
     return <Shell><SettingsIndex /></Shell>;
