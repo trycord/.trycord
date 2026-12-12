@@ -1,17 +1,15 @@
 // The rebuild's root: boot once, then the gate and the route table.
 //
-// The route table is deliberately short. Every ported page is added to it by
-// the same matcher the current client uses, so the rebuild answers the same
-// addresses - it does not invent a second URL scheme. An address that is not
-// ported yet says so instead of pretending to be a page.
+// Keep the existing addresses for native screens. A partial route match is
+// not enough to render a page: an unsupported child must not fall through
+// to the corresponding chat, community, or settings index.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { loadStaticConfig } from '../platform/config';
 import { matchRoute, usePathname } from '../platform/router';
 import { bootSession, session } from '../platform/session';
 import { useStore } from '../platform/useStore';
-import { Link } from '../ui/Link';
 import { AppearanceSettings } from '../screens/AppearanceSettings';
 import { ChannelConversation } from '../screens/ChannelConversation';
 import { ConnectionSettings } from '../screens/ConnectionSettings';
@@ -30,6 +28,11 @@ import { SettingsIndex } from '../screens/SettingsIndex';
 import { SignIn } from '../screens/SignIn';
 import { Shell } from './Shell';
 import { Dialog } from '../ui/overlays';
+import { Page, PageLink, Discover, Search, Inbox, PlacesDirectory, ServiceStatus, You } from '../screens/PageDirectory';
+import { AccountAccess, PublicDocument } from '../screens/AccountAccess';
+import { Profile, ProfileSettings } from '../screens/ProfilePages';
+import { CommunityChannels, PinnedMessages } from '../screens/ChannelPages';
+import { CommunityInvites, CommunityMembers, CommunitySettings, CommunityStructure, JoinInvite, NewCommunity } from '../screens/CommunityPages';
 
 let bootPromise: Promise<void> | null = null;
 
@@ -43,22 +46,18 @@ function boot(): Promise<void> {
   return bootPromise;
 }
 
-const ROUTES = ['/login', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
+const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/verify-email/:token',
+  '/discover', '/status', '/support', '/legal/:doc', '/terms', '/privacy',
+  '/search', '/notifications', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/servers/new',
+  '/server/:id/members', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
+  '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
+  '/c/:slug', '/settings/profile', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
   '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
 
-function NotPorted({ pathname }: { pathname: string }) {
-  return (
-    <main className="tb-page">
-      <header className="tb-page-head">
-        <div>
-          <p className="tb-kicker">Not here yet</p>
-          <h1 className="tb-title">This page is not available</h1>
-          <p className="tb-lede">{pathname} has not been built yet.</p>
-        </div>
-      </header>
-      <Link className="tb-list-link" to="/">Back home</Link>
-    </main>
-  );
+function NotPorted() {
+  return <Page group="Workspace" title="Page not available" summary="This address is not included in the rebuild.">
+    <div className="tp-actions"><PageLink to="/">Back home</PageLink><PageLink to="/search">Search Trycord</PageLink></div>
+  </Page>;
 }
 
 // A channel page owns the inspector's open state: the header's control and
@@ -95,13 +94,56 @@ export function App() {
 
   useEffect(() => { void boot(); }, []);
 
-  const match = matchRoute(ROUTES, pathname);
+  const canonical = pathname === '/account' || pathname.startsWith('/account/')
+    ? '/settings' + pathname.slice('/account'.length) : pathname;
+  const candidate = matchRoute(ROUTES, canonical);
+  const match = candidate?.rest.length === 0 ? candidate : null;
+  const path = match?.pattern;
+  const signedIn = state.status === 'signed-in';
 
   if (state.status === 'loading') {
     return <p className="tb-boot" role="status">Opening Trycord…</p>;
   }
-  if (state.status !== 'signed-in') return <SignIn />;
-  if (match?.pattern === '/login') return <SignIn />;
+  const inside = (screen: ReactNode) => signedIn ? <Shell>{screen}</Shell> : <main className="tp-public-page">{screen}</main>;
+  if (path === '/discover') return inside(<Discover signedIn={signedIn} />);
+  if (path === '/status') return inside(<ServiceStatus />);
+  if (path === '/support' || path === '/terms' || path === '/privacy' || path === '/legal/:doc') {
+    return inside(<PublicDocument name={path === '/legal/:doc' ? match?.params.doc || '' : path.slice(1)} />);
+  }
+  if (path === '/register' || path === '/forgot' || path === '/reset-password/:token' || path === '/verify-email/:token') {
+    const mode = path === '/register' ? 'register' : path === '/forgot' ? 'forgot' : path === '/reset-password/:token' ? 'reset' : 'verify';
+    return inside(<AccountAccess key={mode} mode={mode} token={match?.params.token} />);
+  }
+  if (!signedIn) return <SignIn />;
+  if (path === '/login') return <Shell><Home user={state.user} /></Shell>;
+  if (path === '/search') return inside(<Search />);
+  if (path === '/notifications') return inside(<Inbox />);
+  if (path === '/communities' || path === '/menu') return inside(<PlacesDirectory />);
+  if (path === '/you') return inside(<You userId={state.user?.id || ''} />);
+  if (path === '/users/:id') return inside(<Profile key={match?.params.id} userId={match?.params.id || ''} viewerId={state.user?.id || ''} />);
+  if (path === '/invite/:code') return inside(<JoinInvite key={match?.params.code} code={match?.params.code || ''} />);
+  if (path === '/servers/new') return inside(<NewCommunity />);
+  if (path === '/settings/profile') return inside(<ProfileSettings />);
+  if (path === '/c/:slug') return inside(<CommunityOverview key={match?.params.slug} serverId={match?.params.slug || ''} canonicalize />);
+  if (path === '/server/:id/channel/:channel/pins') {
+    return inside(<PinnedMessages serverId={match?.params.id || ''} channelId={match?.params.channel || ''} />);
+  }
+  if (path === '/server/:id/channels') return inside(<CommunityChannels key={match?.params.id} serverId={match?.params.id || ''} />);
+  if (path === '/server/:id/settings/:section') {
+    const id = match?.params.id || '';
+    const section = match?.params.section || '';
+    if (section === 'overview') return inside(<CommunitySettings key={id} serverId={id} />);
+    if (section === 'channels') return inside(<CommunityChannels key={id} serverId={id} />);
+    if (section === 'members') return inside(<CommunityMembers key={id} serverId={id} />);
+    if (section === 'invites') return inside(<CommunityInvites key={id} serverId={id} />);
+    if (section === 'roles' || section === 'categories') return inside(<CommunityStructure key={pathname} serverId={id} selected={section} />);
+  }
+  if (path === '/server/:id/members') return inside(<CommunityMembers key={match?.params.id} serverId={match?.params.id || ''} />);
+  if (path === '/server/:id/settings') return inside(<CommunitySettings key={match?.params.id} serverId={match?.params.id || ''} />);
+  if (path === '/server/:id/invites') return inside(<CommunityInvites key={match?.params.id} serverId={match?.params.id || ''} />);
+  if (path === '/server/:id/roles' || path === '/server/:id/categories') {
+    return inside(<CommunityStructure key={pathname} serverId={match?.params.id || ''} selected={path.endsWith('/roles') ? 'roles' : 'categories'} />);
+  }
   if (match?.pattern === '/dms/:id') {
     return <Shell><DmConversation key={match.params.id} conversationId={match.params.id || ''} /></Shell>;
   }
@@ -144,5 +186,5 @@ export function App() {
   if (match?.pattern === '/' || match?.pattern === '/home') {
     return <Shell><Home user={state.user} /></Shell>;
   }
-  return <Shell><NotPorted pathname={pathname} /></Shell>;
+  return <Shell><NotPorted /></Shell>;
 }

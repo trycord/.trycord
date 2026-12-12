@@ -8,6 +8,7 @@ import { Link } from '../ui/Link';
 import { Card } from '../ui/primitives';
 
 const PORTED = [
+  { to: '/settings/profile', title: 'Profile', text: 'Change your name, status, bio and profile images.' },
   {
     to: '/settings/security',
     title: 'Security',

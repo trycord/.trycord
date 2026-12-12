@@ -53,9 +53,10 @@ export function currentPath(): string {
 
 const NAVIGATED = 'trycord:navigate';
 
-export function navigate(to: string): void {
+export function navigate(to: string, options: { replace?: boolean } = {}): void {
   if (typeof history !== 'undefined' && typeof location !== 'undefined') {
-    history.pushState(null, '', to);
+    if (options.replace) history.replaceState(null, '', to);
+    else history.pushState(null, '', to);
   }
   if (typeof dispatchEvent === 'function') dispatchEvent(new Event(NAVIGATED));
 }

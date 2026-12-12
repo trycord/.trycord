@@ -1,3 +1,4 @@
+import { Link } from '../ui/Link';
 // The sign-in screen, rebuilt from zero on the real contract.
 //
 // POST /api/auth/login answers either a session ({ token, user }) or a second
@@ -45,7 +46,10 @@ export function SignIn() {
 
   function finish(answer: SessionAnswer): void {
     signIn(answer);
-    navigate('/');
+    const current = globalThis.location?.pathname || '/';
+    // Direct invitation URLs remain in this app after the gate. Never take a
+    // raw redirect target from a sign-in query or send a session in the URL.
+    navigate(/^\/invite\/[A-Za-z0-9-]{3,24}$/.test(current) ? current : '/');
   }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -139,6 +143,12 @@ export function SignIn() {
           </div>
         </form>
       )}
+      {!challenge ? <nav className="tp-actions" aria-label="Account help">
+        <Link to="/register">Create account</Link>
+        <Link to="/forgot">Forgot password?</Link>
+        <Link to="/discover">Discover</Link>
+        <Link to="/status">Service status</Link>
+      </nav> : null}
     </main>
   );
 }

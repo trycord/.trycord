@@ -27,7 +27,10 @@ const SETTINGS_GROUPS: ReadonlyArray<{
   label: string;
   sections: ReadonlyArray<{ to: string; title: string; icon: string }>;
 }> = [
-  { label: 'You', sections: [{ to: '/settings', title: 'All settings', icon: 'settings' }] },
+  { label: 'You', sections: [
+    { to: '/settings', title: 'All settings', icon: 'settings' },
+    { to: '/settings/profile', title: 'Profile', icon: 'users' },
+  ] },
   {
     label: 'Safety',
     sections: [
@@ -125,16 +128,27 @@ function Rail({ pathname, menuOpen, onOpenColumn }: { pathname: string; menuOpen
   );
 }
 
+const HOME_LINKS = [
+  { to: '/', title: 'Home', icon: 'home', aliases: ['/home'] },
+  { to: '/communities', title: 'Communities', icon: 'layers', aliases: ['/menu'] },
+  { to: '/discover', title: 'Discover', icon: 'compass' },
+  { to: '/search', title: 'Search', icon: 'search' },
+  { to: '/notifications', title: 'Inbox', icon: 'bell' },
+  { to: '/you', title: 'You', icon: 'users' },
+  { to: '/settings', title: 'Settings', icon: 'settings' },
+];
 function HomeColumn({ pathname }: { pathname: string }) {
   return (
     <>
       <p className="tb-column-title">Your places</p>
-      <Link className={'tb-column-link' + (pathname === '/' || pathname === '/home' ? ' is-current' : '')} to="/">
-        <span>Home</span>
-      </Link>
-      <Link className={'tb-column-link' + (pathname === '/settings' ? ' is-current' : '')} to="/settings">
-        <span>Settings</span>
-      </Link>
+      {HOME_LINKS.map((entry) => {
+        const active = pathname === entry.to || (entry.aliases || []).includes(pathname);
+        return <Link key={entry.to} className={'tb-column-link' + (active ? ' is-current' : '')}
+          to={entry.to} aria-current={active ? 'page' : undefined}>
+          <Icon name={entry.icon} size={15} />
+          <span>{entry.title}</span>
+        </Link>;
+      })}
     </>
   );
 }
@@ -329,7 +343,9 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
 function Column({ pathname }: { pathname: string }) {
   const community = matchRoute(['/server/:id'], pathname);
   if (community) return <CommunityColumn serverId={community.params.id || ''} pathname={pathname} />;
-  if (pathname === '/settings' || pathname.startsWith('/settings/')) return <SettingsColumn pathname={pathname} />;
+  const canonical = pathname === '/account' || pathname.startsWith('/account/')
+    ? '/settings' + pathname.slice('/account'.length) : pathname;
+  if (canonical === '/settings' || canonical.startsWith('/settings/')) return <SettingsColumn pathname={canonical} />;
   if (pathname === '/dms' || pathname.startsWith('/dms/') || pathname === '/friends') {
     return <DmsColumn pathname={pathname} />;
   }

@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+const calls = vi.hoisted(() => ({ discover: vi.fn(), search: vi.fn(), notifications: vi.fn(), markRead: vi.fn() }));
+vi.mock('../src/platform/legacy', () => ({
+  createIcon: () => document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+  syncLegacyAccount: vi.fn(),
+}));
+vi.mock('../src/platform/pagesApi', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/platform/pagesApi')>();
+  return { ...real, PagesApi: { ...real.PagesApi, ...calls } };
+});
+
+import { Discover, Inbox, Search } from '../src/screens/PageDirectory';
+import { communityRoute, notificationRoute } from '../src/platform/pagesApi';
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+describe('page navigation addresses', () => {
+  it('encodes server and channel identifiers as path segments', () => {
+    expect(communityRoute('demo/../one', 'a?b')).toBe('/server/demo%2F..%2Fone/channel/a%3Fb');
+  });
+
+  it('uses only recognized notification contexts, not server-supplied arbitrary URLs', () => {
+    expect(notificationRoute({ id: 'm', type: 'reply', context: { serverId: 's', channelId: 'c' } })).toBe('/server/s/channel/c');
+    expect(notificationRoute({ id: 'm', type: 'reply', context: { conversationId: 'd' } })).toBe('/dms/d');
+    expect(notificationRoute({ id: 'm', type: 'community_invite', referenceId: 'qa-123' })).toBe('/invite/qa-123');
+    expect(notificationRoute({ id: 'm', type: 'unknown', referenceId: 'https://example.test' })).toBeNull();
+  });
+});
+
+describe('ported page states', () => {
+  it('draws discovery failures honestly and retries the same scope', async () => {
+    calls.discover.mockRejectedValueOnce(new Error('Discovery is off')).mockResolvedValueOnce({ items: [], pages: 1, total: 0 });
+    render(<Discover signedIn={false} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('Discovery is off');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No public communities match that search.')).toBeTruthy();
+    expect(calls.discover).toHaveBeenLastCalledWith('', 1, expect.any(AbortSignal));
+  });
+
+  it('sends an explicit search and points results toward the containing channel', async () => {
+    calls.search.mockResolvedValue([{ id: 'msg', server_id: 's', channel_id: 'c', channel_name: 'general',
+      content: 'Archived checklist' }]);
+    render(<Search />);
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(screen.getByRole('alert').textContent).toContain('at least two characters');
+    expect(calls.search).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Search text'), { target: { value: 'Archived' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(await screen.findByText('Archived checklist')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '#general' }).getAttribute('href')).toBe('/server/s/channel/c');
+    expect(calls.search).toHaveBeenCalledWith('Archived', '', expect.any(AbortSignal));
+  });
+
+  it('marks a notification read only after the actual route succeeds', async () => {
+    calls.notifications.mockResolvedValue({ items: [{ id: 'notification', type: 'reply', detail: 'A new reply' }], unreadCount: 1 });
+    calls.markRead.mockRejectedValueOnce(new Error('Network failed')).mockResolvedValueOnce({ read: true });
+    render(<Inbox />);
+    await screen.findByText('A new reply');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark read' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Network failed');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark read' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull());
+    expect(calls.markRead).toHaveBeenLastCalledWith('notification');
+  });
+});

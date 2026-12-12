@@ -5,8 +5,12 @@
 import { useEffect, useState } from 'react';
 
 import { Api, type ServerSummary } from '../platform/api';
+import { communityRoute } from '../platform/pagesApi';
+import { navigate } from '../platform/router';
+import { PageLink } from './PageDirectory';
+import { CommunityLinks } from './CommunityPages';
 
-export function CommunityOverview({ serverId }: { serverId: string }) {
+export function CommunityOverview({ serverId, canonicalize = false }: { serverId: string; canonicalize?: boolean }) {
   const [server, setServer] = useState<ServerSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -15,12 +19,16 @@ export function CommunityOverview({ serverId }: { serverId: string }) {
     setServer(null);
     setError(null);
     Api.server(serverId)
-      .then((value) => { if (live) setServer(value); })
+      .then((value) => {
+        if (!live) return;
+        if (canonicalize) navigate(communityRoute(value.id), { replace: true });
+        else setServer(value);
+      })
       .catch((e: unknown) => {
         if (live) setError(e instanceof Error ? e.message : 'This community could not be read.');
       });
     return () => { live = false; };
-  }, [serverId]);
+  }, [serverId, canonicalize]);
 
   return (
     <main className="tb-page">
@@ -33,6 +41,13 @@ export function CommunityOverview({ serverId }: { serverId: string }) {
       </header>
       {error ? <p className="ui-notice ui-notice--bad" role="alert">{error}</p> : null}
       {server ? (
+        <>
+        <CommunityLinks serverId={server.id} />
+        {server.is_owner || server.permissions?.some((permission) => permission === 'MANAGE_SERVER' || permission === 'MANAGE_INVITES')
+          ? <div className="tp-actions">
+            {server.is_owner || server.permissions?.includes('MANAGE_SERVER') ? <PageLink to={communityRoute(server.id) + '/settings'}>Manage community</PageLink> : null}
+            {server.is_owner || server.permissions?.includes('MANAGE_INVITES') ? <PageLink to={communityRoute(server.id) + '/invites'}>Manage invites</PageLink> : null}
+          </div> : null}
         <ul className="tb-list">
           <li className="tb-list-row">
             <span className="tb-list-main">
@@ -41,6 +56,7 @@ export function CommunityOverview({ serverId }: { serverId: string }) {
             </span>
           </li>
         </ul>
+        </>
       ) : null}
     </main>
   );
