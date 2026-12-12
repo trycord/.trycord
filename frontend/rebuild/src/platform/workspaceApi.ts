@@ -3,8 +3,9 @@ import { communityRoute } from './pagesApi';
 
 const id = encodeURIComponent;
 const api = (server: string) => '/api/servers/' + id(server);
-export type WorkspaceArea = 'boards' | 'spaces' | 'documents' | 'events' | 'polls';
+export type WorkspaceArea = 'files' | 'boards' | 'spaces' | 'documents' | 'events' | 'polls';
 export const workspaceSections: ReadonlyArray<{ id: WorkspaceArea; singular: string; label: string; description: string; icon: string }> = [
+  { id: 'files', singular: 'file', label: 'Files', description: 'Upload, find and download community files.', icon: 'file' },
   { id: 'boards', singular: 'board', label: 'Boards', description: 'Track shared work.', icon: 'layers' },
   { id: 'spaces', singular: 'space', label: 'Spaces', description: 'Organized channels, pages and links.', icon: 'layers' },
   { id: 'documents', singular: 'document', label: 'Documents', description: 'Community notes, shared revisions and comments.', icon: 'file' },
