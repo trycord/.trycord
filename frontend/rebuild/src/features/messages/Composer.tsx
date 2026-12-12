@@ -1,0 +1,79 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Button } from '../../ui/primitives';
+import { Icon } from '../../ui/Icon';
+import { hasPreviewLink, PreviewOption } from './Embeds';
+
+// The adapter already removes plaintext for encrypted messages. Enrich only
+// the prepared body, never the draft, and only with this existing send flag.
+export function previewPreference(body: unknown, skip: boolean): unknown {
+  if (!skip || !body || typeof body !== 'object' || 'envelopes' in body) return body;
+  return { ...body, suppressEmbeds: true };
+}
+
+export function MessageComposer({
+  label, value, onChange, onSend, onFile, busy, editing, onCancel, skipPreview, onSkipPreview, channelBackfill, before, focusRequest,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSend: () => void;
+  onFile?: (file: File) => void;
+  busy?: boolean;
+  editing?: boolean;
+  onCancel?: () => void;
+  skipPreview?: boolean;
+  onSkipPreview?: (skip: boolean) => void;
+  channelBackfill?: boolean;
+  before?: ReactNode;
+  focusRequest?: number;
+}) {
+  const input = useRef<HTMLTextAreaElement>(null);
+  const files = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { if (editing || focusRequest) input.current?.focus(); }, [editing, focusRequest]);
+  const placeholder = editing ? 'Edit message' : label;
+  const reply = label === 'Reply in thread';
+  return (
+    <form className="tb-message-composer" onSubmit={(event) => {
+      event.preventDefault();
+      if (!busy && value.trim()) onSend();
+    }}>
+      {before}
+      {editing ? <div className="tb-editing">
+        <span><Icon name="edit" size={14} /> Editing message</span>
+        <Button tone="quiet" onClick={onCancel} disabled={busy}>Cancel</Button>
+      </div> : null}
+      {!editing && onSkipPreview && hasPreviewLink(value)
+        ? <div className="tb-composer-previews">
+          <PreviewOption checked={!!skipPreview} disabled={busy} onChange={onSkipPreview} />
+          {skipPreview && channelBackfill ? <span className="tb-muted">The community server may generate one later.</span> : null}
+        </div> : null}
+      <div className="tb-composer">
+        {onFile && !editing ? <>
+          <input ref={files} type="file" hidden onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) onFile(file);
+            event.target.value = '';
+          }} />
+          <Button tone="quiet" className="tb-composer-attach" onClick={() => files.current?.click()} disabled={busy}
+            aria-label="Attach a file" title="Attach a file"><Icon name="plus" size={16} /></Button>
+        </> : null}
+        <textarea ref={input} className="tb-composer-input" rows={reply ? 2 : 1}
+          value={value} onChange={(event) => onChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && editing && !busy) { event.preventDefault(); onCancel?.(); }
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+              // Touch keyboards use Enter for a newline. Send remains explicit.
+              if (window.matchMedia?.('(pointer: coarse)').matches) return;
+              event.preventDefault();
+              if (!busy && value.trim()) onSend();
+            }
+          }}
+          placeholder={placeholder} aria-label={placeholder} />
+        <Button type="submit" className="tb-composer-submit" disabled={!value.trim() || busy}>
+          {editing ? (busy ? 'Saving…' : 'Save') : busy ? 'Sending…' : reply ? 'Reply' : 'Send'}
+        </Button>
+      </div>
+    </form>
+  );
+}

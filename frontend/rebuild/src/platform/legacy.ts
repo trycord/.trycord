@@ -64,12 +64,13 @@ export const dmEvents = {
   updated: events.DM_MESSAGE_UPDATED,
   deleted: events.DM_MESSAGE_DELETED,
   reaction: events.DM_MESSAGE_REACTION,
+  embeds: events.DM_MESSAGE_EMBEDS,
   typing: events.DM_TYPING,
   invite: events.DM_INVITE,
   conversation: events.DM_CONVERSATION_UPDATED,
   pinned: events.DM_PINNED,
   unpinned: events.DM_UNPINNED,
-} as Record<'message' | 'updated' | 'deleted' | 'reaction' | 'typing' | 'invite' | 'conversation' | 'pinned' | 'unpinned', string>;
+} as Record<'message' | 'updated' | 'deleted' | 'reaction' | 'embeds' | 'typing' | 'invite' | 'conversation' | 'pinned' | 'unpinned', string>;
 
 // The channel frames use their own names, including the typing signal the
 // gateway relays to the channel room and never stores.
@@ -78,10 +79,11 @@ export const channelEvents = {
   updated: events.MESSAGE_UPDATED,
   deleted: events.MESSAGE_DELETED,
   reaction: events.MESSAGE_REACTION,
+  embeds: events.MESSAGE_EMBEDS,
   typing: events.TYPING,
   pinned: events.MESSAGE_PINNED,
   unpinned: events.MESSAGE_UNPINNED,
-} as Record<'message' | 'updated' | 'deleted' | 'reaction' | 'typing' | 'pinned' | 'unpinned', string>;
+} as Record<'message' | 'updated' | 'deleted' | 'reaction' | 'embeds' | 'typing' | 'pinned' | 'unpinned', string>;
 
 export function mediaUrl(address: string): Promise<string | null> {
   return (legacyMediaUrl as (value: string) => Promise<string | null>)(address);

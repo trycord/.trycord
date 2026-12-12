@@ -15,6 +15,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { DmAttachment, DmMessage } from '../../platform/api';
 import { Icon } from '../../ui/Icon';
 import { Menu, type MenuItem } from '../../ui/overlays';
+import { LinkedText, MessageEmbeds } from './Embeds';
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 const QUICK_REACTIONS = ['👍', '❤️', '🔥', '🎉', '👀'];
@@ -25,7 +26,8 @@ export interface TimelineActions {
   onDelete?: (message: DmMessage) => void;
   onEdit?: (message: DmMessage) => void;
   onReact?: (message: DmMessage, emoji: string, active: boolean) => void;
-  onThread?: (message: DmMessage) => void;
+  onThread?: (message: DmMessage, reply?: boolean) => void;
+  canReplyInThread?: boolean;
   resolveMedia?: (address: string) => Promise<string | null>;
 }
 
@@ -52,6 +54,11 @@ function timeOf(message: DmMessage): string {
   return date ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
 }
 
+function menuPoint(x: number, y: number) {
+  return { x: Math.max(8, Math.min(x, window.innerWidth - 214)),
+    y: Math.max(8, Math.min(y, window.innerHeight - 210)) };
+}
+
 function sizeOf(bytes?: number): string {
   const value = Number(bytes);
   if (!Number.isFinite(value) || value <= 0) return '';
@@ -62,7 +69,6 @@ function sizeOf(bytes?: number): string {
 
 function Attachment({ attachment, resolveMedia }: {
   attachment: DmAttachment;
-  onThread?: (message: DmMessage) => void;
   resolveMedia?: (address: string) => Promise<string | null>;
 }) {
   const name = attachment.filename || attachment.name || 'Attachment';
@@ -117,7 +123,8 @@ function Attachment({ attachment, resolveMedia }: {
     <div>
       {address && resolveMedia ? <button className="tb-attachment tb-attachment-download" type="button"
         disabled={downloading} onClick={() => void download()}
-        aria-label={'Download ' + name}>{downloading ? 'Opening…' : label}</button>
+        aria-label={'Download ' + name}><Icon name="download" size={15} />
+        {downloading ? 'Opening…' : label}</button>
         : <span className="tb-attachment">{label}</span>}
       {failed ? <span className="tb-muted" role="status"> This attachment could not be opened.</span> : null}
     </div>
@@ -132,6 +139,10 @@ function MessageLine({ message, mine, actions }: {
   actions: TimelineActions;
 }) {
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; kind: 'actions' | 'reactions' } | null>(null);
+  function openMenu(anchor: HTMLButtonElement, kind: 'actions' | 'reactions') {
+    const rect = anchor.getBoundingClientRect();
+    setMenuAt({ ...menuPoint(rect.right - 195, rect.bottom + 5), kind });
+  }
 
   const items: MenuItem[] = [];
   if (message.content) {
@@ -142,6 +153,7 @@ function MessageLine({ message, mine, actions }: {
   }
   if (actions.onThread && !message.pending) {
     items.push({ label: 'Open thread', onSelect: () => actions.onThread?.(message) });
+    if (actions.canReplyInThread) items.push({ label: 'Reply in thread', onSelect: () => actions.onThread?.(message, true) });
   }
   if (actions.onPin && !message.pending) {
     items.push({
@@ -163,22 +175,24 @@ function MessageLine({ message, mine, actions }: {
       // The right-click menu is the same one the button opens - a shortcut,
       // never the only way to reach it.
       onContextMenu={(event) => {
+        if ((event.target as HTMLElement).closest?.('a')) return;
         event.preventDefault();
-        setMenuAt({ x: event.clientX, y: event.clientY, kind: 'actions' });
+        setMenuAt({ ...menuPoint(event.clientX, event.clientY), kind: 'actions' });
       }}
     >
       {message.threadRootId && actions.onThread ? <button type="button" className="tb-thread-link"
-        onClick={() => actions.onThread?.(message)}>Part of a thread</button> : null}
+        onClick={() => actions.onThread?.(message)}><Icon name="message" size={13} /> Part of a thread</button> : null}
       {message.unreadable ? (
         <p className="tb-msg-text tb-msg-text--muted">
           {message.content || 'This message could not be opened on this device.'}
         </p>
       ) : message.content ? (
-        <p className="tb-msg-text">{message.content}</p>
+        <p className="tb-msg-text"><LinkedText text={message.content} /></p>
       ) : null}
       {(message.attachments || []).map((attachment, index) => (
         <Attachment key={(attachment.id || 'file') + index} attachment={attachment} resolveMedia={actions.resolveMedia} />
       ))}
+      <MessageEmbeds message={message} />
       {(message.reactions || []).length ? (
         <div className="tb-reactions">
           {message.reactions?.map((reaction) => {
@@ -199,23 +213,25 @@ function MessageLine({ message, mine, actions }: {
       ) : null}
       {!message.threadRootId && !!message.replyCount && actions.onThread
         ? <button type="button" className="tb-thread-link" onClick={() => actions.onThread?.(message)}>
-          {message.replyCount} {message.replyCount === 1 ? 'reply' : 'replies'}
+          <Icon name="message" size={13} /> {message.replyCount} {message.replyCount === 1 ? 'reply' : 'replies'}
         </button> : null}
-      {message.pinned ? <span className="tb-msg-pin" title="Pinned"><Icon name="pin" size={12} /></span> : null}
-      {message.editedAt ? <span className="tb-msg-edited">edited</span> : null}
-      {message.pending ? <span className="tb-msg-edited">sending…</span> : null}
+      {message.pinned || message.editedAt || message.pending ? <span className="tb-msg-meta">
+        {message.pinned ? <span className="tb-msg-pin" title="Pinned"><Icon name="pin" size={12} /> Pinned</span> : null}
+        {message.editedAt ? <span title="Edited">Edited</span> : null}
+        {message.pending ? <span role="status">Sending…</span> : null}
+      </span> : null}
 
       <div className="tb-msg-tools">
         {actions.onReact ? (
           <button
             type="button" className="tb-tool" aria-label="React to this message"
-            onClick={(event) => setMenuAt({ x: event.clientX || 0, y: event.clientY || 0, kind: 'reactions' })}
+            aria-haspopup="menu" onClick={(event) => openMenu(event.currentTarget, 'reactions')}
           ><Icon name="smile" size={15} /></button>
         ) : null}
         {items.length ? (
           <button
             type="button" className="tb-tool" aria-label="More actions for this message"
-            onClick={(event) => setMenuAt({ x: event.clientX || 0, y: event.clientY || 0, kind: 'actions' })}
+            aria-haspopup="menu" onClick={(event) => openMenu(event.currentTarget, 'actions')}
           ><Icon name="more" size={15} /></button>
         ) : null}
       </div>
@@ -267,7 +283,8 @@ function MessageGroup({ messages, meId, actions }: {
         <div className="tb-msg-head">
           <span className="tb-msg-author">{first.authorName || 'Someone'}</span>
           {first.authorIsBot ? <span className="tb-msg-bot">BOT</span> : null}
-          <time className="tb-msg-time">{timeOf(first)}</time>
+          {first.createdAt ? <time className="tb-msg-time" dateTime={first.createdAt}
+            title={stampOf(first)?.toLocaleString()}>{timeOf(first)}</time> : null}
         </div>
         {messages.map((message) => (
           <MessageLine key={message.id} message={message} mine={mine(message)} actions={actions} />
@@ -277,10 +294,11 @@ function MessageGroup({ messages, meId, actions }: {
   );
 }
 
-export function MessageTimeline({ messages, meId, actions = {} }: {
+export function MessageTimeline({ messages, meId, actions = {}, hideDaySeparators }: {
   messages: DmMessage[];
   meId?: string;
   actions?: TimelineActions;
+  hideDaySeparators?: boolean;
 }) {
   // One pass: a day separator when the day changes, and a new container only
   // when the author changes or the last message is older than the window.
@@ -299,7 +317,7 @@ export function MessageTimeline({ messages, meId, actions = {} }: {
     if (day && day !== lastDay) {
       flush();
       lastDay = day;
-      out.push(
+      if (!hideDaySeparators) out.push(
         <div key={'day-' + day} className="tb-daysep" role="separator">
           <span>{readableDay(day)}</span>
         </div>,

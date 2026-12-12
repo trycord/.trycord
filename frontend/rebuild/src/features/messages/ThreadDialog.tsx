@@ -1,18 +1,25 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import type { DmMessage, MessageThread } from '../../platform/api';
 import { encrypted, mediaUrl } from '../../platform/legacy';
 import { Button, Notice } from '../../ui/primitives';
+import { Icon } from '../../ui/Icon';
 import { Dialog } from '../../ui/overlays';
 import { MessageTimeline } from './Timeline';
 import { messageRow } from './rows';
+import { MessageComposer, previewPreference } from './Composer';
 
 export function ThreadDialog({
-  scopeId, messageId, meId, liveVersion, load, post, onPosted, onClose,
+  scopeId, messageId, meId, history, channelBackfill, liveVersion, load, post, onPosted, onClose, docked, parentLabel, focusRequest,
 }: {
   scopeId: string;
   messageId: string;
   meId?: string;
   liveVersion: string;
+  docked?: boolean;
+  parentLabel?: string;
+  focusRequest?: number;
+  history?: DmMessage[] | null;
+  channelBackfill?: boolean;
   load: (messageId: string) => Promise<MessageThread>;
   post?: (body: unknown) => Promise<DmMessage>;
   onPosted: (reply: DmMessage) => void;
@@ -20,6 +27,7 @@ export function ThreadDialog({
 }) {
   const [thread, setThread] = useState<MessageThread | null>(null);
   const [draft, setDraft] = useState('');
+  const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
 
@@ -35,18 +43,19 @@ export function ThreadDialog({
     return () => { current = false; };
   }, [scopeId, messageId, liveVersion, load]);
 
-  async function reply(event: FormEvent) {
-    event.preventDefault();
+  async function reply() {
     if (!thread || !post || !draft.trim() || sending) return;
     setSending(true);
     setError('');
     try {
-      const sent = await encrypted.send(scopeId, { content: draft.trim(), replyToId: thread.root.id }, post);
+      const sent = await encrypted.send(scopeId, { content: draft.trim(), replyToId: thread.root.id },
+        (body) => post(previewPreference(body, skipPreview)));
       if (sent) {
         const row = messageRow(await encrypted.readRow(sent, scopeId));
         setThread((prev) => prev && !prev.replies.some((item) => item.id === row.id)
           ? { ...prev, replies: [...prev.replies, row] } : prev);
         setDraft('');
+        setSkipPreview(false);
         onPosted(row);
       }
     } catch (failure) {
@@ -56,19 +65,63 @@ export function ThreadDialog({
     }
   }
 
-  return (
-    <Dialog open title="Thread" wide onClose={onClose}>
+  // Current servers do not carry embeds in the thread read. Reuse only the
+  // same-scope history already loaded by this conversation; don't fetch URLs.
+  const recent = new Map((history || []).map((row) => [row.id, row]));
+  const threadRows = thread ? [thread.root, ...thread.replies].map((row) =>
+    ({ ...row, embeds: recent.get(row.id)?.embeds || row.embeds,
+      authorName: recent.get(row.id)?.authorName || row.authorName,
+      authorAvatar: recent.get(row.id)?.authorAvatar || row.authorAvatar })) : [];
+
+  const count = thread?.replies.length ?? 0;
+  const summary = thread ? count + (count === 1 ? ' reply' : ' replies') : 'Reading thread';
+  const actions = { resolveMedia: mediaUrl };
+  const flow = (
+    <div className="tb-thread-flow">
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {!thread && !error ? <p role="status" className="tb-muted">Reading the thread…</p> : null}
-      {thread ? <>
-        <MessageTimeline messages={[thread.root, ...thread.replies]} meId={meId} actions={{ resolveMedia: mediaUrl }} />
-        {!thread.replies.length ? <p className="tb-muted">No replies yet.</p> : null}
-        {post ? <form className="tb-composer" onSubmit={(event) => void reply(event)}>
-          <textarea className="tb-composer-input" rows={2} aria-label="Reply in thread"
-            placeholder="Reply in thread" value={draft} onChange={(event) => setDraft(event.target.value)} />
-          <Button type="submit" disabled={!draft.trim() || sending}>{sending ? 'Sending…' : 'Reply'}</Button>
-        </form> : <p className="tb-muted">You cannot reply in this channel.</p>}
+      {threadRows[0] ? <>
+        <section className="tb-thread-root" aria-label="Original message">
+          <h3 className="tb-thread-kicker">Original message</h3>
+          <MessageTimeline messages={[threadRows[0]]} meId={meId} actions={actions} hideDaySeparators />
+        </section>
+        <section className="tb-thread-replies" aria-label="Replies">
+          <h3 className="tb-thread-kicker">{summary}</h3>
+          {count > 0 ? <MessageTimeline messages={threadRows.slice(1)} meId={meId} actions={actions} hideDaySeparators />
+            : <p className="tb-muted">No replies yet.</p>}
+        </section>
       </> : null}
+    </div>
+  );
+  const composer = thread ? (post
+    ? <MessageComposer label="Reply in thread" value={draft} busy={sending} onChange={setDraft}
+        onSend={() => void reply()} skipPreview={skipPreview} onSkipPreview={setSkipPreview}
+        channelBackfill={channelBackfill} focusRequest={focusRequest} />
+    : <p className="tb-thread-note tb-muted">You cannot reply in this channel.</p>) : null;
+
+  if (docked) return (
+    <aside className="tb-thread-dock" aria-label="Thread"
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+      <header className="tb-thread-header">
+        <div><h2 className="tb-thread-title">Thread</h2>{parentLabel ? <p>{parentLabel}</p> : null}</div>
+        <Button tone="quiet" className="tb-thread-close" aria-label="Close thread" title="Close thread" onClick={onClose}>
+          <Icon name="x" size={16} />
+        </Button>
+      </header>
+      {flow}
+      {composer}
+    </aside>
+  );
+
+  return (
+    <Dialog open title="Thread" description={parentLabel} wide onClose={onClose}>
+      <div className="tb-thread-modal">
+        <Button tone="quiet" className="tb-thread-back" onClick={onClose}>
+          <Icon name="chevron-left" size={14} /> Back to conversation
+        </Button>
+        {flow}
+        {composer}
+      </div>
     </Dialog>
   );
 }

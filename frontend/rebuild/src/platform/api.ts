@@ -318,6 +318,16 @@ export interface DmReaction {
   users?: string[];
 }
 
+export interface MessageEmbed {
+  url: string;
+  siteName?: string | null;
+  title?: string | null;
+  description?: string | null;
+  imageUrl?: string | null;
+  videoUrl?: string | null;
+  status?: string;
+}
+
 export interface DmMessage {
   id: string;
   seq?: number | null;
@@ -332,7 +342,7 @@ export interface DmMessage {
   replyCount?: number;
   attachments?: DmAttachment[];
   reactions?: DmReaction[];
-  embeds?: unknown[];
+  embeds?: MessageEmbed[];
   pinned?: boolean;
   pending?: boolean;
   encrypted?: boolean;
@@ -497,9 +507,9 @@ export const Api = {
       + encodeURIComponent(messageId) + '/thread'),
   sendDm: (id: string, body: unknown) =>
     request<DmMessage>('POST', '/api/dms/' + encodeURIComponent(id) + '/messages', { body }),
-  updateDm: (id: string, messageId: string, content: string) =>
+  updateDm: (id: string, messageId: string, body: unknown) =>
     request<DmMessage>('PATCH', '/api/dms/' + encodeURIComponent(id) + '/messages/'
-      + encodeURIComponent(messageId), { body: { content } }),
+      + encodeURIComponent(messageId), { body }),
   deleteDm: (id: string, messageId: string) =>
     request<unknown>('DELETE', '/api/dms/' + encodeURIComponent(id) + '/messages/'
       + encodeURIComponent(messageId)),

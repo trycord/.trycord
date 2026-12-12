@@ -29,7 +29,7 @@ export function messageRow(raw: unknown): DmMessage {
 export function receiveMessage(previous: DmMessage[] | null, incoming: DmMessage): DmMessage[] {
   const rows = previous || [];
   if (rows.some((entry) => entry.id === incoming.id)) return rows.map((row) => (
-    row.id === incoming.id ? { ...row, ...incoming } : row
+    row.id === incoming.id ? { ...row, ...incoming, embeds: incoming.embeds?.length ? incoming.embeds : row.embeds } : row
   ));
   const updated = incoming.threadRootId
     ? rows.map((row) => row.id === incoming.threadRootId

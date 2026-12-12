@@ -17,10 +17,11 @@ import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { GroupInvitations } from '../features/dms/GroupDialogs';
 import { MessageTimeline } from '../features/messages/Timeline';
+import { MessageComposer, previewPreference } from '../features/messages/Composer';
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
 import { ThreadDialog, threadVersion } from '../features/messages/ThreadDialog';
+import { useThreadDock } from '../features/messages/useThreadDock';
 import { Button, Notice } from '../ui/primitives';
-import { Icon } from '../ui/Icon';
 import { Dialog } from '../ui/overlays';
 
 function message(error: unknown): string {
@@ -81,13 +82,21 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const [messages, setMessages] = useState<DmMessage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
   const [thread, setThread] = useState<string | null>(null);
+  const [replyFocus, setReplyFocus] = useState(0);
+  const { host: conversation, fits: canDockThread } = useThreadDock();
+  const threadDocked = !!thread && canDockThread;
+  const closeThread = useCallback(() => { setThread(null); setReplyFocus(0); }, []);
+  function openThread(entry: DmMessage, reply?: boolean) {
+    setThread(entry.threadRootId || entry.id);
+    setReplyFocus((value) => reply ? value + 1 : 0);
+  }
   const [typingWho, setTypingWho] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; content: string } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
   const lastTyping = useRef(0);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -141,6 +150,13 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         const id = (event as { id?: string }).id;
         setMessages((previous) => (previous || []).filter((entry) => entry.id !== id));
       }),
+      realtime.on(dmEvents.embeds, (event) => {
+        if (!keep(event)) return;
+        const frame = event as { messageId?: string; embeds?: DmMessage['embeds'] };
+        if (!frame.messageId || !Array.isArray(frame.embeds)) return;
+        setMessages((previous) => previous?.map((row) =>
+          row.id === frame.messageId ? { ...row, embeds: frame.embeds } : row) ?? null);
+      }),
       realtime.on(dmEvents.reaction, (event) => {
         if (!keep(event)) return;
         const frame = event as { id?: string; reactions?: DmMessage['reactions'] };
@@ -183,7 +199,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       const sent = await encrypted.send(
         conversationId,
         payload,
-        (body) => Api.sendDm(conversationId, body),
+        (body) => Api.sendDm(conversationId, previewPreference(body, skipPreview)),
       );
       if (!sent) return false;
       const opened = await encrypted.readRow(sent, conversationId);
@@ -204,7 +220,10 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       setSending(true);
       setError(null);
       try {
-        const updated = await Api.updateDm(conversationId, editing.id, content);
+        const sent = await encrypted.send(conversationId, { content },
+          (body) => Api.updateDm(conversationId, editing.id, body));
+        if (!sent) return;
+        const updated = messageRow(await encrypted.readRow(sent, conversationId));
         setMessages((previous) => (previous || []).map((row) => (
           row.id === editing.id ? { ...row, ...updated } : row
         )));
@@ -217,7 +236,10 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       }
       return;
     }
-    if (await deliver({ content })) setDraft((current) => current.trim() === content ? '' : current);
+    if (await deliver({ content })) {
+      setDraft((current) => current.trim() === content ? '' : current);
+      setSkipPreview(false);
+    }
   }
 
   async function sendFile(file: File | undefined): Promise<void> {
@@ -244,7 +266,6 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       setError(message(e));
     } finally {
       setSending(false);
-      if (fileInput.current) fileInput.current.value = '';
     }
   }
 
@@ -256,7 +277,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const people = (dm?.people || []).map((person) => personName(person)).join(', ');
 
   return (
-    <main className="tb-conversation">
+    <main ref={conversation} className={'tb-conversation' + (threadDocked ? ' has-thread-panel' : '')}>
       <header className="tb-convo-head">
         <div className="tb-convo-identity">
           <h1 className="tb-convo-title">{title}</h1>
@@ -282,7 +303,8 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
             meId={meId}
             actions={{
               resolveMedia: mediaUrl,
-              onThread: (entry) => setThread(entry.threadRootId || entry.id),
+              onThread: openThread,
+              canReplyInThread: true,
               onPin: (entry, pinned) => {
                 const work = pinned ? Api.pinDm(conversationId, entry.id) : Api.unpinDm(conversationId, entry.id);
                 work.then(() => {
@@ -317,57 +339,22 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         )}
       </div>
 
-      {editing ? (
-        <div className="tb-editing" role="status">
-          <span>Editing a message.</span>
-          <Button tone="quiet" onClick={() => { setEditing(null); setDraft(''); }}>Cancel</Button>
-        </div>
-      ) : null}
-      <form
-        className="tb-composer"
-        onSubmit={(event) => { event.preventDefault(); void send(); }}
-      >
-        <input
-          ref={fileInput}
-          type="file"
-          hidden
-          onChange={(event) => void sendFile(event.target.files?.[0])}
-          aria-label="Attach a file"
-        />
-        <Button tone="quiet" onClick={() => fileInput.current?.click()} aria-label="Attach a file">
-          <Icon name="plus" size={16} />
-        </Button>
-        <textarea
-          className="tb-composer-input"
-          rows={1}
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            // The gateway needs to know somebody is writing; once every few
-            // seconds is enough for a "is typing" line.
-            const at = Date.now();
-            if (at - lastTyping.current > 3000 && event.target.value) {
-              lastTyping.current = at;
-              realtime.typing(conversationId);
-            }
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault();
-              void send();
-            }
-          }}
-          placeholder={'Message ' + title}
-          aria-label={'Message ' + title}
-        />
-        <Button type="submit" disabled={!draft.trim() || sending}>
-          {sending ? 'Sending…' : 'Send'}
-        </Button>
-      </form>
+      <MessageComposer label={'Message ' + title} value={draft} busy={sending} editing={!!editing}
+        skipPreview={skipPreview} onSkipPreview={setSkipPreview}
+        onSend={() => void send()} onFile={(file) => void sendFile(file)}
+        onCancel={() => { setEditing(null); setDraft(''); }}
+        onChange={(value) => {
+          setDraft(value);
+          const at = Date.now();
+          if (at - lastTyping.current > 3000 && value) {
+            lastTyping.current = at;
+            realtime.typing(conversationId);
+          }
+        }} />
 
       {thread ? <ThreadDialog key={thread} scopeId={conversationId} messageId={thread} meId={meId}
-        liveVersion={threadVersion(messages, thread)} load={loadThread} post={postReply}
-        onPosted={(row) => setMessages((previous) => receiveMessage(previous, row))} onClose={() => setThread(null)} /> : null}
+        history={messages} liveVersion={threadVersion(messages, thread)} load={loadThread} post={postReply}
+        onPosted={(row) => setMessages((previous) => receiveMessage(previous, row))} onClose={closeThread} docked={threadDocked} parentLabel={title} focusRequest={replyFocus} /> : null}
 
       <Dialog open={pinsOpen} title="Pinned messages" wide onClose={() => setPinsOpen(false)}>
         {pinsOpen ? <PinnedList conversationId={conversationId} /> : null}
