@@ -3,11 +3,18 @@ import { createRoot } from 'react-dom/client';
 
 import { App } from './app/App';
 import { applyDensity, storedDensity } from './platform/appearance';
+import { applyTheme, storedTheme } from './platform/theme';
 import './styles/tokens.css';
 import './styles/base.css';
 
-// The reader's density is on the root before the first paint of the app.
+// The reader's density and theme are on the root before the first paint.
 applyDensity(storedDensity());
+applyTheme(
+  storedTheme(),
+  document.documentElement,
+  typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-color-scheme: light)').matches,
+);
 
 const mount = document.getElementById('root');
 if (!mount) throw new Error('The root element is missing from index.html.');

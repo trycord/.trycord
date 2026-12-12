@@ -2419,3 +2419,12 @@ The inspector is hidden below 1100px by the established responsive rule; the tog
 
 **Verification:** typecheck clean; itest 52/52; production build; headless Chrome renders the app. The voice backend cannot be reached on this machine (documented VOICE_PROVIDER_UNREACHABLE), so a real call remains unverified.
 
+
+### 3.47 Part 2 - rebuild: Appearance settings and the grouped settings sidebar
+
+**Status:** In progress - implemented and verified.
+
+**Added:** \/settings/appearance\ on the real engines: theme (dark / light / system, applied to the root, remembered, and live for system changes) and density (compact / comfortable / spacious). The theme key is the rebuild's own (\	rycord.appearance.theme\) while both clients share an origin - the established client's \	rycord.theme\ holds a different value language and must not be overwritten. The settings column now follows the product hierarchy - You / Safety / Preferences - with only the sections that exist (All settings; Privacy, Notifications; Appearance).
+
+**Verification:** typecheck clean; \itest\ **54/54** (18 files) - theme and density applied to the root and persisted from the screen; production build; headless Chrome renders the app.
+

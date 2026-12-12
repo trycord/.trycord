@@ -21,10 +21,21 @@ import { Button } from '../ui/primitives';
 import { Icon } from '../ui/Icon';
 import mark from '../../../assets/trycord-assets/app/favicon.svg';
 
-const SETTINGS_SECTIONS: ReadonlyArray<{ to: string; title: string }> = [
-  { to: '/settings', title: 'All settings' },
-  { to: '/settings/privacy', title: 'Privacy' },
-  { to: '/settings/notifications', title: 'Notifications' },
+// The product's settings hierarchy, with only the sections whose screens
+// exist in the rebuild. A section appears when its page does.
+const SETTINGS_GROUPS: ReadonlyArray<{ label: string; sections: ReadonlyArray<{ to: string; title: string }> }> = [
+  { label: 'You', sections: [{ to: '/settings', title: 'All settings' }] },
+  {
+    label: 'Safety',
+    sections: [
+      { to: '/settings/privacy', title: 'Privacy' },
+      { to: '/settings/notifications', title: 'Notifications' },
+    ],
+  },
+  {
+    label: 'Preferences',
+    sections: [{ to: '/settings/appearance', title: 'Appearance' }],
+  },
 ];
 
 
@@ -148,15 +159,19 @@ function DmsColumn({ pathname }: { pathname: string }) {
 function SettingsColumn({ pathname }: { pathname: string }) {
   return (
     <>
-      <p className="tb-column-title">Preferences</p>
-      {SETTINGS_SECTIONS.map((section) => (
-        <Link
-          key={section.to}
-          className={'tb-column-link' + (pathname === section.to ? ' is-current' : '')}
-          to={section.to}
-        >
-          <span>{section.title}</span>
-        </Link>
+      {SETTINGS_GROUPS.map((group) => (
+        <section key={group.label} className="tb-channel-group">
+          <p className="tb-column-title">{group.label}</p>
+          {group.sections.map((section) => (
+            <Link
+              key={section.to}
+              className={'tb-column-link' + (pathname === section.to ? ' is-current' : '')}
+              to={section.to}
+            >
+              <span>{section.title}</span>
+            </Link>
+          ))}
+        </section>
       ))}
     </>
   );

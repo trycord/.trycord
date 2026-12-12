@@ -18,6 +18,11 @@ const PORTED = [
     title: 'Notifications',
     text: 'Do not disturb, quiet hours, community overrides and muted channels.',
   },
+  {
+    to: '/settings/appearance',
+    title: 'Appearance',
+    text: 'Theme and how much air the interface carries.',
+  },
 ] as const;
 
 export function SettingsIndex() {

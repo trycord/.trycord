@@ -8,7 +8,10 @@
 export type ThemeChoice = 'dark' | 'light' | 'system';
 export type ResolvedTheme = 'dark' | 'light';
 
-const STORAGE_KEY = 'trycord.theme';
+// The rebuild's own key while both clients run: the established client keeps
+// its theme ids in `trycord.theme`, and the two value languages must not
+// overwrite each other on the same origin.
+const STORAGE_KEY = 'trycord.appearance.theme';
 
 export function resolveTheme(choice: ThemeChoice, prefersLight: boolean): ResolvedTheme {
   if (choice === 'system') return prefersLight ? 'light' : 'dark';
