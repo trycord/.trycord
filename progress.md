@@ -2428,3 +2428,17 @@ The inspector is hidden below 1100px by the established responsive rule; the tog
 
 **Verification:** typecheck clean; \itest\ **54/54** (18 files) - theme and density applied to the root and persisted from the screen; production build; headless Chrome renders the app.
 
+
+### 3.48 Part 2 - rebuild: Language, Connection, Updates + screenshot harness
+
+**Status:** In progress - implemented and verified.
+
+**Added:**
+- `/settings/language`: the instance's locales (`GET /api/localisation/locales`), the account's current choice (`GET /api/localisation/preference`), and choosing one (`PUT /api/localisation/preference { locale }`), with the in-use locale marked and nothing unserved offered.
+- `/settings/backend` (Connection): the backend address and where it came from, the instance's name and build, and its health answer (`GET /api/instance`, `/api/health`).
+- `/settings/updates`: the running version and instance, and the honest statement that updates come from whoever runs the instance.
+- The settings column now carries an icon per entry, and every section above is in the index.
+- `frontend/rebuild/scripts/shots.mjs` (ignored output): a visual-QA harness that drives the installed Chrome over the DevTools protocol with Node's own WebSocket, registers a throwaway account, writes its token where the client reads it, captures the required routes and viewports into `shots/`, and prints the measured geometry of each.
+
+**Verification (executed):** typecheck clean; `vitest` **54/54** (18 files); production build; harness run at 1920, 1440, 1280, 1024, 768 and 390 wide: **overflowX 0 everywhere**, rail 64 px (56 below 900), column 248 px (0 below 900), stage takes the remainder. Screenshots written to `frontend/rebuild/shots/` for the owner to inspect.
+

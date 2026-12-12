@@ -23,6 +23,21 @@ const PORTED = [
     title: 'Appearance',
     text: 'Theme and how much air the interface carries.',
   },
+  {
+    to: '/settings/language',
+    title: 'Language',
+    text: 'The words and formats this instance gives you.',
+  },
+  {
+    to: '/settings/backend',
+    title: 'Connection',
+    text: 'Which backend this client speaks to, and whether it answers.',
+  },
+  {
+    to: '/settings/updates',
+    title: 'Updates',
+    text: 'What is running, and where updates come from.',
+  },
 ] as const;
 
 export function SettingsIndex() {

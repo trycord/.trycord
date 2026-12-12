@@ -14,6 +14,9 @@ import { useStore } from '../platform/useStore';
 import { Link } from '../ui/Link';
 import { AppearanceSettings } from '../screens/AppearanceSettings';
 import { ChannelConversation } from '../screens/ChannelConversation';
+import { ConnectionSettings } from '../screens/ConnectionSettings';
+import { LanguageSettings } from '../screens/LanguageSettings';
+import { UpdatesSettings } from '../screens/UpdatesSettings';
 import { MemberSidebar } from '../features/members/MemberSidebar';
 import { CommunityOverview } from '../screens/CommunityOverview';
 import { DirectMessages } from '../screens/DirectMessages';
@@ -38,7 +41,8 @@ function boot(): Promise<void> {
   return bootPromise;
 }
 
-const ROUTES = ['/login', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance'] as const;
+const ROUTES = ['/login', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
+  '/settings/language', '/settings/backend', '/settings/updates'] as const;
 
 function NotPorted({ pathname }: { pathname: string }) {
   return (
@@ -110,6 +114,15 @@ export function App() {
   }
   if (match?.pattern === '/settings/appearance') {
     return <Shell><AppearanceSettings /></Shell>;
+  }
+  if (match?.pattern === '/settings/language') {
+    return <Shell><LanguageSettings /></Shell>;
+  }
+  if (match?.pattern === '/settings/backend') {
+    return <Shell><ConnectionSettings /></Shell>;
+  }
+  if (match?.pattern === '/settings/updates') {
+    return <Shell><UpdatesSettings /></Shell>;
   }
   if (match?.pattern === '/' || match?.pattern === '/home') {
     return <Shell><Home user={state.user} /></Shell>;

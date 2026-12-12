@@ -150,6 +150,28 @@ export interface InstanceSummary {
   version?: string;
 }
 
+export interface HealthSummary {
+  status?: string;
+  version?: string;
+  database?: string;
+}
+
+export interface LocalisationLocale {
+  code: string;
+  label?: string;
+  name?: string;
+  nativeName?: string;
+}
+
+export interface LocalisationLocalesAnswer {
+  locales?: LocalisationLocale[];
+}
+
+export interface LocalisationPreference {
+  locale?: string | null;
+  language?: string | null;
+}
+
 // Only the fields the rebuild actually reads are named; the rest of the row
 // is the server's to add without breaking this type.
 export interface ServerSummary {
@@ -366,6 +388,13 @@ export interface AppealDraft {
 
 export const Api = {
   instance: () => request<InstanceSummary>('GET', '/api/instance', { auth: false }),
+  health: () => request<HealthSummary>('GET', '/api/health', { auth: false }),
+  localisationLocales: () =>
+    request<LocalisationLocalesAnswer | LocalisationLocale[]>('GET', '/api/localisation/locales'),
+  localisationPreference: () =>
+    request<LocalisationPreference>('GET', '/api/localisation/preference'),
+  setLocalisationPreference: (body: { locale: string | null }) =>
+    request<LocalisationPreference>('PUT', '/api/localisation/preference', { body }),
   login: (body: { username: string; password: string }) =>
     request<SessionAnswer | MfaChallenge>('POST', '/api/auth/login', { body, auth: false }),
   verifySecondFactor: (body: { challengeToken: string; code: string }) =>

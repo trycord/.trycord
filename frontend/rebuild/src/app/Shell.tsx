@@ -23,18 +23,26 @@ import mark from '../../../assets/trycord-assets/app/favicon.svg';
 
 // The product's settings hierarchy, with only the sections whose screens
 // exist in the rebuild. A section appears when its page does.
-const SETTINGS_GROUPS: ReadonlyArray<{ label: string; sections: ReadonlyArray<{ to: string; title: string }> }> = [
-  { label: 'You', sections: [{ to: '/settings', title: 'All settings' }] },
+const SETTINGS_GROUPS: ReadonlyArray<{
+  label: string;
+  sections: ReadonlyArray<{ to: string; title: string; icon: string }>;
+}> = [
+  { label: 'You', sections: [{ to: '/settings', title: 'All settings', icon: 'settings' }] },
   {
     label: 'Safety',
     sections: [
-      { to: '/settings/privacy', title: 'Privacy' },
-      { to: '/settings/notifications', title: 'Notifications' },
+      { to: '/settings/privacy', title: 'Privacy', icon: 'lock' },
+      { to: '/settings/notifications', title: 'Notifications', icon: 'bell' },
     ],
   },
   {
     label: 'Preferences',
-    sections: [{ to: '/settings/appearance', title: 'Appearance' }],
+    sections: [
+      { to: '/settings/appearance', title: 'Appearance', icon: 'palette' },
+      { to: '/settings/language', title: 'Language', icon: 'globe' },
+      { to: '/settings/backend', title: 'Connection', icon: 'server' },
+      { to: '/settings/updates', title: 'Updates', icon: 'package' },
+    ],
   },
 ];
 
@@ -168,6 +176,7 @@ function SettingsColumn({ pathname }: { pathname: string }) {
               className={'tb-column-link' + (pathname === section.to ? ' is-current' : '')}
               to={section.to}
             >
+              <Icon name={section.icon} size={15} />
               <span>{section.title}</span>
             </Link>
           ))}
