@@ -2484,3 +2484,11 @@ build; headless Chrome renders the app.
 
 **Status:** In progress - verified. \/settings/security\ lists the server's sessions, ends one, signs out the others (applying the server's replacement token so this device survives), signs out everywhere (which leaves for sign-in), and changes the password through the route that ends the other sessions. Two-step status is read and stated; its enable/disable flow is the next port. Settings column and index carry the entry. Typecheck, 54/54 tests and production build clean.
 
+
+### 3.53 Part 2 - frontend parity: conversation actions and narrow navigation
+
+- Channel rows normalize the existing REST and gateway shapes. This restores author attribution and ownership actions. Realtime shares the signed-in session and the Vite gateway forwards the actual single-use ticket handshake.
+- Channel and DM threads use their existing read, reply, and encryption adapter paths. Message tools work with a keyboard and display on touch. Attachment upload unwraps the real response; downloads reuse the authenticated media adapter.
+- Group DMs can be created from friends. Current-session outgoing invites can be sent and cancelled; incoming accept and decline and membership updates use the existing gateway.
+- The narrow workspace exposes a section menu and Channels' Members/About dialog; desktop settings retains its sidebar. Security is reachable from the index. Channel actions respect effective posting permissions and moderator removal uses existing enforcement routes.
+- Verified on a new loopback SQLite instance with synthetic accounts at desktop and touch-phone sizes. Realtime channel posting, channel thread re-open after reload, file byte equality, pin, independent community notification settings, navigation, owner timeout, and live group invite transitions passed. Existing full moderation/admin surfaces, search, live voice, discovery, and all unported settings are not claimed. No backend changes or deploy.

@@ -7,7 +7,7 @@
 // offered. The server still decides; the client only stops drawing a control
 // it knows will be refused.
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   Api, type ChannelRow, type DmMessage,
@@ -18,6 +18,8 @@ import { placeById, places } from '../platform/places';
 import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { MessageTimeline } from '../features/messages/Timeline';
+import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
+import { ThreadDialog, threadVersion } from '../features/messages/ThreadDialog';
 import { Button, Notice } from '../ui/primitives';
 import { Icon } from '../ui/Icon';
 import { VoiceRoom } from './VoiceRoom';
@@ -27,10 +29,6 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
 }
 
-function asMessage(raw: unknown): DmMessage {
-  return raw as DmMessage;
-}
-
 function canManage(serverId: string): boolean {
   const server = placeById(serverId);
   if (!server) return false;
@@ -38,7 +36,7 @@ function canManage(serverId: string): boolean {
   return server.is_owner === true || permissions.includes('*') || permissions.includes('MANAGE_MESSAGES');
 }
 
-function PinsList({ serverId, channelId }: { serverId: string; channelId: string }) {
+function PinsList({ serverId, channelId, canUnpin }: { serverId: string; channelId: string; canUnpin: boolean }) {
   const [rows, setRows] = useState<DmMessage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,7 +44,7 @@ function PinsList({ serverId, channelId }: { serverId: string; channelId: string
     setError(null);
     try {
       const pins = await Api.listPins(serverId, channelId);
-      setRows((await encrypted.readRows(pins, channelId)).map(asMessage));
+      setRows((await encrypted.readRows(pins, channelId)).map(messageRow));
     } catch (e) {
       setError(message(e));
     }
@@ -65,11 +63,11 @@ function PinsList({ serverId, channelId }: { serverId: string; channelId: string
             <span className="tb-list-title">{pin.authorName || 'Someone'}</span>
             <span className="tb-list-sub">{pin.content || 'An attachment'}</span>
           </span>
-          <Button tone="quiet" onClick={() => {
+          {canUnpin ? <Button tone="quiet" onClick={() => {
             Api.unpinMessage(serverId, channelId, pin.id)
               .then(load)
               .catch((e: unknown) => setError(message(e)));
-          }}>Unpin</Button>
+          }}>Unpin</Button> : null}
         </li>
       ))}
     </ul>
@@ -85,11 +83,16 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   const sessionState = useStore(session);
   const placeState = useStore(places);
   const [channel, setChannel] = useState<ChannelRow | null>(() => channelById(serverId, channelId));
+  const [permissions, setPermissions] = useState<string[] | null>(null);
+  const [permissionError, setPermissionError] = useState('');
+  const [deleting, setDeleting] = useState<DmMessage | null>(null);
+  const [deletePending, setDeletePending] = useState(false);
   const [messages, setMessages] = useState<DmMessage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
+  const [thread, setThread] = useState<string | null>(null);
   const [typingWho, setTypingWho] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; content: string } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -107,12 +110,20 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     return () => { live = false; };
   }, [serverId, channelId]);
 
+  useEffect(() => {
+    let current = true;
+    Api.channelPermissions(serverId, channelId).then((answer) => {
+      if (current) setPermissions(answer.effective);
+    }).catch((failure: unknown) => { if (current) setPermissionError(message(failure)); });
+    return () => { current = false; };
+  }, [serverId, channelId]);
+
   async function load(): Promise<void> {
     setError(null);
     try {
       const page = await Api.channelMessages(channelId, { limit: 50 });
       const rows = Array.isArray(page) ? page : [];
-      setMessages((await encrypted.readRows(rows, channelId)).map(asMessage));
+      setMessages((await encrypted.readRows(rows, channelId)).map(messageRow));
     } catch (e) {
       setError(message(e));
     }
@@ -121,7 +132,6 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   useEffect(() => { void load(); }, [channelId]);
 
   useEffect(() => {
-    realtime.connect();
     realtime.joinChannel(channelId);
     const keep = (event: unknown) => String(
       (event as { channel_id?: string; channelId?: string }).channel_id
@@ -132,8 +142,8 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         if (!keep(event)) return;
         encrypted.readRow(event, channelId)
           .then((row) => setMessages((previous) => {
-            const next = asMessage(row);
-            return (previous || []).some((entry) => entry.id === next.id) ? previous : [...(previous || []), next];
+            const next = messageRow(row);
+            return receiveMessage(previous, next);
           }))
           .catch(() => {});
       }),
@@ -141,7 +151,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         if (!keep(event)) return;
         encrypted.readRow(event, channelId)
           .then((row) => {
-            const next = asMessage(row);
+            const next = messageRow(row);
             setMessages((previous) => (previous || []).map((entry) => (
               entry.id === next.id ? { ...entry, ...next } : entry
             )));
@@ -151,15 +161,23 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       realtime.on(channelEvents.deleted, (event) => {
         if (!keep(event)) return;
         const id = (event as { id?: string }).id;
-        setMessages((previous) => (previous || []).filter((entry) => entry.id !== id));
+        setMessages((previous) => (previous || []).filter((entry) => entry.id !== id)
+          .map((row) => row.threadRootId === id ? { ...row, threadRootId: null } : row));
       }),
       realtime.on(channelEvents.reaction, (event) => {
         if (!keep(event)) return;
         const frame = event as { id?: string; reactions?: DmMessage['reactions'] };
         setMessages((previous) => (previous || []).map((entry) => (
-          entry.id === frame.id ? { ...entry, reactions: frame.reactions || [] } : entry
+          entry.id === frame.id ? { ...entry, reactions: liveReactions(frame.reactions || [], sessionState.user?.id, entry.reactions) } : entry
         )));
       }),
+      ...([channelEvents.pinned, channelEvents.unpinned].map((eventName, index) =>
+        realtime.on(eventName, (event) => {
+          if (!keep(event)) return;
+          const id = (event as { id?: string }).id;
+          setMessages((previous) => (previous || []).map((entry) =>
+            entry.id === id ? { ...entry, pinned: index === 0 } : entry));
+        }))),
       realtime.on(channelEvents.typing, (event) => {
         if (!keep(event)) return;
         setTypingWho((event as { username?: string }).username || 'Someone');
@@ -172,23 +190,26 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       realtime.leaveChannel();
       if (typingTimer.current) clearTimeout(typingTimer.current);
     };
-  }, [channelId]);
+  }, [channelId, sessionState.user?.id]);
 
   useEffect(() => {
     const box = scroller.current;
     if (box) box.scrollTop = box.scrollHeight;
   }, [messages]);
 
-  async function deliver(payload: unknown): Promise<void> {
-    if (sending) return;
+  async function deliver(payload: unknown): Promise<boolean> {
+    if (sending) return false;
     setSending(true);
     setError(null);
     try {
       const sent = await encrypted.send(channelId, payload, (body) => Api.sendChannelMessage(channelId, body));
+      if (!sent) return false;
       const opened = await encrypted.readRow(sent, channelId);
-      setMessages((previous) => [...(previous || []), asMessage(opened)]);
+      setMessages((previous) => receiveMessage(previous, messageRow(opened)));
+      return true;
     } catch (e) {
       setError(message(e));
+      return false;
     } finally {
       setSending(false);
     }
@@ -203,7 +224,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       try {
         const updated = await Api.updateChannelMessage(channelId, editing.id, { content });
         setMessages((previous) => (previous || []).map((row) => (
-          row.id === editing.id ? { ...row, ...updated } : row
+          row.id === editing.id ? { ...row, ...messageRow(updated) } : row
         )));
         setEditing(null);
         setDraft('');
@@ -214,8 +235,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       }
       return;
     }
-    setDraft('');
-    await deliver({ content });
+    if (await deliver({ content })) setDraft((current) => current.trim() === content ? '' : current);
   }
 
   async function sendFile(file: File | undefined): Promise<void> {
@@ -235,8 +255,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         { content: '', attachmentIds: [id] },
         (body) => Api.sendChannelMessage(channelId, body),
       );
+      if (!sent) return;
       const opened = await encrypted.readRow(sent, channelId);
-      setMessages((previous) => [...(previous || []), asMessage(opened)]);
+      setMessages((previous) => receiveMessage(previous, messageRow(opened)));
     } catch (e) {
       setError(message(e));
     } finally {
@@ -245,9 +266,28 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     }
   }
 
+  const loadThread = useCallback((id: string) => Api.channelThread(channelId, id), [channelId]);
+  const postReply = useCallback((body: unknown) => Api.sendChannelMessage(channelId, body), [channelId]);
+
   const title = channel ? '# ' + channel.name : 'Channel';
   const server = (placeState.servers || []).find((entry) => String(entry.id) === String(serverId));
-  const pinAllowed = canManage(serverId);
+  const can = (permission: string) => permissions?.includes('*') || permissions?.includes(permission) || false;
+  const canPost = can('SEND_MESSAGES');
+  const canAttach = canPost;
+  const canDeleteOthers = can('MANAGE_MESSAGES');
+  const pinAllowed = canManage(serverId) && canDeleteOthers;
+
+  async function deleteMessage() {
+    if (!deleting || deletePending) return;
+    setDeletePending(true);
+    try {
+      await Api.deleteChannelMessage(channelId, deleting.id);
+      setMessages((previous) => (previous || []).filter((row) => row.id !== deleting.id)
+        .map((row) => row.threadRootId === deleting.id ? { ...row, threadRootId: null } : row));
+      setDeleting(null);
+    } catch (failure) { setError(message(failure)); setDeleting(null); }
+    finally { setDeletePending(false); }
+  }
   const isVoice = !!channel && ['voice', 'stage'].includes(String(channel.type || 'text'));
 
   return (
@@ -290,7 +330,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
             messages={messages}
             meId={sessionState.user?.id}
             actions={{
+              canDeleteOthers,
               resolveMedia: mediaUrl,
+              onThread: (entry) => setThread(entry.threadRootId || entry.id),
               onPin: pinAllowed ? (entry, pinned) => {
                 const work = pinned
                   ? Api.pinMessage(serverId, channelId, entry.id)
@@ -305,11 +347,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
                 setEditing({ id: entry.id, content: entry.content || '' });
                 setDraft(entry.content || '');
               },
-              onDelete: (entry) => {
-                Api.deleteChannelMessage(channelId, entry.id).then(() => {
-                  setMessages((previous) => (previous || []).filter((row) => row.id !== entry.id));
-                }).catch((e: unknown) => setError(message(e)));
-              },
+              onDelete: setDeleting,
               onReact: (entry, emoji, active) => {
                 const work = active
                   ? Api.unreactChannel(channelId, entry.id, emoji)
@@ -327,13 +365,15 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         )}
       </div>
 
-      {editing ? (
+      {editing && canPost ? (
         <div className="tb-editing" role="status">
           <span>Editing a message.</span>
           <Button tone="quiet" onClick={() => { setEditing(null); setDraft(''); }}>Cancel</Button>
         </div>
       ) : null}
-      {isVoice ? null : <form
+      {isVoice ? null : !canPost ? <p className="tb-composer tb-muted" role="status">
+        {permissionError || (permissions ? 'You can read messages here, but you cannot post.' : 'Checking channel permissions…')}
+      </p> : <form
         className="tb-composer"
         onSubmit={(event) => { event.preventDefault(); void send(); }}
       >
@@ -344,9 +384,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
           onChange={(event) => void sendFile(event.target.files?.[0])}
           aria-label="Attach a file"
         />
-        <Button tone="quiet" onClick={() => fileInput.current?.click()} aria-label="Attach a file">
+        {canAttach ? <Button tone="quiet" onClick={() => fileInput.current?.click()} aria-label="Attach a file">
           <Icon name="plus" size={16} />
-        </Button>
+        </Button> : null}
         <textarea
           className="tb-composer-input"
           rows={1}
@@ -370,8 +410,17 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         </Button>
       </form>}
 
+      {thread ? <ThreadDialog key={thread} scopeId={channelId} messageId={thread} meId={sessionState.user?.id}
+        liveVersion={threadVersion(messages, thread)} load={loadThread} post={canPost ? postReply : undefined}
+        onPosted={(row) => setMessages((previous) => receiveMessage(previous, row))} onClose={() => setThread(null)} /> : null}
+
+      <Dialog open={!!deleting} title="Delete message" description="This removes the message for everyone in the channel."
+        onClose={() => setDeleting(null)} actions={<>
+          <Button tone="quiet" onClick={() => setDeleting(null)}>Cancel</Button>
+          <Button onClick={() => void deleteMessage()} disabled={deletePending}>{deletePending ? 'Deleting…' : 'Delete'}</Button>
+        </>} />
       <Dialog open={pinsOpen} title="Pinned messages" wide onClose={() => setPinsOpen(false)}>
-        {pinsOpen ? <PinsList serverId={serverId} channelId={channelId} /> : null}
+        {pinsOpen ? <PinsList serverId={serverId} channelId={channelId} canUnpin={pinAllowed} /> : null}
       </Dialog>
     </main>
   );

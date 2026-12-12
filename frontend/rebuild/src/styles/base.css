@@ -385,6 +385,7 @@ button.tb-column-link {
 /* -- a conversation --------------------------------------------------------- */
 
 .tb-conversation {
+  grid-template-columns: minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
   display: grid;
@@ -481,7 +482,9 @@ button.tb-column-link {
   position: absolute;
   top: -12px;
   right: 4px;
-  display: none;
+  display: flex;
+  opacity: 0;
+  pointer-events: none;
   gap: 2px;
   padding: 2px;
   background: var(--surface);
@@ -489,7 +492,7 @@ button.tb-column-link {
   border-radius: var(--radius-sm);
 }
 .tb-msg-line:hover .tb-msg-tools,
-.tb-msg-line:focus-within .tb-msg-tools { display: flex; }
+.tb-msg-line:focus-within .tb-msg-tools { opacity: 1; pointer-events: auto; }
 .tb-tool {
   width: 26px;
   height: 26px;
@@ -561,6 +564,7 @@ button.tb-column-link {
 }
 .tb-composer-input {
   flex: 1;
+  min-width: 0;
   min-height: 38px;
   max-height: 180px;
   resize: none;
@@ -789,6 +793,7 @@ button.tb-column-link {
 
 .ui-dialog-veil {
   position: fixed;
+  grid-template-columns: minmax(0, 1fr);
   inset: 0;
   z-index: 60;
   display: grid;
@@ -799,6 +804,8 @@ button.tb-column-link {
 }
 .ui-dialog {
   width: min(440px, 100%);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   max-height: min(82vh, 720px);
   overflow: auto;
   display: grid;
@@ -892,4 +899,36 @@ button.tb-column-link {
 @media (pointer: coarse) {
   .ui-button { min-height: 44px; }
   .ui-input { min-height: 44px; }
+}
+
+/* Threads use the same timeline and composer, including on narrow screens. */
+.tb-thread-link {
+  display: block;
+  background: none;
+  border: 0;
+  padding: .25rem 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.tb-attachment-download { font: inherit; text-align: start; cursor: pointer; }
+
+.tb-rail .tb-rail-column-toggle, .tb-mobile-column { display: none; }
+@media (max-width: 900px) {
+  .tb-rail .tb-rail-column-toggle { display: grid; }
+  .tb-mobile-column { display: block; }
+  .tb-mobile-column-body { display: grid; gap: .3rem; }
+}
+@media (hover: none), (pointer: coarse) {
+  .tb-msg-tools {
+    position: static;
+    opacity: 1;
+    pointer-events: auto;
+    border: 0;
+    background: transparent;
+    padding: 0;
+  }
+  .tb-msg-tools:empty { display: none; }
+  .tb-msg-tools .tb-tool { width: 44px; height: 44px; }
 }

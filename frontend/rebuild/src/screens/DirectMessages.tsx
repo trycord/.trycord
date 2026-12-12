@@ -8,6 +8,8 @@
 
 import { useEffect, useState } from 'react';
 
+import { NewGroupDialog } from '../features/dms/GroupDialogs';
+import { dmEvents, realtime } from '../platform/legacy';
 import { Api, type DmInvitation, type DmSummary } from '../platform/api';
 import { navigate } from '../platform/router';
 import { Link } from '../ui/Link';
@@ -35,6 +37,7 @@ function lastLine(dm: DmSummary): string {
 }
 
 export function DirectMessages() {
+  const [newGroup, setNewGroup] = useState(false);
   const [dms, setDms] = useState<DmSummary[] | null>(null);
   const [invites, setInvites] = useState<DmInvitation[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +54,12 @@ export function DirectMessages() {
     }
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    void load();
+    const offInvite = realtime.on(dmEvents.invite, () => { void load(); });
+    const offConversation = realtime.on(dmEvents.conversation, () => { void load(); });
+    return () => { offInvite(); offConversation(); };
+  }, []);
 
   async function answer(invite: DmInvitation, accept: boolean): Promise<void> {
     try {
@@ -80,7 +88,10 @@ export function DirectMessages() {
           <h1 className="tb-title">Direct messages</h1>
           <p className="tb-lede">One-to-one and group conversations, newest first.</p>
         </div>
+        <Button onClick={() => setNewGroup(true)}>New group</Button>
       </header>
+      {newGroup ? <NewGroupDialog onClose={() => setNewGroup(false)}
+        onCreated={(id) => navigate('/dms/' + encodeURIComponent(id))} /> : null}
 
       {error ? <p className="ui-notice ui-notice--bad" role="alert">{error}</p> : null}
 

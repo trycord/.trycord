@@ -88,3 +88,35 @@ describe('the message timeline', () => {
     expect(view.queryByRole('menuitem', { name: 'Edit message' })).toBeNull();
   });
 });
+
+describe('restored message actions', () => {
+  it('opens the thread for the root or a reply and speaks server reaction ownership', () => {
+    const opened: string[] = [];
+    const reactions: boolean[] = [];
+    const view = render(<MessageTimeline messages={[
+      row({ id: 'a', replyCount: 1, reactions: [{ emoji: '🔥', count: 1, mine: true }] }),
+      row({ id: 'b', threadRootId: 'a' }),
+    ]} actions={{
+      onThread: (entry) => opened.push(entry.threadRootId || entry.id),
+      onReact: (_entry, _emoji, alreadyReacted) => reactions.push(alreadyReacted),
+    }} />);
+    fireEvent.click(view.getByRole('button', { name: '1 reply' }));
+    fireEvent.click(view.getByRole('button', { name: 'Part of a thread' }));
+    fireEvent.click(view.getByRole('button', { name: '🔥 1' }));
+    expect(opened).toEqual(['a', 'a']);
+    expect(reactions).toEqual([true]);
+  });
+
+  it('offers moderator removal without offering edit on another reader’s message', () => {
+    const removed: string[] = [];
+    const view = render(<MessageTimeline messages={[row({ id: 'their-message', authorId: 'other' })]} meId="viewer" actions={{
+      onEdit: () => { throw new Error('not the author'); },
+      onDelete: (entry) => removed.push(entry.id),
+      canDeleteOthers: true,
+    }} />);
+    fireEvent.click(view.getByRole('button', { name: 'More actions for this message' }));
+    expect(view.queryByRole('menuitem', { name: 'Edit message' })).toBeNull();
+    fireEvent.click(view.getByRole('menuitem', { name: 'Delete message' }));
+    expect(removed).toEqual(['their-message']);
+  });
+});

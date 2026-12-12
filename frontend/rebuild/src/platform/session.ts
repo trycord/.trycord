@@ -20,6 +20,7 @@ export const session = createStore<SessionState>({ status: 'loading', user: null
 
 export async function bootSession(): Promise<void> {
   if (!readToken()) {
+    syncLegacyAccount(null);
     session.set({ status: 'signed-out', user: null, error: null });
     return;
   }
@@ -30,6 +31,7 @@ export async function bootSession(): Promise<void> {
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       writeToken(null);
+      syncLegacyAccount(null);
       session.set({ status: 'signed-out', user: null, error: null });
       return;
     }

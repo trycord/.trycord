@@ -10,7 +10,8 @@ describe('the settings index', () => {
     expect(html).toContain('href="/settings/notifications"');
     // An unported section is not a link, and the page does not talk about
     // itself or about a migration.
-    expect(html).not.toContain('href="/settings/security"');
+    expect(html).toContain('href="/settings/security"');
+    expect(html).not.toContain('href="/settings/connections"');
     expect(html.toLowerCase()).not.toContain('rebuild');
     expect(html.toLowerCase()).not.toContain('current client');
   });

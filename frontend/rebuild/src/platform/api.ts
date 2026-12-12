@@ -303,6 +303,9 @@ export interface DmAttachment {
   id?: string;
   filename?: string;
   content_type?: string;
+  mime?: string;
+  contentType?: string;
+  name?: string;
   size?: number;
   url?: string;
 }
@@ -311,6 +314,7 @@ export interface DmReaction {
   emoji?: string;
   count?: number;
   me?: boolean;
+  mine?: boolean;
   users?: string[];
 }
 
@@ -335,6 +339,11 @@ export interface DmMessage {
   unreadable?: boolean;
 }
 
+export interface MessageThread {
+  root: DmMessage;
+  replies: DmMessage[];
+}
+
 export interface DmDetail extends DmSummary {
   messages?: DmMessage[];
   permissions?: Record<string, boolean>;
@@ -350,6 +359,8 @@ export interface DmInvitation {
   name?: string | null;
   memberCount?: number;
   inviter?: PersonSummary | null;
+  inviteeId?: string;
+  status?: 'pending' | 'accepted' | 'declined' | 'cancelled';
 }
 
 export interface SessionRow {
@@ -415,6 +426,9 @@ export const Api = {
   voiceParticipants: (channelId: string) =>
     request<VoiceParticipant[]>('GET', '/api/voice/channels/' + encodeURIComponent(channelId) + '/participants'),
 
+  moderateMember: (serverId: string, action: 'kick' | 'ban' | 'timeout', body: {
+    userId: string; reason?: string; minutes?: number;
+  }) => request<unknown>('POST', '/api/servers/' + encodeURIComponent(serverId) + '/' + action, { body }),
   serverMembers: (id: string, options?: { limit?: number; offset?: number; q?: string }) => {
     const params = new URLSearchParams();
     if (options?.limit !== undefined) params.set('limit', String(options.limit));
@@ -458,6 +472,12 @@ export const Api = {
     request<unknown>('GET', '/api/me/export' + (format ? '?format=' + encodeURIComponent(format) : '')),
 
   dms: () => request<DmSummary[]>('GET', '/api/dms'),
+  createDmGroup: (name: string, userIds: string[]) =>
+    request<DmDetail>('POST', '/api/dms/groups', { body: { name, userIds } }),
+  inviteDmGroup: (id: string, userId: string) =>
+    request<DmInvitation>('POST', '/api/dms/' + encodeURIComponent(id) + '/invites', { body: { userId } }),
+  cancelDmGroupInvite: (id: string, inviteId: string) =>
+    request<DmInvitation>('DELETE', '/api/dms/' + encodeURIComponent(id) + '/invites/' + encodeURIComponent(inviteId)),
   dmInvites: () => request<DmInvitation[]>('GET', '/api/dms/invites'),
   acceptDmInvite: (id: string) =>
     request<{ conversation?: { id?: string } }>('POST', '/api/dms/invites/' + encodeURIComponent(id) + '/accept'),
@@ -472,6 +492,9 @@ export const Api = {
     return request<DmMessage[]>('GET', '/api/dms/' + encodeURIComponent(id) + '/messages'
       + (query ? '?' + query : ''));
   },
+  dmThread: (id: string, messageId: string) =>
+    request<MessageThread>('GET', '/api/dms/' + encodeURIComponent(id) + '/messages/'
+      + encodeURIComponent(messageId) + '/thread'),
   sendDm: (id: string, body: unknown) =>
     request<DmMessage>('POST', '/api/dms/' + encodeURIComponent(id) + '/messages', { body }),
   updateDm: (id: string, messageId: string, content: string) =>
@@ -489,7 +512,8 @@ export const Api = {
   uploadDmAttachment: (id: string, file: File) => {
     const form = new FormData();
     form.append('file', file);
-    return request<{ id: string }>('POST', '/api/dms/' + encodeURIComponent(id) + '/attachments', { body: form });
+    return request<{ attachment: { id: string } }>('POST', '/api/dms/' + encodeURIComponent(id) + '/attachments', { body: form })
+      .then(({ attachment }) => attachment);
   },
   dmRead: (id: string) => request<unknown>('POST', '/api/dms/' + encodeURIComponent(id) + '/read'),
   dmPins: (id: string) => request<DmMessage[]>('GET', '/api/dms/' + encodeURIComponent(id) + '/pins'),
@@ -522,6 +546,9 @@ export const Api = {
   channels: (serverId: string) =>
     request<ChannelTree>('GET', '/api/servers/' + encodeURIComponent(serverId) + '/channels'),
 
+  channelPermissions: (serverId: string, channelId: string) =>
+    request<{ effective: string[] }>('GET', '/api/servers/' + encodeURIComponent(serverId)
+      + '/channels/' + encodeURIComponent(channelId) + '/overrides'),
   channelMessages: (channelId: string, options?: { before?: string; limit?: number }) => {
     const params = new URLSearchParams();
     if (options?.before) params.set('before', options.before);
@@ -530,6 +557,9 @@ export const Api = {
     return request<DmMessage[]>('GET', '/api/channels/' + encodeURIComponent(channelId) + '/messages'
       + (query ? '?' + query : ''));
   },
+  channelThread: (id: string, messageId: string) =>
+    request<MessageThread>('GET', '/api/channels/' + encodeURIComponent(id) + '/messages/'
+      + encodeURIComponent(messageId) + '/thread'),
   sendChannelMessage: (channelId: string, body: unknown) =>
     request<DmMessage>('POST', '/api/channels/' + encodeURIComponent(channelId) + '/messages', { body }),
   updateChannelMessage: (channelId: string, messageId: string, body: unknown) =>
@@ -547,7 +577,8 @@ export const Api = {
   uploadChannelAttachment: (channelId: string, file: File) => {
     const form = new FormData();
     form.append('file', file);
-    return request<{ id: string }>('POST', '/api/channels/' + encodeURIComponent(channelId) + '/attachments', { body: form });
+    return request<{ attachment: { id: string } }>('POST', '/api/channels/' + encodeURIComponent(channelId) + '/attachments', { body: form })
+      .then(({ attachment }) => attachment);
   },
   listPins: (serverId: string, channelId: string) =>
     request<DmMessage[]>('GET', '/api/servers/' + encodeURIComponent(serverId)

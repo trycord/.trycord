@@ -20,11 +20,13 @@ const GROUP_WINDOW_MS = 5 * 60 * 1000;
 const QUICK_REACTIONS = ['👍', '❤️', '🔥', '🎉', '👀'];
 
 export interface TimelineActions {
+  canDeleteOthers?: boolean;
   onPin?: (message: DmMessage, pinned: boolean) => void;
   onDelete?: (message: DmMessage) => void;
   onEdit?: (message: DmMessage) => void;
   onReact?: (message: DmMessage, emoji: string, active: boolean) => void;
-  resolveMedia?: (address: string) => Promise<string>;
+  onThread?: (message: DmMessage) => void;
+  resolveMedia?: (address: string) => Promise<string | null>;
 }
 
 function stampOf(message: DmMessage): Date | null {
@@ -60,32 +62,48 @@ function sizeOf(bytes?: number): string {
 
 function Attachment({ attachment, resolveMedia }: {
   attachment: DmAttachment;
-  resolveMedia?: (address: string) => Promise<string>;
+  onThread?: (message: DmMessage) => void;
+  resolveMedia?: (address: string) => Promise<string | null>;
 }) {
-  const name = attachment.filename || 'Attachment';
-  const isImage = String(attachment.content_type || '').startsWith('image/');
+  const name = attachment.filename || attachment.name || 'Attachment';
+  const address = attachment.url || (attachment.id ? '/api/attachments/' + encodeURIComponent(attachment.id) : '');
+  const isImage = String(attachment.mime || attachment.content_type || attachment.contentType || '').startsWith('image/');
   const [source, setSource] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
-    if (!isImage || !resolveMedia || !attachment.id) return;
+    setSource(null);
+    setFailed(false);
+    if (!isImage || !resolveMedia || !address) return;
     let live = true;
-    let made: string | null = null;
-    resolveMedia(attachment.url || '/api/attachments/' + attachment.id)
-      .then((url) => {
-        if (!live) {
-          if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
-          return;
-        }
-        made = url;
-        setSource(url);
-      })
+    resolveMedia(address)
+      .then((url) => { if (live) { if (url) setSource(url); else setFailed(true); } })
       .catch(() => { if (live) setFailed(true); });
-    return () => {
-      live = false;
-      if (made && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(made);
-    };
-  }, [attachment.id, attachment.url, isImage, resolveMedia]);
+    // The existing resolver caches object URLs across callers; it owns revocation.
+    return () => { live = false; };
+  }, [address, isImage, resolveMedia]);
+
+  async function download() {
+    if (!resolveMedia || !address || downloading) return;
+    setDownloading(true);
+    setFailed(false);
+    try {
+      const url = await resolveMedia(address);
+      if (!url) throw new Error('No attachment returned');
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.rel = 'noreferrer';
+      document.body.append(link);
+      link.click();
+      link.remove();
+    } catch {
+      setFailed(true);
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   if (isImage && source) {
     return (
@@ -94,12 +112,15 @@ function Attachment({ attachment, resolveMedia }: {
       </a>
     );
   }
+  const label = name + (attachment.size ? ' · ' + sizeOf(attachment.size) : '');
   return (
-    <span className="tb-attachment">
-      {isImage && failed ? 'A picture that could not be opened: ' : ''}
-      {name}
-      {attachment.size ? ' · ' + sizeOf(attachment.size) : ''}
-    </span>
+    <div>
+      {address && resolveMedia ? <button className="tb-attachment tb-attachment-download" type="button"
+        disabled={downloading} onClick={() => void download()}
+        aria-label={'Download ' + name}>{downloading ? 'Opening…' : label}</button>
+        : <span className="tb-attachment">{label}</span>}
+      {failed ? <span className="tb-muted" role="status"> This attachment could not be opened.</span> : null}
+    </div>
   );
 }
 
@@ -119,16 +140,21 @@ function MessageLine({ message, mine, actions }: {
       onSelect: () => { void navigator.clipboard?.writeText(message.content || ''); },
     });
   }
-  if (actions.onPin) {
+  if (actions.onThread && !message.pending) {
+    items.push({ label: 'Open thread', onSelect: () => actions.onThread?.(message) });
+  }
+  if (actions.onPin && !message.pending) {
     items.push({
       label: message.pinned ? 'Unpin message' : 'Pin message',
       onSelect: () => actions.onPin?.(message, !message.pinned),
     });
   }
-  if (mine && !message.pending && (actions.onEdit || actions.onDelete)) {
-    items.push({ separator: true });
-    if (actions.onEdit) items.push({ label: 'Edit message', onSelect: () => actions.onEdit?.(message) });
-    if (actions.onDelete) items.push({ label: 'Delete message', danger: true, onSelect: () => actions.onDelete?.(message) });
+  const canEdit = mine && actions.onEdit;
+  const canDelete = (mine || actions.canDeleteOthers) && actions.onDelete;
+  if (!message.pending && (canEdit || canDelete)) {
+    if (items.length) items.push({ separator: true });
+    if (canEdit) items.push({ label: 'Edit message', onSelect: () => actions.onEdit?.(message) });
+    if (canDelete) items.push({ label: 'Delete message', danger: true, onSelect: () => actions.onDelete?.(message) });
   }
 
   return (
@@ -141,6 +167,8 @@ function MessageLine({ message, mine, actions }: {
         setMenuAt({ x: event.clientX, y: event.clientY, kind: 'actions' });
       }}
     >
+      {message.threadRootId && actions.onThread ? <button type="button" className="tb-thread-link"
+        onClick={() => actions.onThread?.(message)}>Part of a thread</button> : null}
       {message.unreadable ? (
         <p className="tb-msg-text tb-msg-text--muted">
           {message.content || 'This message could not be opened on this device.'}
@@ -154,7 +182,7 @@ function MessageLine({ message, mine, actions }: {
       {(message.reactions || []).length ? (
         <div className="tb-reactions">
           {message.reactions?.map((reaction) => {
-            const active = reaction.me === true;
+            const active = (reaction.me ?? reaction.mine) === true;
             return (
               <button
                 key={reaction.emoji || 'feeling'}
@@ -169,6 +197,11 @@ function MessageLine({ message, mine, actions }: {
           })}
         </div>
       ) : null}
+      {!message.threadRootId && !!message.replyCount && actions.onThread
+        ? <button type="button" className="tb-thread-link" onClick={() => actions.onThread?.(message)}>
+          {message.replyCount} {message.replyCount === 1 ? 'reply' : 'replies'}
+        </button> : null}
+      {message.pinned ? <span className="tb-msg-pin" title="Pinned"><Icon name="pin" size={12} /></span> : null}
       {message.editedAt ? <span className="tb-msg-edited">edited</span> : null}
       {message.pending ? <span className="tb-msg-edited">sending…</span> : null}
 
@@ -195,7 +228,9 @@ function MessageLine({ message, mine, actions }: {
           items={menuAt.kind === 'reactions'
             ? QUICK_REACTIONS.map((emoji) => ({
               label: emoji,
-              onSelect: () => actions.onReact?.(message, emoji, false),
+              checked: message.reactions?.some((reaction) => reaction.emoji === emoji && (reaction.me ?? reaction.mine) === true) ?? false,
+              onSelect: () => actions.onReact?.(message, emoji,
+                message.reactions?.some((reaction) => reaction.emoji === emoji && (reaction.me ?? reaction.mine) === true) ?? false),
             }))
             : items}
         />
@@ -211,13 +246,21 @@ function MessageGroup({ messages, meId, actions }: {
   actions: TimelineActions;
 }) {
   const first = messages[0] as DmMessage;
+  const [avatar, setAvatar] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setAvatar(null);
+    if (first.authorAvatar && actions.resolveMedia) actions.resolveMedia(first.authorAvatar)
+      .then((url) => { if (live) setAvatar(url); }).catch(() => {});
+    return () => { live = false; };
+  }, [first.authorAvatar, actions.resolveMedia]);
   const mine = (message: DmMessage) => !!meId && String(message.authorId) === String(meId);
 
   return (
     <article className={'tb-msg' + (messages.some((entry) => entry.pending) ? ' is-pending' : '')}>
       <span className="tb-msg-face" aria-hidden="true">
-        {first.authorAvatar
-          ? <img className="tb-msg-avatar" src={first.authorAvatar} alt="" width="34" height="34" />
+        {avatar
+          ? <img className="tb-msg-avatar" src={avatar} alt="" width="34" height="34" />
           : <span className="tb-msg-avatar tb-msg-avatar--fallback">{String(first.authorName || '?').slice(0, 1).toUpperCase()}</span>}
       </span>
       <div className="tb-msg-main">
@@ -225,7 +268,6 @@ function MessageGroup({ messages, meId, actions }: {
           <span className="tb-msg-author">{first.authorName || 'Someone'}</span>
           {first.authorIsBot ? <span className="tb-msg-bot">BOT</span> : null}
           <time className="tb-msg-time">{timeOf(first)}</time>
-          {first.pinned ? <span className="tb-msg-pin" title="Pinned"><Icon name="pin" size={12} /></span> : null}
         </div>
         {messages.map((message) => (
           <MessageLine key={message.id} message={message} mine={mine(message)} actions={actions} />

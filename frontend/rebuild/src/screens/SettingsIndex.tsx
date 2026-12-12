@@ -9,6 +9,11 @@ import { Card } from '../ui/primitives';
 
 const PORTED = [
   {
+    to: '/settings/security',
+    title: 'Security',
+    text: 'Change your password and manage signed-in devices.',
+  },
+  {
     to: '/settings/privacy',
     title: 'Privacy',
     text: 'Who can reach you, blocked people, your reports and appeals, and a copy of your data.',

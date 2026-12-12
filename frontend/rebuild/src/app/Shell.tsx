@@ -17,7 +17,7 @@ import { matchRoute, navigate, usePathname } from '../platform/router';
 import { session, signOut } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Link } from '../ui/Link';
-import { Menu } from '../ui/overlays';
+import { Dialog, Menu } from '../ui/overlays';
 import { Icon } from '../ui/Icon';
 import mark from '../../../assets/trycord-assets/app/favicon.svg';
 
@@ -52,7 +52,7 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
 }
 
-function Rail({ pathname }: { pathname: string }) {
+function Rail({ pathname, menuOpen, onOpenColumn }: { pathname: string; menuOpen: boolean; onOpenColumn: () => void }) {
   const state = useStore(places);
   const community = matchRoute(['/server/:id'], pathname);
   const isHome = pathname === '/' || pathname === '/home';
@@ -102,6 +102,10 @@ function Rail({ pathname }: { pathname: string }) {
       <Link className={'tb-rail-link' + (isSettings ? ' is-current' : '')} to="/settings" aria-label="Settings" title="Settings">
         <Icon name="settings" size={18} />
       </Link>
+      <button type="button" className="tb-rail-link tb-rail-column-toggle" aria-label="Open section navigation"
+        title="Open section navigation" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={onOpenColumn}>
+        <Icon name="menu" size={18} />
+      </button>
       {menu ? (
         <Menu
           x={menu.x}
@@ -335,6 +339,9 @@ function Column({ pathname }: { pathname: string }) {
 export function Shell({ children, inspector }: { children: ReactNode; inspector?: ReactNode }) {
   const pathname = usePathname();
   const sessionState = useStore(session);
+  const [drawerPath, setDrawerPath] = useState<string | null>(null);
+  const drawerOpen = drawerPath === pathname;
+  useEffect(() => { setDrawerPath(null); }, [pathname]);
   const [leaving, setLeaving] = useState(false);
   const [density, setDensity] = useState<Density>(storedDensity);
   const [accountMenu, setAccountMenu] = useState<{ x: number; y: number } | null>(null);
@@ -353,7 +360,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
 
   return (
     <div className={'tb-workspace' + (inspector ? ' has-inspector' : '')}>
-      <Rail pathname={pathname} />
+      <Rail pathname={pathname} menuOpen={drawerOpen} onOpenColumn={() => setDrawerPath(pathname)} />
       <aside className="tb-column" aria-label="This place">
         <div className="tb-column-body">
           <Column pathname={pathname} />
@@ -420,6 +427,16 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
       </aside>
       <main className="tb-stage" id="stage">{children}</main>
       {inspector ? <aside className="tb-inspector" aria-label="Details">{inspector}</aside> : null}
+      {drawerOpen ? <div className="tb-mobile-column">
+        <Dialog open title="Section navigation" onClose={() => setDrawerPath(null)}>
+          <div className="tb-mobile-column-body">
+            <Column pathname={pathname} />
+            <button type="button" className="tb-column-link" disabled={leaving} onClick={() => void leave()}>
+              {leaving ? 'Signing out…' : 'Sign out'}
+            </button>
+          </div>
+        </Dialog>
+      </div> : null}
     </div>
   );
 }

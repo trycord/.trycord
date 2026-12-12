@@ -29,7 +29,7 @@ export interface LegacyAccount {
 // The authenticated media address, from the established media module: a
 // picture is fetched with the session and handed back as an object URL.
 // @ts-ignore -- the established modules are plain JavaScript without declarations.
-import { mediaUrl as legacyMediaUrl } from '../../../packages/media.js';
+import { clearMediaCache, mediaUrl as legacyMediaUrl } from '../../../packages/media.js';
 // The established icon set: one catalogue, one stroke, one fallback.
 // @ts-ignore -- the established modules are plain JavaScript without declarations.
 import { icon as legacyIcon } from '../../../packages/icons.js';
@@ -65,7 +65,11 @@ export const dmEvents = {
   deleted: events.DM_MESSAGE_DELETED,
   reaction: events.DM_MESSAGE_REACTION,
   typing: events.DM_TYPING,
-} as Record<'message' | 'updated' | 'deleted' | 'reaction' | 'typing', string>;
+  invite: events.DM_INVITE,
+  conversation: events.DM_CONVERSATION_UPDATED,
+  pinned: events.DM_PINNED,
+  unpinned: events.DM_UNPINNED,
+} as Record<'message' | 'updated' | 'deleted' | 'reaction' | 'typing' | 'invite' | 'conversation' | 'pinned' | 'unpinned', string>;
 
 // The channel frames use their own names, including the typing signal the
 // gateway relays to the channel room and never stores.
@@ -75,10 +79,12 @@ export const channelEvents = {
   deleted: events.MESSAGE_DELETED,
   reaction: events.MESSAGE_REACTION,
   typing: events.TYPING,
-} as Record<'message' | 'updated' | 'deleted' | 'reaction' | 'typing', string>;
+  pinned: events.MESSAGE_PINNED,
+  unpinned: events.MESSAGE_UNPINNED,
+} as Record<'message' | 'updated' | 'deleted' | 'reaction' | 'typing' | 'pinned' | 'unpinned', string>;
 
-export function mediaUrl(address: string): Promise<string> {
-  return (legacyMediaUrl as (value: string) => Promise<string>)(address);
+export function mediaUrl(address: string): Promise<string | null> {
+  return (legacyMediaUrl as (value: string) => Promise<string | null>)(address);
 }
 
 // The old icon function draws its SVG with DOM calls; the React wrapper mounts
@@ -136,7 +142,13 @@ export const encrypted = encryptedModule as unknown as EncryptedSurface;
 // rebuild is the authority on who is signed in, so it writes that answer
 // here whenever the session changes.
 export function syncLegacyAccount(user: LegacyAccount | null): void {
-  legacyState.user = user
-    ? { id: user.id, username: user.username, displayName: user.displayName }
-    : null;
+  const identityChanged = legacyState.user?.id !== user?.id;
+  if (identityChanged) {
+    realtime.disconnect();
+    encryptedModule.reset();
+    clearMediaCache();
+  }
+  legacyState.user = user ? { id: user.id, username: user.username, displayName: user.displayName } : null;
+  legacyState.hasToken = !!user;
+  if (user && identityChanged) realtime.connect();
 }

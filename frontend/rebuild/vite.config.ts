@@ -25,7 +25,9 @@ export default defineConfig({
     // rebuild talks to the same API as the client it is replacing.
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true },
-      '/ws': { target: apiTarget.replace(/^http/, 'ws'), ws: true },
+      // The preserved gateway's endpoint is /?ticket=…, not /ws. Match
+      // only that upgrade path so normal page routes and Vite HMR stay here.
+      '^/\\?ticket=': { target: apiTarget.replace(/^http/, 'ws'), ws: true },
     },
   },
   build: {

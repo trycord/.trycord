@@ -29,6 +29,7 @@ import { PrivacySettings } from '../screens/PrivacySettings';
 import { SettingsIndex } from '../screens/SettingsIndex';
 import { SignIn } from '../screens/SignIn';
 import { Shell } from './Shell';
+import { Dialog } from '../ui/overlays';
 
 let bootPromise: Promise<void> | null = null;
 
@@ -64,14 +65,26 @@ function NotPorted({ pathname }: { pathname: string }) {
 // the panel beside it are the same decision.
 function ChannelRoute({ serverId, channelId }: { serverId: string; channelId: string }) {
   const [membersOpen, setMembersOpen] = useState(true);
+  const [narrowOpen, setNarrowOpen] = useState(false);
+  const [narrow, setNarrow] = useState(() => globalThis.matchMedia?.('(max-width: 1100px)').matches ?? false);
+  useEffect(() => {
+    const media = globalThis.matchMedia?.('(max-width: 1100px)');
+    if (!media) return;
+    const change = () => { setNarrow(media.matches); setNarrowOpen(false); };
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }, []);
+  const inspector = <MemberSidebar serverId={serverId} channelId={channelId} />;
   return (
-    <Shell inspector={membersOpen ? <MemberSidebar serverId={serverId} channelId={channelId} /> : undefined}>
+    <Shell inspector={!narrow && membersOpen ? inspector : undefined}>
       <ChannelConversation
+        key={serverId + '/' + channelId}
         serverId={serverId}
         channelId={channelId}
-        membersOpen={membersOpen}
-        onToggleMembers={() => setMembersOpen((open) => !open)}
+        membersOpen={narrow ? narrowOpen : membersOpen}
+        onToggleMembers={() => narrow ? setNarrowOpen((open) => !open) : setMembersOpen((open) => !open)}
       />
+      {narrowOpen ? <Dialog open title="Channel details" onClose={() => setNarrowOpen(false)}>{inspector}</Dialog> : null}
     </Shell>
   );
 }
@@ -90,7 +103,7 @@ export function App() {
   if (state.status !== 'signed-in') return <SignIn />;
   if (match?.pattern === '/login') return <SignIn />;
   if (match?.pattern === '/dms/:id') {
-    return <Shell><DmConversation conversationId={match.params.id || ''} /></Shell>;
+    return <Shell><DmConversation key={match.params.id} conversationId={match.params.id || ''} /></Shell>;
   }
   if (match?.pattern === '/dms') {
     return <Shell><DirectMessages /></Shell>;

@@ -7,7 +7,7 @@
 // conversation. Realtime, editing and threads are the next stages and are not
 // claimed here.
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   Api, type DmDetail, type DmMessage,
@@ -15,7 +15,10 @@ import {
 import { dmEvents, encrypted, mediaUrl, realtime } from '../platform/legacy';
 import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
+import { GroupInvitations } from '../features/dms/GroupDialogs';
 import { MessageTimeline } from '../features/messages/Timeline';
+import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
+import { ThreadDialog, threadVersion } from '../features/messages/ThreadDialog';
 import { Button, Notice } from '../ui/primitives';
 import { Icon } from '../ui/Icon';
 import { Dialog } from '../ui/overlays';
@@ -36,10 +39,6 @@ function titleOf(dm: DmDetail | null): string {
 
 // The opened rows already carry the message contract; this narrows what the
 // timeline needs without inventing fields the server did not send.
-function asMessage(raw: unknown): DmMessage {
-  return raw as DmMessage;
-}
-
 function PinnedList({ conversationId }: { conversationId: string }) {
   const [rows, setRows] = useState<DmMessage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +47,7 @@ function PinnedList({ conversationId }: { conversationId: string }) {
     setError(null);
     try {
       const pins = await Api.dmPins(conversationId);
-      setRows((await encrypted.readRows(pins, conversationId)).map(asMessage));
+      setRows((await encrypted.readRows(pins, conversationId)).map(messageRow));
     } catch (e) {
       setError(message(e));
     }
@@ -84,6 +83,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
+  const [thread, setThread] = useState<string | null>(null);
   const [typingWho, setTypingWho] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; content: string } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -97,7 +97,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       const detail = await Api.dm(conversationId);
       setDm(detail);
       const rows = await encrypted.readRows(detail.messages || [], conversationId);
-      setMessages(rows.map(asMessage));
+      setMessages(rows.map(messageRow));
       Api.dmRead(conversationId).catch(() => { /* the badge corrects on the next read */ });
     } catch (e) {
       setError(message(e));
@@ -110,7 +110,6 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   // the current client. An arriving row is opened on this device before it is
   // drawn, exactly like a loaded one.
   useEffect(() => {
-    realtime.connect();
     realtime.joinDm(conversationId);
     const keep = (event: unknown) => String((event as { conversationId?: string }).conversationId || '') === String(conversationId);
     const offs = [
@@ -118,17 +117,19 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         if (!keep(event)) return;
         encrypted.readRow(event, conversationId)
           .then((row) => setMessages((previous) => {
-            const next = asMessage(row);
-            return (previous || []).some((entry) => entry.id === next.id)
-              ? previous : [...(previous || []), next];
+            const next = messageRow(row);
+            return receiveMessage(previous, next);
           }))
           .catch(() => { /* the row is picked up on the next open */ });
+      }),
+      realtime.on(dmEvents.conversation, (event) => {
+        if (keep(event)) void Api.dm(conversationId).then(setDm).catch(() => {});
       }),
       realtime.on(dmEvents.updated, (event) => {
         if (!keep(event)) return;
         encrypted.readRow(event, conversationId)
           .then((row) => {
-            const next = asMessage(row);
+            const next = messageRow(row);
             setMessages((previous) => (previous || []).map((entry) => (
               entry.id === next.id ? { ...entry, ...next } : entry
             )));
@@ -144,9 +145,16 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         if (!keep(event)) return;
         const frame = event as { id?: string; reactions?: DmMessage['reactions'] };
         setMessages((previous) => (previous || []).map((entry) => (
-          entry.id === frame.id ? { ...entry, reactions: frame.reactions || [] } : entry
+          entry.id === frame.id ? { ...entry, reactions: liveReactions(frame.reactions || [], sessionState.user?.id, entry.reactions) } : entry
         )));
       }),
+      ...([dmEvents.pinned, dmEvents.unpinned].map((eventName, index) =>
+        realtime.on(eventName, (event) => {
+          if (!keep(event)) return;
+          const id = (event as { messageId?: string }).messageId;
+          setMessages((previous) => (previous || []).map((entry) =>
+            entry.id === id ? { ...entry, pinned: index === 0 } : entry));
+        }))),
       realtime.on(dmEvents.typing, (event) => {
         if (!keep(event)) return;
         const who = (event as { username?: string }).username || 'Someone';
@@ -160,15 +168,15 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       realtime.leaveDm();
       if (typingTimer.current) clearTimeout(typingTimer.current);
     };
-  }, [conversationId]);
+  }, [conversationId, sessionState.user?.id]);
 
   useEffect(() => {
     const box = scroller.current;
     if (box) box.scrollTop = box.scrollHeight;
   }, [messages]);
 
-  async function deliver(payload: unknown): Promise<void> {
-    if (sending) return;
+  async function deliver(payload: unknown): Promise<boolean> {
+    if (sending) return false;
     setSending(true);
     setError(null);
     try {
@@ -177,10 +185,13 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         payload,
         (body) => Api.sendDm(conversationId, body),
       );
+      if (!sent) return false;
       const opened = await encrypted.readRow(sent, conversationId);
-      setMessages((previous) => [...(previous || []), asMessage(opened)]);
+      setMessages((previous) => receiveMessage(previous, messageRow(opened)));
+      return true;
     } catch (e) {
       setError(message(e));
+      return false;
     } finally {
       setSending(false);
     }
@@ -206,8 +217,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       }
       return;
     }
-    setDraft('');
-    await deliver({ content });
+    if (await deliver({ content })) setDraft((current) => current.trim() === content ? '' : current);
   }
 
   async function sendFile(file: File | undefined): Promise<void> {
@@ -227,8 +237,9 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         { content: '', attachmentIds: [id] },
         (body) => Api.sendDm(conversationId, body),
       );
+      if (!sent) return;
       const opened = await encrypted.readRow(sent, conversationId);
-      setMessages((previous) => [...(previous || []), asMessage(opened)]);
+      setMessages((previous) => receiveMessage(previous, messageRow(opened)));
     } catch (e) {
       setError(message(e));
     } finally {
@@ -236,6 +247,9 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       if (fileInput.current) fileInput.current.value = '';
     }
   }
+
+  const loadThread = useCallback((id: string) => Api.dmThread(conversationId, id), [conversationId]);
+  const postReply = useCallback((body: unknown) => Api.sendDm(conversationId, body), [conversationId]);
 
   const meId = sessionState.user?.id;
   const title = titleOf(dm);
@@ -249,6 +263,8 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
           <p className="tb-convo-sub">{people || (dm?.isGroup ? 'A group conversation' : 'A conversation between two people')}</p>
         </div>
         <div className="tb-convo-actions">
+          {dm?.isGroup && dm.permissions?.canAddMembers
+            ? <GroupInvitations conversationId={conversationId} members={dm.people || []} /> : null}
           <Button tone="quiet" onClick={() => setPinsOpen(true)}>Pinned</Button>
         </div>
       </header>
@@ -266,6 +282,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
             meId={meId}
             actions={{
               resolveMedia: mediaUrl,
+              onThread: (entry) => setThread(entry.threadRootId || entry.id),
               onPin: (entry, pinned) => {
                 const work = pinned ? Api.pinDm(conversationId, entry.id) : Api.unpinDm(conversationId, entry.id);
                 work.then(() => {
@@ -347,6 +364,10 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
           {sending ? 'Sending…' : 'Send'}
         </Button>
       </form>
+
+      {thread ? <ThreadDialog key={thread} scopeId={conversationId} messageId={thread} meId={meId}
+        liveVersion={threadVersion(messages, thread)} load={loadThread} post={postReply}
+        onPosted={(row) => setMessages((previous) => receiveMessage(previous, row))} onClose={() => setThread(null)} /> : null}
 
       <Dialog open={pinsOpen} title="Pinned messages" wide onClose={() => setPinsOpen(false)}>
         {pinsOpen ? <PinnedList conversationId={conversationId} /> : null}
