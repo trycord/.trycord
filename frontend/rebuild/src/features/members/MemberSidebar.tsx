@@ -9,6 +9,8 @@ import { useEffect, useState } from 'react';
 
 import { Api, type ChannelRow, type ServerMember, type ServerMemberPage } from '../../platform/api';
 import { channelById, loadChannels } from '../../platform/channels';
+import { navigate } from '../../platform/router';
+import { Menu } from '../../ui/overlays';
 import { Notice } from '../../ui/primitives';
 
 const PRESENCE_WORD: Record<string, string> = {
@@ -38,8 +40,15 @@ function presenceOf(member: ServerMember): string {
 function MemberRow({ member }: { member: ServerMember }) {
   const presence = presenceOf(member);
   const face = memberFace(member);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   return (
-    <li className="tb-member">
+    <li
+      className="tb-member"
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenuAt({ x: event.clientX, y: event.clientY });
+      }}
+    >
       <span
         className={'tb-presence tb-presence--' + presence}
         role="img"
@@ -58,6 +67,28 @@ function MemberRow({ member }: { member: ServerMember }) {
       {member.isOwner || member.is_owner
         ? <span className="tb-member-flag" title="Owner of this community">owner</span>
         : null}
+      {menuAt ? (
+        <Menu
+          x={menuAt.x}
+          y={menuAt.y}
+          onClose={() => setMenuAt(null)}
+          label={memberName(member)}
+          items={[
+            {
+              label: 'Message',
+              onSelect: () => {
+                Api.createDm(member.id)
+                  .then((dm) => navigate('/dms/' + dm.id))
+                  .catch(() => { /* the conversation screen reports its own failure */ });
+              },
+            },
+            {
+              label: 'Copy username',
+              onSelect: () => { void navigator.clipboard?.writeText(member.username || ''); },
+            },
+          ]}
+        />
+      ) : null}
     </li>
   );
 }

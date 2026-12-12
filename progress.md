@@ -2453,3 +2453,24 @@ The inspector is hidden below 1100px by the established responsive rule; the tog
 
 **Verification:** production build; `vitest` **54/54** (18 files); headless Chrome renders the app.
 
+
+### 3.50 Part 2 - rebuild: context menus, density out of the user panel
+
+**Status:** In progress - implemented and verified.
+
+**Changed:**
+- The user panel no longer carries a density select. Right-clicking it (or its
+  `...` button) opens one account menu: appearance settings, the three
+  densities with the current one marked, and sign out.
+- The menu primitive supports marked choices (`checked`, said as
+  `aria-checked` as well as drawn).
+- Right-click menus with real actions: a community in the rail (open, copy
+  link), a channel (open, copy link), a message line (the same actions the
+  button offers), a member (message, copy username - the message opens a real
+  DM).
+- Every context menu is a shortcut, not the only door: the same menu opens
+  from a visible control with the keyboard.
+
+**Verification:** typecheck clean; `vitest` **54/54** (18 files); production
+build; headless Chrome renders the app.
+

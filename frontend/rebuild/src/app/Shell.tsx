@@ -17,7 +17,7 @@ import { matchRoute, navigate, usePathname } from '../platform/router';
 import { session, signOut } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Link } from '../ui/Link';
-import { Button } from '../ui/primitives';
+import { Menu } from '../ui/overlays';
 import { Icon } from '../ui/Icon';
 import mark from '../../../assets/trycord-assets/app/favicon.svg';
 
@@ -56,6 +56,7 @@ function Rail({ pathname }: { pathname: string }) {
   const community = matchRoute(['/server/:id'], pathname);
   const isHome = pathname === '/' || pathname === '/home';
   const isSettings = pathname === '/settings' || pathname.startsWith('/settings/');
+  const [menu, setMenu] = useState<{ x: number; y: number; serverId: string; name: string } | null>(null);
 
   return (
     <nav className="tb-rail" aria-label="Your places">
@@ -70,6 +71,10 @@ function Rail({ pathname }: { pathname: string }) {
           to={'/server/' + server.id}
           title={server.name}
           aria-label={server.name}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            setMenu({ x: event.clientX, y: event.clientY, serverId: server.id, name: server.name });
+          }}
         >
           {String(server.name || '?').slice(0, 1).toUpperCase()}
         </Link>
@@ -96,6 +101,21 @@ function Rail({ pathname }: { pathname: string }) {
       <Link className={'tb-rail-link' + (isSettings ? ' is-current' : '')} to="/settings" aria-label="Settings" title="Settings">
         <Icon name="settings" size={18} />
       </Link>
+      {menu ? (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          label={menu.name}
+          items={[
+            { label: 'Open community', onSelect: () => navigate('/server/' + menu.serverId) },
+            {
+              label: 'Copy link',
+              onSelect: () => { void navigator.clipboard?.writeText('/server/' + menu.serverId); },
+            },
+          ]}
+        />
+      ) : null}
     </nav>
   );
 }
@@ -201,6 +221,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
   const [tree, setTree] = useState<ChannelTree | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [menu, setMenu] = useState<{ x: number; y: number; channel: ChannelRow } | null>(null);
   const state = useStore(places);
   const server = state.servers.find((entry) => String(entry.id) === String(serverId));
 
@@ -235,6 +256,10 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
         + (pathname.endsWith('/' + channel.id) ? ' is-current' : '')}
       to={'/server/' + serverId + '/channel/' + channel.id}
       title={channel.name}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenu({ x: event.clientX, y: event.clientY, channel });
+      }}
     >
       <Icon name={channelIcon(channel.type)} size={15} />
       <span className="tb-channel-name">{channel.name}</span>
@@ -272,6 +297,26 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
                 ))}
               </div>
             )}
+      {menu ? (
+        <Menu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          label={menu.channel.name}
+          items={[
+            {
+              label: 'Open channel',
+              onSelect: () => navigate('/server/' + serverId + '/channel/' + menu.channel.id),
+            },
+            {
+              label: 'Copy link',
+              onSelect: () => {
+                void navigator.clipboard?.writeText('/server/' + serverId + '/channel/' + menu.channel.id);
+              },
+            },
+          ]}
+        />
+      ) : null}
     </>
   );
 }
@@ -291,6 +336,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
   const sessionState = useStore(session);
   const [leaving, setLeaving] = useState(false);
   const [density, setDensity] = useState<Density>(storedDensity);
+  const [accountMenu, setAccountMenu] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => { void loadPlaces(); }, []);
 
@@ -312,7 +358,13 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
           <Column pathname={pathname} />
         </div>
         <div className="tb-column-foot">
-          <div className="tb-user">
+          <div
+            className="tb-user"
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setAccountMenu({ x: event.clientX, y: event.clientY });
+            }}
+          >
             <span className="tb-user-face" aria-hidden="true">
               {String(sessionState.user?.displayName || sessionState.user?.username || '?').slice(0, 1).toUpperCase()}
             </span>
@@ -324,21 +376,45 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
                 ? <span className="tb-user-sub">@{sessionState.user.username}</span>
                 : null}
             </span>
-          </div>
-          <label className="tb-density">
-            <span className="tb-side-note">Density</span>
-            <select
-              className="ui-input"
-              value={density}
-              aria-label="Interface density"
-              onChange={(event) => setDensity(applyDensity(event.target.value as Density))}
+            {/* A right-click is a shortcut, not the only door: the same menu
+                opens from this button with the keyboard. */}
+            <button
+              type="button"
+              className="tb-tool"
+              aria-label="Account actions"
+              aria-haspopup="menu"
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                setAccountMenu({ x: rect.left, y: rect.top - 8 });
+              }}
             >
-              {DENSITIES.map((name) => <option key={name} value={name}>{name}</option>)}
-            </select>
-          </label>
-          <Button tone="quiet" onClick={() => void leave()} disabled={leaving}>
-            {leaving ? 'Signing out…' : 'Sign out'}
-          </Button>
+              <Icon name="more" size={15} />
+            </button>
+          </div>
+          {accountMenu ? (
+            <Menu
+              x={accountMenu.x}
+              y={accountMenu.y}
+              onClose={() => setAccountMenu(null)}
+              label="Your account"
+              items={[
+                { label: 'Appearance settings', onSelect: () => navigate('/settings/appearance') },
+                { separator: true },
+                ...DENSITIES.map((name) => ({
+                  label: name.charAt(0).toUpperCase() + name.slice(1) + ' density',
+                  checked: density === name,
+                  onSelect: () => setDensity(applyDensity(name)),
+                })),
+                { separator: true },
+                {
+                  label: leaving ? 'Signing out…' : 'Sign out',
+                  danger: true,
+                  disabled: leaving,
+                  onSelect: () => void leave(),
+                },
+              ]}
+            />
+          ) : null}
         </div>
       </aside>
       <main className="tb-stage" id="stage">{children}</main>

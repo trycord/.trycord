@@ -132,7 +132,15 @@ function MessageLine({ message, mine, actions }: {
   }
 
   return (
-    <div className="tb-msg-line">
+    <div
+      className="tb-msg-line"
+      // The right-click menu is the same one the button opens - a shortcut,
+      // never the only way to reach it.
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenuAt({ x: event.clientX, y: event.clientY, kind: 'actions' });
+      }}
+    >
       {message.unreadable ? (
         <p className="tb-msg-text tb-msg-text--muted">
           {message.content || 'This message could not be opened on this device.'}

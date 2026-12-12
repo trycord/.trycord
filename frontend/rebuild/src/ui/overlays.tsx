@@ -108,6 +108,9 @@ export interface MenuItem {
   danger?: boolean;
   disabled?: boolean;
   separator?: boolean;
+  // A choice that is on or off (density, a filter): the mark says which,
+  // and aria-checked says it to a reader who cannot see the mark.
+  checked?: boolean;
 }
 
 export interface MenuProps {
@@ -159,11 +162,14 @@ export function Menu({ items, onClose, x, y, label = 'Actions' }: MenuProps) {
           key={(item.label || 'action') + '-' + index}
           type="button"
           role="menuitem"
+          aria-checked={item.checked}
           disabled={item.disabled}
           className={'ui-menu-item' + (item.danger ? ' is-danger' : '')}
           onClick={() => { onClose(); item.onSelect?.(); }}
         >
-          {item.icon ? <span className="ui-menu-icon" aria-hidden="true">{item.icon}</span> : null}
+          {item.checked !== undefined
+            ? <span className="ui-menu-icon" aria-hidden="true">{item.checked ? <Icon name="check" size={14} /> : null}</span>
+            : item.icon ? <span className="ui-menu-icon" aria-hidden="true">{item.icon}</span> : null}
           <span>{item.label}</span>
         </button>
       )))}
