@@ -12,7 +12,7 @@ vi.mock('../src/platform/pagesApi', async (importOriginal) => {
   return { ...real, PagesApi: { ...real.PagesApi, ...calls } };
 });
 
-import { Discover, Inbox, Search } from '../src/screens/PageDirectory';
+import { Discover, Inbox, Search, visibleSearchRows } from '../src/screens/PageDirectory';
 import { communityRoute, notificationRoute } from '../src/platform/pagesApi';
 
 afterEach(() => {
@@ -23,6 +23,17 @@ afterEach(() => {
 describe('page navigation addresses', () => {
   it('encodes server and channel identifiers as path segments', () => {
     expect(communityRoute('demo/../one', 'a?b')).toBe('/server/demo%2F..%2Fone/channel/a%3Fb');
+  });
+
+  it('only shows a space-linked document when membership for its own community is confirmed', () => {
+    const rows = [
+      { id: 'public', kind: 'document', server_id: 'a', space_id: null },
+      { id: 'allowed', kind: 'document', server_id: 'a', space_id: 'shared' },
+      { id: 'missing', kind: 'document', server_id: 'b', space_id: 'shared' },
+      { id: 'otherwise', kind: 'message', server_id: 'a' },
+    ];
+    const visible = new Map([['a', [{ id: 'shared', name: 'Visible', items: [] }]]]);
+    expect(visibleSearchRows(rows, visible).map((entry) => entry.id)).toEqual(['public', 'allowed', 'otherwise']);
   });
 
   it('uses only recognized notification contexts, not server-supplied arbitrary URLs', () => {
@@ -55,6 +66,15 @@ describe('ported page states', () => {
     expect(await screen.findByText('Archived checklist')).toBeTruthy();
     expect(screen.getByRole('link', { name: '#general' }).getAttribute('href')).toBe('/server/s/channel/c');
     expect(calls.search).toHaveBeenCalledWith('Archived', '', expect.any(AbortSignal));
+  });
+
+  it('links global document hits to the verified workspace detail route', async () => {
+    calls.search.mockResolvedValue([{ id: 'doc-1', kind: 'document', server_id: 's1', server_name: 'Room',
+      title: 'Release notes', space_id: null }]);
+    render(<Search />);
+    fireEvent.change(screen.getByLabelText('Search text'), { target: { value: 'Release notes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect((await screen.findByRole('link', { name: 'Release notes' })).getAttribute('href')).toBe('/server/s1/workspace/document/doc-1');
   });
 
   it('marks a notification read only after the actual route succeeds', async () => {

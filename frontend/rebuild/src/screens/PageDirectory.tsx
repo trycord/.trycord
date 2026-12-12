@@ -7,6 +7,7 @@ import { Link } from '../ui/Link';
 import { Button, Card, Notice } from '../ui/primitives';
 import { Icon } from '../ui/Icon';
 import { PagesApi, communityRoute, notificationRoute, type SearchRow, type NotificationRow } from '../platform/pagesApi';
+import { WorkspaceApi, workspaceRoute, type Space } from '../platform/workspaceApi';
 import './page-directory.css';
 
 export function readable(error: unknown) {
@@ -127,21 +128,40 @@ function ResultList({ rows }: { rows: SearchRow[] }) {
   return <ul className="tp-result-list">
     {rows.map((entry) => {
       const isDocument = entry.kind === 'document';
-      const path = isDocument ? communityRoute(entry.server_id) : communityRoute(entry.server_id, entry.channel_id);
+      const path = isDocument ? workspaceRoute(entry.server_id, 'documents', entry.id)
+        : communityRoute(entry.server_id, entry.channel_id);
       const text = isDocument ? entry.title : entry.content;
       return <li key={(entry.kind || 'message') + entry.id} className="tp-result">
         <span className="tp-result-icon"><Icon name={isDocument ? 'file' : 'message'} size={18} /></span>
         <div className="tp-result-body">
           <div className="tp-result-header">
-            <Link className="tb-list-link" to={path}>{entry.channel_name ? '#' + entry.channel_name : entry.server_name || 'Community'}</Link>
-            <DateLabel value={entry.created_at} />
+            <Link className="tb-list-link" to={path}>{isDocument ? text?.trim() || 'Untitled document'
+              : entry.channel_name ? '#' + entry.channel_name : entry.server_name || 'Community'}</Link>
+            <DateLabel value={isDocument ? entry.updated_at : entry.created_at} />
           </div>
-          <p className="tp-description">{text?.trim() || (isDocument ? 'Untitled document' : 'Attachment or message without text')}</p>
-          {entry.author_display || entry.author_name ? <p className="tp-meta">{entry.author_display || entry.author_name}</p> : null}
+          {!isDocument ? <p className="tp-description">{text?.trim() || 'Attachment or message without text'}</p> : null}
+          {isDocument ? <p className="tp-meta">{entry.server_name || 'Community'} · Workspace document</p>
+            : entry.author_display || entry.author_name ? <p className="tp-meta">{entry.author_display || entry.author_name}</p> : null}
         </div>
       </li>;
     })}
   </ul>;
+}
+
+export function visibleSearchRows(rows: SearchRow[], spacesByServer: ReadonlyMap<string, readonly Space[]>) {
+  return rows.filter((entry) => entry.kind !== 'document' || !entry.space_id
+    || spacesByServer.get(entry.server_id)?.some((space) => space.id === entry.space_id));
+}
+async function searchWithSpaceAccess(q: string, scope: string, signal: AbortSignal) {
+  const rows = await PagesApi.search(q, scope, signal);
+  if (signal.aborted) return [];
+  const servers = new Set(rows.filter((entry) => entry.kind === 'document' && entry.space_id).map((entry) => entry.server_id));
+  const spacesByServer = new Map<string, Space[]>();
+  await Promise.all([...servers].map(async (serverId) => {
+    try { spacesByServer.set(serverId, await WorkspaceApi.spaces(serverId, signal)); }
+    catch { /* Without a confirmed spaces response, leave restricted results hidden. */ }
+  }));
+  return visibleSearchRows(rows, spacesByServer);
 }
 
 export function Search() {
@@ -150,7 +170,7 @@ export function Search() {
   const [submitted, setSubmitted] = useState({ query: '', scope: '', submission: 0 });
   const [problem, setProblem] = useState<string | null>(null);
   const { servers } = useStore(places);
-  const found = useRead((signal) => submitted.query ? PagesApi.search(submitted.query, submitted.scope, signal) : Promise.resolve([]),
+  const found = useRead((signal) => submitted.query ? searchWithSpaceAccess(submitted.query, submitted.scope, signal) : Promise.resolve([]),
     [submitted.query, submitted.scope, submitted.submission]);
   return <Page group="Workspace" title="Search" summary="Find messages and documents you already have permission to read.">
     <Card>

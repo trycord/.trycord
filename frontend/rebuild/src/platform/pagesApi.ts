@@ -8,7 +8,9 @@ export interface SearchRow {
   title?: string;
   content?: string;
   created_at?: string;
+  updated_at?: string;
   server_id: string;
+  space_id?: string | null;
   server_name?: string;
   channel_id?: string;
   channel_name?: string;
