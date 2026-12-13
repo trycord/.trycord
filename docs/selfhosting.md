@@ -586,6 +586,21 @@ Use **Validate saved configuration** for a local check. An explicit test
 send checks provider acceptance, not whether the message reached the inbox.
 Do not paste mail credentials into chat or commit them to the repository.
 
+**Instance Admin → Service credentials** manages the encrypted, write-only
+secrets used by Mail, S3-compatible storage, and the voice providers. It shows
+whether a credential is present and who manages it, never the saved value.
+Credentials supplied by the deployment must be rotated on the host. A stored
+credential in use can be replaced, but cannot be removed while its service
+depends on it. Configure access-key IDs, app IDs, usernames, and endpoints in
+the corresponding service settings.
+
+The **Database** view can stage a replacement password for an existing,
+dashboard-managed MySQL/MariaDB connection. It checks the same database with
+the replacement before saving it for the next restart. It does not change the
+database target, restart Trycord, or alter the database user's password on the
+database server. Bootstrap and environment-pinned connections still belong on
+the host, as does the signing secret.
+
 Create the first account in the browser, then stop the server.
 
 ### 6. Run it as a service

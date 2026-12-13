@@ -10,6 +10,7 @@ import { Button, Card, Notice } from '../ui/primitives';
 import { DateLabel, LoadState, PageLink, readable, useRead } from './PageDirectory';
 import { AdminPublicPages } from './AdminPublicPages';
 import { AdminConfiguration } from './AdminConfiguration';
+import { AdminCredentials } from './AdminCredentials';
 import { AdminMailSettings } from './AdminMailSettings';
 import { AdminVoiceSettings } from './AdminVoiceSettings';
 import { IncidentConsole } from './IncidentConsole';
@@ -27,6 +28,7 @@ const sections = [
   { id: 'approvals', name: 'Approvals', icon: 'check', permission: 'platform.approvals.manage', group: 'Access', summary: 'Review registrations that need administrator approval.' },
   { id: 'gdpr', name: 'Data requests', icon: 'lock', permission: 'platform.gdpr.manage', group: 'Records', summary: 'Review account data and privacy requests.' },
   { id: 'roles', name: 'Platform roles', icon: 'shield', permission: 'platform.admin', group: 'Access', summary: 'See who holds instance privileges and what each role can do.' },
+  { id: 'credentials', name: 'Service credentials', icon: 'lock', permission: 'platform.admin', group: 'Access', summary: 'Add or rotate saved credentials for mail, storage, and voice without revealing them.' },
   { id: 'settings', name: 'Configuration Centre', icon: 'settings', permission: 'platform.admin', group: 'Operations', summary: 'Edit instance settings, see what the host controls, and check what needs a restart.' },
   { id: 'database', name: 'Database', icon: 'database', permission: 'platform.admin', group: 'Operations', summary: 'Check the active database connection and available host backups.' },
   { id: 'mail', name: 'Mail', icon: 'mail', permission: 'platform.admin', group: 'Operations', summary: 'Inspect the instance’s mail configuration and validation.' },
@@ -41,8 +43,9 @@ const workspaces = [
 ] as const;
 type AdminWorkspace = typeof workspaces[number];
 type AdminDestination = (typeof sections)[number];
-type ConsoleSection = AdminSection | 'trust';
-const consoleRoute = (section: ConsoleSection) => section === 'trust' ? '/admin/trust' : adminRoute(section);
+type ConsoleSection = AdminSection | 'trust' | 'credentials';
+const consoleRoute = (section: ConsoleSection) =>
+  section === 'trust' ? '/admin/trust' : section === 'credentials' ? '/admin/credentials' : adminRoute(section);
 const workspaceOf = (entry?: AdminDestination) =>
   workspaces.find(area => entry && (area.groups as readonly string[]).includes(entry.group)) || workspaces[0];
 function hasWorkspace(identity: PlatformIdentity, area: AdminWorkspace) {
@@ -193,6 +196,7 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
 }
 
 function AdminBody({ identity, section, item, lists }: { identity: PlatformIdentity; section: ConsoleSection; item?: string; lists: AdminListMemory }) {
+  if (section === 'credentials') return <AdminCredentials item={item} />;
   if (section === 'pages') return <AdminPublicPages route={item} />;
   if (section === 'incidents') return <IncidentConsole item={item} />;
   if (item) {
@@ -205,8 +209,8 @@ function AdminBody({ identity, section, item, lists }: { identity: PlatformIdent
   if (section === 'announcements') return <AdminAnnouncements embedded />;
   if (section === 'settings') return <AdminConfiguration />;
   if (section === 'database') return <DatabaseView />;
-  if (section === 'mail') return <AdminMailSettings />;
-  if (section === 'voice') return <AdminVoiceSettings />;
+  if (section === 'mail') return <><div className="ta-ops-actions"><PageLink to="/admin/credentials/mail">Manage mail credentials</PageLink></div><AdminMailSettings /></>;
+  if (section === 'voice') return <><div className="ta-ops-actions"><PageLink to="/admin/credentials/voice">Manage voice credentials</PageLink></div><AdminVoiceSettings /></>;
   if (section === 'approvals') return <Approvals />;
   return <PlatformRoles identity={identity} />;
 }
@@ -523,6 +527,29 @@ function AppealDecision({ id, onSave }: { id: string; onSave: () => void }) {
 function DatabaseView() {
   const runtime = useRead(api.database, []);
   const archives = useRead(api.backups, []);
+  const [rotationOpen, setRotationOpen] = useState(false);
+  const [replacement, setReplacement] = useState('');
+  const [rotating, setRotating] = useState(false);
+  const [rotationError, setRotationError] = useState('');
+  const [rotationNotice, setRotationNotice] = useState('');
+  const rotationBusy = useRef(false);
+  const rotation = runtime.data?.credentialRotation;
+  async function stagePassword() {
+    if (!rotation?.allowed || !replacement || rotationBusy.current) return;
+    rotationBusy.current = true;
+    setRotating(true); setRotationError(''); setRotationNotice('');
+    try {
+      await api.stageDatabasePassword(replacement);
+      setReplacement(''); setRotationOpen(false);
+      setRotationNotice('Replacement saved for the next restart. The running database connection was not changed.');
+      runtime.retry();
+    } catch (error) {
+      // Do not echo server or proxy errors alongside a submitted secret.
+      void error;
+      setReplacement('');
+      setRotationError('Could not confirm the replacement was saved. Verify the password, then reload the saved status before retrying.');
+    } finally { rotationBusy.current = false; setRotating(false); }
+  }
   return <>
     <Card title="Database runtime">
       <LoadState waiting={runtime.waiting} error={runtime.error} retry={runtime.retry} />
@@ -533,8 +560,28 @@ function DatabaseView() {
         ['Restart pending', runtime.data.pendingRestart ? 'Yes' : 'No'],
       ]} /> : null}
     </Card>
+    <Card title="Database password">
+      {rotationNotice ? <Notice tone="good">{rotationNotice}</Notice> : null}
+      {rotation?.allowed ? <>
+        <p className="ta-body-copy">Test and save a replacement for the current database connection without changing its server, database, or user.</p>
+        <Button type="button" tone="quiet" onClick={() => { setReplacement(''); setRotationError(''); setRotationOpen(true); }}>Replace database password</Button>
+      </> : <p className="ta-body-copy">{rotation?.reason || 'Password rotation is not available from this server.'}</p>}
+      {rotationOpen ? <Dialog open title="Stage a replacement database password?"
+        description="Trycord tests the new password on the existing database and, if accepted, saves it for the next restart. It does not restart this instance."
+        onClose={() => { if (!rotationBusy.current) { setReplacement(''); setRotationOpen(false); } }}>
+        <form className="ta-stack" onSubmit={(event) => { event.preventDefault(); void stagePassword(); }}>
+          <label className="tp-field">Replacement password<input className="ui-input" type="password" autoComplete="new-password"
+            value={replacement} maxLength={4096} required disabled={rotating} onChange={(event) => setReplacement(event.currentTarget.value)} /></label>
+          {rotationError ? <Notice tone="bad">{rotationError}</Notice> : null}
+          <div className="ta-ops-actions">
+            <Button type="button" tone="quiet" disabled={rotating} onClick={() => { setReplacement(''); setRotationOpen(false); }}>Cancel</Button>
+            <Button type="submit" disabled={!replacement || rotating}>{rotating ? 'Checking…' : 'Test and save replacement'}</Button>
+          </div>
+        </form>
+      </Dialog> : null}
+    </Card>
     <Card title="Backups on this host">
-      <p className="ta-body-copy">Backups are listed here when the deployment makes them available. Database credentials and restore commands stay on the host.</p>
+      <p className="ta-body-copy">Backups are listed here when the deployment makes them available. Restore commands stay on the host.</p>
       <LoadState waiting={archives.waiting} error={archives.error} retry={archives.retry}
         empty={archives.data?.backups.length === 0 ? 'No host backups recorded.' : undefined} />
       {archives.data?.backups.length ? <ul className="ta-history">{archives.data.backups.map((file, index) => <li key={file.name || index}>

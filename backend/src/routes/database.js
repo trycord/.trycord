@@ -21,6 +21,10 @@ const features = require('../features');
 const backup = require('../services/backup');
 
 const router = express.Router();
+router.use((_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 router.use(adminGuard);
 
 // A submitted configuration, with the stored password filled back in when the form
@@ -72,14 +76,52 @@ function describe() {
     },
     environment: fromEnv && fromEnv.ok ? dbConfig.mask(fromEnv.config) : null,
     environmentProblem: dbConfig.environmentProblem(),
+    credentialRotation: databaseCredentialState(saved.config, live, runtime),
     // The file no longer agrees with what the process is connected to. That is the
     // honest signal that a restart is what makes the saved value real.
     pendingRestart: !!(saved.config && (!live || !dbConfig.same(saved.config, live))),
   };
 }
 
+function databaseCredentialState(saved, live, runtime) {
+  if (dbConfig.envOnly()) return { allowed: false, reason: 'This deployment pins its database credentials in the host environment.' };
+  if (!runtime.connected || live?.client !== 'mysql') {
+    return { allowed: false, reason: 'A running MySQL or MariaDB connection is needed to rotate a password here.' };
+  }
+  if (!saved) return { allowed: false, reason: 'The current database connection is managed by the host environment.' };
+  if (!dbConfig.same(saved, live)) {
+    return { allowed: false, reason: 'There is a saved database change waiting for restart. Verify it before staging another password.' };
+  }
+  return { allowed: true };
+}
+
 router.get('/', wrap(async (req, res) => {
   res.json(describe());
+}));
+
+// Rotate only the credential for the active dashboard-managed connection.
+// The request cannot change the destination, user, TLS, or database name.
+router.put('/credential', rateLimit({ windowMs: 60000, max: 10 }), wrap(async (req, res) => {
+  const { password, __confirm } = req.body || {};
+  if (__confirm !== true) return fail(res, 'CONFIRMATION_REQUIRED', 'Confirm staging a replacement database password.', 400);
+  if (typeof password !== 'string' || password.length < 1 || password.length > 4096 || /[\u0000-\u001f\u007f]/.test(password)) {
+    return fail(res, 'VALIDATION_ERROR', 'Enter a replacement database password.', 400);
+  }
+  const saved = dbConfig.loadSaved().config;
+  const live = db.liveConfig();
+  const state = databaseCredentialState(saved, live, db.status());
+  if (!state.allowed) return fail(res, 'PERMISSION_DENIED', state.reason, 403);
+  if (saved.password === password) return fail(res, 'VALIDATION_ERROR', 'The replacement must differ from the saved password.', 400);
+  const candidate = { ...saved, password };
+  const reached = await dbConfig.probe(candidate);
+  if (!reached.ok) return fail(res, 'CONNECTION_FAILED', 'The database did not accept the replacement password. Nothing was saved.', 400);
+  const current = dbConfig.loadSaved().config;
+  if (!dbConfig.same(current, saved) || current.connectionLimit !== saved.connectionLimit
+      || !databaseCredentialState(current, db.liveConfig(), db.status()).allowed) {
+    return fail(res, 'CONFLICT', 'The database configuration changed. Reload before trying again.', 409);
+  }
+  dbConfig.saveSaved(candidate, { savedBy: req.user.id });
+  res.json(Object.assign(describe(), { ok: true, restartRequired: true }));
 }));
 
 // Reachability, without storing anything. A failed test is an answer, not a client

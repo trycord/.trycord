@@ -19,7 +19,7 @@ export type ConfigCategory = { id: string; label: string; settings: Setting[] };
 export type AdminSettings = { categories: ConfigCategory[]; status: ConfigStatus; envAuthority?: { enabled: boolean }; deploymentOnly?: string[] };
 export type SettingValue = boolean | number | string | string[];
 type AppliedSettings = Pick<AdminSettings, 'categories' | 'status'> & { changed?: string[] };
-type Database = { source?: string; dialect?: string; runtime?: { connected?: boolean; openedAt?: string; failures?: number }; saved?: { present?: boolean; savedAt?: string; problem?: string }; pendingRestart?: boolean };
+type Database = { source?: string; dialect?: string; runtime?: { connected?: boolean; openedAt?: string; failures?: number }; saved?: { present?: boolean; savedAt?: string; problem?: string }; pendingRestart?: boolean; credentialRotation?: { allowed: boolean; reason?: string } };
 type Backups = { backups: Array<{ name: string; bytes?: number; size?: number; createdAt?: string; modifiedAt?: string; writtenAt?: string }> };
 type Mail = { current: string; status: { ready: boolean; problems?: string[] }; validation?: { ok: boolean; problems?: string[] } };
 type Overview = Record<'users' | 'servers' | 'enforcedUsers' | 'openReports' | 'openCases' | 'openAppeals' | 'activeRestrictions', number> & { recentAudit?: AdminRecord[] };
@@ -71,6 +71,8 @@ export const platformAdminApi = {
   saveIdentity: (key: 'instance.name' | 'instance.description', value: string) =>
     request<{ changed: string[]; status: ConfigStatus }>('PUT', root + '/settings', { body: { [key]: value } }),
   database: (signal?: AbortSignal) => request<Database>('GET', root + '/database', { signal }),
+  stageDatabasePassword: (password: string) => request<Database>('PUT', root + '/database/credential',
+    { body: { password, __confirm: true } }),
   backups: (signal?: AbortSignal) => request<Backups>('GET', root + '/database/backups', { signal }),
   mail: (signal?: AbortSignal) => request<Mail>('GET', root + '/mail', { signal }),
   voice: (signal?: AbortSignal) => request<{ settings: Setting[]; status: ConfigStatus }>('GET', root + '/voice/settings', { signal }),

@@ -18,7 +18,8 @@ const safeKeys = new Set([
   'search.provider', 'search.historyLimit', 'localisation.defaultLocale', 'localisation.allowedLocales',
   'localisation.allowCommunityPacks', 'themes.allowCommunityThemes', 'incidents.statusPageEnabled',
   'features.uploads', 'features.bots', 'features.webhooks', 'features.push', 'continuum.enabled',
-  'storage.quotaMb', 'mail.mode', 'mail.smtpPort', 'mail.smtpSecure',
+  'storage.provider', 'storage.quotaMb', 'storage.s3Bucket', 'storage.s3AccessKeyId',
+  'storage.s3Region', 'storage.s3Endpoint', 'storage.s3ForcePathStyle', 'mail.mode', 'mail.smtpPort', 'mail.smtpSecure',
   'limits.rateMax', 'cpu.worker_count', 'cpu.concurrent_jobs', 'retention.notificationsDays',
   'retention.jobHistoryDays', 'retention.auditDays', 'retention.continuumDays',
   'server.port', 'server.hostType', 'dashboard.mode',
@@ -27,6 +28,7 @@ const safeKeys = new Set([
 const sensitiveAction = new Set([
   'content.discovery', 'instance.discoverable', 'instance.backendRole', 'instance.publicUrl', 'mail.mode',
   'server.port', 'server.hostType', 'continuum.enabled', 'limits.rateMax',
+  'storage.provider', 'storage.s3Endpoint', 'storage.s3Bucket', 'storage.s3AccessKeyId',
 ]);
 const sources: Record<string, string> = { default: 'Default', instance: 'Saved by an operator', environment: 'Deployment environment' };
 type FinalConfig = Pick<AdminSettings, 'categories' | 'status'>;
@@ -250,6 +252,7 @@ export function AdminConfiguration() {
       </div></Card>
       {visible.length === 0 ? <LoadState empty="No settings match this filter." /> : null}
       {visible.map(category => <Card title={category.label} key={category.id}>
+        {category.id === 'storage' ? <p className="ta-config-copy"><Link to="/admin/credentials/storage">Manage storage credentials</Link></p> : null}
         <ul className="ta-config-list">{category.settings.map(setting => {
           const locked = setting.key === 'dashboard.mode' || !!data?.deploymentOnly?.includes(setting.key);
           const value = showValue(setting);
@@ -277,6 +280,9 @@ export function AdminConfiguration() {
           This {pending.kind === 'reset' ? 'removes the configured environment variable' : 'writes to the deployment environment'}.
         </p> : null}
         {pending?.setting.key.startsWith('retention.') ? <p className="ta-config-warn">Shorter retention can permanently remove older records.</p> : null}
+        {pending?.setting.key === 'storage.provider' ? <p className="ta-config-warn">
+          The new provider needs its own configuration. Changing providers does not copy files you already uploaded.
+        </p> : null}
         {pending?.setting.restartRequired ? <p className="ta-config-warn">A restart is needed before this change takes effect.</p> : null}
       </Dialog>
     </> : null}

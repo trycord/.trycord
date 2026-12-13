@@ -50,7 +50,40 @@ describe('platform administration', () => {
     render(<PlatformAdmin />);
     expect(await screen.findByRole('heading', { name: 'Trust & Safety overview' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Audit log' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Service credentials' })).toBeNull();
     expect(overview).not.toHaveBeenCalled();
+  });
+
+  it('reserves the service credentials route itself for platform administration', async () => {
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['platform.overview', 'platform.audit.view']));
+    render(<PlatformAdmin section="credentials" item="mail" />);
+    expect(await screen.findByText('Your platform role does not grant access to this section.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Service credentials' })).toBeNull();
+  });
+
+  it('only stages an available database password after explicit confirmation', async () => {
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
+    const database = vi.spyOn(api, 'database').mockResolvedValue({
+      dialect: 'mysql', credentialRotation: { allowed: true },
+    });
+    vi.spyOn(api, 'backups').mockResolvedValue({ backups: [] });
+    const stage = vi.spyOn(api, 'stageDatabasePassword').mockImplementation(async () => {
+      database.mockResolvedValue({ dialect: 'mysql', credentialRotation: { allowed: false }, pendingRestart: true });
+      return { pendingRestart: true };
+    });
+    render(<PlatformAdmin section="database" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace database password' }));
+    fireEvent.change(screen.getByLabelText('Replacement password'), { target: { value: 'sample-replacement' } });
+    expect(stage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(stage).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace database password' }));
+    expect((screen.getByLabelText('Replacement password') as HTMLInputElement).value).toBe('');
+    fireEvent.change(screen.getByLabelText('Replacement password'), { target: { value: 'sample-replacement' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Test and save replacement' }));
+    expect(await screen.findByText(/Replacement saved for the next restart/)).toBeTruthy();
+    expect(stage).toHaveBeenCalledWith('sample-replacement');
+    expect(screen.queryByLabelText('Replacement password')).toBeNull();
   });
 
   it('shows only server rows and sends authorized report updates to its real contract', async () => {
