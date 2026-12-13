@@ -504,6 +504,13 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
   const drawerOpen = drawerPath === pathname;
   const [columnVisible, setColumnVisible] = useState(true);
   useEffect(() => { setDrawerPath(null); }, [pathname]);
+  useEffect(() => {
+    const wide = window.matchMedia?.('(min-width: 901px)');
+    if (!wide?.addEventListener) return;
+    const dismiss = () => { if (wide.matches) setDrawerPath(null); };
+    wide.addEventListener('change', dismiss);
+    return () => wide.removeEventListener('change', dismiss);
+  }, []);
   const [leaving, setLeaving] = useState(false);
   const [density, setDensity] = useState<Density>(storedDensity);
   const [accountMenu, setAccountMenu] = useState<{ x: number; y: number } | null>(null);
@@ -591,19 +598,17 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
       </aside>
       <main className="tb-stage" id="stage">{children}</main>
       {inspector ? <aside className="tb-inspector" aria-label="Details">{inspector}</aside> : null}
-      {drawerOpen ? <div className="tb-mobile-column">
-        <Dialog open title="Section navigation" onClose={() => setDrawerPath(null)}>
-          <div className="tb-mobile-navigation">
-            <PlaceRail pathname={pathname} embedded />
-            <div className="tb-mobile-column-body">
-              <Column pathname={pathname} />
-              <button type="button" className="tb-column-link" disabled={leaving} onClick={() => void leave()}>
-                <Icon name="logout" size={15} />{leaving ? 'Signing out…' : 'Sign out'}
-              </button>
-            </div>
+      {drawerOpen ? <Dialog open navigation title="Section navigation" onClose={() => setDrawerPath(null)}>
+        <div className="tb-mobile-navigation">
+          <PlaceRail pathname={pathname} embedded />
+          <div className="tb-mobile-column-body">
+            <Column pathname={pathname} />
+            <button type="button" className="tb-column-link" disabled={leaving} onClick={() => void leave()}>
+              <Icon name="logout" size={15} />{leaving ? 'Signing out…' : 'Sign out'}
+            </button>
           </div>
-        </Dialog>
-      </div> : null}
+        </div>
+      </Dialog> : null}
     </div>
   );
 }

@@ -42,8 +42,25 @@ describe('the contextual layer', () => {
     );
     fireEvent.mouseDown(view.getByText('Inside'));
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.mouseDown(view.container.querySelector('.ui-dialog-veil') as Element);
+    fireEvent.mouseDown(view.getByRole('dialog').parentElement as Element);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps dialogs at viewport level and only dismisses the top dialog', () => {
+    const bottom = vi.fn();
+    const top = vi.fn();
+    const view = render(<div style={{ backdropFilter: 'blur(14px)' }}>
+      <Dialog open title="First" onClose={bottom}><button>First action</button></Dialog>
+      <Dialog open title="Second" onClose={top}><button>Second action</button></Dialog>
+    </div>);
+    const first = view.getByRole('dialog', { name: 'First' });
+    const second = view.getByRole('dialog', { name: 'Second' });
+    expect(first.parentElement?.parentElement).toBe(document.body);
+    expect(second.parentElement?.parentElement).toBe(document.body);
+    expect(document.activeElement?.textContent).toBe('Second action');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(top).toHaveBeenCalledOnce();
+    expect(bottom).not.toHaveBeenCalled();
   });
 
   it('a menu runs the chosen item and closes, and marks danger', () => {

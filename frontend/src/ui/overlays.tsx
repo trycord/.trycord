@@ -28,10 +28,13 @@ export interface DialogProps {
   actions?: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  navigation?: boolean;
 }
 
-export function Dialog({ open, title, description, children, actions, onClose, wide }: DialogProps) {
+export function Dialog({ open, title, description, children, actions, onClose, wide, navigation }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -44,9 +47,12 @@ export function Dialog({ open, title, description, children, actions, onClose, w
       // A menu opened from a dialog is portaled above it. Let the menu
       // handle its own keys before closing or moving focus in the dialog.
       if (document.activeElement?.closest('.ui-menu')) return;
+      const overlays = document.querySelectorAll('body > .ui-dialog-veil');
+      if (panel.current?.parentElement !== overlays[overlays.length - 1]) return;
       if (event.key === 'Escape') {
         event.stopPropagation();
-        onClose();
+        event.preventDefault();
+        closeRef.current();
         return;
       }
       if (event.key !== 'Tab') return;
@@ -72,18 +78,20 @@ export function Dialog({ open, title, description, children, actions, onClose, w
     (content || focusables()[0] || panel.current)?.focus();
     return () => {
       document.removeEventListener('keydown', onKey, true);
-      previous?.focus?.();
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
   const onVeil = (event: MouseEvent<HTMLDivElement>) => {
     if (event.target === event.currentTarget) onClose();
   };
 
-  return (
-    <div className="ui-dialog-veil" onMouseDown={onVeil}>
+  // Like menus, dialogs cannot be fixed to a scroller or a frosted pane:
+  // backdrop-filter makes that ancestor a containing block.
+  return createPortal(
+    <div className={'ui-dialog-veil' + (navigation ? ' ui-dialog-veil--navigation' : '')} onMouseDown={onVeil}>
       <div
         ref={panel}
         className={'ui-dialog' + (wide ? ' ui-dialog--wide' : '')}
@@ -102,7 +110,7 @@ export function Dialog({ open, title, description, children, actions, onClose, w
         {children ? <div className="ui-dialog-body">{children}</div> : null}
         {actions ? <div className="ui-dialog-actions">{actions}</div> : null}
       </div>
-    </div>
+    </div>, document.body,
   );
 }
 

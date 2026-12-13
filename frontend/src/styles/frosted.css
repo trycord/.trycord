@@ -1,79 +1,91 @@
-/* One material for navigation, work surfaces and overlays. The conversation
-   canvas stays flat so the only emphasis on a message is its content. */
+/* One pane material. Position and depth may change; the finish does not. */
 :root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) {
-  --frost-edge: color-mix(in srgb, var(--edge) 73%, var(--text));
-  --frost-line: color-mix(in srgb, var(--text) 10%, transparent);
-  --frost-sheen: color-mix(in srgb, var(--text) 5%, transparent);
-  --frost-shadow: 0 12px 32px color-mix(in srgb, var(--canvas-deep) 46%, transparent);
-  --frost-light: color-mix(in srgb, var(--brand) 13%, var(--canvas-deep));
-  --frost-cool: color-mix(in srgb, var(--text-dim) 9%, var(--canvas));
+  --glass-edge: color-mix(in srgb, var(--edge) 86%, var(--text));
+  --glass-sheen: color-mix(in srgb, var(--text) 5%, transparent);
+  --glass-line: color-mix(in srgb, var(--text) 7%, transparent);
+  --glass-fill: var(--surface);
+  --glass-film: linear-gradient(160deg, var(--glass-sheen), transparent 68%);
+  --glass-blur: none;
+  --glass-depth: 0 12px 32px color-mix(in srgb, var(--canvas-deep) 36%, transparent);
+  --glass-ambient: color-mix(in srgb, var(--brand) 6%, var(--canvas));
+  --glass-inset: color-mix(in srgb, var(--canvas-deep) 45%, transparent);
+  --glass-accent: color-mix(in srgb, var(--brand) 21%, transparent);
+  --glass-accent-hover: color-mix(in srgb, var(--brand) 30%, transparent);
+  --glass-accent-edge: color-mix(in srgb, var(--brand) 57%, var(--edge));
 }
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) .tb-workspace {
-  background:
-    radial-gradient(ellipse at 2% 5%, var(--frost-light), transparent 49%),
-    radial-gradient(ellipse at 93% 32%, var(--frost-cool), transparent 48%),
-    var(--canvas);
-}
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
-:is(.tb-command, .tb-rail, .tb-column, .tb-inspector, .tb-thread-dock, .tb-convo-head, .tb-message-composer, .ui-card) {
-  background:
-    linear-gradient(162deg, var(--frost-sheen), transparent 58%),
-    color-mix(in srgb, var(--surface) 72%, transparent);
-  box-shadow: inset 0 1px var(--frost-line);
-}
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.tb-command, .tb-rail, .ui-card) {
-  border-color: var(--frost-edge);
-}
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.ui-dialog, .ui-menu) {
-  background: linear-gradient(162deg, var(--frost-sheen), transparent 65%), var(--surface);
-  border-color: var(--frost-edge);
-  box-shadow: inset 0 1px var(--frost-line), var(--frost-shadow);
-}
+
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.tb-command, .tb-rail, .tb-column) {
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-  }
-  :root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.ui-dialog, .ui-menu) {
-    background:
-      linear-gradient(162deg, var(--frost-sheen), transparent 65%),
-      color-mix(in srgb, var(--surface) 86%, transparent);
-    -webkit-backdrop-filter: blur(16px) saturate(115%);
-    backdrop-filter: blur(16px) saturate(115%);
+  :root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) {
+    --glass-fill: color-mix(in srgb, var(--surface) 84%, transparent);
+    --glass-blur: blur(14px) saturate(112%);
   }
 }
-:root:is([data-visual-panels="solid"], [data-visual-contrast="high"]) .ui-dialog-veil {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+
+:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) body {
+  background: radial-gradient(ellipse at 2% 2%, var(--glass-ambient), transparent 44%), var(--canvas);
+}
+
+/* Both floating and docked panes share the same fill, rim, sheen and blur.
+   Without backdrop-filter the same sheen sits on a readable solid base.
+   Keep the timeline itself out of this selector. */
+:root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:is(.tb-command, .tb-rail, .tb-column, .tb-inspector, .tb-thread-dock, .tb-convo-head, .tb-composer,
+    .tb-form, .ui-card, .ui-dialog, .ui-menu, .ta-nav, .tw-file-drop, .tb-account-banner, .tb-account-row) {
+  background: var(--glass-film) var(--glass-fill);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px var(--glass-line);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+/* The scrim lowers contrast behind a popup; it is not a second glass pane. */
+:root .ui-dialog-veil { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.ui-dialog, .ui-menu) {
+  box-shadow: inset 0 1px var(--glass-line), var(--glass-depth);
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.ui-menu, .ui-dialog) {
-    animation: frost-in 140ms var(--ease) both;
+    animation: glass-in 140ms var(--ease) both;
   }
 }
-@keyframes frost-in {
+@keyframes glass-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.tb-command-context, .tb-convo-mark) {
-  background: linear-gradient(150deg, var(--frost-sheen), transparent 70%), var(--surface-2);
-  box-shadow: inset 0 1px var(--frost-line);
-}
 
-/* Accent is colour in the glass, not a second opaque surface. Keep text on
-   the normal contrast token, especially for Ember on the light palette. */
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) {
-  --frost-accent: color-mix(in srgb, var(--brand) 22%, transparent);
-  --frost-accent-hover: color-mix(in srgb, var(--brand) 30%, transparent);
-  --frost-accent-edge: color-mix(in srgb, var(--brand) 57%, var(--edge));
+/* Adjoining pieces read as one pane. Never lay another glaze on the account
+   footer, input liner, or the composer wrapper. */
+:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.tb-column-foot, .tb-message-composer) {
+  background: transparent;
+  box-shadow: none;
+  border-color: var(--glass-edge);
 }
 :root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:is(.tb-composer .tb-composer-input, .ui-input, .tb-command-context, .tb-convo-mark) {
+  background: var(--glass-inset);
+  border-color: var(--glass-edge);
+}
+
+:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) .tb-thread-root {
+  background: transparent;
+  border-color: var(--glass-edge);
+}
+:root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:is(.tb-thread-dock, .tb-thread-modal) > .tb-message-composer > .tb-composer {
+  width: calc(100% - 16px);
+  margin: 0 auto 10px;
+  padding: 5px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 12px;
+}
+
+/* Ember remains an accent, not a second pane colour. */
+:root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
 :is(.ui-button--primary, .tb-rail .tb-rail-link.is-current, .tb-command-action[aria-current]) {
-  background: var(--frost-accent);
+  background: var(--glass-accent);
   color: var(--text);
-  border-color: var(--frost-accent-edge);
+  border-color: var(--glass-accent-edge);
 }
 :root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
 :is(.ui-button--primary, .tb-rail .tb-rail-link.is-current, .tb-command-action[aria-current]):hover:not(:disabled) {
-  background: var(--frost-accent-hover);
+  background: var(--glass-accent-hover);
 }
