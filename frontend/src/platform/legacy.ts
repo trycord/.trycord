@@ -293,3 +293,15 @@ export function syncLegacyAccount(user: LegacyAccount | null): void {
   legacyState.hasToken = !!user;
   if (user && identityChanged) realtime.connect();
 }
+
+// The existing page source format is shared between the classic and React dashboards.
+// @ts-ignore -- these pure, existing validators are plain JavaScript.
+import { blocksToSource, sourceToBlocks } from '../../js/features/pageSource.js';
+// @ts-ignore -- shared prose validation used by both admin editors.
+import { pageOperatorPrompts } from '../../js/features/pageOperatorPrompts.js';
+type PublicPageBlock = Record<string, unknown> & { type: string };
+export const pageSourceFormat = {
+  decode: sourceToBlocks as (source: string) => { blocks: PublicPageBlock[]; errors: Array<{ line?: number; message?: string } | string> },
+  encode: blocksToSource as (blocks: PublicPageBlock[]) => string,
+  operatorPrompts: pageOperatorPrompts as (blocks: PublicPageBlock[]) => number[],
+};
