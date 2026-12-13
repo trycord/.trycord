@@ -9,11 +9,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Trycord">
   <link rel="apple-touch-icon" href="/assets/trycord-assets/app/trycord-app-icon.svg">
-  <title>Frequently asked questions: Trycord</title>
-  <meta name="description" content="Answers to the questions people ask most about running, using and contributing to Trycord.">
+  <title>Trycord FAQ | Documentation</title>
+  <meta name="description" content="Common questions about Trycord accounts, hosting, troubleshooting, and privacy.">
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/ember-docs.css">
+  <link rel="stylesheet" href="/css/workbench.css">
   <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -85,8 +87,7 @@
           </button>
           <div class="nav-menu nav-menu--wide">
             <div class="nav-menu-grid">
-              <a href="/communities"><strong>Communities</strong><span>Browse public communities.</span></a>
-              <a href="/instances"><strong>Instances</strong><span>Find an instance to join.</span></a>
+              <a href="/communities"><strong>Communities</strong><span>Browse communities listed in Discover.</span></a>
               <a href="https://discord.gg/dSF7eqsJuP" target="_blank" rel="noopener"><strong>Discord</strong><span>Join the community chat.</span></a>
               <a href="/trust-and-safety"><strong>Trust and safety</strong><span>Rules, reporting, and appeals.</span></a>
             </div>
@@ -124,27 +125,16 @@
     </div>
   </header>
 
-  <main id="main" class="page" data-crumbs="Documentation" data-next="1">
-    <div class="wrap">
-      <header class="page-head">
-        <p class="kicker">Questions</p>
-        <h1>Frequently asked</h1>
-        <p class="lede">Short answers about running and using a Trycord instance.</p>
-      </header>
-      <div class="prose">
-        <h2>Does Trycord need a separate chat provider?</h2>
-        <p>No. Messages, files, voice configuration and moderation records are served by the instance you run.</p>
-        <h2>Can I use an instance someone else runs?</h2>
-        <p>Yes. Create an account on that instance and open its web or phone client. Your account belongs to that instance.</p>
-        <h2>What does the operator control?</h2>
-        <p>The signing secret, database, allowed origins, storage paths, themes, federation policy, instance settings and the public pages served at the site root.</p>
-        <h2>Are messages encrypted?</h2>
-        <p>The client supports device keys and sealed messages for conversations. The server holds public keys and a recovery-sealed copy; private keys stay in the browser that created them.</p>
-        <h2>Where do I report a security issue?</h2>
-        <p>See the <a href="/security">security page</a> for the disclosure address. Do not file public issues for vulnerabilities.</p>
-      </div>
-    </div>
-</main>
+  <main id="main" class="page ember-docs"><div class="wrap">
+    <header class="ember-doc-head"><p class="ember-eyebrow">Trycord help</p><h1>Common Trycord questions.</h1><p class="ember-lede">Short answers about accounts, hosting, and data. For setup commands, go to the install guide.</p></header>
+    <div class="ember-doc-layout"><nav class="ember-doc-nav" aria-label="On this page"><p>COMMON QUESTIONS</p><a href="#accounts">Accounts</a><a href="#hosting">Hosting</a><a href="#privacy-and-encryption">Privacy and encryption</a><a href="#troubleshooting">Troubleshooting</a><a href="/docs">All documentation</a></nav>
+    <div class="ember-doc-body">
+      <section id="accounts"><h2>Accounts</h2><h3>Do I need to run a server to try it?</h3><p>No. Join an instance you trust or use an invitation you were given. The operator sets registration and community access rules.</p><h3>Can my account sign in everywhere?</h3><p>An account belongs to the instance where you created it. Use the address that issued your account or invitation.</p></section>
+      <section id="hosting"><h2>Hosting</h2><h3>Where should I start?</h3><p>Use <a href="/install">the Docker guide</a> for the standard single-host deployment. Get it working locally before setting up a domain, TLS, or optional services.</p><h3>Will normal updates delete my files?</h3><p>The bundled Compose configuration stores the database and uploads in named volumes. Keep backups before updating. Removing volumes is destructive even if your project files still exist.</p></section>
+      <section id="privacy-and-encryption"><h2>Privacy and encryption</h2><h3>Does self-hosting make everything end-to-end encrypted?</h3><p>No. Self-hosting changes who runs the instance. End-to-end encryption depends on the conversation and client support. Check those settings and read the privacy policy before sharing sensitive information.</p><h3>Do I have to turn on federation?</h3><p>No. Review the <a href="/federation-policy">federation policy</a> and your instance’s options before enabling connections to other instances.</p></section>
+      <section id="troubleshooting"><h2>Troubleshooting</h2><h3>The site opens, but chat or calls don’t work. What now?</h3><p>Check <a href="/status">instance status</a> and whether your client is using the intended API address. A successful health response doesn’t prove the WebSocket or voice relay is working. Self-hosters should check each path separately.</p><h3>How do I report a problem?</h3><p>Use <a href="/support">support</a> for a general issue and follow the separate <a href="/security">security reporting instructions</a> for vulnerabilities. Remove tokens and private content from anything you share.</p></section>
+    </div></div>
+  </div></main>
 
   <footer class="site-footer">
     <div class="wrap footer-grid">
@@ -179,7 +169,7 @@
       </nav>
       <nav class="footer-col" aria-label="Developers">
         <h2 class="footer-heading">Developers</h2>
-        <a href="/developers">Developer guide</a>
+        <a href="/developers/">Developer portal</a>
         <a href="/developers#the-api-reference">API reference</a>
         <a href="/developers#the-sdk-trycord-botjs">SDK</a>
         <a href="https://github.com/trycord/.trycord" rel="noopener">Source code</a>
@@ -187,7 +177,6 @@
       <nav class="footer-col" aria-label="Community">
         <h2 class="footer-heading">Community</h2>
         <a href="/communities">Communities</a>
-        <a href="/instances">Instances</a>
         <a href="https://discord.gg/dSF7eqsJuP" rel="noopener">Discord</a>
         <a href="/trust-and-safety">Trust and safety</a>
       </nav>

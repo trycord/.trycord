@@ -91,3 +91,16 @@ test('every link in the masthead and the footer points at a page that exists', (
       'the furniture links to ' + match[1] + ', which is not a page');
   }
 });
+
+test('Instances is absent from shared public navigation without removing legal links', () => {
+  const pages = fs.readdirSync(PUBLIC).filter((name) => name.endsWith('.html')).concat('developers/index.html');
+  for (const name of pages) {
+    const markup = fs.readFileSync(path.join(PUBLIC, name), 'utf8');
+    const furniture = [...markup.matchAll(/<(?:header class="site-header"|footer class="site-footer")>[\s\S]*?<\/(?:header|footer)>/g)]
+      .map(match => match[0]).join('\n');
+    assert.ok(furniture, name);
+    assert.doesNotMatch(furniture, /href="\/instances\/?"/, name);
+    assert.match(furniture, /href="\/instances-terms"/, name);
+    assert.match(furniture, /href="\/communities"/, name);
+  }
+});

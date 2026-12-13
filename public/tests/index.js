@@ -16,3 +16,4 @@ require('./legal.test.js');
 require('./site.test.js');
 require('./login.test.js');
 require('./incidents.test.js');
+require('./live-demos.test.js');

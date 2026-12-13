@@ -14,9 +14,11 @@
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/ember-docs.css">
   <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/legal-reading.css">
 </head>
-<body>
+<body class="ember-legal">
   <a class="skip-link" href="#main">Skip to main content</a>
 
   <header class="site-header">
@@ -85,8 +87,7 @@
           </button>
           <div class="nav-menu nav-menu--wide">
             <div class="nav-menu-grid">
-              <a href="/communities"><strong>Communities</strong><span>Browse public communities.</span></a>
-              <a href="/instances"><strong>Instances</strong><span>Find an instance to join.</span></a>
+              <a href="/communities"><strong>Communities</strong><span>Browse communities listed in Discover.</span></a>
               <a href="https://discord.gg/dSF7eqsJuP" target="_blank" rel="noopener"><strong>Discord</strong><span>Join the community chat.</span></a>
               <a href="/trust-and-safety"><strong>Trust and safety</strong><span>Rules, reporting, and appeals.</span></a>
             </div>
@@ -125,7 +126,7 @@
   </header>
 
 
-  <main id="main" class="page" data-crumbs="Legal">
+  <main id="main" class="page legal-page" data-crumbs="Legal">
     <div class="wrap">
       <div class="page-head">
         <p class="kicker">Legal</p>
@@ -138,8 +139,12 @@
           their jurisdiction, their subprocessors and their retention periods.
         </p>
       </div>
-      <div class="prose-layout">
-        <article class="prose">
+      <div class="prose-layout legal-layout">
+        <details class="legal-sidebar" hidden open>
+          <summary>On this page</summary>
+          <nav class="toc" aria-label="On this page"></nav>
+        </details>
+        <article class="prose legal-article">
           <!-- page:begin -->
           <div class="draft-note" role="note">
             <strong>Legal review required before publication.</strong> This
@@ -373,10 +378,12 @@
           </p>
           <!-- page:end -->
         </article>
-        <aside class="toc" aria-label="On this page">
-          <p class="toc-title">On this page</p>
-        </aside>
       </div>
+      <nav class="legal-related" aria-label="Related policies"><strong>Related policies</strong>
+        <a href="/terms">Terms of service</a>
+        <a href="/cookies">Cookies and local storage</a>
+        <a href="/trust-and-safety">Trust and safety</a>
+      </nav>
     </div>
   </main>
 
@@ -413,7 +420,7 @@
       </nav>
       <nav class="footer-col" aria-label="Developers">
         <h2 class="footer-heading">Developers</h2>
-        <a href="/developers">Developer guide</a>
+        <a href="/developers/">Developer portal</a>
         <a href="/developers#the-api-reference">API reference</a>
         <a href="/developers#the-sdk-trycord-botjs">SDK</a>
         <a href="https://github.com/trycord/.trycord" rel="noopener">Source code</a>
@@ -421,7 +428,6 @@
       <nav class="footer-col" aria-label="Community">
         <h2 class="footer-heading">Community</h2>
         <a href="/communities">Communities</a>
-        <a href="/instances">Instances</a>
         <a href="https://discord.gg/dSF7eqsJuP" rel="noopener">Discord</a>
         <a href="/trust-and-safety">Trust and safety</a>
       </nav>

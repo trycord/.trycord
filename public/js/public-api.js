@@ -86,7 +86,7 @@
     }
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
     var timer = controller ? setTimeout(function () { controller.abort(); }, 6000) : null;
-    configPromise = fetch('./backend.json', { cache: 'no-store', signal: controller && controller.signal })
+    configPromise = fetch('/backend.json', { cache: 'no-store', signal: controller && controller.signal })
       .then(function (res) { return res.ok ? res.json() : null; })
       .catch(function () { return null; })
       .then(function (json) {
@@ -254,6 +254,7 @@
         headers: headers,
         body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
         credentials: 'omit',
+        cache: opts.cache,
         signal: controller && controller.signal,
       });
     } catch (error) {
@@ -364,10 +365,10 @@
         if (v !== undefined && v !== null && v !== '') qs.set(k, v);
       });
       var s = qs.toString();
-      return request('/api/discover/servers' + (s ? '?' + s : ''), { auth: false });
+      return request('/api/discover/servers' + (s ? '?' + s : ''), { auth: false, cache: 'no-store' });
     },
     server: function (id) {
-      return request('/api/discover/servers/' + encodeURIComponent(id), { auth: false });
+      return request('/api/discover/servers/' + encodeURIComponent(id), { auth: false, cache: 'no-store' });
     },
     join: function (id) {
       return request('/api/discover/servers/' + encodeURIComponent(id) + '/join', { method: 'POST' });

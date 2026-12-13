@@ -242,6 +242,13 @@
         (h.tagName === 'H3' && sub ? sub : list).appendChild(item);
       });
       toc.appendChild(list);
+      var legalSidebar = toc.closest('.legal-sidebar');
+      if (legalSidebar) {
+        legalSidebar.hidden = false;
+        if (window.matchMedia && window.matchMedia('(max-width: 800px)').matches) {
+          legalSidebar.open = false;
+        }
+      }
 
       var links = {};
       toc.querySelectorAll('a').forEach(function (a) {
@@ -257,7 +264,10 @@
           var active = null;
           heads.forEach(function (h) { if (seen.has(h.id) && !active) active = h.id; });
           toc.querySelectorAll('a').forEach(function (a) {
-            a.classList.toggle('is-active', a.getAttribute('href') === '#' + active);
+            var isActive = a.getAttribute('href') === '#' + active;
+            a.classList.toggle('is-active', isActive);
+            if (isActive) a.setAttribute('aria-current', 'location');
+            else a.removeAttribute('aria-current');
           });
         }, { rootMargin: '-80px 0px -70% 0px' });
         heads.forEach(function (h) { observer.observe(h); });
