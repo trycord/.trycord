@@ -81,6 +81,11 @@ export function Music({ scope, owner, compact = false, manage = false }: {
   const menu = useRef<HTMLDivElement>(null);
   const panelId = useId();
   const player = useRef<HTMLAudioElement>(null);
+  // React detaches refs before passive route cleanup. Keep the last media
+  // element until release explicitly pauses it, even after its DOM removal.
+  const rememberPlayer = useCallback((element: HTMLAudioElement | null) => {
+    if (element) player.current = element;
+  }, []);
   const sourceRef = useRef<string | null>(null);
   const pending = useRef<AbortController | null>(null);
   const savePending = useRef<AbortController | null>(null);
@@ -92,6 +97,7 @@ export function Music({ scope, owner, compact = false, manage = false }: {
     pending.current = null;
     const node = player.current;
     if (node) { node.pause(); node.removeAttribute('src'); }
+    player.current = null;
     if (sourceRef.current) URL.revokeObjectURL(sourceRef.current);
     sourceRef.current = null;
     if (update) { setSource(null); setLoading(false); setMuted(false); }
@@ -205,7 +211,7 @@ export function Music({ scope, owner, compact = false, manage = false }: {
     </Button> : null}
     {loading ? <Button tone="quiet" onClick={stop}>Cancel loading</Button> : null}
     {source ? <>
-      <audio aria-label="Background music player" ref={player} src={source} controls preload="metadata" loop muted={muted}
+      <audio aria-label="Background music player" ref={rememberPlayer} src={source} controls preload="metadata" loop muted={muted}
         onVolumeChange={(event) => setMuted(event.currentTarget.muted)}
         onError={() => { stop(); setError('This browser could not play the track.'); }} />
       <div className="tb-music-controls">
