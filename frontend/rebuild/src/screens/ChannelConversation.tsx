@@ -19,6 +19,8 @@ import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { useConversationDraft } from '../features/messages/useConversationDraft';
 import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
+import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
+import { useReadPosition } from '../features/messages/ReadPosition';
 import { MessageTimeline } from '../features/messages/Timeline';
 import { MessageComposer, previewPreference } from '../features/messages/Composer';
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
@@ -97,6 +99,8 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
   const [thread, setThread] = useState<string | null>(null);
   const [replyFocus, setReplyFocus] = useState(0);
   const { host: conversation, fits: canDockThread } = useThreadDock();
@@ -295,6 +299,12 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     }
   }
 
+  const fetchOlder = async (before: string) => (await encrypted.readRows(
+    await Api.channelMessages(channelId, { before, limit: HISTORY_PAGE }), channelId)).map(messageRow);
+  function openSearchHit(row: DmMessage) {
+    setSearchOpen(false);
+    if (!revealSearchResult(conversation.current, row.id)) openThread(row);
+  }
   const loadThread = useCallback((id: string) => Api.channelThread(channelId, id), [channelId]);
   const postReply = useCallback((body: unknown) => Api.sendChannelMessage(channelId, body), [channelId]);
 
@@ -318,6 +328,11 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   }
   const isVoice = !!channel && ['voice', 'stage'].includes(String(channel.type || 'text'));
 
+  const last = messages?.at(-1);
+  const onFollowingChange = useReadPosition(last?.id ?? null,
+    !!last?.createdAt && !isVoice && !searchOpen && !pinsOpen && !thread,
+    () => Api.markChannelRead(channelId, last?.createdAt || ''));
+
   return (
     <main ref={conversation} className={'tb-conversation' + (threadDocked ? ' has-thread-panel' : '')}>
       <header className="tb-convo-head">
@@ -335,13 +350,15 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
               {membersOpen ? 'Hide members' : 'Members'}
             </Button>
           ) : null}
-          {isVoice ? null : <Button tone="quiet" onClick={() => setPinsOpen(true)}>Pinned</Button>}
+          {isVoice ? null : <>
+            <Button tone="quiet" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages}>Find</Button>
+            <Button tone="quiet" onClick={() => setPinsOpen(true)}>Pinned</Button>
+          </>}
         </div>
       </header>
 
-      <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore}
-        fetchOlder={isVoice ? undefined : async (before) => (await encrypted.readRows(
-          await Api.channelMessages(channelId, { before, limit: HISTORY_PAGE }), channelId)).map(messageRow)}>
+      <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore} onFollowingChange={onFollowingChange}
+        fetchOlder={isVoice ? undefined : fetchOlder}>
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
         {isVoice ? (
@@ -414,6 +431,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
           <Button tone="quiet" onClick={() => setDeleting(null)}>Cancel</Button>
           <Button onClick={() => void deleteMessage()} disabled={deletePending}>{deletePending ? 'Deleting…' : 'Delete'}</Button>
         </>} />
+      {searchOpen && messages ? <ConversationSearch rows={messages} canLoadEarlier={initialMayHaveMore}
+        fetchOlder={fetchOlder} isInHistory={(id) => messages.some((row) => row.id === id)}
+        onClose={closeSearch} onOpen={openSearchHit} /> : null}
       <Dialog open={pinsOpen} title="Pinned messages" wide onClose={() => setPinsOpen(false)}>
         {pinsOpen ? <PinsList serverId={serverId} channelId={channelId} canUnpin={pinAllowed} /> : null}
       </Dialog>

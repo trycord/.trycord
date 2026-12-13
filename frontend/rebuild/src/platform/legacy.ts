@@ -67,10 +67,11 @@ export const dmEvents = {
   embeds: events.DM_MESSAGE_EMBEDS,
   typing: events.DM_TYPING,
   invite: events.DM_INVITE,
+  read: events.DM_READ,
   conversation: events.DM_CONVERSATION_UPDATED,
   pinned: events.DM_PINNED,
   unpinned: events.DM_UNPINNED,
-} as Record<'message' | 'updated' | 'deleted' | 'reaction' | 'embeds' | 'typing' | 'invite' | 'conversation' | 'pinned' | 'unpinned', string>;
+} as Record<'message' | 'updated' | 'deleted' | 'reaction' | 'embeds' | 'typing' | 'invite' | 'read' | 'conversation' | 'pinned' | 'unpinned', string>;
 
 // The channel frames use their own names, including the typing signal the
 // gateway relays to the channel room and never stores.

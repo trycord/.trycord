@@ -15,7 +15,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { DmAttachment, DmMessage } from '../../platform/api';
 import { Icon } from '../../ui/Icon';
 import { Menu, type MenuItem } from '../../ui/overlays';
-import { LinkedText, MessageEmbeds } from './Embeds';
+import { MessageEmbeds } from './Embeds';
+import { MessageText } from './MessageText';
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 const QUICK_REACTIONS = ['👍', '❤️', '🔥', '🎉', '👀'];
@@ -173,6 +174,7 @@ function MessageLine({ message, mine, actions }: {
     <div
       className="tb-msg-line"
       data-chat-message={message.id}
+      tabIndex={-1}
       // The right-click menu is the same one the button opens - a shortcut,
       // never the only way to reach it.
       onContextMenu={(event) => {
@@ -188,7 +190,7 @@ function MessageLine({ message, mine, actions }: {
           {message.content || 'This message could not be opened on this device.'}
         </p>
       ) : message.content ? (
-        <p className="tb-msg-text"><LinkedText text={message.content} /></p>
+        <p className="tb-msg-text"><MessageText text={message.content} /></p>
       ) : null}
       {(message.attachments || []).map((attachment, index) => (
         <Attachment key={(attachment.id || 'file') + index} attachment={attachment} resolveMedia={actions.resolveMedia} />

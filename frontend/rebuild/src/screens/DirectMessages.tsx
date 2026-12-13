@@ -6,11 +6,12 @@
 // conversation itself is the next screen to port, and until it is, the
 // address says so honestly.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { NewGroupDialog } from '../features/dms/GroupDialogs';
 import { dmEvents, realtime } from '../platform/legacy';
 import { Api, type DmInvitation, type DmSummary } from '../platform/api';
+import { session } from '../platform/session';
 import { navigate } from '../platform/router';
 import { Link } from '../ui/Link';
 import { Menu } from '../ui/overlays';
@@ -43,14 +44,17 @@ export function DirectMessages() {
   const [error, setError] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; dm: DmSummary } | null>(null);
 
+  const sequence = useRef(0);
   async function load(): Promise<void> {
+    const version = ++sequence.current;
     setError(null);
     try {
       const [conversations, invitations] = await Promise.all([Api.dms(), Api.dmInvites()]);
+      if (version !== sequence.current) return;
       setDms(Array.isArray(conversations) ? conversations : []);
       setInvites(Array.isArray(invitations) ? invitations : []);
     } catch (e) {
-      setError(message(e));
+      if (version === sequence.current) setError(message(e));
     }
   }
 
@@ -58,7 +62,14 @@ export function DirectMessages() {
     void load();
     const offInvite = realtime.on(dmEvents.invite, () => { void load(); });
     const offConversation = realtime.on(dmEvents.conversation, () => { void load(); });
-    return () => { offInvite(); offConversation(); };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function refresh() { clearTimeout(timer); timer = setTimeout(() => void load(), 450); }
+    const offMessage = realtime.on(dmEvents.message, refresh);
+    const offRead = realtime.on(dmEvents.read, (event) => {
+      if ((event as { userId?: string }).userId === session.get().user?.id) refresh();
+    });
+    const offReconnect = realtime.on('open', refresh);
+    return () => { ++sequence.current; clearTimeout(timer); offInvite(); offConversation(); offMessage(); offRead(); offReconnect(); };
   }, []);
 
   async function answer(invite: DmInvitation, accept: boolean): Promise<void> {

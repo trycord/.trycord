@@ -18,6 +18,8 @@ import { useStore } from '../platform/useStore';
 import { GroupInvitations } from '../features/dms/GroupDialogs';
 import { useConversationDraft } from '../features/messages/useConversationDraft';
 import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
+import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
+import { useReadPosition } from '../features/messages/ReadPosition';
 import { MessageTimeline } from '../features/messages/Timeline';
 import { MessageComposer, previewPreference } from '../features/messages/Composer';
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
@@ -88,6 +90,8 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
   const [deleting, setDeleting] = useState<DmMessage | null>(null);
   const [deletePending, setDeletePending] = useState(false);
   const [thread, setThread] = useState<string | null>(null);
@@ -113,7 +117,6 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       setInitialMayHaveMore(page.length >= HISTORY_PAGE);
       const initial = (await encrypted.readRows(page, conversationId)).map(messageRow);
       setMessages(current => mergeInitialHistory(initial, current));
-      Api.dmRead(conversationId).catch(() => { /* the badge corrects on the next read */ });
     } catch (e) {
       setError(message(e));
     }
@@ -279,6 +282,12 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
     }
   }
 
+  const fetchOlder = async (before: string) => (await encrypted.readRows(
+    await Api.dmMessages(conversationId, { before, limit: HISTORY_PAGE }), conversationId)).map(messageRow);
+  function openSearchHit(row: DmMessage) {
+    setSearchOpen(false);
+    if (!revealSearchResult(conversation.current, row.id)) openThread(row);
+  }
   const loadThread = useCallback((id: string) => Api.dmThread(conversationId, id), [conversationId]);
   const postReply = useCallback((body: unknown) => Api.sendDm(conversationId, body), [conversationId]);
 
@@ -295,6 +304,10 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const title = titleOf(dm);
   const people = (dm?.people || []).map((person) => personName(person)).join(', ');
 
+  const last = messages?.at(-1);
+  const onFollowingChange = useReadPosition(last?.id ?? null, !searchOpen && !pinsOpen && !thread,
+    () => Api.dmRead(conversationId));
+
   return (
     <main ref={conversation} className={'tb-conversation' + (threadDocked ? ' has-thread-panel' : '')}>
       <header className="tb-convo-head">
@@ -305,13 +318,13 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         <div className="tb-convo-actions">
           {dm?.isGroup && dm.permissions?.canAddMembers
             ? <GroupInvitations conversationId={conversationId} members={dm.people || []} /> : null}
+          <Button tone="quiet" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages}>Find</Button>
           <Button tone="quiet" onClick={() => setPinsOpen(true)}>Pinned</Button>
         </div>
       </header>
 
-      <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore}
-        fetchOlder={async (before) => (await encrypted.readRows(
-          await Api.dmMessages(conversationId, { before, limit: HISTORY_PAGE }), conversationId)).map(messageRow)}>
+      <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore} onFollowingChange={onFollowingChange}
+        fetchOlder={fetchOlder}>
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
         {messages === null ? (
@@ -376,6 +389,9 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
           <Button tone="quiet" onClick={() => setDeleting(null)} disabled={deletePending}>Cancel</Button>
           <Button onClick={() => void deleteMessage()} disabled={deletePending}>{deletePending ? 'Deleting…' : 'Delete'}</Button>
         </>} />
+      {searchOpen && messages ? <ConversationSearch rows={messages} canLoadEarlier={initialMayHaveMore}
+        fetchOlder={fetchOlder} isInHistory={(id) => messages.some((row) => row.id === id)}
+        onClose={closeSearch} onOpen={openSearchHit} /> : null}
       <Dialog open={pinsOpen} title="Pinned messages" wide onClose={() => setPinsOpen(false)}>
         {pinsOpen ? <PinnedList conversationId={conversationId} /> : null}
       </Dialog>

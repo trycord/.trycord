@@ -526,6 +526,8 @@ export const Api = {
     return request<{ attachment: { id: string } }>('POST', '/api/dms/' + encodeURIComponent(id) + '/attachments', { body: form })
       .then(({ attachment }) => attachment);
   },
+  markChannelRead: (channelId: string, readAt: string) =>
+    request('POST', '/api/search/read-cursor', { body: { channelId, readAt } }),
   dmRead: (id: string) => request<unknown>('POST', '/api/dms/' + encodeURIComponent(id) + '/read'),
   dmPins: (id: string) => request<DmMessage[]>('GET', '/api/dms/' + encodeURIComponent(id) + '/pins'),
   pinDm: (id: string, messageId: string) =>

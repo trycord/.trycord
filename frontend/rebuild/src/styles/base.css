@@ -1131,3 +1131,14 @@ button.tb-column-link {
 @media (max-width: 500px) {
   .tb-conversation > .tb-message-composer > .tb-composer { width: calc(100% - 14px); margin-bottom: 6px; }
 }
+
+.tb-conversation-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .45rem; }
+.tb-conversation-search > label { grid-column: 1 / -1; color: var(--text-dim); }
+.tb-search-match { justify-content: space-between; gap: .65rem; }
+.tb-search-match > button { flex-shrink: 0; }
+.tb-convo-scroll [data-chat-message]:focus { outline: 1px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 500px) { .tb-convo-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 55%; } }
+.tb-message-code, .tb-message-code-block {
+  border-radius: .25rem; background: var(--canvas-deep); padding: .08rem .25rem; font-family: monospace;
+}
+.tb-message-code-block { display: block; padding: .55rem; margin-block: .3rem; border: 1px solid var(--edge); overflow-x: auto; white-space: pre; }

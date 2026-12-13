@@ -38,11 +38,12 @@ function distanceFromLatest(box: HTMLDivElement) {
 
 // Both callers are keyed by conversation. Each owns one paginator and viewport,
 // so a delayed history response cannot change a newly opened conversation.
-export function ConversationHistory({ rows, setRows, fetchOlder, initialMayHaveMore, children }: {
+export function ConversationHistory({ rows, setRows, fetchOlder, initialMayHaveMore, onFollowingChange, children }: {
   rows: DmMessage[] | null;
   setRows: Dispatch<SetStateAction<DmMessage[] | null>>;
   fetchOlder?: (before: string) => Promise<DmMessage[]>;
   initialMayHaveMore: boolean;
+  onFollowingChange?: (following: boolean) => void;
   children: ReactNode;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -61,6 +62,7 @@ export function ConversationHistory({ rows, setRows, fetchOlder, initialMayHaveM
   function measure(box: HTMLDivElement) {
     following.current = distanceFromLatest(box) <= NEAR_LATEST;
     setAway(!following.current);
+    onFollowingChange?.(following.current);
   }
   function jumpToLatest() {
     const box = scroller.current;
