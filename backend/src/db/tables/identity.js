@@ -27,6 +27,7 @@ module.exports = (engine) => [
       enforcement_reason TEXT,
       enforcement_updated_at VARCHAR(64),
       bio TEXT,
+      profile_badges TEXT,
       avatar_url VARCHAR(512),
       banner_url VARCHAR(512),
       status_text VARCHAR(128),

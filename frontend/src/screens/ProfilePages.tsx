@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { ProfileBadges, ProfileBadgeEditor } from '../features/profiles/ProfileBadges';
 import { ReportDialog } from '../features/reports/ReportDialog';
 import { Api } from '../platform/api';
 import { mediaUrl, syncLegacyAccount } from '../platform/legacy';
@@ -58,6 +59,7 @@ export function Profile({ userId, viewerId }: { userId: string; viewerId: string
         <div><h2>{user.displayName || user.username}</h2>
           {user.statusText ? <p>{user.statusText}</p> : null}</div>
       </div>
+      <ProfileBadges values={user.profileBadges} />
       <p className="tp-description">{user.bio || 'No bio yet.'}</p>
       {user.createdAt ? <p className="tp-meta">Joined <DateLabel value={user.createdAt} /></p> : null}
     </Card> : null}
@@ -141,6 +143,7 @@ function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () =>
         <div><Button type="submit" disabled={busy || !name.trim()}>{busy ? 'Saving…' : 'Save profile'}</Button></div>
       </form>
     </Card>
+    <ProfileBadgeEditor initial={initial.profileBadges} />
     <Card title="Presence">
       <form className="tp-stack" onSubmit={(event) => {
         event.preventDefault();
@@ -175,7 +178,7 @@ function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () =>
 
 export function ProfileSettings() {
   const result = useRead((signal) => PagesApi.me(signal), []);
-  return <Page group="Settings" title="Profile" summary="Change your name, status, bio and profile images."
+  return <Page group="Settings" title="Profile" summary="Change your name, status, bio, interest badges and profile images."
     actions={result.data ? <PageLink to={'/users/' + encodeURIComponent(result.data.id)}>View profile</PageLink> : null}>
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
     {result.data ? <EditProfile initial={result.data} refresh={result.retry} /> : null}

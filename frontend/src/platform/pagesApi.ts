@@ -22,6 +22,7 @@ export interface DiscoveryRow extends ServerSummary { channel_count?: number; is
 export type PresenceChoice = 'online' | 'idle' | 'dnd' | 'invisible';
 export interface ProfileRow extends SessionUser {
   bio?: string | null;
+  profileBadges?: string[];
   statusText?: string | null;
   avatarUrl?: string | null;
   bannerUrl?: string | null;
@@ -75,7 +76,7 @@ export const PagesApi = {
   me: (signal?: AbortSignal) => request<ProfileRow>('GET', '/api/users/me', { signal }),
   setPresence: (status: PresenceChoice) =>
     request<{ status: PresenceChoice }>('PATCH', '/api/users/me/presence', { body: { status } }),
-  updateProfile: (body: { displayName: string; bio: string; statusText: string }) =>
+  updateProfile: (body: { displayName: string; bio: string; statusText: string } | { profileBadges: string[] }) =>
     request<ProfileRow>('PATCH', '/api/users/me', { body }),
   profilePhoto: (kind: 'avatar' | 'banner', file: File | null) => {
     const path = '/api/users/me/' + kind;

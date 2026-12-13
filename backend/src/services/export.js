@@ -11,6 +11,7 @@
 // friendly label.
 
 const db = require('../db');
+const { read: readProfileBadges } = require('./profileBadges');
 const { now, uuid } = require('../util');
 const crypto = require('crypto');
 
@@ -93,13 +94,13 @@ async function collect(userId) {
 
   S.account = async () => {
     const u = await db.get(
-      `SELECT id, username, display_name, email, email_verified_at, bio,
+      `SELECT id, username, display_name, email, email_verified_at, bio, profile_badges,
               status_text, avatar_url, banner_url, is_bot, created_at,
               password_changed_at
        FROM users WHERE id = ?`,
       [userId]
     );
-    return u || null;
+    return u ? { ...u, profile_badges: readProfileBadges(u.profile_badges) } : null;
   };
 
   S.preferences = async () => {

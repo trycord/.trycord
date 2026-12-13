@@ -427,6 +427,21 @@ const MIGRATIONS = [
       if (!(await tableExists(conn, 'community_templates'))) throw new Error('the community templates table is missing');
     },
   },
+  {
+    version: 13,
+    name: '6.0.0 profile interest badges',
+    transactional: false,
+    async up(conn) {
+      if (!(await actualColumns(conn, 'users')).includes('profile_badges')) {
+        await conn.exec('ALTER TABLE users ADD COLUMN profile_badges TEXT NULL');
+      }
+    },
+    async verify(conn) {
+      if (!(await actualColumns(conn, 'users')).includes('profile_badges')) {
+        throw new Error('profile badges column is missing');
+      }
+    },
+  },
 ];
 
 // The version this build knows about.

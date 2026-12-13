@@ -9,6 +9,7 @@ const enforcement = require('../services/enforcement');
 const privacy = require('../services/privacy');
 const presenceService = require('../services/presence');
 const uploads = require('../services/uploads');
+const profileBadges = require('../services/profileBadges');
 const events = require('../services/events');
 const { singleImage } = require('../middleware/upload');
 const { escapeLike } = require('../util');
@@ -28,6 +29,7 @@ function publicUser(row) {
     displayName: row.display_name,
     createdAt: row.created_at,
     bio: row.bio || null,
+    profileBadges: profileBadges.read(row.profile_badges),
     avatarUrl: row.avatar_url || null,
     bannerUrl: row.banner_url || null,
     statusText: row.status_text || null,
@@ -122,6 +124,12 @@ router.patch('/me', async (req, res, next) => {
       const st = String(body.statusText == null ? '' : body.statusText).trim();
       if (st.length > 64) return fail(res, 'VALIDATION_ERROR', 'status must be 64 characters or fewer');
       out.status_text = st || null;
+    }
+    if ('profileBadges' in body) {
+      let selected;
+      try { selected = profileBadges.validate(body.profileBadges); }
+      catch (error) { return fail(res, error.code, error.message); }
+      out.profile_badges = selected.length ? JSON.stringify(selected) : null;
     }
     if (!Object.keys(out).length) return fail(res, 'VALIDATION_ERROR', 'nothing to update');
 
@@ -227,7 +235,7 @@ router.get('/presence', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     const row = await db.get(
-      'SELECT id, username, display_name, created_at, bio, avatar_url, banner_url, status_text, is_bot FROM users WHERE id = ?',
+      'SELECT id, username, display_name, created_at, bio, avatar_url, banner_url, status_text, is_bot, profile_badges FROM users WHERE id = ?',
       [req.params.id]
     );
     if (!row) return fail(res, 'NOT_FOUND', 'user not found');
