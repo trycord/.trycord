@@ -53,7 +53,12 @@ export function AdminCredentials({ item }: { item?: string }) {
 function CredentialList({ credentials, item, onCredential }: {
   credentials: Credential[]; item?: string; onCredential: (record: Credential) => void;
 }) {
-  const [action, setAction] = useState<Action | null>(null);
+  const [action, setAction] = useState<Action | null>(() => {
+    const key = new URLSearchParams(globalThis.location?.search || '').get('edit');
+    const credential = item && credentials.find(record => record.key === key && categoryId(record) === item
+      && record.canWrite && record.source !== 'environment');
+    return credential ? { kind: 'write', credential } : null;
+  });
   const [notice, setNotice] = useState('');
   const categories = [...new Set(credentials.map(categoryId))];
   const filtered = item ? credentials.filter(credential => categoryId(credential) === item) : credentials;

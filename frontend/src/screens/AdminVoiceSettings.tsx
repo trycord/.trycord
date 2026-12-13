@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { request } from '../platform/api';
 import { Button, Card, Notice } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
-import { LoadState, readable, useRead } from './PageDirectory';
+import { LoadState, PageLink, readable, useRead } from './PageDirectory';
 import './admin-voice-settings.css';
 
 const path = '/api/admin/voice/settings';
@@ -21,6 +21,7 @@ type Pending = { kind: 'save'; values: Record<string, Value>; labels: string[]; 
   | { kind: 'reset'; setting: Setting };
 const read = (signal: AbortSignal) => request<Catalogue>('GET', path, { signal });
 const shared = new Set(['voice.enabled', 'voice.provider', 'voice.screenSharing', 'voice.stageChannels']);
+const managedCredentials = new Set(['voice.mesh.stunkey', 'voice.cloudflare.appSecret', 'voice.sfu.token', 'voice.sfu.turnCredential']);
 
 function providerName(value: string) {
   return Object.hasOwn(providers, value) ? providers[value as Provider] : value;
@@ -63,8 +64,8 @@ function resettable(setting: Setting) {
     || (setting.writesOnSave === 'deployment environment' && setting.source?.startsWith('environment')));
 }
 
-function Editor({ setting, value, disabled, update, reset, pendingRestart }: {
-  setting: Setting; value: Draft; disabled: boolean; update: (value: Draft) => void; reset: () => void; pendingRestart: boolean;
+function Editor({ setting, value, disabled, update, reset, pendingRestart, credentialLink }: {
+  setting: Setting; value: Draft; disabled: boolean; update: (value: Draft) => void; reset: () => void; pendingRestart: boolean; credentialLink?: boolean;
 }) {
   const id = 'av-' + setting.key;
   const secret = setting.type === 'secret';
@@ -80,11 +81,14 @@ function Editor({ setting, value, disabled, update, reset, pendingRestart }: {
       </p>
     </div>
     <div className="av-field">
-      {secret ? <p className="tp-meta">
+      {secret ? <><p className="tp-meta">
         {setting.source === 'environment' ? 'Set in deployment' : setting.set && setting.readable === false
           ? 'Stored credential is unreadable' : setting.set ? 'Credential is set' : 'Credential is not set'}.
-        {' '}Credentials cannot be viewed or changed here.
-      </p> : unavailable ? <p className="tp-meta">{setting.type === 'boolean' ? (value ? 'On' : 'Off') : value || 'Not set'}</p>
+        {' '}{setting.source === 'environment' ? 'Change it on the deployment host.' : 'The saved value is never shown.'}
+      </p>{credentialLink && managedCredentials.has(setting.key) && setting.source !== 'environment' && !setting.locked
+        ? <PageLink to={'/admin/credentials/voice?edit=' + encodeURIComponent(setting.key)}>
+          {setting.set ? 'Replace credential' : 'Add credential'}
+        </PageLink> : null}</> : unavailable ? <p className="tp-meta">{setting.type === 'boolean' ? (value ? 'On' : 'Off') : value || 'Not set'}</p>
         : setting.type === 'boolean' ? <input id={id} type="checkbox" checked={value === true}
             aria-describedby={setting.description ? id + '-help' : undefined} disabled={disabled}
             onChange={event => update(event.target.checked)} />
@@ -108,7 +112,7 @@ function Editor({ setting, value, disabled, update, reset, pendingRestart }: {
   </div>;
 }
 
-export function AdminVoiceSettings() {
+export function AdminVoiceSettings({ credentialsAvailable = false }: { credentialsAvailable?: boolean } = {}) {
   const resource = useRead(read, []);
   const [draft, setDraft] = useState<Record<string, Draft>>({});
   const [tab, setTab] = useState<Provider | null>(null);
@@ -173,6 +177,7 @@ export function AdminVoiceSettings() {
 
   function editors(group: Setting[]) {
     return group.map(setting => <Editor key={setting.key} setting={setting}
+      credentialLink={credentialsAvailable && !busy && changed.length === 0}
       pendingRestart={!!setting.pendingRestart || resource.data?.status?.pendingRestart?.includes(setting.key) === true}
       value={draft[setting.key] ?? initial(setting)} disabled={busy}
       update={value => {

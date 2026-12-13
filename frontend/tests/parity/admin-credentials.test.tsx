@@ -11,6 +11,20 @@ const resend = { key: 'mail.resendApiKey', label: 'Resend API key', category: 'm
 const storage = { key: 'storage.s3SecretKey', label: 'Storage API key', category: 'storage', source: 'instance', set: true, readable: false, canWrite: true, canClear: false, clearReason: 'In use by storage' };
 
 describe('administration credentials', () => {
+  it('opens the write-only field from a matching service link without making a write', async () => {
+    try {
+      history.replaceState(null, '', '/admin/credentials/voice?edit=voice.cloudflare.appSecret');
+      const call = vi.spyOn(api, 'request').mockResolvedValue({
+        credentials: [{ ...sfu, key: 'voice.cloudflare.appSecret', label: 'Cloudflare application secret',
+          source: 'none', set: false, readable: null, canWrite: true }],
+      });
+      render(<AdminCredentials item="voice" />);
+      expect(await screen.findByRole('dialog', { name: 'Add Cloudflare application secret?' })).toBeTruthy();
+      expect((screen.getByLabelText('New credential') as HTMLInputElement).type).toBe('password');
+      expect(call.mock.calls.map(([method]) => method)).toEqual(['GET']);
+    } finally { history.replaceState(null, '', '/'); }
+  });
+
   it('shows metadata only, leaves host-managed values read-only, respects clear restrictions and resolves category deep links', async () => {
     const call = vi.spyOn(api, 'request').mockResolvedValue({ credentials: [smtp, sfu, resend, { ...storage, value: 'SHOULD NOT RENDER' }] });
     const view = render(<AdminCredentials />);

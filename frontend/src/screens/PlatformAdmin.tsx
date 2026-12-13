@@ -213,8 +213,7 @@ function AdminBody({ identity, section, item, lists }: { identity: PlatformIdent
   if (section === 'settings') return <AdminConfiguration credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
   if (section === 'database') return <DatabaseView />;
   if (section === 'mail') return <AdminMailSettings />;
-  if (section === 'voice') return <>{identity.capabilities?.serviceCredentials
-    ? <div className="ta-ops-actions"><PageLink to="/admin/credentials/voice">Manage voice credentials</PageLink></div> : null}<AdminVoiceSettings /></>;
+  if (section === 'voice') return <AdminVoiceSettings credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
   if (section === 'approvals') return <Approvals />;
   return <PlatformRoles identity={identity} />;
 }
