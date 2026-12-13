@@ -16,9 +16,26 @@ describe('account access', () => {
   it('keeps the active form named independently of the decorative Ember scene', () => {
     const view = render(<AccountAccess mode="forgot" />);
     const scene = view.getByRole('complementary', { name: 'About Trycord' });
-    expect(scene.querySelector('.tc-auth-orbit')?.getAttribute('aria-hidden')).toBe('true');
-    expect(scene.querySelector('button, a, input, [tabindex]')).toBeNull();
+    const orbit = scene.querySelector('.tc-auth-orbit');
+    expect(orbit?.getAttribute('aria-hidden')).toBe('true');
+    expect(orbit?.querySelector('button, a, input, [tabindex]')).toBeNull();
     expect(view.getByRole('region', { name: /password/i }).contains(view.getByLabelText('Email'))).toBe(true);
+  });
+
+  it('can pause and resume the orbit without submitting the form', () => {
+    const view = render(<AccountAccess mode="forgot" />);
+    const scene = view.getByRole('complementary', { name: 'About Trycord' });
+    const orbit = scene.querySelector('.tc-auth-orbit');
+    const toggle = scene.querySelector('button');
+    expect(toggle?.getAttribute('type')).toBe('button');
+    expect(toggle?.textContent?.trim()).toBe('Pause animation');
+    expect(orbit?.getAttribute('data-paused')).toBe('false');
+    fireEvent.click(toggle!);
+    expect(toggle?.textContent?.trim()).toBe('Resume animation');
+    expect(orbit?.getAttribute('data-paused')).toBe('true');
+    fireEvent.click(toggle!);
+    expect(orbit?.getAttribute('data-paused')).toBe('false');
+    expect(backend.request).not.toHaveBeenCalled();
   });
 
   it('does not send signup until the current legal versions are accepted', async () => {
