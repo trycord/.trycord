@@ -9,6 +9,7 @@
   position: sticky;
   top: 0;
   align-self: start;
+  min-height: 100dvh;
   max-height: 100dvh;
   overflow-y: auto;
   min-width: 0;
@@ -92,7 +93,7 @@
 }
 @media (max-width: 720px) {
   .tc-server-settings { display: block; }
-  .tc-settings-sidebar { position: static; max-height: none; padding: 12px 14px; border-inline-end: 0; border-bottom: 1px solid var(--edge); }
+  .tc-settings-sidebar { position: static; min-height: 0; max-height: none; padding: 12px 14px; border-inline-end: 0; border-bottom: 1px solid var(--edge); }
   .tc-settings-sidebar-title { margin: 10px; }
   .tc-settings-desktop-navigation { display: none; }
   .tc-settings-mobile-navigation { display: block; border: 1px solid var(--edge); border-radius: 8px; }
