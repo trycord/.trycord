@@ -154,13 +154,14 @@ button { cursor: pointer; }
 /* --- header --------------------------------------------------------------- */
 
 .site-header {
+  --masthead-height: 72px;
   position: sticky; top: 0; z-index: 50;
   background: color-mix(in srgb, var(--color-background) 88%, transparent);
   border-bottom: 1px solid var(--color-border-subtle);
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
-.site-header .wrap { min-height: 72px; display: flex; align-items: center; gap: 20px; }
+.site-header .wrap { min-height: var(--masthead-height); display: flex; align-items: center; gap: 20px; }
 .brand {
   display: inline-flex; align-items: center; gap: 10px; flex: none;
   color: var(--color-text-primary); font-weight: 850; font-size: 1.16rem;
@@ -181,14 +182,14 @@ button { cursor: pointer; }
   background: var(--color-surface-hover); color: var(--color-text-primary);
 }
 .nav-menu {
-  display: none; position: absolute; top: calc(100% + 10px); left: 0;
-  min-width: 280px; padding: 9px;
+  display: none; position: absolute; top: 100%; left: var(--nav-shift, 0px);
+  min-width: min(280px, calc(100vw - 24px)); padding: 9px;
   background: var(--color-surface-elevated); border: 1px solid var(--color-border);
   border-radius: 15px; box-shadow: 0 24px 60px -20px var(--color-overlay-scrim);
   z-index: 60;
 }
 .nav-group:has([aria-expanded="true"]) .nav-menu { display: grid; gap: 2px; }
-.nav-menu--wide { width: min(560px, 82vw); }
+.nav-menu--wide { width: min(560px, calc(100vw - 24px)); }
 .nav-menu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
 .nav-menu a {
   display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px;
@@ -204,12 +205,14 @@ button { cursor: pointer; }
   border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); }
 .site-header-actions, .masthead-actions, .header-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .masthead-actions .btn { white-space: nowrap; }
-.theme-toggle, .icon {
+.theme-toggle {
   width: 34px; height: 34px; display: grid; place-items: center; flex: none;
   border: 1px solid var(--color-border); border-radius: 10px;
   background: var(--color-surface); color: var(--color-text-secondary);
 }
-.icon-sun { display: none; }
+.nav-trigger .chevron { width: 14px; height: 14px; }
+.menu-toggle .icon, .theme-toggle .icon { width: 18px; height: 18px; }
+.theme-toggle[hidden], .icon-sun { display: none; }
 [data-theme="light"] .icon-sun { display: grid; }
 [data-theme="light"] .icon-moon { display: none; }
 .nav-mobile-actions { display: none; }
@@ -528,12 +531,16 @@ button { cursor: pointer; }
   .login-brand { display: none; }
   .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .site-nav {
-    display: none; position: absolute; top: 72px; left: 0; right: 0;
+    display: none; position: absolute; top: 100%; left: 0; right: 0;
+    max-height: calc(100vh - var(--masthead-height));
+    max-height: calc(100dvh - var(--masthead-height));
+    overflow: auto; overscroll-behavior: contain;
     padding: 16px 20px 24px; background: var(--color-surface);
     border-bottom: 1px solid var(--color-border); margin: 0;
   }
   .site-header[data-menu-open="true"] .site-nav { display: grid; gap: 8px; }
-  .menu-toggle { display: grid; }
+  .menu-toggle { display: grid; margin-inline-start: auto; }
+  .nav-trigger { min-height: 44px; }
   .text-link, .copy-button, .login-password-toggle { min-height: 40px; }
   .copy-button { display: inline-flex; align-items: center; padding: 0 12px; }
   .nav-group:has([aria-expanded="true"]) .nav-menu {
@@ -542,7 +549,9 @@ button { cursor: pointer; }
   }
   .nav-menu-grid { grid-template-columns: minmax(0, 1fr); }
   .nav-mobile-actions { display: flex; flex-wrap: wrap; }
-  .masthead-actions { display: none; }
+  .masthead-actions > a { display: none; }
+  .masthead-actions .theme-toggle { width: 44px; height: 44px; }
+  .site-header .masthead { gap: 8px; }
   .device--phone { width: min(300px, 100%); }
 }
 @media (max-width: 640px) {

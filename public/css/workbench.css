@@ -23,7 +23,7 @@
   --glass-sheen: #ffffffa3;
   --glass-shadow: #3a202c26;
 }
-.workbench-page .site-header { background: var(--color-background); }
+.workbench-page .site-header { --masthead-height: 60px; background: var(--color-background); }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .workbench-page .site-header {
     background: color-mix(in srgb, var(--color-background) 77%, transparent);
@@ -31,11 +31,7 @@
     backdrop-filter: blur(16px);
   }
 }
-.workbench-page .site-header .wrap { min-height: 60px; }
 .workbench-page .masthead-actions .btn { border-radius: 999px; }
-.workbench-page .site-nav .nav-trigger .chevron {
-  width: 14px; height: 14px; padding: 0; border: 0; border-radius: 0; background: transparent;
-}
 /* The landing shares the same background as the public docs and portal. */
 .ember-workbench { background: transparent; }
 .workbench-lead { text-align: center; padding: clamp(42px, 7vw, 101px) 0 clamp(32px, 5vw, 60px); }
