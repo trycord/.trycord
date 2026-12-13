@@ -11,8 +11,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { runInNewContext } = require('node:vm');
 
-const { PUBLIC_DIR, read, functionBody } = require('./helpers');
+const { PUBLIC_DIR, read, functionBody, htmlFiles } = require('./helpers');
 
 const SITE = path.join(PUBLIC_DIR, 'js', 'site.js');
 const CSS = path.join(PUBLIC_DIR, 'css', 'site.css');
@@ -104,4 +105,34 @@ test('the brand palette is the one the project uses', () => {
   const site = read(CSS);
   assert.match(site, /@font-face[\s\S]{0,120}Manrope/, 'the brand face is not loaded');
   assert.match(site, /@font-face[\s\S]{0,120}JetBrains Mono/, 'the brand mono face is not loaded');
+});
+
+test('the homepage headline has a readable fallback and changes without repeating the tab’s last headline', () => {
+  const pattern = /<h1 id="ember-title" data-rotating-headline>([^<]+)<\/h1>/;
+  const pages = htmlFiles().filter(file => pattern.test(read(file)));
+  assert.deepEqual(pages.map(file => path.basename(file)), ['home.html']);
+  const fallback = pattern.exec(read(pages[0]))[1];
+  assert.equal(fallback, 'A community you can host.');
+
+  let saved = null;
+  let accesses = 0;
+  const sessionStorage = {
+    getItem() { accesses++; return saved; },
+    setItem(key, value) { saved = value; },
+  };
+  const rotation = functionBody(read(SITE), 'rotateHomeHeadline');
+  const reload = (headline, storage) => {
+    runInNewContext('(function () {' + rotation + '})()', {
+      document: { querySelector: () => headline },
+      window: { get sessionStorage() { if (!storage) throw new Error('Storage disabled'); return storage; } },
+      Math: { random: () => 0, floor: Math.floor },
+    });
+    return headline && headline.textContent;
+  };
+  assert.equal(reload(null, sessionStorage), null);
+  assert.equal(accesses, 0);
+  assert.equal(reload({ textContent: fallback }, sessionStorage), fallback);
+  assert.equal(reload({ textContent: fallback }, sessionStorage), 'Your community. Your server.');
+  assert.equal(reload({ textContent: fallback }, sessionStorage), fallback);
+  assert.equal(reload({ textContent: fallback }, null), fallback);
 });

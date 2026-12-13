@@ -3,6 +3,27 @@
 (function () {
   'use strict';
 
+  function rotateHomeHeadline() {
+    var headline = document.querySelector('[data-rotating-headline]');
+    if (!headline) return;
+
+    var lines = [
+      headline.textContent,
+      'Your community. Your server.',
+      'A server for your people.',
+      'Make it your own server.',
+    ];
+    var key = 'trycord.homeHeadline';
+    var previous;
+    try { previous = window.sessionStorage.getItem(key); } catch (_) {}
+    var options = lines.filter(function (line) { return line !== previous; });
+    var next = options[Math.floor(Math.random() * options.length)];
+    headline.textContent = next;
+    try { window.sessionStorage.setItem(key, next); } catch (_) {}
+  }
+
+  rotateHomeHeadline();
+
   var groups = Array.prototype.slice.call(document.querySelectorAll('[data-nav-group]'));
   var menuToggle = document.querySelector('[data-menu-toggle]');
   var header = document.querySelector('.site-header');
