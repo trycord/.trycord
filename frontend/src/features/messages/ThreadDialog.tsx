@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DmMessage, MessageThread } from '../../platform/api';
 import { encrypted, mediaUrl } from '../../platform/legacy';
 import { EmberNotice, type EmberNoticeData } from '../../ui/EmberNotice';
@@ -12,7 +12,7 @@ import { messageRow } from './rows';
 import { MessageComposer, previewPreference } from './Composer';
 
 export function ThreadDialog({
-  scopeId, messageId, meId, history, channelBackfill, liveVersion, load, post, onPosted, onClose, docked, parentLabel, focusRequest, reportScope,
+  scopeId, messageId, meId, history, channelBackfill, liveVersion, load, post, onPosted, onClose, docked, parentLabel, focusRequest, reportScope, jumpTarget,
 }: {
   scopeId: string;
   messageId: string;
@@ -21,6 +21,7 @@ export function ThreadDialog({
   docked?: boolean;
   parentLabel?: string;
   focusRequest?: number;
+  jumpTarget?: string | null;
   reportScope?: MessageReportScope;
   history?: DmMessage[] | null;
   channelBackfill?: boolean;
@@ -29,6 +30,8 @@ export function ThreadDialog({
   onPosted: (reply: DmMessage) => void;
   onClose: () => void;
 }) {
+  const flowRef = useRef<HTMLDivElement>(null);
+  const jumped = useRef<string | null>(null);
   const [thread, setThread] = useState<MessageThread | null>(null);
   const [draft, setDraft] = useState('');
   const [skipPreview, setSkipPreview] = useState(false);
@@ -47,6 +50,20 @@ export function ThreadDialog({
     });
     return () => { current = false; };
   }, [scopeId, messageId, liveVersion, load]);
+
+  useEffect(() => {
+    if (!thread || !jumpTarget || jumped.current === jumpTarget) return;
+    const target = Array.from(flowRef.current?.querySelectorAll<HTMLElement>('[data-chat-message]') || [])
+      .find(node => node.dataset.chatMessage === jumpTarget);
+    if (!target) return;
+    const frame = requestAnimationFrame(() => {
+      if (!target.isConnected) return;
+      jumped.current = jumpTarget;
+      target.scrollIntoView({ block: 'center' });
+      target.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [thread, jumpTarget]);
 
   async function reply() {
     const content = draft.trim();
@@ -91,7 +108,7 @@ export function ThreadDialog({
   const summary = thread ? count + (count === 1 ? ' reply' : ' replies') : 'Reading thread';
   const actions = { resolveMedia: mediaUrl, reportScope };
   const flow = (
-    <div className="tb-thread-flow">
+    <div className="tb-thread-flow" ref={flowRef}>
       {error ? <EmberNotice title="Thread unavailable" tone="warning">{error}</EmberNotice> : null}
       {!thread && !error ? <p role="status" className="tb-muted">Reading the thread…</p> : null}
       {threadRows[0] ? <>
@@ -111,7 +128,8 @@ export function ThreadDialog({
     ? <MessageComposer label="Reply in thread" value={draft} busy={sending} onChange={setDraft}
         notice={writeIssue} onDismissNotice={() => setWriteIssue(null)}
         onSend={() => void reply()} skipPreview={skipPreview} onSkipPreview={setSkipPreview}
-        channelBackfill={channelBackfill} focusRequest={focusRequest} />
+        channelBackfill={channelBackfill} focusRequest={focusRequest}
+        mentionServerId={reportScope?.targetType === 'message' ? reportScope.serverId : undefined} mentionViewerId={meId} />
     : <p className="tb-thread-note tb-muted">You cannot reply in this channel.</p>) : null;
 
   if (docked) return (

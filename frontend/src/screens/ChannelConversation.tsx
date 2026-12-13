@@ -104,12 +104,18 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   const [pinsOpen, setPinsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
-  const [thread, setThread] = useState<string | null>(null);
+  const [jumpMessage] = useState(() => {
+    const id = new URLSearchParams(location.search).get('message');
+    return id && /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : null;
+  });
+  const [thread, setThread] = useState<string | null>(jumpMessage);
+  const [jumpTarget, setJumpTarget] = useState<string | null>(jumpMessage);
   const [replyFocus, setReplyFocus] = useState(0);
   const { host: conversation, fits: canDockThread } = useThreadDock();
   const threadDocked = !!thread && canDockThread;
-  const closeThread = useCallback(() => { setThread(null); setReplyFocus(0); }, []);
+  const closeThread = useCallback(() => { setThread(null); setJumpTarget(null); setReplyFocus(0); }, []);
   function openThread(entry: DmMessage, reply?: boolean) {
+    setJumpTarget(null);
     setThread(entry.threadRootId || entry.id);
     setReplyFocus((value) => reply ? value + 1 : 0);
   }
@@ -394,6 +400,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
             serverId={serverId}
             channelId={channelId}
             canDisconnect={can('MOVE_MEMBERS')}
+            canStream={can('STREAM')}
             channelName={channel?.name || 'voice'}
             meId={sessionState.user?.id}
           />
@@ -445,7 +452,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       {isVoice ? null : !canPost ? <p className="tb-composer tb-muted" role="status">
         {permissionError || (permissions ? 'You can read messages here, but you cannot post.' : 'Checking channel permissions…')}
       </p> : <MessageComposer label={isForum ? 'Start a topic in ' + title : 'Message ' + title} value={editing?.content ?? draft} busy={sending} editing={!!editing} onEditLatest={editLatest}
-        skipPreview={skipPreview} onSkipPreview={setSkipPreview} channelBackfill
+        skipPreview={skipPreview} onSkipPreview={setSkipPreview} channelBackfill mentionServerId={serverId} mentionViewerId={sessionState.user?.id}
         notice={writeIssue} onDismissNotice={() => setWriteIssue(null)}
         onSend={() => void send()} onFile={(file) => void sendFile(file)}
         onCancel={() => { setEditing(null); setWriteIssue(null); }}
@@ -460,7 +467,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         onPosted={(row) => {
           setMessages((previous) => receiveMessage(previous, row));
           if (isForum) setForumRevision(current => current + 1);
-        }} onClose={closeThread} docked={threadDocked} parentLabel={title} focusRequest={replyFocus} /> : null}
+        }} onClose={closeThread} docked={threadDocked} parentLabel={title} focusRequest={replyFocus} jumpTarget={jumpTarget} /> : null}
 
       <Dialog open={!!deleting} title="Delete message" description="This removes the message for everyone in the channel."
         onClose={() => setDeleting(null)} actions={<>

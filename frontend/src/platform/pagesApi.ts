@@ -43,7 +43,7 @@ export interface NotificationRow {
   createdAt?: string;
   readAt?: string | null;
   referenceId?: string;
-  context?: { serverId?: string; channelId?: string; conversationId?: string };
+  context?: { serverId?: string; channelId?: string; conversationId?: string; messageId?: string };
 }
 export interface InviteRow { id: string; code: string; uses?: number; maxUses?: number; max_uses?: number; revoked?: boolean; expiresAt?: string; expires_at?: string }
 export interface RoleRow { id: string; name: string; color?: string | null; position?: number; permissions?: string[]; is_default?: boolean | number; heldByCaller?: boolean }
@@ -67,9 +67,9 @@ export const PagesApi = {
   joinPublic: (serverId: string) => request('POST', '/api/discover/servers/' + id(serverId) + '/join'),
   createCommunity: (body: { name: string; description: string; isPublic?: boolean; isDiscoverable?: boolean }) =>
     request<{ serverId: string; channelId?: string }>('POST', '/api/servers', { body }),
-  notifications: (signal?: AbortSignal, before = '') =>
-    request<{ items: NotificationRow[]; unreadCount: number; nextCursor?: string | null }>('GET',
-      '/api/notifications' + query({ limit: '30', ...(before ? { before } : {}) }), { signal }),
+  notifications: (signal?: AbortSignal, before = '', category?: 'mention') =>
+    request<{ items: NotificationRow[]; unreadCount: number; unreadByCategory?: Record<string, number>; nextCursor?: string | null }>('GET',
+      '/api/notifications' + query({ limit: '30', ...(before ? { before } : {}), ...(category ? { category } : {}) }), { signal }),
   markRead: (notification: string) => request('POST', '/api/notifications/' + id(notification) + '/read'),
   markAllRead: () => request('POST', '/api/notifications/read-all'),
   profile: (userId: string, signal?: AbortSignal) => request<ProfileRow>('GET', '/api/users/' + id(userId), { signal }),
@@ -120,7 +120,10 @@ export function communityRoute(serverId: string, channelId?: string) {
 
 export function notificationRoute(row: NotificationRow) {
   const ctx = row.context;
-  if (ctx?.serverId && ctx.channelId) return communityRoute(ctx.serverId, ctx.channelId);
+  if (ctx?.serverId && ctx.channelId) {
+    const room = communityRoute(ctx.serverId, ctx.channelId);
+    return ctx.messageId && (row.type === 'mention' || row.type === 'reply') ? room + '?message=' + id(ctx.messageId) : room;
+  }
   if (ctx?.conversationId) return '/dms/' + id(ctx.conversationId);
   if (row.type === 'dm' && row.referenceId) return '/dms/' + id(row.referenceId);
   if (row.type === 'community_invite' && row.referenceId) return '/invite/' + id(row.referenceId);

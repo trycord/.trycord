@@ -120,6 +120,7 @@ export interface VoiceDevice {
 export interface VoiceSeat {
   channel: { id: string; name?: string; serverId?: string } | null;
   joined: boolean;
+  provider?: string | null;
   muted: boolean;
   deafened: boolean;
   listenOnly?: boolean;
@@ -132,6 +133,7 @@ export interface VoiceSeat {
   outputDeviceId: string;
   canChooseOutput: boolean;
   sharing: boolean;
+  shareStream?: MediaStream | null;
   sharedScreens: Record<string, MediaStream>;
 }
 
@@ -146,9 +148,11 @@ export interface VoiceSurface {
   refreshDevices(): Promise<VoiceSeat>;
   setInputDevice(deviceId: string): Promise<VoiceSeat>;
   setOutputDevice(deviceId: string): Promise<VoiceSeat>;
+  canShareScreen(): boolean;
+  startScreenShare(): Promise<VoiceSeat>;
   stopScreenShare(): Promise<VoiceSeat>;
   setLocalUserId(id: string): void;
-  capabilities(force?: boolean): Promise<{ enabled?: boolean }>;
+  capabilities(force?: boolean): Promise<{ enabled?: boolean; screenSharing?: boolean } | null>;
 }
 
 export const voiceSession = voiceModule as unknown as VoiceSurface;

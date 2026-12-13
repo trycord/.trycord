@@ -77,6 +77,19 @@ describe('ported page states', () => {
     expect((await screen.findByRole('link', { name: 'Release notes' })).getAttribute('href')).toBe('/server/s1/workspace/document/doc-1');
   });
 
+  it('filters mentions on the server and links to the original message', async () => {
+    calls.notifications.mockResolvedValue({ items: [{
+      id: 'notice-1', type: 'mention', detail: 'Mentioned you',
+      context: { serverId: 's1', channelId: 'c1', messageId: 'msg-1' },
+    }], unreadCount: 9, unreadByCategory: { mention: 1 } });
+    render(<Inbox />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mentions & replies' }));
+    expect((await screen.findByRole('link', { name: 'Open message' })).getAttribute('href'))
+      .toBe('/server/s1/channel/c1?message=msg-1');
+    expect(calls.notifications).toHaveBeenLastCalledWith(expect.any(AbortSignal), '', 'mention');
+    expect(screen.queryByRole('button', { name: 'Mark all read' })).toBeNull();
+  });
+
   it('marks a notification read only after the actual route succeeds', async () => {
     calls.notifications.mockResolvedValue({ items: [{ id: 'notification', type: 'reply', detail: 'A new reply' }], unreadCount: 1 });
     calls.markRead.mockRejectedValueOnce(new Error('Network failed')).mockResolvedValueOnce({ read: true });

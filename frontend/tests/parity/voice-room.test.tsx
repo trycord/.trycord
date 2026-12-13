@@ -5,7 +5,7 @@ import type { VoiceSeat } from '../../src/platform/legacy';
 
 const calls = vi.hoisted(() => ({
   voiceParticipants: vi.fn(), disconnectVoiceParticipant: vi.fn(), current: vi.fn(), subscribe: vi.fn(),
-  setMuted: vi.fn(), setDeafened: vi.fn(),
+  setMuted: vi.fn(), setDeafened: vi.fn(), capabilities: vi.fn(), canShareScreen: vi.fn(), startScreenShare: vi.fn(),
 }));
 vi.mock('../../src/platform/api', () => ({ Api: calls }));
 vi.mock('../../src/platform/legacy', () => ({ voiceSession: calls, voiceStates: { connected: 'Connected' }, createIcon: () => document.createElementNS('http://www.w3.org/2000/svg', 'svg') }));
@@ -25,7 +25,7 @@ function openRoom() {
   return render(<VoiceRoom serverId="community" channelId="testing-room" channelName="Studio" meId="me" canDisconnect />);
 }
 
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.resetAllMocks(); });
 
 describe('Voice room controls and roster', () => {
   it('shows local mute/deafen immediately and keeps toggle labels stable', async () => {
@@ -41,6 +41,39 @@ describe('Voice room controls and roster', () => {
     fireEvent.click(roomAudio);
     expect(calls.setMuted).toHaveBeenCalledWith(false);
     expect(calls.setDeafened).toHaveBeenCalledWith(false);
+  });
+
+  it('uses the call gallery for real supplied screens and focuses a selected screen', async () => {
+    const track = Object.assign(new EventTarget(), { readyState: 'live', muted: false });
+    vi.stubGlobal('MediaStream', class { constructor(readonly tracks: MediaStreamTrack[]) {} });
+    const stream = { getVideoTracks: () => [track] } as unknown as MediaStream;
+    calls.current.mockReturnValue({ ...seat, sharedScreens: { guest: stream }, sharing: true, shareStream: stream });
+    calls.subscribe.mockReturnValue(() => {});
+    calls.voiceParticipants.mockResolvedValue([me, guest]);
+    render(<VoiceRoom serverId="community" channelId="testing-room" channelName="Studio" meId="me" />);
+    await screen.findByText('Screen shared by Mara');
+    expect(screen.getAllByText('Live')).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Focus screen' })[0]!);
+    expect(screen.getAllByText('Live')).toHaveLength(1);
+    expect(screen.getByRole('list', { name: 'Voice participants' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to gallery' }));
+    expect(screen.getAllByText('Live')).toHaveLength(2);
+  });
+
+  it('offers capture only for an authorized mesh seat with sharing enabled', async () => {
+    calls.current.mockReturnValue({ ...seat, provider: 'mesh' });
+    calls.subscribe.mockReturnValue(() => {});
+    calls.voiceParticipants.mockResolvedValue([me]);
+    calls.capabilities.mockResolvedValue({ screenSharing: true });
+    calls.canShareScreen.mockReturnValue(true);
+    calls.startScreenShare.mockResolvedValue(seat);
+    const props = { serverId: 'community', channelId: 'testing-room', channelName: 'Studio', meId: 'me' };
+    const view = render(<VoiceRoom {...props} canStream />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Share screen' }));
+    expect(calls.startScreenShare).toHaveBeenCalledOnce();
+    calls.current.mockReturnValue({ ...seat, provider: 'cloudflare' });
+    view.rerender(<VoiceRoom {...props} canStream />);
+    expect(screen.queryByRole('button', { name: 'Share screen' })).toBeNull();
   });
 
   it('can retry a failed roster read without saying nobody is present', async () => {

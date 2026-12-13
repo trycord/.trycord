@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { CommunityEmojiPicker, useCommunityEmojis } from '../community/CommunityEmoji';
 import { EmberNotice, type EmberNoticeData } from '../../ui/EmberNotice';
 import { Button } from '../../ui/primitives';
 import { Icon } from '../../ui/Icon';
+import { insertMention, mentionAt, useMentionChoices, type MentionChoice } from './mentionCompletion';
+import './mention-completion.css';
 import { hasPreviewLink, PreviewOption } from './Embeds';
 
 // The adapter already removes plaintext for encrypted messages. Enrich only
@@ -13,7 +15,7 @@ export function previewPreference(body: unknown, skip: boolean): unknown {
 }
 
 export function MessageComposer({
-  label, value, onChange, onSend, onFile, busy, editing, onCancel, skipPreview, onSkipPreview, channelBackfill, before, focusRequest, onEditLatest, notice, onDismissNotice,
+  label, value, onChange, onSend, onFile, busy, editing, onCancel, skipPreview, onSkipPreview, channelBackfill, before, focusRequest, onEditLatest, notice, onDismissNotice, mentionServerId, mentionViewerId,
 }: {
   label: string;
   value: string;
@@ -31,12 +33,32 @@ export function MessageComposer({
   onEditLatest?: () => void;
   notice?: EmberNoticeData | null;
   onDismissNotice?: () => void;
+  mentionServerId?: string;
+  mentionViewerId?: string;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const emojis = useCommunityEmojis();
   const [picker, setPicker] = useState(false);
   const caret = useRef<[number, number] | null>(null);
+  const listId = useId();
+  const [selection, setSelection] = useState<[number, number] | null>(null);
+  const [active, setActive] = useState(0);
+  const mention = selection && !busy && !picker && mentionServerId
+    ? mentionAt(value, selection[0], selection[1]) : null;
+  const choices = useMentionChoices(mentionServerId, mention?.text, mentionViewerId);
+  const activeOption = Math.min(active, Math.max(0, choices.length - 1));
+  function syncSelection(target: HTMLTextAreaElement) {
+    setSelection([target.selectionStart, target.selectionEnd]);
+    setActive(0);
+  }
+  function chooseMention(choice: MentionChoice) {
+    if (!mention) return;
+    const replaced = insertMention(value, mention, choice.username);
+    setSelection(null);
+    onChange(replaced.value);
+    requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(replaced.caret, replaced.caret); });
+  }
 
   useEffect(() => { if (editing || focusRequest) input.current?.focus(); }, [editing, focusRequest]);
   const placeholder = editing ? 'Edit message' : label;
@@ -60,6 +82,12 @@ export function MessageComposer({
           <PreviewOption checked={!!skipPreview} disabled={busy} onChange={onSkipPreview} />
           {skipPreview && channelBackfill ? <span className="tb-muted">The community server may generate one later.</span> : null}
         </div> : null}
+      {choices.length > 0 ? <ul role="listbox" aria-label="People to mention" id={listId} className="tb-composer-mentions">
+        {choices.map((choice, index) => <li key={choice.id} role="option" aria-selected={index === activeOption}
+          id={listId + '-' + index} onMouseDown={event => event.preventDefault()} onClick={() => chooseMention(choice)}>
+          <span>{choice.display}</span><small>@{choice.username}</small>
+        </li>)}
+      </ul> : null}
       <div className="tb-composer">
         {onFile && !editing ? <>
           <input ref={files} type="file" hidden onChange={(event) => {
@@ -71,8 +99,32 @@ export function MessageComposer({
             aria-label="Attach a file" title="Attach a file"><Icon name="plus" size={16} /></Button>
         </> : null}
         <textarea ref={input} className="tb-composer-input" rows={reply ? 2 : 1}
-          value={value} onChange={(event) => onChange(event.target.value)}
+          value={value} onChange={(event) => { syncSelection(event.currentTarget); onChange(event.target.value); }}
+          onSelect={event => syncSelection(event.currentTarget)} onBlur={() => setSelection(null)}
+          aria-controls={choices.length ? listId : undefined}
+          aria-activedescendant={choices.length ? listId + '-' + activeOption : undefined}
           onKeyDown={(event) => {
+            if (choices.length && !event.nativeEvent.isComposing && event.keyCode !== 229
+                && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                const direction = event.key === 'ArrowDown' ? 1 : -1;
+                setActive((activeOption + direction + choices.length) % choices.length);
+                return;
+              }
+              if (event.key === 'Enter' || event.key === 'Tab') {
+                event.preventDefault();
+                const choice = choices[activeOption];
+                if (choice) chooseMention(choice);
+                return;
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                setSelection(null);
+                return;
+              }
+            }
             if (event.key === 'Escape' && editing && !busy) { event.preventDefault(); onCancel?.(); }
             if (event.key === 'ArrowUp' && !value && !editing && !busy && onEditLatest &&
               !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing) {

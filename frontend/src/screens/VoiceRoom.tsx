@@ -3,10 +3,10 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 
 import { Api, type VoiceParticipant } from '../platform/api';
-import { voiceSession, voiceStates, type VoiceSeat } from '../platform/legacy';
+import { mediaUrl, voiceSession, voiceStates, type VoiceSeat } from '../platform/legacy';
 import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
-import { VoiceDevices, VoiceScreens } from './VoiceMedia';
+import { VoiceDevices, SharedScreen } from './VoiceMedia';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
@@ -34,12 +34,31 @@ function participantStatus(person: VoiceParticipant, seat: VoiceSeat | null, meI
   return mic + ((ownSeat ? ownSeat.deafened : person.deafened) ? ' · Audio off' : '');
 }
 
-export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnect = false }: {
+function VoiceAvatar({ person }: { person: VoiceParticipant }) {
+  const path = person.avatarUrl;
+  const [avatar, setAvatar] = useState<{ path: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!path) return;
+    let active = true;
+    void mediaUrl(path).then(url => {
+      if (active && url) setAvatar({ path, url });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [path]);
+  return <span className="tb-call-person-avatar" aria-hidden="true">
+    {avatar && path === avatar.path
+      ? <img src={avatar.url} alt="" width="58" height="58" loading="lazy" onError={() => setAvatar(null)} />
+      : Array.from(personName(person))[0]?.toUpperCase()}
+  </span>;
+}
+
+export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnect = false, canStream = false }: {
   serverId: string;
   channelId: string;
   channelName: string;
   meId?: string;
   canDisconnect?: boolean;
+  canStream?: boolean;
 }) {
   const seat = useSeat();
   const [people, setPeople] = useState<VoiceParticipant[] | null>(null);
@@ -55,6 +74,28 @@ export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnec
 
   const inRoom = seat.joined && String(seat.channel?.id || '') === String(channelId);
   const inAnotherRoom = seat.joined && !inRoom;
+  const [shareEnabled, setShareEnabled] = useState(false);
+  useEffect(() => {
+    if (!inRoom || !canStream || seat.provider !== 'mesh') {
+      setShareEnabled(false);
+      return;
+    }
+    let current = true;
+    void voiceSession.capabilities().then(flags => {
+      if (current) setShareEnabled(flags?.screenSharing === true && voiceSession.canShareScreen());
+    }).catch(() => { if (current) setShareEnabled(false); });
+    return () => { current = false; };
+  }, [inRoom, canStream, seat.provider, channelId]);
+
+  const screens = inRoom ? Object.entries(seat.sharedScreens).flatMap(([ownerId, stream]) => {
+    const owner = people?.find(person => String(person.userId) === ownerId);
+    const peer = seat.participants.find(person => String(person.userId) === ownerId);
+    const name = (owner ? personName(owner) : (peer?.displayName || peer?.username)) || '';
+    return [{ id: 'peer:' + ownerId, stream, label: name ? 'Screen shared by ' + name : 'Shared screen' }];
+  }) : [];
+  if (inRoom && seat.sharing && seat.shareStream) screens.unshift({ id: 'local', stream: seat.shareStream, label: 'Your screen' });
+  const [focusedScreen, setFocusedScreen] = useState<string | null>(null);
+  const expanded = screens.find(screen => screen.id === focusedScreen);
 
   useEffect(() => {
     let live = true;
@@ -145,7 +186,8 @@ export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnec
               <Button tone="quiet" disabled={busy} aria-pressed={seat.deafened} onClick={() => voiceSession.setDeafened(!seat.deafened)}>
                 Turn off room audio
               </Button>
-              {seat.sharing ? <Button tone="quiet" disabled={mediaPending} onClick={() => void runMedia(() => voiceSession.stopScreenShare())}>Stop sharing</Button> : null}
+              {seat.sharing ? <Button tone="quiet" disabled={mediaPending} onClick={() => void runMedia(() => voiceSession.stopScreenShare())}>Stop sharing</Button>
+                : shareEnabled ? <Button tone="quiet" disabled={mediaPending} onClick={() => void runMedia(() => voiceSession.startScreenShare())}>Share screen</Button> : null}
               <Button tone="danger" disabled={busy} onClick={() => void leave()}>
                 {busy ? 'Leaving…' : 'Leave'}
               </Button>
@@ -159,7 +201,16 @@ export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnec
           )}
         </div>
       </Card>
-      <Card title="In this room">
+      <Card title="Call stage">
+        {screens.length ? <ul role="list" aria-label="Shared screens" className={'tb-call-screen-grid' + (expanded ? ' has-focus' : '')}>
+          {(expanded ? [expanded] : screens).map(screen => <li key={screen.id} className="tb-call-screen-tile">
+            <SharedScreen stream={screen.stream} label={screen.label} badge />
+            <Button tone="quiet" className="tb-call-focus" aria-pressed={expanded?.id === screen.id}
+              onClick={() => setFocusedScreen(expanded ? null : screen.id)}>
+              {expanded ? 'Back to gallery' : 'Focus screen'}
+            </Button>
+          </li>)}
+        </ul> : null}
         {roomError ? <div className="tb-stack">
           <Notice tone="bad">{people !== null ? 'Showing the last available roster. ' : ''}{roomError}</Notice>
           <div><Button tone="quiet" onClick={retryRoster}>Retry room roster</Button></div>
@@ -169,23 +220,21 @@ export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnec
         ) : people.length === 0 && !roomError ? (
           <p className="tb-muted">Nobody is in here right now. Join and they will see you.</p>
         ) : (
-          <ul className="tb-list tb-voice-roster" aria-label="Voice participants">
-            {people.map((person) => (
-              <li key={person.id || person.userId} className="tb-member">
-                {person.avatarUrl
-                  ? <img className="tb-member-face" src={person.avatarUrl} alt="" width="26" height="26" loading="lazy" />
-                  : <span className="tb-member-face tb-member-face--fallback" aria-hidden="true">{personName(person).slice(0, 1).toUpperCase()}</span>}
-                <span className="tb-member-main">
-                  <span className="tb-member-name" title={personName(person)}>{personName(person)}</span>
-                  <span className="tb-member-sub">
-                    {participantStatus(person, inRoom ? seat : null, meId)}
-                  </span>
-                </span>
+          <ul role="list" className={'tb-call-people-grid' + (screens.length ? ' beside-shares' : '')} aria-label="Voice participants">
+            {people.map((person) => {
+              const status = participantStatus(person, inRoom ? seat : null, meId);
+              return <li key={person.id || person.userId} className="tb-call-person-tile"
+                data-speaking={status === 'Speaking'}>
+                <VoiceAvatar person={person} />
+                <div className="tb-call-person-meta">
+                  <strong title={personName(person)}>{personName(person)}</strong>
+                  <span>{status}</span>
+                </div>
                 {canDisconnect && meId && person.userId && person.userId !== meId
                   ? <Button tone="quiet" className="tb-voice-disconnect" aria-label={'Disconnect ' + personName(person)}
                     onClick={() => { setModerationError(null); setTarget(person); }}>Disconnect</Button> : null}
-              </li>
-            ))}
+              </li>;
+            })}
           </ul>
         )}
       </Card>
@@ -202,7 +251,6 @@ export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnec
       </Dialog> : null}
       {inRoom ? <>
         <VoiceDevices seat={seat} run={work => void runMedia(work)} pending={busy || mediaPending} />
-        <VoiceScreens seat={seat} />
       </> : null}
     </div>
   );

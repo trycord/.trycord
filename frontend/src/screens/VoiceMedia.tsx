@@ -45,9 +45,9 @@ export function VoiceDevices({ seat, run, pending }: {
   </Card>;
 }
 
-function SharedScreen({ stream, label }: { stream: MediaStream; label: string }) {
+export function SharedScreen({ stream, label, badge = false }: { stream: MediaStream; label: string; badge?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [unavailable, setUnavailable] = useState(false);
+  const [unavailable, setUnavailable] = useState(true);
   useEffect(() => {
     const node = video.current;
     if (!node) return;
@@ -66,7 +66,7 @@ function SharedScreen({ stream, label }: { stream: MediaStream; label: string })
     };
   }, [stream]);
   return <figure className="tb-voice-screen">
-    <figcaption>{label}</figcaption>
+    <figcaption>{label}{badge && !unavailable ? <span className="tb-call-live">Live</span> : null}</figcaption>
     <video ref={video} className="tb-voice-video" autoPlay playsInline muted controls hidden={unavailable}
       aria-label={label} />
     {unavailable ? <p className="tb-muted">The shared picture is not currently available.</p> : null}

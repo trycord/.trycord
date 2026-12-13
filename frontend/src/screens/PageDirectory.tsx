@@ -216,35 +216,47 @@ export function Search() {
 }
 
 export function Inbox() {
+  const [category, setCategory] = useState<'all' | 'mention'>('all');
+  return <Page group="Workspace" title="Notifications" summary="Replies, mentions, and other updates for your account.">
+    <div className="tp-actions" role="group" aria-label="Notification filter">
+      <Button tone="quiet" aria-pressed={category === 'all'} onClick={() => setCategory('all')}>All notifications</Button>
+      <Button tone="quiet" aria-pressed={category === 'mention'} onClick={() => setCategory('mention')}>Mentions &amp; replies</Button>
+    </div>
+    <InboxItems key={category} mentionsOnly={category === 'mention'} />
+  </Page>;
+}
+
+function InboxItems({ mentionsOnly }: { mentionsOnly: boolean }) {
+  const category = mentionsOnly ? 'mention' as const : undefined;
   const [items, setItems] = useState<NotificationRow[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [unread, setUnread] = useState(0);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const inbox = useRead((signal) => PagesApi.notifications(signal), []);
+  const inbox = useRead(signal => PagesApi.notifications(signal, '', category), [category]);
   useEffect(() => {
     if (!inbox.data) return;
     setItems(inbox.data.items);
-    setUnread(inbox.data.unreadCount);
+    setUnread(mentionsOnly ? (inbox.data.unreadByCategory?.mention ?? 0) : inbox.data.unreadCount);
     setNext(inbox.data.nextCursor || null);
-  }, [inbox.data]);
+  }, [inbox.data, mentionsOnly]);
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setProblem(null);
     try { await action(); } catch (error) { setProblem(readable(error)); }
     finally { setBusy(false); }
   }
-  return <Page group="Workspace" title="Notifications" summary="Replies, mentions, and other updates for your account."
-    actions={<Button tone="quiet" disabled={busy || !unread} onClick={() => void run(async () => {
+  return <>
+    {!mentionsOnly ? <Button tone="quiet" disabled={busy || !unread} onClick={() => void run(async () => {
       await PagesApi.markAllRead();
       const now = new Date().toISOString();
       setItems((previous) => previous.map((entry) => ({ ...entry, readAt: entry.readAt || now })));
       setUnread(0);
-    })}>Mark all read</Button>}>
+    })}>Mark all read</Button> : null}
     {problem ? <Notice tone="bad">{problem}</Notice> : null}
-    <Card title={unread ? unread + ' unread' : 'Inbox'}>
+    <Card title={unread ? unread + ' unread' : mentionsOnly ? 'Mentions and replies' : 'Inbox'}>
       <LoadState error={inbox.error} waiting={inbox.waiting && 'Loading notifications…'} retry={inbox.retry}
-        empty={inbox.data && items.length === 0 ? 'No notifications yet.' : undefined} />
+        empty={inbox.data && items.length === 0 ? (mentionsOnly ? 'No mentions or replies yet.' : 'No notifications yet.') : undefined} />
       {items.length > 0 ? <ul className="tp-result-list">
         {items.map((entry) => {
           const path = notificationRoute(entry);
@@ -254,7 +266,7 @@ export function Inbox() {
               <div className="tp-result-header"><strong>{entry.title || entry.type.replaceAll('_', ' ')}</strong><DateLabel value={entry.createdAt} /></div>
               {entry.detail || entry.actor ? <p className="tp-description">{[entry.actor?.displayName || entry.actor?.username, entry.detail].filter(Boolean).join(" · ")}</p> : null}
               <div className="tp-actions">
-                {path ? <PageLink to={path}>Open</PageLink> : null}
+                {path ? <PageLink to={path}>{entry.context?.serverId && entry.context.messageId && path.includes('?message=') ? 'Open message' : 'Open'}</PageLink> : null}
                 {!entry.readAt ? <Button tone="quiet" disabled={busy} onClick={() => void run(async () => {
                   await PagesApi.markRead(entry.id);
                   setItems((previous) => previous.map((item) => item.id === entry.id
@@ -267,13 +279,13 @@ export function Inbox() {
         })}
       </ul> : null}
       {next ? <Button tone="quiet" disabled={busy} onClick={() => void run(async () => {
-        const response = await PagesApi.notifications(undefined, next);
+        const response = await PagesApi.notifications(undefined, next, category);
         setItems((previous) => previous.concat(response.items.filter((row) => !previous.some((item) => row.id === item.id))));
-        setUnread(response.unreadCount);
+        setUnread(mentionsOnly ? (response.unreadByCategory?.mention ?? 0) : response.unreadCount);
         setNext(response.nextCursor || null);
       })}>Load older</Button> : null}
     </Card>
-  </Page>;
+  </>;
 }
 
 export function PlacesDirectory() {
