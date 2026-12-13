@@ -6,7 +6,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 
 import { backendUrl, chooseHealthyBackend, loadStaticConfig } from '../platform/config';
 import { setSharedBackend } from '../platform/legacy';
-import { matchRoute, navigate, TWO_STEP_ENTRY, TWO_STEP_SETTINGS, usePathname } from '../platform/router';
+import { ADMIN_COMPAT_ROUTES, matchRoute, navigate, resolveAdminSection, TWO_STEP_ENTRY, TWO_STEP_SETTINGS, usePathname } from '../platform/router';
 import { bootSession, session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { WORKSPACE_ROUTES, type WorkspacePattern } from '../platform/workspaceRoutes';
@@ -78,6 +78,7 @@ function boot(): Promise<void> {
 const ROUTES = [TWO_STEP_ENTRY, '/login', '/register', '/forgot', '/reset-password/:token', '/verify-email/:token', '/reset-password', '/verify-email',
   ...WORKSPACE_ROUTES,
   ...FEDERATED_ROUTES,
+  ...ADMIN_COMPAT_ROUTES,
   '/discover', '/status', '/support', '/support/tickets', '/legal/:doc', '/terms', '/privacy',
   '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/bot-install/:code', '/servers/new',
@@ -187,9 +188,9 @@ export function App() {
     return inside(<WorkspacePage key={pathname} pattern={path as WorkspacePattern}
       server={match.params.id || ''} item={match.params.item} card={match.params.card} viewerId={state.user?.id || ''} />);
   }
-  if ((path === '/admin' || path === '/admin/announcements' || path === '/admin/:section' || path === '/admin/:section/:id') && !match?.rest.length) {
-    const section = path === '/admin/announcements' ? 'announcements'
-      : match?.params.section === 'servers' ? 'communities' : match?.params.section;
+  if (match && (path === '/admin' || path === '/admin/announcements' || path === '/admin/:section' || path === '/admin/:section/:id'
+      || ADMIN_COMPAT_ROUTES.some(route => route === path))) {
+    const section = resolveAdminSection(match);
     return <Suspense fallback={<p className="tb-boot" role="status">Opening administration…</p>}>
       <PlatformAdmin section={section} item={match?.params.id} />
     </Suspense>;

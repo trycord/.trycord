@@ -42,6 +42,16 @@ export function matchRoute(patterns: readonly string[], pathname: string): Route
   return best;
 }
 
+export const ADMIN_COMPAT_ROUTES = ['/admin/diagnostics', '/admin/continuum', '/admin/federated-reports'] as const;
+
+export function resolveAdminSection(match: RouteMatch): string | undefined {
+  const section = match.params.section || (match.pattern === '/admin' ? undefined : match.pattern.slice('/admin/'.length));
+  // These historic URLs stay navigable without keeping duplicate views.
+  if (section === 'servers') return 'communities';
+  if (section === 'continuum' && !match.params.id) return 'federation';
+  return section;
+}
+
 // These screens are absent from the bundled server's existing SPA-prefix
 // allowlist, or their top-level paths are already owned by the public site.
 // The installed bundle uses an existing app prefix so refresh and new tabs
