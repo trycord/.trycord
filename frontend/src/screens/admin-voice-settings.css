@@ -1,0 +1,21 @@
+.av-settings, .av-settings form { display: grid; gap: 1rem; min-width: 0; }
+.av-setting {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 0.6fr);
+  align-items: start; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--edge);
+}
+.av-setting:first-child { border-top: 0; }
+.av-setting label { font-weight: 650; }
+.av-setting .tp-description, .av-setting .tp-meta { overflow-wrap: anywhere; }
+.av-field { display: grid; justify-items: start; gap: .45rem; min-width: 0; }
+.av-field .ui-input { width: 100%; min-width: 0; }
+.av-field input[type='checkbox'] { width: 1.25rem; height: 1.25rem; accent-color: var(--brand); }
+.av-source, .av-tabs, .av-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.av-source { color: var(--text-dim); font-size: .82em; margin: .4rem 0 0; }
+.av-source strong { color: var(--text); }
+.av-tabs > button[aria-pressed='true'] { border-color: var(--brand); color: var(--text); }
+.av-actions { justify-content: flex-end; }
+.av-actions > span { margin-inline-end: auto; }
+@media (max-width: 600px) {
+  .av-setting { grid-template-columns: minmax(0, 1fr); gap: .55rem; }
+  .av-tabs > button, .av-actions > button { min-height: 44px; }
+}
