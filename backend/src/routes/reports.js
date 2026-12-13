@@ -8,9 +8,20 @@ const ts = require('../services/trustsafety');
 
 const router = express.Router();
 
-router.post('/', auth, rateLimit({ windowMs: 60000, max: 10 }), async (req, res, next) => {
+const submitBudget = rateLimit({ windowMs: 60000, max: 10, key: 'report-submit' });
+
+// Preserve the existing community-report API. The ordinary Report buttons
+// use the separate endpoint below so older instances fail closed, rather
+// than silently sending a private report to a community queue.
+router.post('/', auth, submitBudget, async (req, res) => {
   try {
     res.status(201).json(await ts.create(req.user.id, req.body || {}));
+  } catch (e) { serviceError(res, e); }
+});
+
+router.post('/platform', auth, submitBudget, async (req, res) => {
+  try {
+    res.status(201).json(await ts.create(req.user.id, req.body || {}, { platformOnly: true }));
   } catch (e) { serviceError(res, e); }
 });
 

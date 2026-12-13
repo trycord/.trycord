@@ -149,8 +149,8 @@ export function reportDialog(options) {
 
   const body = el('div', { class: 'form-stack' },
     el('p', { class: 'form-note' }, opts.who
-      ? 'This goes to whoever moderates this instance. ' + opts.who + ' is not told who filed it.'
-      : 'This goes to whoever moderates this instance. Nobody is told who filed it.'),
+      ? 'This goes to the instance’s Trust & Safety staff, not community moderators. ' + opts.who + ' is not told who filed it.'
+      : 'This goes to the instance’s Trust & Safety staff, not community moderators. Nobody is told who filed it.'),
     el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'Reason'), reason),
     el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'What happened'), detail));
 

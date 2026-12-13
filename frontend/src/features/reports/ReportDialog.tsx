@@ -22,7 +22,6 @@ export function ReportDialog({ target, title, encrypted, close }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState<string | null>(null);
-  const community = 'serverId' in target && !!target.serverId;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -31,7 +30,7 @@ export function ReportDialog({ target, title, encrypted, close }: {
     try {
       // Only IDs, category and what the reporter explicitly typed leave the
       // client. Never attach decrypted messages or files to this request.
-      const result = await request<{ id: string }>('POST', '/api/reports', {
+      const result = await request<{ id: string }>('POST', '/api/reports/platform', {
         body: { ...target, category, reason: reason.trim(), description: description.trim() },
       });
       if (!result?.id) throw new Error('Trycord did not return a report receipt.');
@@ -46,7 +45,7 @@ export function ReportDialog({ target, title, encrypted, close }: {
       <Notice tone="good">Report submitted.</Notice>
       <Link to="/settings/privacy" className="ui-button ui-button--quiet tp-link" onClick={close}>View My reports in Privacy</Link>
     </div> : <form className="tp-stack" onSubmit={(event) => void submit(event)}>
-      <p className="tp-description">This goes to {community ? 'the community moderation queue' : 'this instance’s Trust & Safety team'}. Include only details you want them to read.</p>
+      <p className="tp-description">This goes to this instance’s Trust &amp; Safety staff, not community moderators. Include only details you want them to read.</p>
       {encrypted ? <p className="tp-description">Trycord does not attach decrypted text to this report. Anything you type below is shared with the reviewers.</p> : null}
       <label className="tp-field">Category<select className="ui-input" value={category}
         onChange={(event) => setCategory(event.currentTarget.value)} disabled={busy}>

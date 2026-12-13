@@ -780,7 +780,7 @@ const Api = {
   rollbackDatabaseConfig: () => request('POST', '/api/admin/database/rollback'),
   applyDatabaseConfig: () => request('POST', '/api/admin/database/apply'),
 
-  reports: (body) => request('POST', '/api/reports', { body }),
+  reports: (body) => request('POST', '/api/reports/platform', { body }),
   myReports: () => request('GET', '/api/reports/mine'),
   appeals: (body) => request('POST', '/api/appeals', { body }),
   myAppeals: () => request('GET', '/api/appeals/mine'),

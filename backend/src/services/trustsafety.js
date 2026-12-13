@@ -285,7 +285,7 @@ async function snapshotTarget(targetType, targetId, reporterId, suppliedServerId
 
 // --- reports ---------------------------------------------------------------
 
-async function create(reporterId, input) {
+async function create(reporterId, input, { platformOnly = false } = {}) {
   const targetType = String((input && input.targetType) || '').toLowerCase().slice(0, 32);
   const targetId = String((input && input.targetId) || '').slice(0, 64);
   const reason = String((input && input.reason) || '').trim().slice(0, 255) || 'No reason given';
@@ -298,8 +298,13 @@ async function create(reporterId, input) {
     severity === 'CRITICAL' ? 'URGENT' : severity === 'HIGH' ? 'HIGH' : 'NORMAL', 'priority');
 
   const snapshot = await snapshotTarget(targetType, targetId, reporterId, input.serverId);
-  const serverId = snapshot.serverId || null;
+  const sourceServerId = snapshot.serverId || null;
+  // Community report readers filter by reports.server_id. Keep that value
+  // null for private Trust & Safety intake, retaining validated context in
+  // the platform-only evidence instead of making it a community record.
+  const serverId = platformOnly ? null : sourceServerId;
   const scope = serverId ? 'community' : 'platform';
+  const evidence = platformOnly && sourceServerId ? { ...snapshot.snapshot, serverId: sourceServerId } : snapshot.snapshot;
   const ts = now();
   const caseRow = await cases.create({
     scope,
@@ -324,13 +329,13 @@ async function create(reporterId, input) {
         last_activity_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?, ?)`,
     [id, caseRow.id, reporterId, targetType, targetId, serverId, reason, category,
-      severity, priority, description || null, JSON.stringify(snapshot.snapshot), ts, ts, ts]
+      severity, priority, description || null, JSON.stringify(evidence), ts, ts, ts]
   );
   await cases.linkReport(caseRow.id, id);
   await cases.addEvidence(caseRow.id, reporterId, {
     kind: 'TARGET_SNAPSHOT',
     referenceId: targetId,
-    content: JSON.stringify(snapshot.snapshot, null, 2),
+    content: JSON.stringify(evidence, null, 2),
     metadata: { targetType, capturedAt: ts },
     note: 'Snapshot captured when the report was filed',
   });
@@ -348,7 +353,7 @@ async function create(reporterId, input) {
   });
   try {
     await notifications.create(reporterId, 'report_update', null, id, {
-      detail: 'Your report was received and added to the moderation queue.',
+      detail: platformOnly ? 'Your report was received by instance Trust & Safety.' : 'Your report was received and added to the moderation queue.',
       dedupeKey: 'report:received:' + id,
     });
   } catch { /* the report is already durable */ }
