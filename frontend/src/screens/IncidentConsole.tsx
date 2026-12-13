@@ -58,7 +58,6 @@ function IncidentInventory() {
         <p className="tap-help">Post incidents and maintenance notices, or update an existing notice as work progresses.</p>
         <div className="tap-actions">
           <PageLink to={adminRoute('incidents', 'new')}>New notice</PageLink>
-          <PageLink to="/status">View public status</PageLink>
         </div>
         {disabled ? <Notice tone="info">The public status timeline is disabled. The backend does not provide an administrative list while it is disabled.</Notice>
           : <LoadState waiting={timeline.waiting} error={timeline.error} retry={timeline.retry}
@@ -191,7 +190,6 @@ function IncidentForm({ initial }: { initial?: IncidentRow }) {
               {saved.resolvedAt ? <div><dt>Resolved</dt><dd><IncidentTime value={saved.resolvedAt} /></dd></div> : null}
             </dl> : null}
             <p className="tap-help">Review the exact text before posting. Anyone can read it when the instance publishes its status timeline.</p>
-            <div><PageLink to="/status">View public status</PageLink></div>
           </div>
         </Card>
       </aside>

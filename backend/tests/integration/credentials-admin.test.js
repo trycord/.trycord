@@ -18,6 +18,7 @@ test('only platform admins may manage allowlisted write-only runtime credentials
   const set = (key, value) => owner.put(route(key), { value });
   assert.equal((await apiClient(instance.baseUrl).get(url)).status, 401);
   assert.equal((await member.get(url)).status, 403);
+  assert.equal((await owner.get('/api/admin/me')).data.capabilities.serviceCredentials, true);
   assert.equal((await member.put(route(mailKey), { value: 'denied' })).status, 403);
   assert.equal((await owner.post('/api/admin/roles', { userId: member.user.id, role: 'MODERATION_AUDITOR' })).status, 200);
   assert.equal((await member.get(url)).status, 403);

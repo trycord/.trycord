@@ -54,6 +54,7 @@ router.get('/me', async (req, res) => {
     role: req.admin.role,
     roleLabel: req.admin.roleLabel,
     permissions: req.admin.permissions,
+    capabilities: { serviceCredentials: true },
     catalogue: platformRoles.PERMISSIONS,
   });
 });

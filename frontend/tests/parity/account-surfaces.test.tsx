@@ -56,6 +56,24 @@ describe('announcements', () => {
     expect(safeInstancePath('//example.test')).toBeNull();
   });
 
+  it('uses the app mount for app destinations without moving public links', async () => {
+    const base = document.createElement('base');
+    const routing = document.createElement('meta');
+    base.href = '/app/';
+    routing.name = 'trycord-history';
+    routing.content = 'legacy-server';
+    document.head.append(base, routing);
+    try {
+      vi.mocked(AnnouncementApi.live).mockResolvedValue([
+        { ...notice, linkHref: '/developer', linkLabel: 'Developer tools' },
+        { ...notice, id: 'public', linkHref: '/changelog', linkLabel: 'Changelog' },
+      ]);
+      render(<LiveAnnouncements />);
+      expect((await screen.findByRole('link', { name: 'Developer tools' })).getAttribute('href')).toBe('/app/home/developer');
+      expect(screen.getByRole('link', { name: 'Changelog' }).getAttribute('href')).toBe('/changelog');
+    } finally { base.remove(); routing.remove(); }
+  });
+
   it('retirement and confirmed deletion invoke their own contracts', async () => {
     const update = vi.spyOn(AnnouncementApi, 'update').mockResolvedValue({ ...notice, active: false });
     const remove = vi.spyOn(AnnouncementApi, 'remove').mockResolvedValue({ ok: true });

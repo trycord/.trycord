@@ -1,6 +1,6 @@
 import { request } from './api';
 
-export type PlatformIdentity = { userId: string; username?: string; displayName?: string; role: string; roleLabel: string; permissions: string[] };
+export type PlatformIdentity = { userId: string; username?: string; displayName?: string; role: string; roleLabel: string; permissions: string[]; capabilities?: { serviceCredentials?: boolean } };
 export type AdminRecord = { id: string; [key: string]: unknown };
 export type AdminSection = 'overview' | 'users' | 'communities' | 'reports' | 'cases' | 'appeals' | 'audit'
   | 'approvals' | 'gdpr' | 'roles' | 'settings' | 'database' | 'mail' | 'voice' | 'incidents' | 'pages' | 'announcements';

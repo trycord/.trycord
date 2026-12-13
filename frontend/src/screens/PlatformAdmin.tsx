@@ -53,6 +53,7 @@ function hasWorkspace(identity: PlatformIdentity, area: AdminWorkspace) {
 }
 function canOpen(identity: PlatformIdentity, entry: AdminDestination) {
   if (entry.id === 'trust' || entry.id === 'overview') return hasWorkspace(identity, workspaceOf(entry));
+  if (entry.id === 'credentials' && identity.capabilities?.serviceCredentials !== true) return false;
   return allowed(identity, entry.permission);
 }
 type AdminListView = { query: string; filter: string; offset: number; showMore: boolean };
@@ -184,7 +185,9 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
         </header>
         <div className="ta-content">
           <LoadState waiting={access.waiting ? 'Checking platform access…' : false} error={access.error} retry={access.retry} />
-          {access.data && selected && !ready ? <Notice tone="bad">Your platform role does not grant access to this section.</Notice> : null}
+          {access.data && selected && !ready ? <Notice tone="bad">{selected.id === 'credentials' && allowed(access.data, 'platform.admin')
+            ? 'Update the Trycord backend to enable Service credentials.'
+            : 'Your platform role does not grant access to this section.'}</Notice> : null}
           {access.data && !selected ? <Notice tone="bad">This administration address does not exist in this client.</Notice> : null}
           {ready && access.data && selected && storedLists.current ? <AdminBody
             key={access.data.userId + '/' + selected.id + '/' + (item || '')}
@@ -207,10 +210,11 @@ function AdminBody({ identity, section, item, lists }: { identity: PlatformIdent
   if (section === 'overview') return <InstanceOverview identity={identity} />;
   if (section === 'trust') return <TrustOverview identity={identity} />;
   if (section === 'announcements') return <AdminAnnouncements embedded />;
-  if (section === 'settings') return <AdminConfiguration />;
+  if (section === 'settings') return <AdminConfiguration credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
   if (section === 'database') return <DatabaseView />;
-  if (section === 'mail') return <><div className="ta-ops-actions"><PageLink to="/admin/credentials/mail">Manage mail credentials</PageLink></div><AdminMailSettings /></>;
-  if (section === 'voice') return <><div className="ta-ops-actions"><PageLink to="/admin/credentials/voice">Manage voice credentials</PageLink></div><AdminVoiceSettings /></>;
+  if (section === 'mail') return <AdminMailSettings />;
+  if (section === 'voice') return <>{identity.capabilities?.serviceCredentials
+    ? <div className="ta-ops-actions"><PageLink to="/admin/credentials/voice">Manage voice credentials</PageLink></div> : null}<AdminVoiceSettings /></>;
   if (section === 'approvals') return <Approvals />;
   return <PlatformRoles identity={identity} />;
 }

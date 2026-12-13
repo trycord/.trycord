@@ -3,7 +3,7 @@ import { ApiError, request } from '../platform/api';
 import { Link } from '../ui/Link';
 import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
-import { LoadState, PageLink, useRead } from './PageDirectory';
+import { LoadState, useRead } from './PageDirectory';
 import './admin-credentials.css';
 
 const api = '/api/admin/credentials';
@@ -67,7 +67,7 @@ function CredentialList({ credentials, item, onCredential }: {
   }
 
   return <>
-    <Card title="Service credentials">
+    <Card>
       <div className="tac-page">
         <p className="tac-meta">See which credentials the instance has and which are managed on the host. Values are write-only. Replacements can affect the service that uses them.</p>
         <nav className="tac-categories" aria-label="Credential categories">
@@ -106,8 +106,7 @@ function CredentialList({ credentials, item, onCredential }: {
           </li>;
         })}
       </ul>
-    </Card>) : <Card><p>{item ? 'That category is not available on this server.' : 'No service credentials are listed by this server.'}</p>
-      {item ? <PageLink to={route}>All credentials</PageLink> : null}</Card>}
+    </Card>) : <Card><p>{item ? 'That category is not available on this server.' : 'No service credentials are listed by this server.'}</p></Card>}
     {action ? <CredentialDialog action={action} cancel={() => setAction(null)} onSave={saved} /> : null}
   </>;
 }

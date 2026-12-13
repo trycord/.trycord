@@ -61,6 +61,15 @@ describe('platform administration', () => {
     expect(screen.queryByRole('link', { name: 'Service credentials' })).toBeNull();
   });
 
+  it('does not advertise a dead credential link on an older backend', async () => {
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
+    const { rerender } = render(<PlatformAdmin />);
+    expect(await screen.findByRole('link', { name: 'Platform roles' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Service credentials' })).toBeNull();
+    rerender(<PlatformAdmin section="credentials" />);
+    expect(await screen.findByText('Update the Trycord backend to enable Service credentials.')).toBeTruthy();
+  });
+
   it('only stages an available database password after explicit confirmation', async () => {
     vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
     const database = vi.spyOn(api, 'database').mockResolvedValue({

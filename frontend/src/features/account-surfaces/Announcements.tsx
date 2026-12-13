@@ -1,6 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { ApiError } from '../../platform/api';
 import { EmberNotice } from '../../ui/EmberNotice';
+import { Link } from '../../ui/Link';
 import { Dialog } from '../../ui/overlays';
 import { Button, Notice, TextField } from '../../ui/primitives';
 import { AnnouncementApi, safeInstancePath, type Announcement, type AnnouncementLevel } from './api';
@@ -8,6 +9,7 @@ import { ConfirmRemoval, LoadFailure, SurfaceHeader, displayDate, errorText, use
 import './account-surfaces.css';
 
 const LEVEL_LABELS: Record<AnnouncementLevel, string> = { info: 'Information', warning: 'Warning', critical: 'Critical' };
+const APP_ONLY_PATH = /^\/(?:admin|c|collections|developer|dms|extensions|federation|friends|home|invite|menu|notifications|search|server[s]?|settings|users|you)(?:[/?#]|$)/;
 
 function localDateTime(value?: string | null): string {
   if (!value) return '';
@@ -128,7 +130,8 @@ export function LiveAnnouncements() {
       return <EmberNotice key={entry.id} title={LEVEL_LABELS[entry.level] ?? 'Announcement'}
         label="Ember · Instance announcement" tone={entry.level === 'critical' ? 'warning' : 'info'}>
         <p className="tb-ember-announcement-body">{entry.body}</p>
-        {href ? <a href={href}>{entry.linkLabel || 'Open'}</a> : null}
+        {href ? APP_ONLY_PATH.test(href) ? <Link to={href}>{entry.linkLabel || 'Open'}</Link>
+          : <a href={href}>{entry.linkLabel || 'Open'}</a> : null}
       </EmberNotice>;
     })}
   </section>;

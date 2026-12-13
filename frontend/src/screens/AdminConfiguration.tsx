@@ -181,7 +181,7 @@ function SettingEditor({ setting, value, submit, busy }: { setting: Setting; val
   </form>;
 }
 
-export function AdminConfiguration() {
+export function AdminConfiguration({ credentialsAvailable = false }: { credentialsAvailable?: boolean } = {}) {
   const resource = useRead(api.settings, []);
   const [updated, setUpdated] = useState<FinalConfig | null>(null);
   const [selected, setSelected] = useState(() => new URLSearchParams(globalThis.location?.search || '').get('area') || '');
@@ -252,7 +252,7 @@ export function AdminConfiguration() {
       </div></Card>
       {visible.length === 0 ? <LoadState empty="No settings match this filter." /> : null}
       {visible.map(category => <Card title={category.label} key={category.id}>
-        {category.id === 'storage' ? <p className="ta-config-copy"><Link to="/admin/credentials/storage">Manage storage credentials</Link></p> : null}
+        {category.id === 'storage' && credentialsAvailable ? <p className="ta-config-copy"><Link to="/admin/credentials/storage">Manage storage credentials</Link></p> : null}
         <ul className="ta-config-list">{category.settings.map(setting => {
           const locked = setting.key === 'dashboard.mode' || !!data?.deploymentOnly?.includes(setting.key);
           const value = showValue(setting);
