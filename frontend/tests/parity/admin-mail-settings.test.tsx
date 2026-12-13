@@ -20,7 +20,7 @@ const registry = [
   { mode: 'resend', label: 'Resend', summary: 'Resend', settings: [resend], secrets: [resend.key] },
 ];
 const anyButton = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
-function mount(initial = 'disabled', desired = initial, problems: string[] = []) {
+function mount(initial = 'disabled', desired = initial, problems: string[] = [], modern = true) {
   let mode = initial;
   const call = vi.spyOn(api, 'request').mockImplementation(async (method, path) => {
     if (method === 'PUT') { mode = desired; return { ok: true } as never; }
@@ -30,7 +30,8 @@ function mount(initial = 'disabled', desired = initial, problems: string[] = [])
       field('mode', 'Delivery mode', mode), field('from', 'From address', 'Trycord <mail@example.test>'),
       smtp, apiEndpoint, apiKey, header, deo, resend,
     ] }] } as never;
-    return { current: mode, providers: registry, validation: { ok: true }, status: { ready: true } } as never;
+    return { current: mode, providers: registry, validation: { ok: true }, status: { ready: true },
+      capabilities: modern ? { testExpectedMode: true } : undefined } as never;
   });
   const result = render(<AdminMailSettings />);
   return { ...result, call };
@@ -118,6 +119,14 @@ describe('mail administration', () => {
     expect(call.mock.calls.filter(([method]) => method === 'POST')).toEqual([
       ['POST', '/api/admin/mail/test', { body: { expectedMode: 'smtp' } }],
     ]);
+  });
+
+  it('lets older backends expose validation without offering an unguarded provider test', async () => {
+    const { call } = mount('smtp', 'smtp', [], false);
+    expect(await screen.findByText('Update the instance to enable provider test actions here.')).toBeTruthy();
+    expect(screen.queryByText('Check SMTP connection')).toBeNull();
+    expect(anyButton('Validate saved configuration').disabled).toBe(false);
+    expect(call.mock.calls.every(([method]) => method === 'GET')).toBe(true);
   });
 
 });

@@ -14,7 +14,7 @@ type Provider = { mode: string; label: string; summary: string; settings: Provid
 type Secret = { source?: string; set?: boolean; readable?: boolean | null };
 type MailStatus = { ready: boolean; problems?: string[]; secrets?: Record<string, Secret> };
 type Check = { ok: boolean; problems?: string[] };
-type Mail = { current: string; providers: Provider[]; validation?: Check; status: MailStatus };
+type Mail = { current: string; providers: Provider[]; validation?: Check; status: MailStatus; capabilities?: { testExpectedMode?: boolean } };
 type Resource = { mail: Mail; schema: Map<string, Setting & Secret> };
 type Phase = 'save' | 'check' | 'reload' | 'test' | null;
 const labels: Record<string, string> = { disabled: 'Off', smtp: 'SMTP', deomail: 'DeoMail', resend: 'Resend', api: 'Custom HTTP API' };
@@ -101,7 +101,7 @@ function Editor({ initial }: { initial: Resource }) {
   const valid = mail.validation?.ok ?? mail.status.ready;
   const problems = mail.validation?.problems ?? mail.status.problems ?? [];
   const smtpCheck = mail.current === 'smtp';
-  const canTest = !!active && mail.current !== 'disabled' && valid && !dirty && !needsReload;
+  const canTest = mail.capabilities?.testExpectedMode === true && !!active && mail.current !== 'disabled' && valid && !dirty && !needsReload;
   const validRecipient = /^[^@\s<>,]+@[^@\s<>.,]+(?:\.[^@\s<>.,]+)+$/.test(recipient.trim());
 
   function credentialState(key: string) {
@@ -273,6 +273,8 @@ function Editor({ initial }: { initial: Resource }) {
           <p className="tam-muted">{dirty ? 'The saved status does not include your unsaved changes.' : 'Validation checks the saved settings. It does not contact the provider or send mail.'}</p>
           <Button type="button" tone="quiet" disabled={phase !== null || dirty || needsReload || mail.current === 'disabled'}
             onClick={() => void check()}>{phase === 'check' ? 'Checking…' : 'Validate saved configuration'}</Button>
+          {mail.current !== 'disabled' && !mail.capabilities?.testExpectedMode
+            ? <p className="tam-muted">Update the instance to enable provider test actions here.</p> : null}
           {canTest ? <details className="tam-test" key={mail.current}>
             <summary>{smtpCheck ? 'Check SMTP connection' : 'Send a test email'}</summary>
             {smtpCheck ? <div className="tam-field">

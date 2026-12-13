@@ -25,6 +25,7 @@ router.get('/', wrap(async (req, res) => {
   await settings.load();
   res.json({
     modes: mail.MODES,
+    capabilities: { testExpectedMode: true },
     providers: mail.catalogue(),
     current: mail.mode(),
     status: mail.describe(),
