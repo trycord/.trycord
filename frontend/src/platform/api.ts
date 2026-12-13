@@ -414,6 +414,15 @@ export interface NotificationPrefsAnswer {
   categories?: string[];
 }
 
+export interface ChannelVoiceOccupant {
+  userId: string;
+  username?: string | null;
+  displayName?: string | null;
+  avatarUrl?: string | null;
+  muted?: boolean;
+  deafened?: boolean;
+}
+
 export interface ChannelRow {
   id: string;
   name: string;
@@ -422,6 +431,7 @@ export interface ChannelRow {
   category_id?: string | null;
   position?: number;
   slow_mode?: number;
+  participants?: ChannelVoiceOccupant[];
 }
 
 export interface ChannelTree {

@@ -66,5 +66,11 @@ test('the people in a voice room', async (t) => {
     assert.ok(words, 'the text channel is in the list');
     assert.equal(words.participants, undefined,
       'a text channel does not carry a list of people');
+
+    const left = await member.post('/api/voice/channels/' + channelId + '/mesh-leave', {});
+    assert.equal(left.status, 200);
+    const afterLeave = await owner.get('/api/servers/' + serverId + '/channels');
+    assert.equal(afterLeave.status, 200);
+    assert.deepEqual(afterLeave.data.channels.find((entry) => entry.id === channelId).participants, []);
   });
 });

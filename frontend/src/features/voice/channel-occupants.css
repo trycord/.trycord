@@ -1,0 +1,34 @@
+.tb-channel-occupants {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 2px;
+  min-width: 0;
+  margin: 0 0 3px 24px;
+  padding: 2px 6px 2px 10px;
+  border-inline-start: 1px solid var(--edge);
+  list-style: none;
+}
+.tb-channel-occupant {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 24px;
+  color: var(--text-dim);
+  font-size: .79rem;
+}
+.tb-channel-occupant-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--surface);
+  font-size: .68rem;
+}
+.tb-channel-occupant-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.tb-channel-occupant-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-channel-occupant [role="img"] { display: inline-flex; margin-inline-start: auto; }

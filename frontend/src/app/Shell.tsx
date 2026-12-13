@@ -21,6 +21,7 @@ import { Dialog, Menu, type MenuItem } from '../ui/overlays';
 import { keyboardContext, type ContextAnchor } from '../ui/contextTrigger';
 import { Icon } from '../ui/Icon';
 import { StageToolbarTarget } from './StageToolbar';
+import { ChannelOccupants, observeChannelOccupants } from '../features/voice/ChannelOccupants';
 import './server-header.css';
 import mark from '../../assets/trycord-assets/app/favicon.svg?inline';
 
@@ -415,6 +416,12 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
     return () => { live = false; };
   }, [serverId]);
 
+  const hasVoiceRosters = tree?.channels?.some(channel => Array.isArray(channel.participants)) ?? false;
+  useEffect(() => {
+    if (!hasVoiceRosters) return;
+    return observeChannelOccupants(serverId, setTree);
+  }, [hasVoiceRosters, serverId]);
+
   useEffect(() => {
     let live = true;
     Api.mutes().then(value => {
@@ -483,6 +490,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
         }}>
         <Icon name="more" size={15} />
       </button>
+      <ChannelOccupants channel={channel} />
     </div>
   );
 
