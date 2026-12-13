@@ -10,12 +10,12 @@ export function FederatedRail({ pathname, onPreview }: { pathname: string; onPre
   const here = federatedLocation(pathname);
   const joined = rows.filter(place => place.relationship === 'joined');
   if (!joined.length && status !== 'failed') return null;
-  return <div className="tc-fed-rail-group" role="group" aria-label="Federated servers">
-    <span className="tc-fed-rail-label" aria-hidden="true">Federated</span>
+  return <div className="tc-rail-section tc-fed-rail-group" role="group" aria-label="Federated servers">
+    <span className="tc-fed-rail-divider" aria-hidden="true" title="Federated servers"><Icon name="globe" size={13} /></span>
     {joined.map(place => {
       const current = sameFederatedPlace(place, here?.instance, here?.community);
       const label = place.name + ' · ' + (place.originName || 'Remote instance');
-      const mark = <span className="tb-community-mark" aria-hidden="true">{Array.from(place.name.trim())[0]?.toUpperCase() || '?'}<Icon name="globe" size={11} /></span>;
+      const mark = <span className="tb-community-mark" aria-hidden="true">{Array.from(place.name.trim())[0]?.toUpperCase() || '?'}</span>;
       const className = 'tb-rail-link tb-rail-community tc-fed-rail-link' + (current ? ' is-current' : '');
       const to = federatedRoute(place);
       return onPreview ? <button className={className} key={to} type="button" aria-label={label} title={label} aria-pressed={current}

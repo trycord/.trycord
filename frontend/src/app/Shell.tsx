@@ -133,41 +133,47 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
           to="/" aria-label="Home" title="Home" aria-current={pathname === '/' || pathname === '/home' ? 'page' : undefined}>
           <Icon name="home" size={19} />
         </Link>
-        {state.servers.map(server => {
-          const selected = activeId === server.id;
-          const path = '/server/' + server.id;
-          const shared = {
-            className: 'tb-rail-link tb-rail-community' + (selected ? ' is-current' : ''),
-            title: server.name,
-            'aria-label': server.name,
-            onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => keyboardContext(event, (anchor) =>
-              setMenu({ ...anchor, serverId: server.id, name: server.name })),
-            onContextMenu: (event: MouseEvent<HTMLElement>) => {
-              event.preventDefault();
-              setMenu({ x: event.clientX, y: event.clientY, serverId: server.id, name: server.name, origin: event.currentTarget });
-            },
-          };
-          return onPreview
-            ? <button key={server.id} type="button" {...shared} aria-pressed={selected} onClick={() => onPreview(path)}>
-              <CommunityMark server={server} />
-            </button>
-            : <Link key={server.id} to={path} {...shared} aria-current={selected ? 'location' : undefined}>
-              <CommunityMark server={server} />
-            </Link>;
-        })}
-        {state.status === 'loading' ? <span className="tb-rail-note" role="status" aria-label="Loading communities">…</span> : null}
-        {state.status === 'failed' ? <button type="button" className="tb-rail-link tb-rail-link--retry"
-          title="Retry loading communities" aria-label="Retry loading communities" onClick={() => void loadPlaces(true)}>
-          <Icon name="refresh" size={18} />
-        </button> : null}
-        <Link className="tb-rail-link tb-rail-add" to="/servers/new" title="Create a community" aria-label="Create a community">
-          <Icon name="plus" size={19} />
-        </Link>
-        <Link className={'tb-rail-link' + (pathname === '/discover' ? ' is-current' : '')}
-          to="/discover" title="Discover" aria-label="Discover" aria-current={pathname === '/discover' ? 'page' : undefined}>
-          <Icon name="compass" size={19} />
-        </Link>
+        {state.servers.length || state.status === 'loading' || state.status === 'failed'
+          ? <div className="tc-rail-section" role="group" aria-label="Local servers">
+            {state.servers.map(server => {
+              const selected = activeId === server.id;
+              const path = '/server/' + server.id;
+              const shared = {
+                className: 'tb-rail-link tb-rail-community' + (selected ? ' is-current' : ''),
+                title: server.name,
+                'aria-label': server.name,
+                onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => keyboardContext(event, (anchor) =>
+                  setMenu({ ...anchor, serverId: server.id, name: server.name })),
+                onContextMenu: (event: MouseEvent<HTMLElement>) => {
+                  event.preventDefault();
+                  setMenu({ x: event.clientX, y: event.clientY, serverId: server.id, name: server.name, origin: event.currentTarget });
+                },
+              };
+              return onPreview
+                ? <button key={server.id} type="button" {...shared} aria-pressed={selected} onClick={() => onPreview(path)}>
+                  <CommunityMark server={server} />
+                </button>
+                : <Link key={server.id} to={path} {...shared} aria-current={selected ? 'location' : undefined}>
+                  <CommunityMark server={server} />
+                </Link>;
+            })}
+            {state.status === 'loading' ? <span className="tb-rail-note" role="status" aria-label="Loading communities">…</span> : null}
+            {state.status === 'failed' ? <button type="button" className="tb-rail-link tb-rail-link--retry"
+              title="Retry loading communities" aria-label="Retry loading communities" onClick={() => void loadPlaces(true)}>
+              <Icon name="refresh" size={18} />
+            </button> : null}
+          </div> : null}
         <FederatedRail pathname={pathname} onPreview={onPreview} />
+        <div className="tc-rail-section tc-rail-actions" role="group" aria-label="Community actions">
+          <span className="tc-rail-divider" aria-hidden="true" />
+          <Link className="tb-rail-link tb-rail-add" to="/servers/new" title="Create a community" aria-label="Create a community">
+            <Icon name="plus" size={19} />
+          </Link>
+          <Link className={'tb-rail-link' + (pathname === '/discover' ? ' is-current' : '')}
+            to="/discover" title="Discover" aria-label="Discover" aria-current={pathname === '/discover' ? 'page' : undefined}>
+            <Icon name="compass" size={19} />
+          </Link>
+        </div>
       </div>
     </nav>
     {menu ? <Menu x={menu.x} y={menu.y} returnFocus={menu.origin} onClose={() => setMenu(null)} label={menu.name} items={[
