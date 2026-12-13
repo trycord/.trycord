@@ -347,7 +347,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
 
   const last = messages?.at(-1);
   const onFollowingChange = useReadPosition(last?.id ?? null,
-    !!last?.createdAt && !isVoice && !searchOpen && !pinsOpen && !thread,
+    !!last?.createdAt && !isVoice && !showingTopics && !searchOpen && !pinsOpen && !thread,
     () => Api.markChannelRead(channelId, last?.createdAt || ''));
 
   return (
