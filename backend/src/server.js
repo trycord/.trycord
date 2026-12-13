@@ -492,6 +492,7 @@ async function boot(options = {}) {
   app.use('/api/admin/database', require('./routes/database'));
   app.use('/api/admin/diagnostics', require('./routes/diagnostics'));
   app.use('/api/admin/mail', require('./routes/mail'));
+  app.use('/api/admin/credentials', require('./routes/credentials'));
   app.use(require('./routes/continuum'));
   // Test hooks for automated suites (email verification without an inbox).
   // Strictly opt-in: unmounted in every other boot, where the paths 404.

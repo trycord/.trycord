@@ -865,7 +865,7 @@ for (const key of SECRETS) {
     category: meta.category,
     label: meta.label,
     description: meta.description,
-    live: true,
+    live: key !== 'storage.s3SecretKey',
   };
   SCHEMA.push(entry);
   BY_KEY.set(key, entry);
@@ -1146,6 +1146,37 @@ function upsertSetting(t, key, value, adminId) {
 // the write only lands if the stored value has not moved since. Two administrators
 // editing the same setting from two browsers get the second one refused with the keys
 // in conflict, rather than whichever write happened to be issued last silently winning.
+// These deployment aliases still feed the runtime. In particular the TURN
+// process resolves TRYCORD_TURN_SECRET before consulting saved settings.
+function credentialEnvironmentKey(key) {
+  const entry = BY_KEY.get(key);
+  if (!entry || !SECRETS.has(key)) return null;
+  if (envValueOf(entry) !== undefined) return entry.env;
+  if (key === 'voice.mesh.stunkey' && process.env.TRYCORD_TURN_SECRET?.trim()) return 'TRYCORD_TURN_SECRET';
+  if (key === 'voice.cloudflare.appSecret' && !secretStored(key)) {
+    const legacy = BY_KEY.get('voice.sfuAppSecret');
+    if (envValueOf(legacy) !== undefined) return legacy.env;
+  }
+  return null;
+}
+
+// Whether removal would strip a selected service of its credential. Use the
+// caller's prospective settings for atomic mode changes, not a second store.
+function credentialInUse(key, readValue = (name) => read(name)) {
+  const mode = readValue('mail.mode');
+  if (key === 'mail.smtpPassword') return mode === 'smtp' && !!readValue('mail.smtpUser');
+  if (key === 'mail.apiKey') return mode === 'api' && !!readValue('mail.apiAuthHeader');
+  if (key === 'mail.deomailApiKey') return mode === 'deomail';
+  if (key === 'mail.resendApiKey') return mode === 'resend';
+  if (key === 'storage.s3SecretKey') return readValue('storage.provider') === 's3';
+  if (readValue('voice.enabled') !== true) return false;
+  const provider = readValue('voice.provider');
+  if (provider === 'mesh') return key === 'voice.mesh.stunkey';
+  if (provider === 'cloudflare') return key === 'voice.cloudflare.appSecret' || key === 'voice.sfuAppSecret';
+  if (provider === 'sfu') return key === 'voice.sfu.token' || (key === 'voice.sfu.turnCredential' && !!readValue('voice.sfu.turnUrl'));
+  return false;
+}
+
 async function save(entries, adminId, options) {
   await load();
   const before = {};
@@ -1166,15 +1197,6 @@ async function save(entries, adminId, options) {
   // checked while writing would leave the earlier keys applied and the later ones not.
   const screenSharing = entries['voice.screenSharing'];
   const voiceEnabled = store.values['voice.enabled'];
-
-  // The provider a save would leave in force. A save may be changing it, so
-  // the pending value is read before the stored one.
-  const providerAfter = () => {
-    const pending = entries['voice.provider'];
-    const chosen = pending === undefined ? store.values['voice.provider'] : pending;
-    const id = String(chosen || 'mesh').trim().toLowerCase();
-    return ['mesh', 'cloudflare', 'sfu'].indexOf(id) === -1 ? 'mesh' : id;
-  };
 
   for (const [key, raw] of Object.entries(entries)) {
     const entry = BY_KEY.get(key);
@@ -1213,21 +1235,11 @@ async function save(entries, adminId, options) {
     // empty field and a save that wiped the credential would break delivery for
     // every setting on the same screen. Clearing one is explicit.
     if (SECRETS.has(key)) {
-      if (store.sources[key] === 'environment') {
+      if (credentialEnvironmentKey(key)) {
         problems.push(key + ': set by the deployment environment and cannot be changed here');
         continue;
       }
       if (raw === null || raw === undefined) {
-        // Clearing the credential the provider in force depends on would leave a live
-        // capability with no way to create a session. Refused here, so the fix is to turn
-        // voice off first rather than to discover it at the next join. The credential of
-        // a provider that is not in force can be cleared: nothing depends on it now.
-        const voiceConfig = require('./voice/config');
-        if (store.values['voice.enabled'] === true
-          && voiceConfig.isRequiredSecret(providerAfter(), key)) {
-          problems.push(key + ': cannot be cleared while voice and video is on');
-          continue;
-        }
         writes.push({ key, value: null, seen: store.raw[key], clear: true });
         before[key] = secretValues[key] ? '(set)' : '(unset)';
         continue;
@@ -1264,6 +1276,12 @@ async function save(entries, adminId, options) {
     const w = pending(key);
     return w ? w.value : store.values[key];
   };
+  for (const write of writes) {
+    if (write.clear && credentialInUse(write.key, after)) {
+      problems.push(write.key + ': switch away from the active service or rotate this credential instead');
+    }
+  }
+  if (problems.length) return { ok: false, problems };
   const mailModeAfter = after('mail.mode');
   if (mailModeAfter === 'deomail' || mailModeAfter === 'resend') {
     const provider = require('./mail/registry').providerFor(mailModeAfter);
@@ -1355,12 +1373,6 @@ async function save(entries, adminId, options) {
   const conflicts = [];
   await db.transaction(async (t) => {
     for (const w of dbWrites) {
-      // Clearing a secret deletes the row rather than storing an empty string, so
-      // "unset" and "set to nothing" cannot mean two different things later.
-      if (w.clear) {
-        await t.run('DELETE FROM instance_settings WHERE `key` = ?', [w.key]);
-        continue;
-      }
       const row = await t.get('SELECT value FROM instance_settings WHERE `key` = ?', [w.key]);
       const stored = row ? row.value : undefined;
       // A key with no row is at its default, and that is what the write was made
@@ -1371,7 +1383,8 @@ async function save(entries, adminId, options) {
         conflicts.push(w.key);
         continue;
       }
-      await upsertSetting(t, w.key, w.value, adminId);
+      if (w.clear) await t.run('DELETE FROM instance_settings WHERE `key` = ?', [w.key]);
+      else await upsertSetting(t, w.key, w.value, adminId);
     }
     if (conflicts.length) {
       throw { code: 'CONFLICT', message: 'Changed by someone else: ' + conflicts.join(', ') };
@@ -1379,8 +1392,11 @@ async function save(entries, adminId, options) {
     // The log records what changed and nothing sensitive. Written inside the same
     // transaction as the values, so an audit trail can never claim a change that was
     // rolled back.
+    const dedicatedCredential = options?.credentialAudit === true && writes.length === 1 &&
+      SECRETS.has(writes[0].key) ? writes[0] : null;
     await require('./audit').record(
-      adminId, 'update_settings', 'instance', null, JSON.stringify(Object.keys(before)),
+      adminId, dedicatedCredential ? (dedicatedCredential.clear ? 'clear_credential' : 'rotate_credential') : 'update_settings',
+      'instance', dedicatedCredential?.key || null, dedicatedCredential ? null : JSON.stringify(Object.keys(before)),
       { conn: t }
     );
   });
@@ -1446,15 +1462,21 @@ function status() {
 // row is what does it, so an absent override and an override equal to the default stay
 // distinguishable afterwards.
 //
-// A secret the deployment owns cannot be reset here - there is nothing of the instance's
-// to remove - and that is the only case that refuses.
+// Deployment-owned secrets and credentials the active service depends on
+// cannot be reset from the dashboard.
 async function reset(key, adminId, options) {
   await load();
   const entry = BY_KEY.get(key);
   if (!entry) { const e = new Error('unknown setting ' + key); e.code = 'NOT_FOUND'; throw e; }
-  if (SECRETS.has(key) && store.sources[key] === 'environment') {
+  if (credentialEnvironmentKey(key)) {
     const e = new Error('that secret is set by the deployment environment and cannot be reset here');
     e.code = 'LOCKED';
+    throw e;
+  }
+
+  if (SECRETS.has(key) && credentialInUse(key)) {
+    const e = new Error('switch away from the active service or rotate this credential instead');
+    e.code = 'CONFLICT';
     throw e;
   }
 
@@ -1684,5 +1706,5 @@ module.exports = {
   SCHEMA, CATEGORIES, SECRETS, DEPLOYMENT_ONLY, ownedSettings,
   AUTHORITY_SWITCH, envAuthority,
   load, get, read, source, save, reset, catalogue, validate, serialise, isLoaded, status,
-  secretStored, secretValue,
+  secretStored, secretValue, credentialInUse, credentialEnvironmentKey,
 };
