@@ -143,8 +143,50 @@
           <figcaption>The Trycord web app with sample messages.</figcaption>
         </figure>
       </div>
-      <div class="workbench-stage-caption"><span>Trycord on the web</span><a href="/features">Explore the features <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+      <div class="workbench-stage-caption"><span>Trycord on the web</span><a href="#demos">Watch the demos <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
     </div>
+
+    <section class="wrap workbench-demos" id="demos" aria-labelledby="demos-title">
+      <header><h2 id="demos-title">See Trycord in action.</h2><p>Tap a preview to watch a short clip from the real app.</p></header>
+      <div class="workbench-demo-list">
+          <article class="workbench-demo" data-live-demo data-video-src="/media/demos/threads.mp4" aria-labelledby="demo-threads-title">
+            <div class="workbench-demo-media">
+              <video poster="/media/demos/threads.webp" preload="none" playsinline muted tabindex="-1" aria-label="Keep a side conversation going video"></video>
+              <button type="button" class="workbench-demo-play" data-demo-play aria-label="Play demo: Keep a side conversation going" hidden><span class="workbench-demo-badge"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3.75v8.5L12 8z" fill="currentColor"/></svg> Play preview</span></button>
+            </div>
+            <div class="workbench-demo-text">
+              <h3 id="demo-threads-title">Keep a side conversation going</h3>
+              <p>Open a thread on desktop and see a phone reply arrive without reloading.</p>
+              <p class="workbench-demo-status" data-demo-status role="status"></p>
+              <a class="workbench-demo-fallback" data-demo-fallback href="/media/demos/threads.mp4">Open video</a>
+            </div>
+          </article>
+          <article class="workbench-demo" data-live-demo data-video-src="/media/demos/search.mp4" aria-labelledby="demo-search-title">
+            <div class="workbench-demo-media">
+              <video poster="/media/demos/search.webp" preload="none" playsinline muted tabindex="-1" aria-label="Find the message you remember video"></video>
+              <button type="button" class="workbench-demo-play" data-demo-play aria-label="Play demo: Find the message you remember" hidden><span class="workbench-demo-badge"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3.75v8.5L12 8z" fill="currentColor"/></svg> Play preview</span></button>
+            </div>
+            <div class="workbench-demo-text">
+              <h3 id="demo-search-title">Find the message you remember</h3>
+              <p>Look up a word in a conversation and jump straight back to the message.</p>
+              <p class="workbench-demo-status" data-demo-status role="status"></p>
+              <a class="workbench-demo-fallback" data-demo-fallback href="/media/demos/search.mp4">Open video</a>
+            </div>
+          </article>
+          <article class="workbench-demo" data-live-demo data-video-src="/media/demos/workspace.mp4" aria-labelledby="demo-workspace-title">
+            <div class="workbench-demo-media">
+              <video poster="/media/demos/workspace.webp" preload="none" playsinline muted tabindex="-1" aria-label="Keep the plan next to the chat video"></video>
+              <button type="button" class="workbench-demo-play" data-demo-play aria-label="Play demo: Keep the plan next to the chat" hidden><span class="workbench-demo-badge"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3.75v8.5L12 8z" fill="currentColor"/></svg> Play preview</span></button>
+            </div>
+            <div class="workbench-demo-text">
+              <h3 id="demo-workspace-title">Keep the plan next to the chat</h3>
+              <p>Open a shared document from the workspace and look through its revisions.</p>
+              <p class="workbench-demo-status" data-demo-status role="status"></p>
+              <a class="workbench-demo-fallback" data-demo-fallback href="/media/demos/workspace.mp4">Open video</a>
+            </div>
+          </article>
+      </div>
+    </section>
 
     <section class="wrap workbench-section" aria-labelledby="privacy-title">
       <header><h2 id="privacy-title">Know who runs<br> the server.</h2><p>Joining an instance means choosing its operator. Self-hosting lets you decide where your community’s data lives.</p></header>
@@ -237,5 +279,6 @@
 
   <script src="/js/public-api.js"></script>
   <script src="/js/site.js"></script>
+  <script defer src="/js/live-demos.js"></script>
 </body>
 </html>
