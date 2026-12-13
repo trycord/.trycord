@@ -11,6 +11,7 @@ afterEach(() => {
   for (const name of Object.keys(document.documentElement.dataset)) {
     if (name.startsWith('visual')) delete document.documentElement.dataset[name];
   }
+  document.documentElement.style.removeProperty('--glass-custom-coverage');
   localStorage.clear();
 });
 
@@ -53,6 +54,36 @@ describe('the appearance screen', () => {
     first.unmount();
     const again = render(<AppearanceSettings />);
     expect((again.getByLabelText('Panel surfaces') as HTMLSelectElement).value).toBe('solid');
+  });
+
+  it('stores the custom slider separately, applies the real coverage token and restores it after another preset', () => {
+    const view = render(<AppearanceSettings />);
+    fireEvent.change(view.getByLabelText('Panel surfaces'), { target: { value: 'custom' } });
+    const slider = view.getByRole('slider', { name: 'Glass transparency' });
+    fireEvent.change(slider, { target: { value: '22' } });
+    expect(document.documentElement.dataset.visualPanels).toBe('custom');
+    expect(document.documentElement.style.getPropertyValue('--glass-custom-coverage')).toBe('78%');
+    expect(slider.getAttribute('aria-valuetext')).toBe('22% transparent');
+    expect(localStorage.getItem('trycord.appearance.visual.v2')).toContain('"glassTransparency":22');
+    fireEvent.change(view.getByLabelText('Panel surfaces'), { target: { value: 'solid' } });
+    expect(view.queryByRole('slider')).toBeNull();
+    view.unmount();
+    const again = render(<AppearanceSettings />);
+    expect((again.getByLabelText('Panel surfaces') as HTMLSelectElement).value).toBe('solid');
+    fireEvent.change(again.getByLabelText('Panel surfaces'), { target: { value: 'custom' } });
+    expect((again.getByRole('slider') as HTMLInputElement).value).toBe('22');
+  });
+
+  it('retains the saved custom choice and high contrast without importing invalid percentages', () => {
+    localStorage.setItem('trycord.appearance.visual.v2', JSON.stringify({
+      panels: 'custom', contrast: 'high', glassTransparency: 700,
+    }));
+    localStorage.setItem('trycord.appearance.theme', 'light');
+    const view = render(<AppearanceSettings />);
+    expect((view.getByRole('slider') as HTMLInputElement).value).toBe('25');
+    expect((view.getByLabelText('Interface contrast') as HTMLSelectElement).value).toBe('high');
+    expect((view.getByLabelText('Choose colour mode') as HTMLSelectElement).value).toBe('light');
+    expect((view.getByLabelText('Panel surfaces') as HTMLSelectElement).value).toBe('custom');
   });
 
   it('updates, remembers and resets appearance controls without changing the theme', () => {

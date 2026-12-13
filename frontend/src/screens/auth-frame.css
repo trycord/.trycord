@@ -72,11 +72,11 @@
   content: ''; pointer-events: none; position: absolute; inset: -1px 14% auto; height: 1px;
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--auth-ember) 67%, transparent), transparent);
 }
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root:not([data-visual-contrast='high']) .tc-auth-panel {
-    background: linear-gradient(154deg, #ffffff08, transparent 62%), color-mix(in srgb, var(--auth-panel) 92%, transparent);
-    -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
-  }
+:root:is([data-visual-panels='soft'], [data-visual-panels='custom']):not([data-visual-contrast='high']) .tc-auth-panel {
+  background-color: color-mix(in srgb, var(--auth-panel) var(--glass-coverage, 100%), transparent);
+  background-image: var(--glass-film, none);
+  -webkit-backdrop-filter: var(--glass-live-filter, none);
+  backdrop-filter: var(--glass-live-filter, none);
 }
 :root[data-visual-contrast='high'] .tc-auth {
   --auth-ink: var(--text); --auth-muted: var(--text); --auth-rim: var(--edge);

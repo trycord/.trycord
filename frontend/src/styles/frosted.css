@@ -1,104 +1,116 @@
-/* One pane material. Position and depth may change; the finish does not. */
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) {
+/* One fleck of Ember at the rim, not a second background palette. The
+   frosted material works without a compositor or backdrop-filter support. */
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) {
+  --glass-coverage: 86%;
+  --glass-base: color-mix(in srgb, var(--surface) 89%, var(--canvas));
+  --glass-light: color-mix(in srgb, white 42%, transparent);
+  --glass-cool: color-mix(in srgb, var(--surface-2) 28%, transparent);
+  --glass-spark: color-mix(in srgb, var(--brand) 6%, transparent);
   --glass-edge: color-mix(in srgb, var(--edge) 86%, var(--text));
-  --glass-sheen: color-mix(in srgb, var(--text) 5%, transparent);
-  --glass-line: color-mix(in srgb, var(--text) 7%, transparent);
-  --glass-fill: var(--surface);
-  --glass-film: linear-gradient(160deg, var(--glass-sheen), transparent 68%);
+  --glass-line: color-mix(in srgb, white 46%, transparent);
+  --glass-fill: color-mix(in srgb, var(--glass-base) var(--glass-coverage), transparent);
+  --glass-popover: color-mix(in srgb, var(--glass-base) max(92%, var(--glass-coverage)), transparent);
+  --glass-film: linear-gradient(152deg, var(--glass-light), transparent 49%),
+    linear-gradient(132deg, var(--glass-spark), transparent 24%, var(--glass-cool) 100%);
+  /* Shared shell rules use --glass-blur. Leave it off for panes containing
+     scrolling content. Only the view controls and floating layer get blur. */
   --glass-blur: none;
-  --glass-depth: 0 12px 32px color-mix(in srgb, var(--canvas-deep) 36%, transparent);
-  --glass-ambient: color-mix(in srgb, var(--brand) 6%, var(--canvas));
-  --glass-inset: color-mix(in srgb, var(--canvas-deep) 45%, transparent);
-  --glass-accent: color-mix(in srgb, var(--brand) 21%, transparent);
-  --glass-accent-hover: color-mix(in srgb, var(--brand) 30%, transparent);
-  --glass-accent-edge: color-mix(in srgb, var(--brand) 57%, var(--edge));
+  --glass-live-filter: none;
+  --glass-depth: 0 16px 38px color-mix(in srgb, var(--text) 12%, transparent);
+  --glass-ambient: color-mix(in srgb, var(--brand) 11%, var(--canvas));
+  --glass-reflected: color-mix(in srgb, var(--surface-2) 61%, var(--canvas));
+  --glass-inset: color-mix(in srgb, var(--canvas) 82%, var(--surface));
+  --glass-tile: color-mix(in srgb, var(--surface-2) 68%, var(--surface));
+  --glass-tile-hover: color-mix(in srgb, var(--surface-2) 86%, var(--surface));
+  --glass-accent: color-mix(in srgb, var(--brand) 18%, var(--surface));
+  --glass-accent-hover: color-mix(in srgb, var(--brand) 28%, var(--surface));
+  --glass-accent-edge: color-mix(in srgb, var(--brand) 62%, var(--edge));
 }
 
+:root[data-visual-panels="custom"]:not([data-visual-contrast="high"]) {
+  --glass-coverage: var(--glass-custom-coverage, 86%);
+}
+
+:root:not([data-theme="light"]):is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) {
+  --glass-base: color-mix(in srgb, var(--surface) 67%, var(--canvas-deep));
+  --glass-light: color-mix(in srgb, var(--text) 8%, transparent);
+  --glass-cool: color-mix(in srgb, var(--canvas-deep) 44%, transparent);
+  --glass-spark: color-mix(in srgb, var(--brand) 9%, transparent);
+  --glass-line: color-mix(in srgb, var(--text) 12%, transparent);
+  --glass-depth: 0 16px 38px color-mix(in srgb, var(--canvas-deep) 68%, transparent);
+  --glass-ambient: color-mix(in srgb, var(--brand) 18%, var(--canvas-deep));
+  --glass-reflected: color-mix(in srgb, var(--surface-2) 68%, var(--canvas-deep));
+  --glass-inset: color-mix(in srgb, var(--canvas-deep) 76%, var(--surface));
+  --glass-tile: color-mix(in srgb, var(--canvas-deep) 56%, var(--surface));
+  --glass-tile-hover: color-mix(in srgb, var(--surface-2) 70%, var(--canvas-deep));
+  --glass-accent: color-mix(in srgb, var(--brand) 23%, var(--surface));
+  --glass-accent-hover: color-mix(in srgb, var(--brand) 34%, var(--surface));
+}
+
+/* Narrow panes on desktop only. No compounded blur on touch layouts or
+   when a platform advertises reduced motion or reduced transparency. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) {
-    --glass-fill: color-mix(in srgb, var(--surface) 84%, transparent);
-    --glass-blur: blur(14px) saturate(112%);
+  @media (min-width: 901px) and (prefers-reduced-motion: no-preference) and (not (prefers-reduced-transparency: reduce)) {
+    :root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]):not([data-visual-motion="reduced"]):not([data-visual-glass-quality="low"]) {
+      --glass-live-filter: blur(9px) saturate(115%);
+    }
   }
 }
 
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) body {
-  background: radial-gradient(ellipse at 2% 2%, var(--glass-ambient), transparent 44%), var(--canvas);
-}
-
-/* Dark Frosted Glass: one smoked material, then a denser variant for
-   floating content over text. Other visual modes retain their own palette. */
-:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) {
-  --glass-material: color-mix(in srgb, var(--canvas-deep) 82%, var(--surface));
-  --glass-fill: var(--glass-material);
-  --glass-popover: var(--glass-material);
-  --glass-sheen: color-mix(in srgb, var(--text) 4%, transparent);
-  --glass-depth: 0 12px 32px color-mix(in srgb, var(--canvas-deep) 55%, transparent);
-  --glass-edge: color-mix(in srgb, var(--edge) 87%, transparent);
-  --glass-inset: color-mix(in srgb, var(--canvas-deep) 66%, transparent);
-  --glass-ambient: color-mix(in srgb, var(--brand) 13%, var(--canvas-deep));
-  --glass-reflected: color-mix(in srgb, var(--text) 5%, var(--canvas-deep));
-  --glass-tile: color-mix(in srgb, var(--canvas-deep) 51%, transparent);
-  --glass-tile-hover: color-mix(in srgb, var(--surface-2) 28%, var(--glass-tile));
-}
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) {
-    --glass-fill: color-mix(in srgb, var(--glass-material) 72%, transparent);
-    --glass-popover: color-mix(in srgb, var(--glass-material) 88%, transparent);
-    --glass-blur: blur(14px) saturate(112%);
+@media (prefers-reduced-transparency: reduce), (prefers-reduced-data: reduce), (forced-colors: active) {
+  :root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) {
+    --glass-coverage: 100%;
+    --glass-film: none;
+    --glass-live-filter: none;
   }
 }
-:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) body {
-  background:
-    radial-gradient(ellipse at 86% 6%, var(--glass-ambient), transparent 49%),
-    radial-gradient(ellipse at 8% 82%, var(--glass-reflected), transparent 43%),
-    var(--canvas-deep);
+:root[data-visual-glass-quality="low"]:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) {
+  --glass-coverage: 100%;
+  --glass-film: none;
+  --glass-live-filter: none;
 }
 
-/* Both floating and docked panes share the same fill, rim, sheen and blur.
-   Without backdrop-filter the same sheen sits on a readable solid base.
-   Keep the timeline itself out of this selector. */
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) body {
+  background: radial-gradient(ellipse at 86% 0%, var(--glass-ambient), transparent 42%),
+    radial-gradient(ellipse at 5% 88%, var(--glass-reflected), transparent 52%), var(--canvas);
+}
+
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"])
 :is(.tb-command, .tb-rail, .tb-column, .tb-inspector, .tb-thread-dock, .tb-convo-head, .tb-composer,
     .tb-form, .ui-card, .ui-dialog, .ui-menu, .ta-nav, .tw-file-drop, .tb-account-banner, .tb-account-row) {
-  background: var(--glass-film) var(--glass-fill);
+  background-color: var(--glass-fill);
+  background-image: var(--glass-film);
   border-color: var(--glass-edge);
   box-shadow: inset 0 1px var(--glass-line);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-}
-/* The scrim lowers contrast behind a popup; it is not a second glass pane. */
-:root .ui-dialog-veil { -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.ui-dialog, .ui-menu) {
-  box-shadow: inset 0 1px var(--glass-line), var(--glass-depth);
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.ui-menu, .ui-dialog) {
-    animation: glass-in 140ms var(--ease) both;
-  }
-}
-@keyframes glass-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }
 
-/* Adjoining pieces read as one pane. Never lay another glaze on the account
-   footer, input liner, or the composer wrapper. */
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.tb-column-foot, .tb-message-composer) {
+/* Never blur both a scrim and the dialog it carries, including in Solid. */
+:root .ui-dialog-veil { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"])
+:is(.tb-command, .ui-dialog, .ui-menu) {
+  -webkit-backdrop-filter: var(--glass-live-filter);
+  backdrop-filter: var(--glass-live-filter);
+}
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) :is(.ui-dialog, .ui-menu) {
+  background-color: var(--glass-popover);
+  box-shadow: inset 0 1px var(--glass-line), var(--glass-depth);
+}
+
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) :is(.tb-column-foot, .tb-message-composer) {
   background: transparent;
   box-shadow: none;
   border-color: var(--glass-edge);
 }
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"])
 :is(.tb-composer .tb-composer-input, .ui-input, .tb-command-context, .tb-convo-mark) {
   background: var(--glass-inset);
   border-color: var(--glass-edge);
 }
-
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) .tb-thread-root {
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) .tb-thread-root {
   background: transparent;
   border-color: var(--glass-edge);
 }
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"])
 :is(.tb-thread-dock, .tb-thread-modal) > .tb-message-composer > .tb-composer {
   width: calc(100% - 16px);
   margin: 0 auto 10px;
@@ -106,50 +118,40 @@
   border: 1px solid var(--glass-edge);
   border-radius: 12px;
 }
-
-/* Ember remains an accent, not a second pane colour. */
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"])
 :is(.ui-button--primary, .tb-rail .tb-rail-link.is-current, .tb-command-action[aria-current]) {
   background: var(--glass-accent);
   color: var(--text);
   border-color: var(--glass-accent-edge);
 }
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"])
 :is(.ui-button--primary, .tb-rail .tb-rail-link.is-current, .tb-command-action[aria-current]):hover:not(:disabled) {
   background: var(--glass-accent-hover);
 }
 
-:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.ui-dialog, .ui-menu) {
-  background: var(--glass-film) var(--glass-popover);
-}
-:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) :is(
   .tb-stage .tb-conversation, .tb-stage .tb-convo-head, .tb-stage .tb-composer
 ) {
-  /* Let the main glass pane show through. Message rows themselves stay plain. */
+  /* No live blur on scroll containers or their individual messages. */
   background: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
 }
-:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"])
 .tb-conversation > .tb-message-composer > .tb-composer {
   background: var(--glass-tile);
   border-color: var(--glass-edge);
 }
-:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"])
-.tb-conversation > .tb-message-composer > .tb-composer .tb-composer-input {
-  background: var(--glass-inset);
-  border-color: var(--glass-edge);
-}
-:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"])
 :is(.tb-find-dm, .tb-command-action:has(.tb-global-search-label), .tb-rail .tb-rail-link:not(.is-current):not(.tb-rail-add)) {
   background: var(--glass-tile);
   border-color: var(--glass-edge);
 }
-:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"])
-:is(.tb-rail .tb-rail-link:not(.is-current):not(.tb-rail-add), .tb-column-link, .tb-category, .ui-menu-item):is(:hover, :focus-visible) {
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"])
+:is(.tb-rail .tb-rail-link:not(.is-current):not(.tb-rail-add), .tb-column-link, .tb-category, .ui-menu-item):is(:hover, :focus-visible),
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) .tb-column-link.is-current {
   background: var(--glass-tile-hover);
 }
-:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) .tb-column-link.is-current {
-  background: var(--glass-tile-hover);
-}
+.tc-glass-adjust { margin-block-start: .75rem; }
+.tc-glass-adjust input { min-block-size: 44px; max-inline-size: 26rem; inline-size: 100%; accent-color: var(--brand); }

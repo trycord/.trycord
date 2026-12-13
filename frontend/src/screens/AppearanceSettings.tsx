@@ -5,7 +5,7 @@ import { Link } from '../ui/Link';
 
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 import { applyTheme, storedTheme, type ThemeChoice } from '../platform/theme';
-import { applyVisualPreferences, DEFAULT_VISUAL, storedVisualPreferences, type VisualPreferences } from '../platform/visualPreferences';
+import { applyVisualPreferences, DEFAULT_VISUAL, GLASS_TRANSPARENCY_MAX, storedVisualPreferences, type VisualPreferences } from '../platform/visualPreferences';
 import { Button } from '../ui/primitives';
 
 const THEMES: ReadonlyArray<readonly [ThemeChoice, string, string]> = [
@@ -34,14 +34,26 @@ function VisualSettings() {
       <label className="ui-field">
         <span className="ui-field-label">Panel surfaces</span>
         <select className="ui-input" aria-label="Panel surfaces" value={values.panels}
-          onChange={event => set({ ...values, panels: event.currentTarget.value === 'solid' ? 'solid' : 'soft' })}>
-          <option value="soft">Frosted Glass</option>
+          onChange={event => {
+            const panels = event.currentTarget.value;
+            if (panels === 'soft' || panels === 'solid' || panels === 'custom') set({ ...values, panels });
+          }}>
+          <option value="soft">Frosted glass</option>
           <option value="solid">Solid</option>
+          <option value="custom">Custom glass</option>
         </select>
-        <span className="ui-field-hint">Frosted panels and translucent accents. High contrast keeps surfaces solid.</span>
+        <span className="ui-field-hint">High contrast and reduced-transparency preferences keep surfaces solid.</span>
       </label>
+      {values.panels === 'custom' ? <label className="ui-field tc-glass-adjust">
+        <span className="ui-field-label">Glass transparency</span>
+        <input type="range" min={0} max={GLASS_TRANSPARENCY_MAX} value={values.glassTransparency}
+          aria-label="Glass transparency" aria-valuetext={values.glassTransparency + '% transparent'}
+          onChange={event => set({ ...values, glassTransparency: event.currentTarget.valueAsNumber })} />
+        <span className="ui-field-hint">{values.glassTransparency}% transparent · applied to panel backgrounds, not text.</span>
+      </label> : null}
     </SettingsPanel>
-    <SettingsPanel id="readability" title="Readability and style">
+    <AdvancedSettings title="Accent and accessibility">
+      <SettingsPanel id="readability" title="Readability and style">
     <p className="tb-muted">Changes apply immediately and are saved on this browser only.</p>
     <div className="ts-settings-select-grid">
       {(Object.keys(preferences) as Array<keyof typeof preferences>).map((key) => {
@@ -58,7 +70,9 @@ function VisualSettings() {
         <Button tone="quiet" onClick={() => set(DEFAULT_VISUAL)}>Reset readability and style</Button>
       </div>
     </div>
-    </SettingsPanel>
+      </SettingsPanel>
+      <p><Link to="/settings/themes">Open theme tools to build or import a full palette</Link></p>
+    </AdvancedSettings>
   </>;
 }
 
@@ -134,10 +148,7 @@ export function AppearanceSettings() {
           ))}
         </div>}
       </SettingsPanel>
-      <AdvancedSettings title="Surfaces, accent and accessibility">
-        <VisualSettings />
-        <p><Link to="/settings/themes">Open theme tools to build or import a full palette</Link></p>
-      </AdvancedSettings>
+      <VisualSettings />
     </SettingsPage>
   );
 }

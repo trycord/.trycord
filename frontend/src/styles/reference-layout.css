@@ -107,7 +107,7 @@
 }
 /* Structural panes keep the shared Frosted Glass treatment. The shared
    toolbar itself owns the glass, not its inline controls. */
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"])
 :is(.tb-workspace > .tb-column-foot, .tb-workspace > .tb-stage:not(:has(> .tb-friends-layout))) {
   background: var(--glass-film) var(--glass-fill);
   border-color: var(--glass-edge);
@@ -115,7 +115,7 @@
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
 }
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) .tb-page-toolbar .tb-convo-head {
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) .tb-page-toolbar .tb-convo-head {
   background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 /* Image pairs follow the reading width without affecting file downloads or messages. */
