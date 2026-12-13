@@ -1,0 +1,21 @@
+.tap-workflow { display: grid; gap: .85rem; min-width: 0; align-content: start; }
+.tap-workflow p { margin: 0; }
+.tap-help { color: var(--text-dim); font-size: .88rem; line-height: 1.55; }
+.tap-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(13rem, 19rem); gap: 1rem; align-items: start; }
+.tap-grid .ui-card { min-width: 0; }
+.tap-bar, .tap-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.tap-bar { justify-content: space-between; }
+.tap-bar code { overflow-wrap: anywhere; }
+.tap-chip { display: inline-block; font-size: .75rem; font-weight: 650; color: var(--text); border: 1px solid var(--edge); border-radius: 999px; padding: .2rem .55rem; background: var(--surface-2); }
+.tap-chip[data-current="true"] { color: var(--brand); }
+.tap-list { padding: 0; margin: .85rem 0 0; list-style: none; display: grid; gap: .55rem; }
+.tap-record, .tap-revision { border: 1px solid var(--edge); border-radius: var(--radius-md); padding: .75rem; overflow-wrap: anywhere; }
+.tap-record { display: flex; gap: .65rem; align-items: center; justify-content: space-between; flex-wrap: wrap; color: var(--text); text-decoration: none; }
+.tap-record:hover { background: var(--surface-2); border-color: var(--brand); }
+.tap-record small, .tap-revision small { display: block; color: var(--text-dim); }
+.tap-facts { margin: 0; display: grid; gap: .7rem; }
+.tap-facts dt { color: var(--text-dim); font-size: .77rem; }
+.tap-facts dd { margin: .12rem 0 0; }
+.tap-source { font-family: ui-monospace, monospace; line-height: 1.55; min-height: 15rem; resize: vertical; }
+.tap-form-columns { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+@media (max-width: 900px) { .tap-grid { grid-template-columns: minmax(0, 1fr); } }
