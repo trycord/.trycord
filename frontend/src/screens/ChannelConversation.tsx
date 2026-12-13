@@ -381,6 +381,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
           <VoiceRoom
             serverId={serverId}
             channelId={channelId}
+            canDisconnect={can('MOVE_MEMBERS')}
             channelName={channel?.name || 'voice'}
             meId={sessionState.user?.id}
           />

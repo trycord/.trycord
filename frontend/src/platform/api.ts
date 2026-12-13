@@ -463,6 +463,9 @@ export const Api = {
 
   voiceParticipants: (channelId: string) =>
     request<VoiceParticipant[]>('GET', '/api/voice/channels/' + encodeURIComponent(channelId) + '/participants'),
+  disconnectVoiceParticipant: (channelId: string, userId: string) =>
+    request<{ disconnected: boolean }>('POST', '/api/voice/channels/' + encodeURIComponent(channelId)
+      + '/moderate/' + encodeURIComponent(userId), { body: { disconnect: true } }),
 
   moderateMember: (serverId: string, action: 'kick' | 'ban' | 'timeout', body: {
     userId: string; reason?: string; minutes?: number;

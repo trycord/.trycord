@@ -150,6 +150,7 @@ let unsubs = [];
 let pollTimer = 0;
 let pulseTimer = 0;
 let joining = false;
+let leaving = false;
 let mediaEpoch = 0;
 let removingDeviceListener = null;
 
@@ -654,29 +655,28 @@ function connectionState() {
 // ---- the room poll ------------------------------------------------------------
 
 async function refreshRoom() {
-  if (!state.channel) return;
-  let seat = null;
-  let ids = [];
-  let people = [];
+  const channel = state.channel;
+  const epoch = mediaEpoch;
+  if (!channel || leaving) return;
+  let ids;
+  let people;
   try {
-    const room = await Api.voiceMeshPeers(state.channel.id);
-    ids = ((room && room.participants) || []).map(String);
-    // The people the room holds, with their names. The server sends them
-    // with the peers, so a room that lists "Unknown" for everybody is a
-    // thing that cannot happen.
-    people = (room && Array.isArray(room.people)) ? room.people : [];
-    if (myId() && !ids.includes(myId())) {
-      // The server dropped the seat: the socket blinked, or a moderator
-      // disconnected it. Re-seating is honest; pretending is not.
-      seat = await Api.voiceMeshJoin(state.channel.id);
-      ids = ((seat && seat.participants) || []).map(String);
-    }
+    const room = await Api.voiceMeshPeers(channel.id);
+    if (state.channel !== channel || epoch !== mediaEpoch || leaving || !Array.isArray(room?.participants)) return;
+    ids = room.participants.map(String);
+    people = Array.isArray(room.people) ? room.people : [];
   } catch {
-    // A failed poll does not end the room. The transport may be between
-    // reconnects; the next tick judges again.
+    // A failed poll is not evidence that the server removed the seat.
     return;
   }
 
+  if (myId() && !ids.includes(myId())) {
+    // A missing seat is authoritative. Never rejoin automatically: that
+    // would undo a moderator disconnect and reopen local capture.
+    await endSeat({ removed: true });
+    return;
+  }
+  ids = ids.filter(userId => userId !== myId());
   const byId = new Map(people.map((person) => [String(person.userId), person]));
   for (const userId of ids) {
     peerRow(userId, byId.get(String(userId)));
@@ -693,7 +693,7 @@ async function refreshRoom() {
 // ---- join and leave -------------------------------------------------------------
 
 export async function join(channel) {
-  if (joining || state.joined) return state;
+  if (joining || leaving || state.joined) return state;
   joining = true;
   try {
     const c = await capabilities();
@@ -798,15 +798,20 @@ export async function join(channel) {
   }
 }
 
-export async function leave() {
+export function leave() {
+  return endSeat();
+}
+
+async function endSeat({ removed = false } = {}) {
+  if (leaving) return state;
+  leaving = true;
   mediaEpoch += 1;
   removingDeviceListener?.();
   removingDeviceListener = null;
   state.connection = 'leaving';
   const channel = state.channel;
-  if (channel) {
-    for (const peerId of peers.keys()) await signalTo(peerId, 'leave', {});
-  }
+  const notices = channel && !removed
+    ? [...peers.keys()].map(peerId => signalTo(peerId, 'leave', {})) : [];
   if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
   if (pulseTimer) { clearInterval(pulseTimer); pulseTimer = 0; }
   for (const fn of unsubs) { try { fn(); } catch { /* gone */ } }
@@ -837,12 +842,14 @@ export async function leave() {
   state.muted = false;
   state.deafened = false;
   state.listenOnly = false;
-  state.note = '';
+  state.note = removed ? 'The server ended your voice session. Join again if you want to return.' : '';
   emit();
-  if (channel) {
+  await Promise.allSettled(notices);
+  if (channel && !removed) {
     // The seat clears on the socket close as well; this ask is the polite one.
     try { await Api.voiceMeshLeave(channel.id); } catch { /* the room forgets either way */ }
   }
+  leaving = false;
   return state;
 }
 

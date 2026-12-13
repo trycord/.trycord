@@ -10,6 +10,7 @@ import { useEffect, useReducer, useState } from 'react';
 
 import { Api, type VoiceParticipant } from '../platform/api';
 import { voiceSession, voiceStates, type VoiceSeat } from '../platform/legacy';
+import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
 import { VoiceDevices, VoiceScreens } from './VoiceMedia';
 
@@ -29,17 +30,21 @@ function personName(person: VoiceParticipant): string {
   return person.displayName || person.username || 'A member';
 }
 
-export function VoiceRoom({ serverId, channelId, channelName, meId }: {
+export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnect = false }: {
   serverId: string;
   channelId: string;
   channelName: string;
   meId?: string;
+  canDisconnect?: boolean;
 }) {
   const seat = useSeat();
   const [people, setPeople] = useState<VoiceParticipant[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [mediaPending, setMediaPending] = useState(false);
+  const [target, setTarget] = useState<VoiceParticipant | null>(null);
+  const [moderating, setModerating] = useState(false);
+  const [moderationError, setModerationError] = useState<string | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
 
   const inRoom = seat.joined && String(seat.channel?.id || '') === String(channelId);
@@ -83,6 +88,23 @@ export function VoiceRoom({ serverId, channelId, channelName, meId }: {
     try { await work(); } catch (e) { setError(message(e)); } finally { setMediaPending(false); }
   }
 
+  async function disconnectTarget() {
+    const id = target?.userId;
+    if (!canDisconnect || !meId || !id || id === meId || moderating) return;
+    setModerating(true);
+    setModerationError(null);
+    try {
+      const result = await Api.disconnectVoiceParticipant(channelId, id);
+      if (!result.disconnected) throw new Error('The server did not disconnect this participant.');
+      setPeople(list => list?.filter(person => person.userId !== id) ?? null);
+      setTarget(null);
+    } catch (e) {
+      setModerationError(message(e));
+    } finally {
+      setModerating(false);
+    }
+  }
+
   const connectionWord = voiceStates[seat.connection] || seat.connection;
 
   return (
@@ -107,6 +129,9 @@ export function VoiceRoom({ serverId, channelId, channelName, meId }: {
                       ? 'Speaking' : person.muted ? 'Muted' : 'In room'}{person.deafened ? ' · not hearing' : ''}
                   </span>
                 </span>
+                {canDisconnect && meId && person.userId && person.userId !== meId
+                  ? <Button tone="quiet" className="tb-voice-disconnect" aria-label={'Disconnect ' + personName(person)}
+                    onClick={() => { setModerationError(null); setTarget(person); }}>Disconnect</Button> : null}
               </li>
             ))}
           </ul>
@@ -143,6 +168,16 @@ export function VoiceRoom({ serverId, channelId, channelName, meId }: {
           )}
         </div>
       </Card>
+      {target ? <Dialog open title={'Disconnect ' + personName(target) + '?'}
+        description="This ends the participant’s current voice session. It does not ban them from returning."
+        onClose={() => { if (!moderating) setTarget(null); }}>
+        {moderationError ? <Notice tone="bad">{moderationError}</Notice> : null}
+        <div className="tb-inline">
+          <Button tone="quiet" disabled={moderating} onClick={() => setTarget(null)}>Cancel</Button>
+          <Button tone="danger" disabled={moderating || !canDisconnect}
+            onClick={() => void disconnectTarget()}>{moderating ? 'Disconnecting…' : 'Disconnect participant'}</Button>
+        </div>
+      </Dialog> : null}
       {inRoom ? <>
         <VoiceDevices seat={seat} run={work => void runMedia(work)} pending={busy || mediaPending} />
         <VoiceScreens seat={seat} />
