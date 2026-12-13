@@ -36,10 +36,10 @@ trycord-desktop/node_modules/
 # Per-package dependencies. Reinstalled in the builder stage.
 backend/node_modules/
 frontend/node_modules/
-frontend/rebuild/node_modules/
 
-# The rebuild's own build output is produced by its build, not carried in.
-frontend/rebuild/dist/
+# Web output is built in the container; screenshots are not source.
+frontend/dist/
+frontend/shots/
 
 # Editor / OS noise
 .vscode

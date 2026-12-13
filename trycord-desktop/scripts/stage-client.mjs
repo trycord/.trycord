@@ -24,6 +24,7 @@ const OUT = path.join(DESKTOP, 'client');
 // What is copied. The client's own tree, with the parts that are not the
 // client left out: the native client is a different application, the scripts
 // are the tools that check it, and the desktop app has no use for either.
+const WEB_RUNTIME = ['index.html', 'assets', 'css', 'js', 'mobile', 'packages', 'portal'];
 const SKIP = new Set(['node_modules', 'tests', 'scripts', '.git']);
 
 function copyTree(from, to) {
@@ -44,7 +45,13 @@ if (!fs.existsSync(path.join(CLIENT, 'index.html'))) {
 }
 
 fs.rmSync(OUT, { recursive: true, force: true });
-copyTree(CLIENT, OUT);
+fs.mkdirSync(OUT, { recursive: true });
+for (const name of WEB_RUNTIME) {
+  const source = path.join(CLIENT, name);
+  const target = path.join(OUT, name);
+  if (fs.statSync(source).isDirectory()) copyTree(source, target);
+  else fs.copyFileSync(source, target);
+}
 
 // The address the built client talks to.
 //

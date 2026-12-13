@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../src/platform/api';
+import { ContinuumApi as Continuum, DeveloperApi as Dev } from '../../src/platform/developerApi';
+import { places } from '../../src/platform/places';
+import { DeveloperConsole } from '../../src/screens/DeveloperConsole';
+import { ContinuumDirectory } from '../../src/screens/ContinuumDirectory';
+
+const key = {id: 'a', name: 'Local SDK', kind: 'user', status: 'active', scopes: ['profile:read'], rateLimitPerMinute: 60};
+const remote = {id: 'x', originInstanceId: 'peer', originCommunityId: 'studio', name: 'Remote Studio', originName: 'Nearby instance',
+  relationship: 'discovered', channels: [{id: 'general', name: 'General', type: 'text'}]};
+
+beforeEach(() => {
+  vi.spyOn(Dev, 'keys').mockResolvedValue({keys: [key]});
+  vi.spyOn(Dev, 'instance').mockResolvedValue({name: 'Local instance', apiVersion: '1', eventVersion: 1});
+  vi.spyOn(Dev, 'scopes').mockResolvedValue({groups: [{name: 'account', scopes: [{name: 'profile:read', description: 'Read profile.'}]}]});
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe('Developer console', () => {
+  it('creates an explicitly scoped key and keeps its one-time value out of the list', async () => {
+    const create = vi.spyOn(Dev, 'createKey').mockResolvedValue({key, secret: 'mock-value-never-stored'});
+    render(<DeveloperConsole />);
+    fireEvent.click(await screen.findByRole('button', {name: 'New API key'}));
+    fireEvent.change(screen.getByLabelText('Key name'), {target: {value: ' SDK client '}});
+    expect((screen.getByRole('button', {name: 'Create key'}) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText('account', {exact: true}));
+    fireEvent.click(screen.getByRole('checkbox', {name: /profile:read/}));
+    fireEvent.click(screen.getByRole('button', {name: 'Create key'}));
+    await waitFor(() => expect(create).toHaveBeenCalledWith({name: 'SDK client', scopes: ['profile:read']}));
+    const credential = await screen.findByRole('dialog', {name: 'One-time credential'});
+    expect(within(credential).getByText('mock-value-never-stored')).toBeTruthy();
+    fireEvent.click(within(credential).getByRole('button', {name: 'Done'}));
+    expect(screen.queryByText('mock-value-never-stored')).toBeNull();
+    expect(localStorage.getItem('mock-value-never-stored')).toBeNull();
+  });
+
+  it('asks before revocation and sends it only after confirmation', async () => {
+    const revoke = vi.spyOn(Dev, 'revokeKey').mockResolvedValue({});
+    render(<DeveloperConsole />);
+    fireEvent.click(await screen.findByRole('button', {name: 'Revoke'}));
+    expect(revoke).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Revoke key'}));
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith(key.id));
+  });
+
+  it('does not expose application creation if the community API returns forbidden', async () => {
+    const original = places.get();
+    places.set({...original, servers: [{id: 'c', name: 'Community'}]});
+    try {
+      const read = vi.spyOn(Dev, 'apps').mockRejectedValue(new ApiError('PERMISSION_DENIED', 'Management unavailable', 403));
+      render(<DeveloperConsole section="applications" />);
+      fireEvent.change(screen.getByLabelText('Community', {selector: 'select'}), {target: {value: 'c'}});
+      expect(await screen.findByText('Management unavailable')).toBeTruthy();
+      expect(screen.queryByRole('button', {name: 'New application'})).toBeNull();
+      expect(read.mock.calls[0]?.[0]).toBe('c');
+    } finally {cleanup(); places.set(original);}
+  });
+
+  it('uses the instance event vocabulary and confirms external event sharing before saving a webhook', async () => {
+    const original = places.get();
+    places.set({...original, servers: [{id: 'c', name: 'Community'}]});
+    try {
+      vi.spyOn(Dev, 'hooks').mockResolvedValue({webhooks: []});
+      vi.spyOn(Dev, 'subscriptions').mockResolvedValue({subscriptions: []});
+      vi.spyOn(Dev, 'eventTypes').mockResolvedValue({types: ['message.created']});
+      const create = vi.spyOn(Dev, 'createHook').mockResolvedValue({webhook: {id: 'h', name: 'Build notifications', active: true, secret: 'mock-signing-secret'}});
+      render(<DeveloperConsole section="webhooks" />);
+      fireEvent.change(screen.getByLabelText('Community', {selector: 'select'}), {target: {value: 'c'}});
+      fireEvent.click(await screen.findByRole('button', {name: 'New webhook'}));
+      fireEvent.change(screen.getByLabelText('Webhook name'), {target: {value: 'Build notifications'}});
+      fireEvent.change(screen.getByLabelText('HTTPS endpoint'), {target: {value: 'https://receiver.example.test/events'}});
+      fireEvent.click(await screen.findByRole('checkbox', {name: 'message.created'}));
+      fireEvent.click(screen.getByRole('button', {name: 'Review delivery'}));
+      expect(create).not.toHaveBeenCalled();
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Register webhook'}));
+      await waitFor(() => expect(create).toHaveBeenCalledWith('c', {name: 'Build notifications', url: 'https://receiver.example.test/events', events: ['message.created']}));
+      expect(within(await screen.findByRole('dialog', {name: 'One-time credential'})).getByText('mock-signing-secret')).toBeTruthy();
+    } finally {cleanup(); places.set(original);}
+  });
+});
+
+describe('Continuum reader', () => {
+  it('filters a local directory, requests joining after confirmation and reads server-gated relayed content', async () => {
+    vi.spyOn(Continuum, 'communities').mockResolvedValueOnce([remote]).mockResolvedValue([{...remote, relationship: 'joined'}]);
+    const membership = vi.spyOn(Continuum, 'membership').mockResolvedValue({});
+    const history = vi.spyOn(Continuum, 'messages').mockResolvedValue([{id: 'row', author_display_name: 'Member', origin_channel_id: 'general', content: 'Relayed text'}]);
+    render(<ContinuumDirectory />);
+    expect(await screen.findByText('Remote Studio')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox'), {target: {value: 'unmatched'}});
+    expect(screen.queryByText('Remote Studio')).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox'), {target: {value: 'Nearby'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Join community'}));
+    expect(membership).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Join'}));
+    expect(await screen.findByText('Relayed text')).toBeTruthy();
+    expect(membership).toHaveBeenCalledWith(remote, true);
+    expect(history.mock.calls[0]?.[0]).toMatchObject({id: remote.id, relationship: 'joined'});
+  });
+});

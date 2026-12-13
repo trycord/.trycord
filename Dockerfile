@@ -37,6 +37,16 @@ COPY backend/package.json backend/package-lock.json* ./
 RUN npm ci --omit=dev --no-audit --no-fund || npm install --omit=dev --no-audit --no-fund
 
 # ---------------------------------------------------------------------------
+# Build the web client. Backend source did not change; its existing static
+# client and portal paths receive the staged package in the final image.
+FROM node:22-bookworm-slim AS web
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+# ---------------------------------------------------------------------------
 # Stage 2 - runtime
 # ---------------------------------------------------------------------------
 FROM node:22-bookworm-slim AS runtime
@@ -61,7 +71,7 @@ COPY --from=deps /build/backend/node_modules ./backend/node_modules
 COPY backend/package.json       ./backend/
 COPY backend/src                 ./backend/src
 COPY backend/scripts             ./backend/scripts
-COPY frontend                     ./frontend
+COPY --from=web /build/frontend/dist ./frontend
 COPY public                             ./public
 
 # Writable state. The SQLite file and WAL sidecars land in /data; uploads in
