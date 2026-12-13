@@ -18,6 +18,8 @@
 
 const dgram = require('dgram');
 const crypto = require('crypto');
+const { lookup } = require('node:dns/promises');
+const address = require('./address');
 const turn = require('../turn');
 
 const MAGIC_COOKIE = 0x2112a442;
@@ -49,23 +51,16 @@ function parseIceUrl(url) {
   if (!match) return null;
 
   const scheme = match[1].toLowerCase();
-  const rest = match[2].split('?')[0];
-  const parts = rest.split(':');
-  let host = parts[0] || '';
-  let port = null;
-
-  if (parts.length > 1) {
-    const parsed = Number(parts[parts.length - 1]);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      port = parsed;
-      host = parts.slice(0, -1).join(':');
-    }
-  }
-  host = host.replace(/^\[|\]$/g, '');
-  if (!host) return null;
-  if (!port) port = scheme === 'stun' || scheme === 'stuns' ? 3478 : 3478;
-
-  return { scheme, host, port, url: raw };
+  const [authority, query] = match[2].split('?');
+  const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(authority);
+  const named = /^([^:]+)(?::(\d+))?$/.exec(authority);
+  const parts = bracketed || named;
+  if (!parts) return null;
+  const host = parts[1];
+  if (bracketed && address.familyOf(host) !== 6) return null;
+  const port = parts[2] === undefined ? (scheme.endsWith('s') ? 5349 : 3478) : Number(parts[2]);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return { scheme, host, port, transport: new URLSearchParams(query).get('transport') || 'udp', url: raw };
 }
 
 function bindingRequest(transactionId) {
@@ -83,60 +78,57 @@ function bindingRequest(transactionId) {
 // so a stray packet cannot be mistaken for one. A timeout is a failure to
 // answer, and is reported as such: an address that does not answer is not a
 // relay, however well it is configured.
-function probeAddress(url, timeoutMs) {
+async function probeAddress(url, timeoutMs) {
   const target = parseIceUrl(url);
-  if (!target) {
-    return Promise.resolve({ ok: false, url: String(url || ''), detail: 'That is not an ICE server address.' });
+  if (!target) return { ok: false, url: String(url || ''), detail: 'That is not an ICE server address.' };
+  if (target.scheme.endsWith('s') || target.transport !== 'udp') {
+    return { ok: false, url: target.url, detail: 'This probe supports UDP STUN only, not TLS or TCP.' };
   }
-  if (target.scheme === 'stuns' || target.scheme === 'turns') {
-    return Promise.resolve({
-      ok: false,
-      url: target.url,
-      detail: 'That address needs TLS, which this probe cannot speak.',
-    });
+  const family = address.familyOf(target.host);
+  let endpoints;
+  try {
+    endpoints = family ? [{ address: target.host, family }] : await lookup(target.host, { all: true });
+  } catch {
+    return { ok: false, url: target.url, detail: 'The ICE hostname could not be resolved.' };
   }
-
+  const candidates = endpoints.filter((endpoint, index) => endpoints.findIndex(other => endpoint.family === other.family) === index);
+  if (!candidates.length) return { ok: false, url: target.url, detail: 'The ICE hostname resolved to no addresses.' };
   const timeout = timeoutMs || probeTimeout();
+  // Ask the IPv4 and IPv6 destinations independently. A failed IPv4 path
+  // must not hide a working IPv6 publication, or the reverse.
+  const results = await Promise.all(candidates.map(endpoint => probeEndpoint(target, endpoint, timeout)));
+  return results.find(result => result.ok) || results[0];
+}
 
-  return new Promise((resolve) => {
-    // The socket family follows the address being asked.
-    //
-    // It used to be IPv4 whatever the address was, so a probe of an IPv6
-    // relay was refused by the kernel before a byte was sent - the answer
-    // said "send EINVAL" and the console read that as "the relay is not
-    // answering", which is a different fault entirely.
-    const family = String(target.host || '').indexOf(':') === -1 ? 'udp4' : 'udp6';
-    const socket = dgram.createSocket({ type: family, ipv6Only: false });
+function probeEndpoint(target, endpoint, timeout) {
+  return new Promise(resolve => {
+    const socket = dgram.createSocket(endpoint.family === 6 ? 'udp6' : 'udp4');
     const transactionId = crypto.randomBytes(12);
     let settled = false;
-
-    const finish = (result) => {
+    const finish = result => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       try { socket.close(); } catch { /* already closed */ }
       resolve(Object.assign({ url: target.url, host: target.host, port: target.port }, result));
     };
-
+    const destination = address.iceAddress(endpoint.address, target.port);
     const timer = setTimeout(() => finish({
-      ok: false,
-      detail: 'Nothing answered a binding request at ' + target.host + ':' + target.port + '.',
+      ok: false, detail: 'Nothing answered a binding request at ' + destination + '.',
     }), timeout);
-
-    socket.on('message', (message) => {
-      if (message.length < 20) return;
-      if (message.readUInt16BE(0) !== BINDING_RESPONSE) return;
-      if (!message.slice(8, 20).equals(transactionId)) return;
-      finish({ ok: true, detail: 'The address answered a binding request at ' + target.host + ':' + target.port + '.' });
+    const normalize = ip => address.familyOf(ip) === 6 ? new URL('http://[' + ip + ']').hostname : ip;
+    socket.on('message', (message, source) => {
+      if (source.port !== target.port || normalize(source.address) !== normalize(endpoint.address)
+        || message.length < 20 || message.readUInt16BE(0) !== BINDING_RESPONSE
+        || message.readUInt32BE(4) !== MAGIC_COOKIE || 20 + message.readUInt16BE(2) !== message.length
+        || !message.subarray(8, 20).equals(transactionId)) return;
+      finish({ ok: true, detail: 'The address answered a binding request at ' + destination + '.' });
     });
-
-    socket.on('error', (error) => finish({
-      ok: false,
-      detail: (error && error.message) || 'The address could not be reached.',
-    }));
-
-    socket.send(bindingRequest(transactionId), target.port, target.host, (error) => {
-      if (error) finish({ ok: false, detail: error.message });
+    const errorResult = error => finish({ ok: false, detail: 'The binding request at ' + destination
+      + ' failed: ' + error.message });
+    socket.on('error', errorResult);
+    socket.send(bindingRequest(transactionId), target.port, endpoint.address, error => {
+      if (error) errorResult(error);
     });
   });
 }
@@ -163,8 +155,8 @@ async function managedElsewhere() {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 1500);
-    answer = await fetch(`http://${host}:${port}/status`, { signal: controller.signal });
-    clearTimeout(timer);
+    try { answer = await fetch('http://' + address.iceAddress(host, port) + '/status', { signal: controller.signal }); }
+    finally { clearTimeout(timer); }
   } catch {
     // No voice process, or it is not answering. The API starts its own.
     return null;
@@ -188,122 +180,49 @@ async function managedElsewhere() {
   };
 }
 
-// Whether the port is free.
-//
-// A port that is already taken belongs to something else - another instance on
-// the machine, or a relay the operator runs - and starting a second server on
-// it would fail and leave an error in the log.
-function portIsFree(host, port) {
-  return new Promise((resolve) => {
-    const probe = dgram.createSocket('udp4');
-    probe.once('error', () => resolve(false));
-    try {
-      probe.bind(port, host, () => {
-        probe.close(() => resolve(true));
-      });
-    } catch {
-      resolve(false);
-    }
-  });
-}
-
 async function ensureInHouse() {
-  if (inHouse) return inHouse;
+  if (inHouse?.running) return inHouse;
   if (starting) return starting;
-
-  // The voice process owns the STUN and TURN service when it is running.
-  //
-  // The two used to compete: the API started a relay of its own and the
-  // voice process started one too, and the second one to bind the port
-  // failed - so the process that reported the relay as "running" was the one
-  // that had lost it. The API asks the voice process first, and only starts
-  // a relay of its own when there is no voice process to ask. A deployment
-  // that runs the API on its own - a test, a development machine - still
-  // works exactly as it did.
-  const managed = await managedElsewhere();
-  if (managed) {
-    inHouse = managed;
-    return inHouse;
-  }
-
   starting = (async () => {
-    // The relay listens on every interface unless the operator names one.
-    //
-    // It used to listen on the loopback, which made it a service that no
-    // client could reach: a browser given `turn:127.0.0.1:3478` resolves
-    // that address to the reader's own machine, so a call could never be
-    // relayed no matter how well the rest of it was configured.
-    //
-    // The relay is this instance's own service and it is meant to be reached
-    // from outside it, so it binds every interface, and the address it is
-    // published at is the one a client can reach.
-    const host = String(process.env.TRYCORD_TURN_HOST || '0.0.0.0').trim();
-    const port = Number(process.env.TRYCORD_TURN_PORT || 3478);
-    const realm = String(process.env.TRYCORD_TURN_REALM || 'trycord-turn');
-    const listenPort = Number.isFinite(port) && port > 0 ? port : 3478;
-
-    const free = await portIsFree(host === '0.0.0.0' ? '0.0.0.0' : host, listenPort);
-    if (!free) {
-      // Something else is on the port. The address is still the one to
-      // advertise; the probe is what decides whether anything answers there.
-      inHouse = {
-        host,
-        port: listenPort,
-        realm,
-        running: false,
-        socket: null,
-        startedAt: null,
-        reason: 'the port is already in use, so another server answers there',
-      };
-      starting = null;
+    const cfg = require('./config').inHouseRelay();
+    const declared = String(process.env.TRYCORD_VOICE_RELAY_PROBE_HOST || '').trim();
+    if (declared) {
+      // A separate container's management interface stays loopback-only.
+      // Probe the deployment-declared service using UDP and never start a
+      // second competing relay in the API container.
+      const answer = await probeAddress('stun:' + address.iceAddress(declared, cfg.port));
+      inHouse = { host: declared, port: cfg.port, realm: cfg.realm, running: answer.ok, socket: null,
+        startedAt: null, managed: 'the configured relay service', reason: answer.ok ? '' : answer.detail };
       return inHouse;
     }
-
-    let socket = null;
-    let started = true;
-    try {
-      socket = turn.start({ host, port: listenPort });
-      // The relay belongs to the process, not the other way about: it must not
-      // be the reason the process refuses to stop.
-      if (socket && typeof socket.unref === 'function') socket.unref();
-    } catch (error) {
-      started = false;
-      socket = null;
+    const managed = await managedElsewhere();
+    if (managed) {
+      inHouse = managed;
+      return inHouse;
     }
-
-    inHouse = {
-      host,
-      port: listenPort,
-      realm,
-      running: started,
-      socket,
-      startedAt: started ? Date.now() : null,
-      reason: started ? '' : 'the relay could not be started',
-    };
-    starting = null;
+    try {
+      const socket = await turn.startBound({ host: address.unbracket(cfg.host), port: cfg.port });
+      const bound = socket.address();
+      socket.unref();
+      inHouse = { host: bound.address, port: bound.port, realm: cfg.realm, running: true,
+        socket, startedAt: Date.now(), reason: '' };
+      socket.once('close', () => { if (inHouse?.socket === socket) inHouse = null; });
+    } catch (error) {
+      inHouse = { host: cfg.host, port: cfg.port, realm: cfg.realm, running: false,
+        socket: null, startedAt: null, reason: error?.code || 'the relay could not be started' };
+    }
     return inHouse;
-  })();
-
+  })().finally(() => { starting = null; });
   return starting;
 }
 
-// The address the relay listens on here, and the port it listens on.
-//
-// It is the address the probe asks when it wants to know whether the relay
-// works on this host, whatever the address it is published at.
 function localAddress() {
-  const inHouse = inHouseState();
-  if (inHouse && inHouse.host && inHouse.host !== '0.0.0.0' && inHouse.host !== '::') {
-    return inHouse.host;
-  }
-  // A wildcard bind: the local address is the loopback, which is where the
-  // relay is certainly answering.
-  return '127.0.0.1';
+  const state = inHouseState();
+  return state ? address.localBindAddress(state.host) : null;
 }
 
 function localPort() {
-  const inHouse = inHouseState();
-  return inHouse && inHouse.port ? inHouse.port : 3478;
+  return inHouseState()?.port ?? require('./config').inHouseRelay().port;
 }
 
 function inHouseState() {
@@ -325,16 +244,15 @@ function inHouseState() {
 //
 // A relay the voice process owns is left alone: it is not this process's
 // socket, and closing it would take the service down for everybody.
-function stopInHouse() {
-  if (!inHouse) return;
-  if (inHouse.managed && inHouse.managed !== 'this process') {
-    inHouse = null;
-    return;
-  }
-  if (inHouse.socket) {
-    try { inHouse.socket.close(); } catch { /* already closed */ }
-  }
+async function stopInHouse() {
+  if (starting) await starting;
+  const owner = inHouse;
   inHouse = null;
+  if (!owner?.socket || owner.managed) return;
+  await new Promise(resolve => {
+    owner.socket.once('close', resolve);
+    turn.stop();
+  });
 }
 
 module.exports = {

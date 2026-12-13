@@ -53,6 +53,7 @@ const http = require('http');
 const dns = require('dns');
 const turn = require('../services/turn');
 const relay = require('../services/voice/relay');
+const { iceAddress, localBindAddress, unbracket } = require('../services/voice/address');
 const voiceConfig = require('../services/voice/config');
 const settings = require('../services/settings');
 
@@ -159,8 +160,9 @@ async function startEngine() {
 
   const config = describeConfiguration();
   starting = (async () => {
-    const socket = turn.start({ host: config.listenHost, port: config.listenPort });
+    const socket = await turn.startBound({ host: unbracket(config.listenHost), port: config.listenPort });
     engine = socket;
+    socket.once('close', () => { if (engine === socket) { engine = null; engineState = null; } });
     engineState = {
       running: true,
       host: config.listenHost,
@@ -224,10 +226,8 @@ async function check() {
   const local = [];
   const published = [];
 
-  const localHost = config.listenHost === '0.0.0.0' || config.listenHost === '::'
-    ? '127.0.0.1'
-    : config.listenHost;
-  const localProbe = await relay.probeAddress('stun:' + localHost + ':' + config.listenPort, 2000);
+  const localHost = localBindAddress(config.listenHost);
+  const localProbe = await relay.probeAddress('stun:' + iceAddress(localHost, config.listenPort), 2000);
   local.push({
     address: localHost + ':' + config.listenPort,
     ok: !!localProbe.ok,
@@ -235,7 +235,7 @@ async function check() {
   });
 
   if (config.advertised && config.advertised !== localHost) {
-    const publishedProbe = await relay.probeAddress('stun:' + config.advertised + ':' + config.listenPort, 2000);
+    const publishedProbe = await relay.probeAddress('stun:' + iceAddress(config.advertised, config.listenPort), 2000);
     published.push({
       address: config.advertised + ':' + config.listenPort,
       ok: !!publishedProbe.ok,

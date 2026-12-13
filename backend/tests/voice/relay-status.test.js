@@ -35,7 +35,7 @@ test('anyone can ask whether the relay answers', async (t) => {
     'the relay route says something it should not: ' + text);
 });
 
-test('a relay published at an address this host does not carry says so', async (t) => {
+test('a silent advertised address is unproven from this host, not declared broken for remote clients', async (t) => {
   // 192.0.2.0/24 is TEST-NET-1: an address no machine here has, so the probe
   // is a real timeout against an address that does not exist - exactly the
   // fault an operator meets when the box moved network and the saved address
@@ -50,6 +50,6 @@ test('a relay published at an address this host does not carry says so', async (
   assert.equal(answer.status, 200);
   const body = await answer.json();
   assert.equal(body.ok, false, 'an address nothing carries must not be reported as answering');
-  assert.match(body.detail, /not an address of this host/,
-    'the answer names the configuration fault, not a network mystery: ' + body.detail);
+  assert.match(body.detail, /did not answer a binding request from this host/, body.detail);
+  assert.match(body.detail, /does not establish whether other clients can reach it/, body.detail);
 });

@@ -199,20 +199,12 @@ function inHouseRelay() {
   // cannot reach an IPv6 address, and a client on an IPv6-only network
   // cannot reach an IPv4 one. The browser tries the list, so one list
   // carries both.
-  const advertised = advertisedHost(host);
   const address = require('./address');
-  const addresses = [];
-  // The family the relay listens on comes first, so a client that can reach
-  // it does not try the other one first.
-  const listenFamily = host.indexOf(':') === -1 ? 4 : 6;
-  for (const family of [listenFamily, listenFamily === 4 ? 6 : 4]) {
-    const text = String(address.publicHost(family) || '').trim();
-    if (!text || addresses.indexOf(text) !== -1) continue;
-    addresses.push(text);
-  }
-  if (!addresses.length) addresses.push(advertised);
-  const urls = addresses.map((address) => 'stun:' + address + ':' + listenPort);
-  const turnUrls = addresses.map((address) => 'turn:' + address + ':' + listenPort);
+  const addresses = address.publicHosts(host);
+  const advertised = addresses[0] || '';
+  const listenFamily = address.familyOf(host) || 4;
+  const urls = addresses.map(hostname => 'stun:' + address.iceAddress(hostname, listenPort));
+  const turnUrls = addresses.map(hostname => 'turn:' + address.iceAddress(hostname, listenPort));
 
   return {
     host,
@@ -232,36 +224,6 @@ function inHouseRelay() {
     stunUrl: urls[0] || '',
     turnUrl: turnUrls[0] || '',
   };
-}
-
-// The address the voice stack is published at.
-//
-// It is not always the address the site is published at.
-//
-// A site is usually served through a proxy, and a proxy that terminates TLS
-// carries HTTP - not the arbitrary UDP a STUN or TURN service needs. An
-// instance whose site is behind one is therefore publishing its relay at an
-// address nobody can reach it on: the requests go to the proxy, and the
-// proxy does not carry them to the instance.
-//
-// So the voice stack has an address of its own, and it is the one the relay
-// is published at. The operator gives it a hostname that points straight at
-// the instance - DNS only, not proxied - and the relay is reachable there.
-//
-// The order is the voice address, then the instance's own public address,
-// then whatever the operator named.
-function advertisedHost(host) {
-  const plain = String(host || '').trim();
-  if (plain && plain !== '0.0.0.0' && plain !== '::' && plain !== '[::]') return plain;
-
-  // The shared address, so the relay and the ICE configuration a client is
-  // given cannot disagree about it.
-  //
-  // When nothing is named the address is the loopback, which a browser
-  // resolves to the reader's own machine - so the instance says so, plainly,
-  // wherever the address is published, rather than handing out an address
-  // that cannot work.
-  return require('./address').publicHost();
 }
 
 // Whether an address a client is given can be reached from outside this

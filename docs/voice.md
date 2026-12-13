@@ -399,3 +399,32 @@ The **Voice and video** section of the administrative console:
 The instance settings are saved through the ordinary settings endpoint
 (`PUT /api/admin/settings`), so the configuration console and the voice console
 write the same rows through the same precedence.
+
+### Separate relay, Docker and NAT
+
+The UDP **bind** address is not the address handed to callers. Keep the relay
+management HTTP port on loopback. Advertise the host's DNS-only name or address
+with `TRYCORD_VOICE_PUBLIC_URL`; use the `_V4` and `_V6` variants if the
+families need distinct addresses. An explicit advertised address takes
+precedence over the bind address. If TURN advertises a name, the server
+resolves it to the caller's address family before encoding a relayed address.
+
+The default Compose file probes `trycord-voice` on its internal UDP bind port,
+shares the instance's settings database, and publishes **both** the UDP
+control port (`TRYCORD_TURN_PORT`, default 3478) and the equal-numbered UDP
+allocation range (`TRYCORD_TURN_RELAY_MIN` through `TRYCORD_TURN_RELAY_MAX`,
+default 3479–3578). Keep those host/container port numbers in sync. Set a
+shared `TRYCORD_TURN_STUNKEY` in the deployment or configure the same stored
+key for both processes; per-process fallback keys are not interchangeable.
+For other split deployments set `TRYCORD_VOICE_RELAY_PROBE_HOST` on the API
+to the relay's internal DNS name or IP. This opts out of starting a second
+relay in the API process. The management port need not be reachable by the API.
+
+Forward the control **and** allocation ports at the router/firewall. On a
+network without NAT hairpin the API may reach the local relay but not the
+advertised address; the mesh then marks connectivity degraded rather than
+assuming the relay is dead or that remote clients can reach it. A local
+binding response does not test TURN media traversal or prove public access.
+Validate the published path using clients on separate networks before relying
+on it. Changes to bind ports or allocation mappings require updating the
+deployment mappings and restarting the relay.

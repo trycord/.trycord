@@ -32,6 +32,8 @@
 
 const crypto = require('crypto');
 const dgram = require('dgram');
+const { lookup } = require('node:dns/promises');
+const { familyOf, unbracket } = require('./voice/address');
 
 // ---- Protocol constants --------------------------------------------------
 
@@ -122,7 +124,12 @@ function parseStun(buf) {
 // address is sixteen bytes, and it is the transaction id that makes the XOR
 // different from the IPv4 one - which is why the transaction id is needed
 // here and not only in the header.
+function mappedAddress(address) {
+  return String(address || '').replace(/^::ffff:(?=\d+\.)/i, '');
+}
+
 function xorAddress(address, port, transactionId) {
+  address = mappedAddress(address);
   const isV6 = String(address || '').indexOf(':') !== -1;
   const raw = isV6 ? ipv6Bytes(address) : ipv4Bytes(address);
   const mask = isV6
@@ -349,20 +356,6 @@ function savedStunkey() {
   }
 }
 
-// The address a client is given.
-//
-// The relay listens on every interface, and every interface is not an
-// address a client can reach: "0.0.0.0" is a wildcard, not a place. The
-// address the peers are given has to be the one they can use - the one the
-// instance publishes, or the one the operator named.
-// The address the relay is published at.
-//
-// It is the shared one, so the relay and the ICE configuration a client is
-// given cannot disagree about it.
-function publicHost(family) {
-  return require('./voice/address').publicHost(family);
-}
-
 // The range the relay ports are taken from.
 //
 // A relay port is a real port on this host, and a range keeps the ports a
@@ -558,7 +551,9 @@ function handlePacket(socket, buf, rinfo) {
       handleBinding(socket, parsed, rinfo);
       break;
     case STYPE.ALLOCATE_REQUEST:
-      handleAllocate(socket, parsed, rinfo);
+      void handleAllocate(socket, parsed, rinfo).catch(() => {
+        if (server === socket) sendError(socket, parsed, parsed.txId, 508, rinfo);
+      });
       break;
     case STYPE.REFRESH_REQUEST:
       handleRefresh(socket, parsed, rinfo);
@@ -586,23 +581,25 @@ function handleBinding(socket, parsed, rinfo) {
   socket.send(out, 0, out.length, rinfo.port, rinfo.address);
 }
 
-function handleAllocate(socket, parsed, rinfo) {
+async function handleAllocate(socket, parsed, rinfo) {
   const auth = verifyAuth(parsed, rinfo);
   if (!auth) {
     sendAuthChallenge(socket, parsed, rinfo);
     return;
   }
-  const key = rinfo.address + ':' + rinfo.port;
+  const clientIp = mappedAddress(rinfo.address);
+  const clientFamily = familyOf(clientIp) || 4;
+  const boundAddress = socket.address();
+  const published = unbracket(require('./voice/address').publicHost(clientFamily, boundAddress.address));
+  if (!published) { sendError(socket, parsed, parsed.txId, 508, rinfo); return; }
+  // An ICE hostname must be sent to the browser as a name, but a TURN
+  // XOR-RELAYED-ADDRESS must contain address bytes, never the name itself.
+  const relayed = familyOf(published) ? published : (await lookup(published, { family: clientFamily })).address;
+  if (server !== socket) return;
+  const key = clientKey(rinfo);
   const prior = allocations.get(key);
   if (prior) { try { prior.relaySocket.close(); } catch {} allocations.delete(key); }
-
-  // The socket family follows the family of the client that asked for the
-  // allocation.
-  //
-  // It used to be IPv4 whatever the client was, so an IPv6 client's media
-  // was relayed from an IPv4 socket: the bytes went nowhere, and the call
-  // that was relayed silently carried no sound.
-  const family = String(rinfo.address || '').indexOf(':') !== -1 ? 'udp6' : 'udp4';
+  const family = clientFamily === 6 ? 'udp6' : 'udp4';
   const relay = dgram.createSocket({ type: family, ipv6Only: false });
   const range = relayPortRange();
   // The relay port is taken from the range, so the ports a client has to
@@ -610,6 +607,7 @@ function handleAllocate(socket, parsed, rinfo) {
   // to hand out.
   const wanted = range.from + (allocations.size % Math.max(1, range.to - range.from + 1));
   relay.bind(wanted, family === 'udp6' ? '::' : '0.0.0.0', () => {
+    if (server !== socket) { relay.close(); return; }
     const inf = relay.address();
     const alloc = {
       id: crypto.randomBytes(12).toString('hex'),
@@ -621,7 +619,7 @@ function handleAllocate(socket, parsed, rinfo) {
       // It is the address of the client's own family: an IPv4 client cannot
       // route to an IPv6 address, so telling it one would leave it waiting
       // for a relay that could never answer.
-      relayIp: publicHost(String(rinfo.address || '').indexOf(':') === -1 ? 4 : 6),
+      relayIp: relayed,
       relayPort: inf.port,
       relaySocket: relay,
       lifetime: 600,
@@ -778,10 +776,7 @@ function startServer(config) {
   // so stopServer() closed nothing. The service kept its port open after it
   // had been told to stop, and a process that had started it could not exit.
   // That is what a test that starts the service and stops it found.
-  if (server) {
-    try { server.close(); } catch { /* already closed */ }
-    server = null;
-  }
+  if (server) stopServer();
 
   // The socket family follows the address the relay listens on.
   //
@@ -824,6 +819,25 @@ function startServer(config) {
   return socket;
 }
 
+// Resolve only after the actual UDP socket bound. A returned dgram socket is
+// not proof that the port was acquired; EADDRINUSE is asynchronous.
+function startBound(config) {
+  return new Promise((resolve, reject) => {
+    const socket = startServer(config);
+    function failed(error) {
+      socket.removeListener('listening', listening);
+      if (server === socket) stopServer();
+      reject(error);
+    }
+    function listening() {
+      socket.removeListener('error', failed);
+      resolve(socket);
+    }
+    socket.once('error', failed);
+    socket.once('listening', listening);
+  });
+}
+
 function stopServer() {
   try { server && server.close(); } catch {}
   server = null;
@@ -832,6 +846,7 @@ function stopServer() {
   if (activeSweeper) { clearInterval(activeSweeper); activeSweeper = null; }
   for (const a of allocations.values()) try { a.relaySocket.close(); } catch {}
   allocations.clear();
+  nonces.clear();
 }
 
 if (require.main === module) {
@@ -842,4 +857,4 @@ if (require.main === module) {
   process.on('SIGINT', () => { stopServer(); process.exit(0); });
 }
 
-module.exports = { start: startServer, stop: stopServer, issueCredentials, parseStun };
+module.exports = { start: startServer, startBound, stop: stopServer, issueCredentials, parseStun };

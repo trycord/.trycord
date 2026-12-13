@@ -28,6 +28,12 @@ services:
       DB_CLIENT: sqlite
       DB_FILE: /data/trycord.db
       SERVER_HOST_TYPE: express
+      # Probe the dedicated relay on the Compose network, not through the
+      # host's public NAT address or its loopback-only management interface.
+      TRYCORD_VOICE_RELAY_PROBE_HOST: trycord-voice
+      TRYCORD_TURN_PORT: "${TRYCORD_TURN_PORT:-3478}"
+      TRYCORD_TURN_RELAY_MIN: "${TRYCORD_TURN_RELAY_MIN:-3479}"
+      TRYCORD_TURN_RELAY_MAX: "${TRYCORD_TURN_RELAY_MAX:-3578}"
     volumes:
       - trycord-data:/data
       - trycord-uploads:/app/uploads
@@ -99,6 +105,11 @@ services:
       # The relay listens on every interface inside the container, and the
       # published address is the one in the .env.
       TRYCORD_TURN_HOST: "::"
+      TRYCORD_TURN_PORT: "${TRYCORD_TURN_PORT:-3478}"
+      TRYCORD_TURN_RELAY_MIN: "${TRYCORD_TURN_RELAY_MIN:-3479}"
+      TRYCORD_TURN_RELAY_MAX: "${TRYCORD_TURN_RELAY_MAX:-3578}"
+      DB_CLIENT: sqlite
+      DB_FILE: /data/trycord.db
       # The voice process's own interface - the page that says whether the
       # stack works, and the health checks - is on the loopback and on nothing
       # else. It is not a setting here on purpose: the process refuses to
@@ -106,7 +117,13 @@ services:
       # stop the service from coming up. The health check below runs inside
       # this container, so the loopback is the address it wants.
     ports:
-      - "${TRYCORD_TURN_PORT:-3478}:3478/udp"
+      - "${TRYCORD_TURN_PORT:-3478}:${TRYCORD_TURN_PORT:-3478}/udp"
+      - "${TRYCORD_TURN_RELAY_MIN:-3479}-${TRYCORD_TURN_RELAY_MAX:-3578}:${TRYCORD_TURN_RELAY_MIN:-3479}-${TRYCORD_TURN_RELAY_MAX:-3578}/udp"
+    volumes:
+      - trycord-data:/data
+    depends_on:
+      trycord:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD

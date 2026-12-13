@@ -148,6 +148,7 @@ test.before(async () => {
   process.env.TRYCORD_TURN_STUNKEY = 'a-stunkey-for-the-test-only';
   delete process.env.TRYCORD_TURN_SECRET;
   process.env.TRYCORD_TURN_HOST = '127.0.0.1';
+  process.env.TRYCORD_VOICE_PUBLIC_URL = 'localhost';
   delete process.env.TRYCORD_PUBLIC_URL;
   turn = require('../../src/services/turn');
   // A port the operating system picks, so two runs do not collide.
@@ -285,7 +286,7 @@ test('the relayed address is one a client can reach', async (t) => {
   const relayed = unxorAddress(answer.attrs.get(ATTR.XOR_RELAYED_ADDRESS));
   assert.notEqual(relayed.ip, '0.0.0.0',
     'the relayed address is the wildcard, which no client can reach');
-  assert.notEqual(relayed.ip, '::');
+  assert.equal(relayed.ip, '127.0.0.1', 'the configured relay hostname resolves to the correct address bytes');
 });
 
 // ---- the credentials, and the hosts that mint them -------------------------

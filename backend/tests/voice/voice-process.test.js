@@ -16,11 +16,12 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const dgram = require('node:dgram');
 
 // The address the relay is published at is read from the environment, and the
 // checks in the test would go out to the internet. The environment is set
 // before the module is loaded, because the module reads it when it loads.
-process.env.TRYCORD_VOICE_PUBLIC_URL = 'voice.example.test';
+process.env.TRYCORD_VOICE_PUBLIC_URL = '127.0.0.1';
 process.env.TRYCORD_TURN_HOST = '127.0.0.1';
 process.env.TRYCORD_TURN_STUNKEY = 'a-stunkey-for-the-test-only';
 
@@ -76,24 +77,22 @@ test('a stack that does not answer says NOT WORKING, and says why', () => {
     'the page did not carry the reason');
 });
 
-test('the page is served at the root of the interface', async () => {
-  const request = { url: '/' };
+test('the page is served at the root with a real bound loopback relay', { timeout: 5000 }, async (t) => {
+  const reservation = dgram.createSocket('udp4');
+  await new Promise(resolve => reservation.bind(0, '127.0.0.1', resolve));
+  process.env.TRYCORD_TURN_PORT = String(reservation.address().port);
+  await new Promise(resolve => reservation.close(resolve));
+  await voice.startEngine();
+  t.after(() => voice.stopEngine());
   let head = null;
-  let body = '';
-  const response = {
+  const body = await new Promise(resolve => voice.handler({ url: '/' }, {
     writeHead(status, headers) { head = { status, headers }; },
-    end(text) { body = text; },
-  };
-  voice.handler(request, response);
-  // The check is made when the page is asked for, so the answer comes a
-  // moment later.
-  await new Promise((resolve) => setTimeout(resolve, 1500));
-
+    end: resolve,
+  }));
   assert.ok(head, 'the page was not answered');
   assert.equal(head.status, 200);
   assert.match(head.headers['Content-Type'], /text\/html/);
-  assert.match(body, /WORKING|NOT WORKING/,
-    'the page did not say whether the stack is working');
+  assert.match(body, /The service answers a binding request on this host/);
 });
 
 test('the page says where it is served from, so nobody looks for it outside', () => {

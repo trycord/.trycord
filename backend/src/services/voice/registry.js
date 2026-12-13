@@ -121,109 +121,48 @@ async function checkSfu(cfg) {
 // the peers will be given: a STUN server or a TURN relay that answers a
 // binding request is a peer that can be found. With nothing configured the
 // relay this instance runs itself is used, so the check starts it first.
-async function checkMesh(cfg) {
-  const configuredStun = cfg.stunUrls.length > 0;
-  const configuredTurn = !!cfg.turnUrl;
-  if (!configuredStun && !configuredTurn) await relay.ensureInHouse();
-
-  const servers = config.iceServers('mesh').map((entry) => entry.urls);
-  if (!servers.length) {
-    return { ok: false, detail: 'The mesh has no STUN server and no TURN relay.' };
-  }
-
-  // The addresses to ask.
-  //
-  // An entry can carry one address or several, and the STUN and the TURN
-  // address of the in-house relay are the same one, so they are flattened
-  // and asked once each.
-  //
-  // Asked once per address, not once per entry: the relay is in the list
-  // twice, once as STUN and once as TURN, and both are the same place.
-  const addresses = Array.from(new Set(
-    servers.flat().map((url) => String(url || '').trim()).filter(Boolean),
-  )).filter((url, index, all) => all.findIndex((other) => sameAddress(url, other)) === index);
-  if (!addresses.length) {
-    return { ok: false, detail: 'The mesh has no STUN server and no TURN relay.' };
-  }
-
-  // The published addresses are the ones the clients are given, so those are
-  // the ones that have to answer. A client is given the published address
-  // and no other, so an answer from somewhere else is not an answer for it.
-  //
-  // The local address is asked as well, but only to say what is wrong when
-  // the published one does not answer: a relay that answers here and not
-  // there is a working relay and an unreachable address, and those two have
-  // different fixes. It never makes the check pass on its own - any process
-  // on this host can be listening on the local port, and one that has
-  // nothing to do with voice must not be taken for the relay.
+async function checkMesh() {
+  const localRelay = await relay.ensureInHouse();
+  const address = require('./address');
+  const urls = config.inHouseRelay().stunUrls;
+  if (!urls.length) return { ok: false, detail: 'The mesh has no published relay address.' };
   const local = relay.localAddress();
-  const localUrl = local ? 'stun:' + local + ':' + relay.localPort() : null;
-  const asked = localUrl && !addresses.some((url) => sameAddress(url, localUrl))
-    ? [localUrl].concat(addresses)
-    : addresses;
-  const probed = await Promise.all(asked.map((url) => relay.probeAddress(url)));
-  const localAnswer = localUrl ? probed.find((result) => result.url === localUrl) : null;
-  const results = probed.filter((result) => result.url !== localUrl
-    || !localUrl || !sameAddress(result.url, localUrl));
-  const answered = results.filter((result) => result.ok);
-
-  if (!answered.length) {
-    const inHouse = relay.inHouseState();
-    const detail = results.map((result) => result.detail).join(' ');
-    let extra = inHouse && inHouse.running
-      ? ' The relay this instance runs is listening on ' + inHouse.host + ':' + inHouse.port
-        + ', so it is running but not answering.'
-      : '';
-    if (localAnswer && localAnswer.ok) {
-      extra += ' Something answered a binding request at ' + localAnswer.host + ':' + localAnswer.port
-        + ', so the relay is running here, but the address the clients are given is not reachable.';
-    }
-    return { ok: false, detail: (detail + extra + ' ' + wildcardNote(inHouse)).replace(/\s+/g, ' ').trim() };
+  const localUrl = local ? 'stun:' + address.iceAddress(local, relay.localPort()) : null;
+  const probes = new Map([...new Set(localUrl ? [...urls, localUrl] : urls)].map(url => [url, relay.probeAddress(url)]));
+  const results = await Promise.all(urls.map(url => probes.get(url)));
+  const localAnswer = localUrl ? await probes.get(localUrl) : null;
+  const answered = results.filter(result => result.ok);
+  const scope = address.addressScope(config.inHouseRelay().advertised);
+  if (answered.length) {
+    const localOnly = scope === 'loopback' || scope === 'private';
+    return {
+      ok: true, degraded: localOnly,
+      detail: answered.length + ' of ' + results.length + ' advertised ICE addresses answered from this host.'
+        + (localOnly ? ' The configured address is local or LAN-only; internet access was not verified.' : ' Internet reachability was not independently verified.'),
+      results,
+    };
   }
 
+  // Local UDP is evidence the declared relay is alive, not that a remote
+  // client can reach it. A router without NAT hairpin looks like a dead
+  // public relay from the API host; permit direct/local ICE rather than
+  // refusing every join, but only with explicit publication and a known
+  // relay answering locally.
+  if (address.explicitHosts().length && localRelay?.running && localAnswer?.ok && scope !== 'loopback') {
+    return {
+      ok: true, degraded: true,
+      detail: 'The local relay answered, but the advertised address did not answer from this host. '
+        + 'Check UDP forwarding and test from outside the LAN; this can also happen without NAT hairpin.',
+      results,
+    };
+  }
   return {
-    ok: true,
-    detail: answered.length + ' of ' + results.length + ' ICE addresses answered a binding request.'
-      + ' ' + wildcardNote(relay.inHouseState()).trim(),
+    ok: false,
+    detail: results.map(result => result.detail).join(' ')
+      + (localAnswer?.ok ? ' A local listener answered, but the advertised relay was not verified.' : '')
+      + (localRelay?.reason ? ' Relay: ' + localRelay.reason + '.' : ''),
     results,
   };
-}
-
-// Whether two addresses are the same place.
-//
-// The scheme is not part of the place: `stun:voice.example.test:3478` and
-// `turn:voice.example.test:3478` are one relay, and a check that asks it
-// twice says the same thing twice.
-function sameAddress(one, other) {
-  const a = String(one || '').replace(/^[a-z]+:/i, '');
-  const b = String(other || '').replace(/^[a-z]+:/i, '');
-  return a === b;
-}
-
-// The address the peers are given.
-//
-// The relay listens on every interface, and every interface is not an address
-// a client can reach. What matters is the address the *clients* are given,
-// which is the published one - the instance's public address, or the one the
-// operator named.
-//
-// The note used to report the *listen* address, so an instance whose relay
-// listened on 0.0.0.0 and published api.trycord.dev was told it advertised
-// 0.0.0.0 and that no client could reach it - while the clients were in fact
-// being given api.trycord.dev. The diagnosis sent an operator to set a
-// variable that was already right.
-function wildcardNote(inHouse) {
-  if (!inHouse) return '';
-  const listen = String(inHouse.host || '');
-  if (listen && listen !== '0.0.0.0' && listen !== '::' && listen !== '[::]') return '';
-  const advertised = String(config.inHouseRelay().advertised || '');
-  if (advertised && advertised !== '0.0.0.0' && advertised !== '::' && advertised !== '[::]') {
-    return ' The relay listens on every interface and is published as '
-      + advertised + ', which is the address the clients are given.';
-  }
-  return ' The relay is published as ' + (advertised || listen || '0.0.0.0')
-    + ', which no client can reach: set TRYCORD_TURN_HOST to an address clients can use, '
-    + 'or give the instance a public URL.';
 }
 
 const PROVIDERS = [
@@ -290,7 +229,7 @@ function describe(providerId, overlay) {
 function stackState() {
   const inHouse = relay.inHouseState();
   const advertised = config.inHouseRelay().advertised;
-  const listenPort = config.inHouseRelay().port;
+  const listenPort = inHouse?.port || config.inHouseRelay().port;
   return {
     managed: inHouse ? (inHouse.managed || 'this process') : 'not started',
     running: !!(inHouse && inHouse.running),

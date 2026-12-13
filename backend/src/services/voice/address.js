@@ -23,95 +23,76 @@
 
 'use strict';
 
+const { isIP } = require('node:net');
 const WILDCARDS = ['0.0.0.0', '::', '[::]'];
 
-/**
- * The address the relay is published at.
- *
- * `family` is 4 or 6. An instance that has an IPv6 address and an IPv4 one
- * publishes both, because a client on one network cannot reach the other's
- * address: a relay published at an IPv6 address is not reachable by a client
- * that has no IPv6 route, and the other way round.
- *
- * @param {number} [family]
- * @returns {string}
- */
-function publicHost(family) {
-  // No family asked for means the primary address, whatever its family is.
-  const wanted = family === 4 || family === 6 ? family : 0;
-  //
-  // The saved value comes first, as everywhere else: once a value is saved,
-  // a restart cannot quietly undo it.
-  const voiceUrl = String(
-    readSetting('voice.mesh.publicUrl', process.env.TRYCORD_VOICE_PUBLIC_URL || '')
-    || readSetting('voice.publicUrl', '')
-    || '',
-  ).trim();
-  const voiceHost = voiceUrl ? hostOf(voiceUrl) : '';
-  if (voiceHost) {
-    if (!wanted || familyOf(voiceHost) === wanted) return voiceHost;
-    // The voice address is of the other family, so the address of this one
-    // is looked for.
-    const other = String(
-      process.env.TRYCORD_VOICE_PUBLIC_URL_V4 || process.env.TRYCORD_VOICE_PUBLIC_URL_V6 || '',
-    ).trim();
-    if (other) {
-      const host = hostOf(other);
-      if (host && familyOf(host) === wanted) return host;
-    }
-    // Nothing of this family is published, and an address of the other family
-    // is worse than none: a client given an address it cannot route to
-    // waits for it to time out, where a client given none says so at once.
-    return '';
-  }
-
-  const named = String(process.env.TRYCORD_TURN_HOST || '').trim();
-  if (named && WILDCARDS.indexOf(named) === -1) return named;
-
-  const publicUrl = String(process.env.TRYCORD_PUBLIC_URL || '').trim();
-  if (publicUrl) {
-    const host = hostOf(publicUrl);
-    if (host) return host;
-  }
-  return named || '127.0.0.1';
+function unbracket(address) {
+  return String(address || '').trim().replace(/^\[(.*)\]$/, '$1');
 }
 
-// Whether an address is of the IPv4 family or the IPv6 one.
+// The advertised hosts are independent of where the UDP listener binds.
+function explicitHosts() {
+  const primary = hostOf(readSetting('voice.mesh.publicUrl', process.env.TRYCORD_VOICE_PUBLIC_URL || '')
+    || readSetting('voice.publicUrl', ''));
+  const v4 = hostOf(process.env.TRYCORD_VOICE_PUBLIC_URL_V4);
+  const v6 = hostOf(process.env.TRYCORD_VOICE_PUBLIC_URL_V6);
+  return [...new Set([primary, familyOf(v4) !== 6 && v4, familyOf(v6) !== 4 && v6]
+    .filter(host => host && !WILDCARDS.includes(host)))];
+}
+
+function publicHosts(bindHost) {
+  const explicit = explicitHosts();
+  if (explicit.length) return explicit;
+  const named = hostOf(bindHost || readSetting('voice.mesh.turnHost', process.env.TRYCORD_TURN_HOST));
+  if (named && !WILDCARDS.includes(named)) return [named];
+  const webHost = hostOf(process.env.TRYCORD_PUBLIC_URL);
+  return webHost && !WILDCARDS.includes(webHost) ? [webHost] : ['127.0.0.1'];
+}
+
+function publicHost(family, bindHost) {
+  const hosts = publicHosts(bindHost);
+  if (family !== 4 && family !== 6) return hosts[0] || '';
+  // Prefer a literal of the requested family, then a DNS name capable of
+  // resolving for that family. The other family's literal is never suitable.
+  return hosts.find(host => familyOf(host) === family) || hosts.find(host => !familyOf(host)) || '';
+}
+
 function familyOf(address) {
-  const text = String(address || '').trim();
-  if (!text) return 0;
-  return text.indexOf(':') === -1 ? 4 : 6;
+  return isIP(unbracket(address));
 }
 
-/**
- * Whether an address a client is given can be reached from outside this
- * instance.
- *
- * The loopback is the address that cannot: a browser resolves it to the
- * reader's own machine, so a call can never be relayed through it. A
- * wildcard is not an address at all, and a private address is one that only
- * a machine on the same network can reach.
- *
- * @param {string} address
- * @returns {boolean}
- */
+function iceAddress(host, port) {
+  const name = unbracket(host);
+  return (familyOf(name) === 6 ? '[' + name + ']' : name) + ':' + port;
+}
+
+function localBindAddress(host) {
+  const name = unbracket(host);
+  if (name === '::') return '::1';
+  return name === '0.0.0.0' || !name ? '127.0.0.1' : name;
+}
+
+// Classification only: an API process cannot certify reachability from the
+// internet or distinguish a broken mapping from a router without hairpin NAT.
+function addressScope(address) {
+  const text = unbracket(address).toLowerCase();
+  if (!text || text === '0.0.0.0' || text === '::') return 'unspecified';
+  if (/^::ffff:\d+\./.test(text)) return addressScope(text.slice(7));
+  if (text === 'localhost' || text === '::1' || text.startsWith('127.')) return 'loopback';
+  if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(text)
+    || /^(fe[89ab]|f[cd])[0-9a-f]*:/i.test(text) || text.endsWith('.local')) return 'private';
+  return 'public';
+}
+
 function addressIsReachable(address) {
-  const text = String(address || '').trim().toLowerCase();
-  if (!text) return false;
-  if (WILDCARDS.indexOf(text) !== -1) return false;
-  if (text === '127.0.0.1' || text === 'localhost' || text === '[::1]') return false;
-  if (text.startsWith('127.')) return false;
-  if (text.startsWith('10.') || text.startsWith('192.168.')) return false;
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(text)) return false;
-  if (text.startsWith('fe80:')) return false;
-  if (text.startsWith('fd') && text.includes(':')) return false;
-  return true;
+  return addressScope(address) === 'public';
 }
 
 // The hostname of an address, or nothing when it is not one.
 function hostOf(value) {
   const text = String(value || '').trim();
   if (!text) return '';
+  if (isIP(unbracket(text)) === 6) return '[' + unbracket(text) + ']';
   try {
     // A bare address is not a URL, so it is given a scheme to be read.
     return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : 'https://' + text).hostname;
@@ -143,4 +124,4 @@ function readSetting(key, fallback) {
   }
 }
 
-module.exports = { publicHost, addressIsReachable, familyOf };
+module.exports = { publicHost, publicHosts, explicitHosts, addressIsReachable, addressScope, familyOf, iceAddress, localBindAddress, unbracket };

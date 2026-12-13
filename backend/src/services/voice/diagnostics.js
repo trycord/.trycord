@@ -48,6 +48,7 @@ async function runCheck(providerId, options) {
   const stored = {
     at: Date.now(),
     ok: !!result.ok,
+    degraded: !!result.degraded,
     detail: result.detail || '',
     results: result.results || null,
   };
@@ -86,7 +87,7 @@ function stateOf(providerId, check) {
 
   if (config.missing(providerId).length) return 'failed';
   if (!check) return 'configured';
-  return check.ok ? 'active' : 'degraded';
+  return check.ok && !check.degraded ? 'active' : 'degraded';
 }
 
 // The whole picture: the provider in force, the shared controls, and every
@@ -120,7 +121,7 @@ async function report(options) {
       fields: described.fields,
       secrets: described.secrets,
       maxParticipants: described.maxParticipants,
-      check: check ? { ok: check.ok, detail: check.detail, at: check.at } : null,
+      check: check ? { ok: check.ok, degraded: check.degraded, detail: check.detail, at: check.at } : null,
     });
   }
 

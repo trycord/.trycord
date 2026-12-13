@@ -116,7 +116,7 @@ async function available() {
       provider,
     };
   }
-  return { available: true, reason: 'ready', detail: '', provider };
+  return { available: true, reason: check.degraded ? 'degraded' : 'ready', detail: check.degraded ? check.detail : '', provider };
 }
 
 // The permission question, asked of Trycord's own data rather than of the provider.
