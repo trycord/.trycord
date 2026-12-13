@@ -579,6 +579,8 @@ export const Api = {
   setNotificationPrefs: (body: Record<string, unknown>) =>
     request<NotificationPrefsAnswer>('PATCH', '/api/me/notification-prefs', { body }),
   mutes: () => request<string[]>('GET', '/api/mutes'),
+  muteChannel: (channelId: string) =>
+    request<unknown>('POST', '/api/mutes', { body: { channelId } }),
   unmuteChannel: (channelId: string) =>
     request<unknown>('DELETE', '/api/mutes/' + encodeURIComponent(channelId)),
   channels: (serverId: string) =>

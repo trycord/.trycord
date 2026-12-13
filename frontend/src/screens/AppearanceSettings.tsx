@@ -4,7 +4,7 @@
 // applied to the root element and remembered, and the stylesheet answers the
 // root attribute. A preference whose engine does not exist is not offered.
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 import { applyTheme, storedTheme, type ThemeChoice } from '../platform/theme';
@@ -22,7 +22,6 @@ const preferences = {
   font: ['Interface font', { trycord: 'Trycord', system: 'Device default', mono: 'Monospace' }],
   text: ['Message text size', { normal: 'Normal', large: 'Large', largest: 'Extra large' }],
   contrast: ['Interface contrast', { standard: 'Standard', high: 'High contrast' }],
-  panels: ['Panel surfaces', { solid: 'Solid', soft: 'Soft transparency' }],
   icons: ['Navigation icon size', { standard: 'Standard', large: 'Large' }],
   motion: ['Interface motion', { system: 'Follow device', reduced: 'Reduce motion' }],
 } as const;
@@ -33,10 +32,22 @@ function VisualSettings() {
     setValues(next);
     applyVisualPreferences(next);
   }
-  return <Card title="Readability and style">
+  return <>
+    <Card title="Surface theme">
+      <label className="ui-field">
+        <span className="ui-field-label">Panel surfaces</span>
+        <select className="ui-input" aria-label="Panel surfaces" value={values.panels}
+          onChange={event => set({ ...values, panels: event.currentTarget.value === 'solid' ? 'solid' : 'soft' })}>
+          <option value="soft">Frosted Glass</option>
+          <option value="solid">Solid</option>
+        </select>
+        <span className="ui-field-hint">Frosted panels and translucent accents. High contrast keeps surfaces solid.</span>
+      </label>
+    </Card>
+    <Card title="Readability and style">
     <p className="tb-muted">Changes apply immediately and are saved on this browser only.</p>
     <div className="tb-stack">
-      {(Object.keys(preferences) as Array<keyof VisualPreferences>).map((key) => {
+      {(Object.keys(preferences) as Array<keyof typeof preferences>).map((key) => {
         const [label, choices] = preferences[key];
         return <label className="ui-field" key={key}>
           <span className="ui-field-label">{label}</span>
@@ -50,7 +61,8 @@ function VisualSettings() {
         <Button tone="quiet" onClick={() => set(DEFAULT_VISUAL)}>Reset readability and style</Button>
       </div>
     </div>
-  </Card>;
+    </Card>
+  </>;
 }
 
 export function AppearanceSettings() {
@@ -61,15 +73,6 @@ export function AppearanceSettings() {
     && typeof window.matchMedia === 'function'
     && window.matchMedia('(prefers-color-scheme: light)').matches;
 
-  // A system choice is a live one: when the device changes, the interface
-  // changes with it.
-  useEffect(() => {
-    if (theme !== 'system' || typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia('(prefers-color-scheme: light)');
-    const onChange = () => { applyTheme('system', document.documentElement, media.matches); };
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
-  }, [theme]);
 
   return (
     <main className="tb-page">
@@ -81,7 +84,7 @@ export function AppearanceSettings() {
         </div>
       </header>
 
-      <Card title="Theme">
+      <Card title="Colour mode">
         <div className="tb-stack">
           {THEMES.map(([value, label, text]) => (
             <div key={value} className="tb-inline">

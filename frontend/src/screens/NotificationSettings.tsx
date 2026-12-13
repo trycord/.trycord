@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Api, type ChannelTree, type NotificationPrefsAnswer, type ServerSummary, type Wellbeing,
 } from '../platform/api';
+import { Icon } from '../ui/Icon';
 import { Menu } from '../ui/overlays';
 import { Button, Card, Notice, Switch } from '../ui/primitives';
 
@@ -322,7 +323,7 @@ function MutesCard() {
           onClose={() => setMenuAt(null)}
           label={labels.get(menuAt.channelId) || 'Muted channel'}
           items={[{
-            label: 'Unmute',
+            label: 'Unmute', icon: <Icon name="bell" />,
             onSelect: () => void unmute(menuAt.channelId),
           }]}
         />

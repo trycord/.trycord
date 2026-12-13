@@ -57,11 +57,6 @@ function timeOf(message: DmMessage, compact = false): string {
     : { hour: 'numeric', minute: '2-digit' }) : '';
 }
 
-function menuPoint(x: number, y: number) {
-  return { x: Math.max(8, Math.min(x, window.innerWidth - 214)),
-    y: Math.max(8, Math.min(y, window.innerHeight - 210)) };
-}
-
 function sizeOf(bytes?: number): string {
   const value = Number(bytes);
   if (!Number.isFinite(value) || value <= 0) return '';
@@ -145,23 +140,24 @@ function MessageLine({ message, mine, continuation, actions }: {
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; kind: 'actions' | 'reactions' } | null>(null);
   function openMenu(anchor: HTMLButtonElement, kind: 'actions' | 'reactions') {
     const rect = anchor.getBoundingClientRect();
-    setMenuAt({ ...menuPoint(rect.right - 195, rect.bottom + 5), kind });
+    setMenuAt({ x: rect.right - 195, y: rect.bottom + 5, kind });
   }
 
   const items: MenuItem[] = [];
   if (message.content) {
     items.push({
-      label: 'Copy text',
+      label: 'Copy text', icon: <Icon name="copy" />,
       onSelect: () => { void navigator.clipboard?.writeText(message.content || ''); },
     });
   }
   if (actions.onThread && !message.pending) {
-    items.push({ label: 'Open thread', onSelect: () => actions.onThread?.(message) });
-    if (actions.canReplyInThread) items.push({ label: 'Reply in thread', onSelect: () => actions.onThread?.(message, true) });
+    items.push({ label: 'Open thread', icon: <Icon name="thread" />, onSelect: () => actions.onThread?.(message) });
+    if (actions.canReplyInThread) items.push({ label: 'Reply in thread', icon: <Icon name="reply" />, onSelect: () => actions.onThread?.(message, true) });
   }
   if (actions.onPin && !message.pending) {
     items.push({
       label: message.pinned ? 'Unpin message' : 'Pin message',
+      icon: <Icon name={message.pinned ? 'pin-off' : 'pin'} />,
       onSelect: () => actions.onPin?.(message, !message.pinned),
     });
   }
@@ -169,8 +165,8 @@ function MessageLine({ message, mine, continuation, actions }: {
   const canDelete = (mine || actions.canDeleteOthers) && actions.onDelete;
   if (!message.pending && (canEdit || canDelete)) {
     if (items.length) items.push({ separator: true });
-    if (canEdit) items.push({ label: 'Edit message', onSelect: () => actions.onEdit?.(message) });
-    if (canDelete) items.push({ label: 'Delete message', danger: true, onSelect: () => actions.onDelete?.(message) });
+    if (canEdit) items.push({ label: 'Edit message', icon: <Icon name="edit" />, onSelect: () => actions.onEdit?.(message) });
+    if (canDelete) items.push({ label: 'Delete message', icon: <Icon name="trash" />, danger: true, onSelect: () => actions.onDelete?.(message) });
   }
 
   return (
@@ -182,8 +178,10 @@ function MessageLine({ message, mine, continuation, actions }: {
       // never the only way to reach it.
       onContextMenu={(event) => {
         if ((event.target as HTMLElement).closest?.('a')) return;
+        if (!items.length) return;
         event.preventDefault();
-        setMenuAt({ ...menuPoint(event.clientX, event.clientY), kind: 'actions' });
+        event.currentTarget.focus({ preventScroll: true });
+        setMenuAt({ x: event.clientX, y: event.clientY, kind: 'actions' });
       }}
     >
       {continuation && message.createdAt ? (

@@ -89,7 +89,7 @@ function MemberRow({ member, actions, onError }: {
           label={memberName(member)}
           items={[
             {
-              label: 'Message',
+              label: 'Message', icon: <Icon name="message" />,
               onSelect: () => {
                 Api.createDm(member.id)
                   .then((dm) => navigate('/dms/' + dm.id))
@@ -97,7 +97,7 @@ function MemberRow({ member, actions, onError }: {
               },
             },
             {
-              label: 'Copy username',
+              label: 'Copy username', icon: <Icon name="copy" />,
               onSelect: () => { void navigator.clipboard?.writeText(member.username || ''); },
             },
             ...actions,
@@ -214,7 +214,7 @@ export function MemberSidebar({ serverId, channelId }: {
     if (can('KICK_MEMBERS')) actions.push('kick');
     if (can('BAN_MEMBERS')) actions.push('timeout', 'ban');
     return actions.map((action) => ({
-      label: ACTION_WORD[action], danger: true, onSelect: () => setModeration({ member, action }),
+      label: ACTION_WORD[action], icon: <Icon name={action === 'ban' ? 'ban' : action === 'timeout' ? 'clock' : 'user-minus'} />, danger: true, onSelect: () => setModeration({ member, action }),
     }));
   }
 

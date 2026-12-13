@@ -4,10 +4,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 
-import { Api, type ChannelRow, type ChannelTree, type FriendPerson } from '../platform/api';
+import { Api, type ChannelRow, type ChannelTree, type FriendPerson, type ServerSummary } from '../platform/api';
 import { loadChannels } from '../platform/channels';
+import { mediaUrl } from '../platform/legacy';
 import { loadPlaces, places } from '../platform/places';
-import { matchRoute, navigate, usePathname } from '../platform/router';
+import { matchRoute, navigate, routeHref, usePathname } from '../platform/router';
 import { session, signOut } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Link } from '../ui/Link';
@@ -49,13 +50,41 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
 }
 
-function WorkspaceBar({ pathname, menuOpen, onOpenColumn }: { pathname: string; menuOpen: boolean; onOpenColumn: () => void }) {
+function copyAppLink(path: string) {
+  return navigator.clipboard?.writeText(new URL(routeHref(path), window.location.origin).href);
+}
+
+function CommunityMark({ server }: { server: ServerSummary }) {
+  const [icon, setIcon] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setIcon(null);
+    if (server.icon_url) void mediaUrl(server.icon_url).then(value => {
+      if (live) setIcon(value);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [server.icon_url]);
+  const initials = server.name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0] || '').join('');
+  return <span className="tb-community-mark" aria-hidden="true">
+    {icon ? <img src={icon} width="29" height="29" alt="" onError={() => setIcon(null)} /> : initials.toUpperCase() || '?'}
+  </span>;
+}
+
+function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggleColumn }: {
+  pathname: string; menuOpen: boolean; columnVisible: boolean;
+  onOpenColumn: () => void; onToggleColumn: () => void;
+}) {
   const state = useStore(places);
   const community = matchRoute(['/server/:id'], pathname);
-  const isHome = pathname === '/' || pathname === '/home';
-  const isSettings = pathname === '/settings' || pathname.startsWith('/settings/');
-  const [menu, setMenu] = useState<{ x: number; y: number; serverId: string; name: string } | null>(null);
-  const activeCommunity = community?.params.id;
+  const activeId = community?.params.id;
+  const isDm = /^\/(dms|friends)(\/|$)/.test(pathname);
+  const isSettings = /^\/(settings|account)(\/|$)/.test(pathname);
+  const currentPlace = state.servers.find(row => row.id === activeId);
+  const currentEntry = HOME_LINKS.find(entry => pathname === entry.to || (entry.aliases || []).includes(pathname)
+    || (entry.to !== '/' && pathname.startsWith(entry.to + '/')));
+  const context = currentPlace?.name || (isDm ? 'Messages' : isSettings ? 'Settings' : currentEntry?.title || 'Workspace');
+  const contextIcon = currentPlace ? 'layers' : isDm ? 'message' : isSettings ? 'settings' : currentEntry?.icon || 'grid';
+  const [menu, setMenu] = useState<{ x: number; y: number; serverId: string; name: string; origin: HTMLElement } | null>(null);
   const placeStrip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const strip = placeStrip.current;
@@ -63,78 +92,75 @@ function WorkspaceBar({ pathname, menuOpen, onOpenColumn }: { pathname: string; 
     if (!strip || !active) return;
     const bounds = strip.getBoundingClientRect();
     const tab = active.getBoundingClientRect();
-    if (tab.left < bounds.left || tab.right > bounds.right) {
-      strip.scrollLeft += tab.left - bounds.left - (bounds.width - tab.width) / 2;
+    if (tab.left < bounds.left || tab.right > bounds.right || tab.top < bounds.top || tab.bottom > bounds.bottom) {
+      active.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     }
-  }, [activeCommunity, state.servers]);
+  }, [activeId, state.servers]);
+  useEffect(() => setMenu(null), [pathname]);
 
-  return (
-    <nav className="tb-rail" aria-label="Your places">
-      <Link className={'tb-rail-link' + (isHome ? ' is-current' : '')} to="/" aria-label="Home" title="Home">
-        <img src={mark} alt="" width="22" height="22" /><span className="tb-bar-wordmark">Trycord</span>
-      </Link>
-      <div ref={placeStrip} className="tb-bar-places">
-      {state.servers.map((server) => (
-        <Link
-          key={server.id}
-          className={'tb-rail-link' + (community?.params.id === server.id ? ' is-current' : '')}
-          to={'/server/' + server.id}
-          title={server.name}
-          aria-label={server.name}
-          aria-current={activeCommunity === server.id ? 'location' : undefined}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            setMenu({ x: event.clientX, y: event.clientY, serverId: server.id, name: server.name });
-          }}
-        >
-          <span className="tb-bar-glyph" aria-hidden="true">{String(server.name || '?').slice(0, 1).toUpperCase()}</span><span className="tb-bar-community">{server.name}</span>
-        </Link>
-      ))}
-      {state.status === 'loading' ? <span className="tb-rail-note" role="status">…</span> : null}
-      {state.status === 'failed' ? (
-        <button
-          type="button"
-          className="tb-rail-link tb-rail-link--retry"
-          title={state.error || 'Could not read your communities'}
-          aria-label="Retry reading your communities"
-          onClick={() => void loadPlaces(true)}
-        >
-          <Icon name="alert" size={18} />
-        </button>
-      ) : null}
+  return <>
+    <header className="tb-command" aria-label="Command bar">
+      <span className="tb-command-brand">
+        <img src={mark} alt="Trycord" width="22" height="22" /><span aria-hidden="true">Trycord</span>
+      </span>
+      <div className="tb-command-scope">
+        <span className="tb-command-context" title={context}><Icon name={contextIcon} size={13} /><span>{context}</span></span>
       </div>
       <div className="tb-bar-tools">
-      <Link
-        className={'tb-rail-link' + (pathname === '/dms' || pathname.startsWith('/dms/') ? ' is-current' : '')}
-        to="/dms" aria-label="Direct messages" title="Direct messages"
-      >
-        <Icon name="message" size={18} /><span className="tb-bar-label">Messages</span>
-      </Link>
-      <Link className={'tb-rail-link' + (isSettings ? ' is-current' : '')} to="/settings" aria-label="Settings" title="Settings">
-        <Icon name="settings" size={18} /><span className="tb-bar-label">Settings</span>
-      </Link>
-      <button type="button" className="tb-rail-link tb-rail-column-toggle" aria-label="Open section navigation"
-        title="Open section navigation" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={onOpenColumn}>
-        <Icon name="menu" size={18} />
-      </button>
+        <Link className="tb-command-action" to="/search" aria-label="Search" title="Search"
+          aria-current={pathname === '/search' ? 'page' : undefined}><Icon name="search" size={18} /></Link>
+        <Link className="tb-command-action" to="/dms" aria-label="Direct messages" title="Direct messages"
+          aria-current={isDm ? 'location' : undefined}><Icon name="message" size={18} /></Link>
+        <Link className="tb-command-action" to="/notifications" aria-label="Inbox" title="Inbox"
+          aria-current={pathname === '/notifications' ? 'page' : undefined}><Icon name="bell" size={18} /></Link>
+        <Link className="tb-command-action" to="/settings" aria-label="Settings" title="Settings"
+          aria-current={isSettings ? 'location' : undefined}><Icon name="settings" size={18} /></Link>
+        <button type="button" className="tb-command-action tb-command-desktop-toggle"
+          aria-label="Toggle section navigation" title="Toggle section navigation" aria-expanded={columnVisible}
+          onClick={onToggleColumn}><Icon name="sidebar" size={18} /></button>
+        <button type="button" className="tb-command-action tb-command-mobile-toggle"
+          aria-label="Open section navigation" title="Open section navigation" aria-haspopup="dialog"
+          aria-expanded={menuOpen} onClick={onOpenColumn}><Icon name="sidebar" size={18} /></button>
       </div>
-      {menu ? (
-        <Menu
-          x={menu.x}
-          y={menu.y}
-          onClose={() => setMenu(null)}
-          label={menu.name}
-          items={[
-            { label: 'Open community', onSelect: () => navigate('/server/' + menu.serverId) },
-            {
-              label: 'Copy link',
-              onSelect: () => { void navigator.clipboard?.writeText('/server/' + menu.serverId); },
-            },
-          ]}
-        />
-      ) : null}
+    </header>
+    <nav className="tb-rail" aria-label="Your places">
+      <Link className={'tb-rail-link' + (pathname === '/' || pathname === '/home' ? ' is-current' : '')}
+        to="/" aria-label="Home" title="Home" aria-current={pathname === '/' || pathname === '/home' ? 'page' : undefined}>
+        <Icon name="home" size={19} />
+      </Link>
+      <span className="tb-rail-sep" aria-hidden="true" />
+      <div ref={placeStrip} className="tb-bar-places">
+        {state.servers.map(server => (
+          <Link key={server.id} className={'tb-rail-link tb-rail-community' + (activeId === server.id ? ' is-current' : '')}
+            to={'/server/' + server.id} title={server.name} aria-label={server.name}
+            aria-current={activeId === server.id ? 'location' : undefined}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setMenu({ x: event.clientX, y: event.clientY, serverId: server.id, name: server.name, origin: event.currentTarget });
+            }}>
+            <CommunityMark server={server} />
+          </Link>
+        ))}
+        {state.status === 'loading' ? <span className="tb-rail-note" role="status" aria-label="Loading communities">…</span> : null}
+        {state.status === 'failed' ? <button type="button" className="tb-rail-link tb-rail-link--retry"
+          title="Retry loading communities" aria-label="Retry loading communities" onClick={() => void loadPlaces(true)}>
+          <Icon name="refresh" size={18} />
+        </button> : null}
+        <Link className="tb-rail-link tb-rail-add" to="/servers/new" title="Create a community" aria-label="Create a community">
+          <Icon name="plus" size={19} />
+        </Link>
+        <Link className={'tb-rail-link' + (pathname === '/discover' ? ' is-current' : '')}
+          to="/discover" title="Discover" aria-label="Discover" aria-current={pathname === '/discover' ? 'page' : undefined}>
+          <Icon name="compass" size={19} />
+        </Link>
+      </div>
     </nav>
-  );
+    {menu ? <Menu x={menu.x} y={menu.y} returnFocus={menu.origin} onClose={() => setMenu(null)} label={menu.name} items={[
+      { label: 'Open community', icon: <Icon name="layers" />, onSelect: () => navigate('/server/' + menu.serverId) },
+      { label: 'Open workspace', icon: <Icon name="grid" />, onSelect: () => navigate('/server/' + menu.serverId + '/workspace') },
+      { label: 'Copy link', icon: <Icon name="link" />, onSelect: () => { void copyAppLink('/server/' + menu.serverId)?.catch(() => {}); } },
+    ]} /> : null}
+  </>;
 }
 
 const HOME_LINKS = [
@@ -263,7 +289,10 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
   const [tree, setTree] = useState<ChannelTree | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [menu, setMenu] = useState<{ x: number; y: number; channel: ChannelRow } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; channel: ChannelRow; origin: HTMLElement } | null>(null);
+  const [muted, setMuted] = useState<Set<string>>(new Set());
+  const [muteBusy, setMuteBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const state = useStore(places);
   const server = state.servers.find((entry) => String(entry.id) === String(serverId));
 
@@ -276,6 +305,31 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
       .catch((e: unknown) => { if (live) setError(message(e)); });
     return () => { live = false; };
   }, [serverId]);
+
+  useEffect(() => {
+    let live = true;
+    Api.mutes().then(value => {
+      if (live && Array.isArray(value)) setMuted(new Set(value.map(String)));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+
+  async function changeMute(channelId: string, next: boolean) {
+    setActionError(null);
+    setMuteBusy(channelId);
+    try {
+      if (next) await Api.muteChannel(channelId);
+      else await Api.unmuteChannel(channelId);
+      setMuted(previous => {
+        const updated = new Set(previous);
+        if (next) updated.add(channelId);
+        else updated.delete(channelId);
+        return updated;
+      });
+    } catch (failure) {
+      setActionError(message(failure));
+    } finally { setMuteBusy(null); }
+  }
 
   const toggle = (id: string) => setCollapsed((previous) => {
     const next = new Set(previous);
@@ -291,28 +345,42 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
     (channel) => String(channel.category_id || '') === String(categoryId || ''),
   );
 
+  const channelPath = (id: string) => '/server/' + serverId + '/channel/' + id;
   const channelRow = (channel: ChannelRow) => (
-    <Link
-      key={channel.id}
-      className={'tb-column-link tb-channel'
-        + (pathname.endsWith('/' + channel.id) ? ' is-current' : '')}
-      to={'/server/' + serverId + '/channel/' + channel.id}
-      title={channel.name}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        setMenu({ x: event.clientX, y: event.clientY, channel });
-      }}
-    >
-      <Icon name={channelIcon(channel.type)} size={15} />
-      <span className="tb-channel-name">{channel.name}</span>
-    </Link>
+    <div key={channel.id} className="tb-channel-row">
+      <Link
+        className={'tb-column-link tb-channel'
+          + (pathname.endsWith('/' + channel.id) ? ' is-current' : '')
+          + (muted.has(String(channel.id)) ? ' is-muted' : '')}
+        to={channelPath(channel.id)}
+        title={channel.name}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          event.currentTarget.focus({ preventScroll: true });
+          setMenu({ x: event.clientX, y: event.clientY, channel, origin: event.currentTarget });
+        }}
+      >
+        <Icon name={channelIcon(channel.type)} size={15} />
+        <span className="tb-channel-name">{channel.name}</span>
+        {muted.has(String(channel.id)) ? <span className="tb-channel-muted" title="Muted" aria-label="Muted">
+          <Icon name="bell" size={13} />
+        </span> : null}
+      </Link>
+      <button type="button" className="tb-tool tb-channel-actions" aria-label={'Actions for ' + channel.name}
+        aria-haspopup="menu" aria-expanded={menu?.channel.id === channel.id} onClick={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          setMenu({ x: rect.right - 190, y: rect.bottom + 5, channel, origin: event.currentTarget });
+        }}>
+        <Icon name="more" size={15} />
+      </button>
+    </div>
   );
 
   return (
     <>
       <Link className="tb-column-place" to={'/server/' + serverId}>
         <span className="tb-column-place-face" aria-hidden="true">
-          {String(server?.name || '?').slice(0, 1).toUpperCase()}
+          {server ? <CommunityMark server={server} /> : '?'}
         </span>
         <span className="tb-column-place-name">{server ? server.name : 'This community'}</span>
         <Icon name="chevron-right" size={14} />
@@ -321,6 +389,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
         to={'/server/' + serverId + '/workspace'}>
         <Icon name="layers" size={15} /><span>Workspace</span>
       </Link>
+      {actionError ? <p className="tb-column-note" role="alert">{actionError}</p> : null}
       {error ? <p className="tb-column-note">{error}</p>
         : tree === null ? <p className="tb-column-note" role="status">Reading the channels…</p>
           : channels.length === 0 ? <p className="tb-column-note">No channels yet.</p>
@@ -349,16 +418,26 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
           y={menu.y}
           onClose={() => setMenu(null)}
           label={menu.channel.name}
+          returnFocus={menu.origin}
           items={[
             {
-              label: 'Open channel',
-              onSelect: () => navigate('/server/' + serverId + '/channel/' + menu.channel.id),
+              label: 'Open channel', icon: <Icon name={channelIcon(menu.channel.type)} />,
+              onSelect: () => navigate(channelPath(menu.channel.id)),
             },
             {
-              label: 'Copy link',
+              label: 'Copy link', icon: <Icon name="link" />,
               onSelect: () => {
-                void navigator.clipboard?.writeText('/server/' + serverId + '/channel/' + menu.channel.id);
+                const copy = copyAppLink(channelPath(menu.channel.id));
+                if (!copy) setActionError('Clipboard access is not available.');
+                else void copy.catch(() => setActionError('The channel link could not be copied.'));
               },
+            },
+            { separator: true },
+            {
+              label: muted.has(String(menu.channel.id)) ? 'Unmute channel' : 'Mute channel',
+              icon: <Icon name={muted.has(String(menu.channel.id)) ? 'bell' : 'volume-off'} />,
+              disabled: muteBusy !== null,
+              onSelect: () => void changeMute(String(menu.channel.id), !muted.has(String(menu.channel.id))),
             },
           ]}
         />
@@ -384,6 +463,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
   const sessionState = useStore(session);
   const [drawerPath, setDrawerPath] = useState<string | null>(null);
   const drawerOpen = drawerPath === pathname;
+  const [columnVisible, setColumnVisible] = useState(true);
   useEffect(() => { setDrawerPath(null); }, [pathname]);
   const [leaving, setLeaving] = useState(false);
   const [density, setDensity] = useState<Density>(storedDensity);
@@ -402,8 +482,9 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
   }
 
   return (
-    <div className={'tb-workspace' + (inspector ? ' has-inspector' : '')}>
-      <WorkspaceBar pathname={pathname} menuOpen={drawerOpen} onOpenColumn={() => setDrawerPath(pathname)} />
+    <div className={'tb-workspace' + (inspector ? ' has-inspector' : '') + (columnVisible ? '' : ' hides-column')}>
+      <WorkspaceBar pathname={pathname} menuOpen={drawerOpen} columnVisible={columnVisible}
+        onOpenColumn={() => setDrawerPath(pathname)} onToggleColumn={() => setColumnVisible(value => !value)} />
       <aside className="tb-column" aria-label="This place">
         <div className="tb-column-body">
           <Column pathname={pathname} />

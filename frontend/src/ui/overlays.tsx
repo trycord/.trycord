@@ -7,8 +7,10 @@
 // gives focus back; a menu is a roving list of its own items.
 
 import {
-  useEffect, useRef, type MouseEvent, type ReactNode,
+  useEffect, useLayoutEffect, useRef, type MouseEvent, type ReactNode,
 } from 'react';
+
+import { createPortal } from 'react-dom';
 
 import { Icon } from './Icon';
 
@@ -39,6 +41,9 @@ export function Dialog({ open, title, description, children, actions, onClose, w
     ) || [])];
 
     const onKey = (event: KeyboardEvent) => {
+      // A menu opened from a dialog is portaled above it. Let the menu
+      // handle its own keys before closing or moving focus in the dialog.
+      if (document.activeElement?.closest('.ui-menu')) return;
       if (event.key === 'Escape') {
         event.stopPropagation();
         onClose();
@@ -116,6 +121,7 @@ export interface MenuItem {
 export interface MenuProps {
   items: MenuItem[];
   onClose: () => void;
+  returnFocus?: HTMLElement;
   x?: number;
   y?: number;
   label?: string;
@@ -123,49 +129,83 @@ export interface MenuProps {
 
 // A menu at a point on the screen - the same component serves a right-click
 // and a dropdown whose caller passed its button's rectangle.
-export function Menu({ items, onClose, x, y, label = 'Actions' }: MenuProps) {
+export function Menu({ items, onClose, x, y, label = 'Actions', returnFocus }: MenuProps) {
   const panel = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  const opener = useRef<HTMLElement | null>(null);
+  closeRef.current = onClose;
 
-  useEffect(() => {
+  function dismiss(restore: boolean) {
+    if (restore && opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+    closeRef.current();
+  }
+
+  useLayoutEffect(() => {
+    const node = panel.current;
+    if (!node) return;
+    const place = () => {
+      const bounds = node.getBoundingClientRect();
+      node.style.left = Math.max(8, Math.min(x ?? 8, window.innerWidth - bounds.width - 8)) + 'px';
+      node.style.top = Math.max(8, Math.min(y ?? 8, window.innerHeight - bounds.height - 8)) + 'px';
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [x, y, items.length]);
+
+  useLayoutEffect(() => {
+    opener.current = returnFocus ?? document.activeElement as HTMLElement | null;
+    const buttons = () => [...(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])];
     const onPointer = (event: Event) => {
-      if (panel.current && !panel.current.contains(event.target as Node)) onClose();
+      if (panel.current && !panel.current.contains(event.target as Node)) dismiss(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { onClose(); return; }
-      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      if (!panel.current?.contains(document.activeElement)) return;
+      if (event.key === 'Escape' || event.key === 'Tab') {
+        event.preventDefault();
+        event.stopPropagation();
+        dismiss(true);
+        return;
+      }
+      const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
+      if (!keys.includes(event.key)) return;
       event.preventDefault();
-      const buttons = [...(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])];
-      if (!buttons.length) return;
-      const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const items = buttons();
+      if (!items.length) return;
+      const at = items.indexOf(document.activeElement as HTMLButtonElement);
       const step = event.key === 'ArrowDown' ? 1 : -1;
-      buttons[(at + step + buttons.length) % buttons.length]?.focus();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+        : at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length;
+      items[next]?.focus({ preventScroll: true });
     };
-    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);
-    (panel.current?.querySelector<HTMLButtonElement>('button:not(:disabled)'))?.focus();
+    (buttons()[0] || panel.current)?.focus({ preventScroll: true });
     return () => {
-      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('pointerdown', onPointer);
       document.removeEventListener('keydown', onKey);
+      if (panel.current?.contains(document.activeElement) && opener.current?.isConnected) {
+        opener.current.focus({ preventScroll: true });
+      }
     };
-  }, [onClose]);
+  }, [x, y, returnFocus]);
 
-  const style = x !== undefined && y !== undefined
-    ? { left: Math.max(8, x) + 'px', top: Math.max(8, y) + 'px' }
-    : undefined;
-
-  return (
-    <div ref={panel} className="ui-menu" role="menu" aria-label={label} style={style}>
+  if (typeof document === 'undefined') return null;
+  // A fixed menu must be outside scroll containers and frosted surfaces.
+  return createPortal(
+    <div ref={panel} className="ui-menu" role="menu" aria-label={label} tabIndex={-1}
+      onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}>
       {items.map((item, index) => (item.separator ? (
         <div key={'sep-' + index} className="ui-menu-sep" role="separator" />
       ) : (
         <button
           key={(item.label || 'action') + '-' + index}
           type="button"
-          role="menuitem"
+          role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
           aria-checked={item.checked}
           disabled={item.disabled}
           className={'ui-menu-item' + (item.danger ? ' is-danger' : '')}
-          onClick={() => { onClose(); item.onSelect?.(); }}
+          onClick={() => { dismiss(true); item.onSelect?.(); }}
         >
           {item.checked !== undefined
             ? <span className="ui-menu-icon" aria-hidden="true">{item.checked ? <Icon name="check" size={14} /> : null}</span>
@@ -173,6 +213,6 @@ export function Menu({ items, onClose, x, y, label = 'Actions' }: MenuProps) {
           <span>{item.label}</span>
         </button>
       )))}
-    </div>
+    </div>, document.body,
   );
 }

@@ -46,6 +46,17 @@ describe('the appearance screen', () => {
     expect((again.getByLabelText('Accent colour') as HTMLSelectElement).value).toBe('neutral');
   });
 
+  it('defaults to frosted glass and respects a saved solid choice', () => {
+    const first = render(<AppearanceSettings />);
+    const panels = first.getByLabelText('Panel surfaces') as HTMLSelectElement;
+    expect(panels.value).toBe('soft');
+    fireEvent.change(panels, { target: { value: 'solid' } });
+    expect(document.documentElement.dataset.visualPanels).toBe('solid');
+    first.unmount();
+    const again = render(<AppearanceSettings />);
+    expect((again.getByLabelText('Panel surfaces') as HTMLSelectElement).value).toBe('solid');
+  });
+
   it('updates, remembers and resets appearance controls without changing the theme', () => {
     const view = render(<AppearanceSettings />);
     fireEvent.change(view.getByLabelText('Accent colour'), { target: { value: 'teal' } });

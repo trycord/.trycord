@@ -13,8 +13,9 @@ import { NewGroupDialog } from '../features/dms/GroupDialogs';
 import { dmEvents, realtime } from '../platform/legacy';
 import { Api, type DmInvitation, type DmSummary } from '../platform/api';
 import { session } from '../platform/session';
-import { navigate } from '../platform/router';
+import { navigate, routeHref } from '../platform/router';
 import { Link } from '../ui/Link';
+import { Icon } from '../ui/Icon';
 import { Menu } from '../ui/overlays';
 import { Button, Card } from '../ui/primitives';
 
@@ -179,10 +180,10 @@ export function DirectMessages() {
           onClose={() => setMenu(null)}
           label={conversationName(menu.dm)}
           items={[
-            { label: 'Open conversation', onSelect: () => navigate('/dms/' + menu.dm.id) },
+            { label: 'Open conversation', icon: <Icon name="message" />, onSelect: () => navigate('/dms/' + menu.dm.id) },
             {
-              label: 'Copy link',
-              onSelect: () => { void navigator.clipboard?.writeText('/dms/' + menu.dm.id); },
+              label: 'Copy link', icon: <Icon name="link" />,
+              onSelect: () => { void navigator.clipboard?.writeText(new URL(routeHref('/dms/' + menu.dm.id), window.location.origin).href)?.catch(() => {}); },
             },
           ]}
         />

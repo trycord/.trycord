@@ -11,6 +11,7 @@ import {
   Api, type FriendPerson, type FriendRequests,
 } from '../platform/api';
 import { navigate } from '../platform/router';
+import { Icon } from '../ui/Icon';
 import { Menu } from '../ui/overlays';
 import { Button, Notice } from '../ui/primitives';
 
@@ -278,14 +279,14 @@ export function Friends() {
           onClose={() => setMenu(null)}
           label={personName(menu.person)}
           items={[
-            { label: 'Message', onSelect: () => void openConversation(menu.person) },
+            { label: 'Message', icon: <Icon name="message" />, onSelect: () => void openConversation(menu.person) },
             {
-              label: 'Copy username',
+              label: 'Copy username', icon: <Icon name="copy" />,
               onSelect: () => { void navigator.clipboard?.writeText(menu.person.username || ''); },
             },
             { separator: true },
             {
-              label: 'Remove friend',
+              label: 'Remove friend', icon: <Icon name="user-minus" />,
               danger: true,
               onSelect: () => void act('remove-' + menu.person.id,
                 () => Api.removeFriend(menu.person.id),

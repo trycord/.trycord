@@ -63,7 +63,7 @@ describe('the contextual layer', () => {
       />,
     );
 
-    expect(view.container.querySelector('.ui-menu')?.getAttribute('style')).toContain('left: 12px');
+    expect(view.getByRole('menu').getAttribute('style')).toContain('left: 12px');
     const danger = view.getByRole('menuitem', { name: 'Delete message' });
     expect(danger.className).toContain('is-danger');
     expect((view.getByRole('menuitem', { name: 'Not now' }) as HTMLButtonElement).disabled).toBe(true);
@@ -74,6 +74,29 @@ describe('the contextual layer', () => {
 
     fireEvent.click(danger);
     expect(chosen).toEqual(['pin', 'delete']);
+  });
+
+  it('mounts above scrollers and clamps a pointer menu inside the viewport', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const onClose = vi.fn();
+    const view = render(<div style={{ overflow: 'hidden' }}>
+      <Menu x={window.innerWidth} y={window.innerHeight} onClose={onClose} items={[
+        { label: 'First' }, { label: 'Disabled', disabled: true }, { label: 'Last' },
+      ]} />
+    </div>);
+    const menu = view.getByRole('menu');
+    expect(menu.parentElement).toBe(document.body);
+    expect(menu.style.left).toBe((window.innerWidth - 8) + 'px');
+    expect(menu.style.top).toBe((window.innerHeight - 8) + 'px');
+    expect(document.activeElement?.textContent).toBe('First');
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' });
+    expect(document.activeElement?.textContent).toBe('Last');
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+    expect(document.activeElement).toBe(opener);
+    expect(onClose).toHaveBeenCalledOnce();
+    opener.remove();
   });
 
   it('a tooltip carries its label for the stylesheet and the reader', () => {

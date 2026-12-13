@@ -27,7 +27,8 @@ import { MessageComposer, previewPreference } from '../features/messages/Compose
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
 import { ThreadDialog, threadVersion } from '../features/messages/ThreadDialog';
 import { useThreadDock } from '../features/messages/useThreadDock';
-import { Button, Notice } from '../ui/primitives';
+import { Icon } from '../ui/Icon';
+import { Button, ContextAction, Notice } from '../ui/primitives';
 import { VoiceRoom } from './VoiceRoom';
 import { Dialog } from '../ui/overlays';
 
@@ -353,25 +354,21 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   return (
     <main ref={conversation} className={'tb-conversation' + (threadDocked ? ' has-thread-panel' : '')}>
       <header className="tb-convo-head">
-        <div className="tb-convo-identity">
-          <h1 className="tb-convo-title">{channel?.name || 'Channel'}</h1>
-          <p className="tb-convo-sub">{server ? server.name : 'Community'} <span aria-hidden="true">/</span> {isVoice ? 'Voice room' : isForum ? 'Forum' : 'Channel'}</p>
+        <div className="tb-convo-key">
+          <span className="tb-convo-mark"><Icon name={isVoice ? 'volume' : isForum ? 'thread' : 'hash'} size={18} /></span>
+          <div className="tb-convo-identity">
+            <h1 className="tb-convo-title">{channel?.name || 'Channel'}</h1>
+            <p className="tb-convo-sub">{server ? server.name : 'Community'} <span aria-hidden="true">·</span> {isVoice ? 'Voice room' : isForum ? 'Forum' : 'Channel'}</p>
+          </div>
         </div>
         <div className="tb-convo-actions">
-          {isForum ? <Button tone="quiet" aria-pressed={forumHistory}
-            onClick={() => setForumHistory(current => !current)}>{forumHistory ? 'Topics' : 'Message history'}</Button> : null}
-          {onToggleMembers ? (
-            <Button
-              tone="quiet"
-              aria-pressed={!!membersOpen}
-              onClick={onToggleMembers}
-            >
-              {membersOpen ? 'Hide members' : 'Members'}
-            </Button>
-          ) : null}
+          {isForum ? <ContextAction icon={forumHistory ? 'thread' : 'list'} label={forumHistory ? 'Topics' : 'Message history'}
+            aria-pressed={forumHistory} onClick={() => setForumHistory(current => !current)} /> : null}
+          {onToggleMembers ? <ContextAction icon="users" label={membersOpen ? 'Hide members' : 'Members'}
+            aria-pressed={!!membersOpen} onClick={onToggleMembers} /> : null}
           {isVoice ? null : <>
-            {!showingTopics ? <Button tone="quiet" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages}>Find</Button> : null}
-            <Button tone="quiet" onClick={() => setPinsOpen(true)}>Pinned</Button>
+            {!showingTopics ? <ContextAction icon="search" label="Find" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages} /> : null}
+            <ContextAction icon="pin" label="Pinned" onClick={() => setPinsOpen(true)} />
           </>}
         </div>
       </header>

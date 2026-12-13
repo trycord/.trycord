@@ -33,9 +33,6 @@
 :root[data-theme="light"][data-visual-contrast="high"] {
   --edge: #747888; --text: #15151a; --text-dim: #353642;
 }
-:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.tb-column, .tb-inspector, .tb-thread-dock) {
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
-}
 :root[data-visual-icons="large"] :is(.tb-rail, .tb-column-link, .tb-convo-actions) .ui-icon > svg {
   width: 21px; height: 21px;
 }

@@ -11,7 +11,7 @@ export const VISUAL_OPTIONS = {
 export type VisualPreferences = { [K in keyof typeof VISUAL_OPTIONS]: (typeof VISUAL_OPTIONS)[K][number] };
 export const DEFAULT_VISUAL: VisualPreferences = {
   accent: 'ember', font: 'trycord', text: 'normal', motion: 'system',
-  contrast: 'standard', panels: 'solid', icons: 'standard',
+  contrast: 'standard', panels: 'soft', icons: 'standard',
 };
 const STORAGE_KEY = 'trycord.appearance.visual.v2';
 const LEGACY_KEY = 'trycord.appearance.visual.v1';

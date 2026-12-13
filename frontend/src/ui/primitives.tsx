@@ -5,6 +5,8 @@
 
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
 
+import { Icon } from './Icon';
+
 type ButtonTone = 'primary' | 'quiet' | 'danger';
 
 export function Button({
@@ -17,6 +19,15 @@ export function Button({
       {...rest}
     />
   );
+}
+
+export function ContextAction({ icon, label, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
+  icon: string;
+  label: string;
+}) {
+  return <Button {...rest} className="tb-context-action" tone="quiet" title={label} aria-label={label}>
+    <Icon name={icon} size={16} /><span className="tb-context-label">{label}</span>
+  </Button>;
 }
 
 export function TextField({

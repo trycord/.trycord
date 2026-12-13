@@ -33,6 +33,20 @@ export function applyTheme(
 ): ResolvedTheme {
   const resolved = resolveTheme(choice, prefersLight);
   root.dataset.theme = resolved;
+  root.dataset.themeChoice = choice;
   try { globalThis.localStorage?.setItem(STORAGE_KEY, choice); } catch { /* session only */ }
   return resolved;
+}
+
+// Keep following the device even when Appearance isn't on screen.
+export function watchSystemTheme(media: MediaQueryList, root: HTMLElement = document.documentElement): () => void {
+  const update = () => {
+    if (root.dataset.themeChoice === 'system') root.dataset.theme = resolveTheme('system', media.matches);
+  };
+  if (typeof media.addEventListener === 'function') {
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }
+  media.addListener(update);
+  return () => media.removeListener(update);
 }

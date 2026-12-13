@@ -26,7 +26,8 @@ import { MessageComposer, previewPreference } from '../features/messages/Compose
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
 import { ThreadDialog, threadVersion } from '../features/messages/ThreadDialog';
 import { useThreadDock } from '../features/messages/useThreadDock';
-import { Button, Notice } from '../ui/primitives';
+import { Icon } from '../ui/Icon';
+import { Button, ContextAction, Notice } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
 
 function message(error: unknown): string {
@@ -312,15 +313,18 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   return (
     <main ref={conversation} className={'tb-conversation' + (threadDocked ? ' has-thread-panel' : '')}>
       <header className="tb-convo-head">
-        <div className="tb-convo-identity">
-          <h1 className="tb-convo-title">{title}</h1>
-          <p className="tb-convo-sub">{people || (dm?.isGroup ? 'A group conversation' : 'A conversation between two people')}</p>
+        <div className="tb-convo-key">
+          <span className="tb-convo-mark"><Icon name={dm?.isGroup ? 'users' : 'message'} size={18} /></span>
+          <div className="tb-convo-identity">
+            <h1 className="tb-convo-title">{title}</h1>
+            <p className="tb-convo-sub">{people || (dm?.isGroup ? 'A group conversation' : 'A conversation between two people')}</p>
+          </div>
         </div>
         <div className="tb-convo-actions">
           {dm?.isGroup && dm.permissions?.canAddMembers
             ? <GroupInvitations conversationId={conversationId} members={dm.people || []} /> : null}
-          <Button tone="quiet" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages}>Find</Button>
-          <Button tone="quiet" onClick={() => setPinsOpen(true)}>Pinned</Button>
+          <ContextAction icon="search" label="Find" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages} />
+          <ContextAction icon="pin" label="Pinned" onClick={() => setPinsOpen(true)} />
         </div>
       </header>
 
