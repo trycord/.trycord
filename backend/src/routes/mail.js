@@ -45,11 +45,15 @@ router.post('/validate', rateLimit({ windowMs: 60000, max: 30 }), wrap(async (re
   });
 }));
 
-// A real message to a real address through the configured provider. This is the only
-// endpoint that leaves the instance, so it is the tightest rate limit here.
+// Checks the selected provider: SMTP verifies the relay; enabled HTTP modes send
+// a test message. This is the only mail admin endpoint that leaves the instance.
 router.post('/test', rateLimit({ windowMs: 60000, max: 5 }), wrap(async (req, res) => {
   await settings.load();
-  const out = await mail.test((req.body || {}).to);
+  const { to, expectedMode } = req.body || {};
+  if (expectedMode !== undefined && expectedMode !== mail.mode()) {
+    return fail(res, 'CONFLICT', 'The mail provider changed. Review the current configuration before testing it.', 409);
+  }
+  const out = await mail.test(to);
   if (!out.ok) return fail(res, 'VALIDATION_ERROR', out.error, 400);
   res.json(out);
 }));

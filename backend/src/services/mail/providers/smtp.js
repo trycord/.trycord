@@ -116,7 +116,7 @@ module.exports = {
 
     try {
       await transport.verify();
-      return { ok: true, detail: 'The relay answered and the credentials were accepted' };
+      return { ok: true, detail: 'The relay answered and the credentials were accepted; no email was sent', delivers: false };
     } catch (e) {
       const code = (e && (e.code || e.responseCode)) || 'transport_error';
       return { ok: false, detail: 'The relay refused the connection (' + code + ')' };

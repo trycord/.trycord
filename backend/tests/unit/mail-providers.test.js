@@ -68,3 +68,17 @@ test('built-in providers use fixed guarded targets, independent keys, and provid
   assert.equal((await mail.test(message.to)).ok, false);
   assert.equal(requests.length, 5, 'invalid configuration never connects');
 });
+
+test('SMTP test verifies the relay without claiming a message was sent', async (t) => {
+  const values = { 'mail.mode': 'smtp', 'mail.smtpHost': 'test-relay.example.com', 'mail.smtpPort': 587 };
+  t.mock.method(settings, 'read', (key, fallback) => values[key] ?? fallback);
+  t.mock.method(settings, 'secretValue', () => null);
+  const nodemailer = require('nodemailer');
+  const verify = t.mock.fn(async () => true);
+  t.mock.method(nodemailer, 'createTransport', () => ({ verify }));
+  const result = await mail.test();
+  assert.equal(result.ok, true);
+  assert.equal(result.delivered, false);
+  assert.match(result.detail, /no email was sent/);
+  assert.equal(verify.mock.callCount(), 1);
+});

@@ -56,7 +56,10 @@ test('the first boot uses the environment provider key and invokes the real test
   assert.deepEqual(read.data.status.secrets['mail.resendApiKey'], { set: true, readable: true, source: 'environment' });
   assert.equal(JSON.stringify(read.data).includes('test-env-secret'), false);
   assert.equal((await owner.put('/api/admin/mail/secrets/resendApiKey', { value: 'replacement' })).status, 403);
-  const send = await owner.post('/api/admin/mail/test', { to: 'recipient@example.com' });
+  const stale = await owner.post('/api/admin/mail/test', { to: 'recipient@example.com', expectedMode: 'deomail' });
+  assert.equal(stale.status, 409);
+  assert.equal(requests.length, 0);
+  const send = await owner.post('/api/admin/mail/test', { to: 'recipient@example.com', expectedMode: 'resend' });
   assert.equal(send.status, 200, JSON.stringify(send.data));
   assert.equal(send.data.delivered, true);
   assert.equal(requests.length, 1);

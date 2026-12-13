@@ -141,13 +141,15 @@ async function send({ to, subject, text, html, kind }) {
 
 // A real delivery to a real address, through the configured provider.
 async function test(to) {
+  const current = mode();
   const address = String(to || '').trim();
-  if (!address) return { ok: false, error: 'An address is required' };
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
-    return { ok: false, error: 'That does not look like an email address.' };
+  if (current !== 'smtp' && current !== 'disabled') {
+    if (!address) return { ok: false, error: 'An address is required' };
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
+      return { ok: false, error: 'That does not look like an email address.' };
+    }
   }
 
-  const current = mode();
   const provider = registry.providerFor(current);
   if (!provider) return { ok: false, error: 'The configured mail mode is not a registered provider.' };
 
