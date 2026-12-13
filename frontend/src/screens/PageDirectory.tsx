@@ -8,6 +8,7 @@ import { Button, Card, Notice } from '../ui/primitives';
 import { Icon } from '../ui/Icon';
 import { PagesApi, communityRoute, notificationRoute, type SearchRow, type NotificationRow } from '../platform/pagesApi';
 import { WorkspaceApi, workspaceRoute, type Space } from '../platform/workspaceApi';
+import { PublicIncidentTimeline } from './IncidentConsole';
 import './page-directory.css';
 
 export function readable(error: unknown) {
@@ -298,5 +299,6 @@ export function ServiceStatus() {
       <dl className="tp-facts"><div><dt>Health</dt><dd>{status.data.health.status || 'Not reported'}</dd></div>
         <div><dt>Version</dt><dd>{status.data.instance.version || status.data.health.version || 'Not reported'}</dd></div></dl>
     </Card> : null}
+    <PublicIncidentTimeline />
   </Page>;
 }

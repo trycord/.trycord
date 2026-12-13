@@ -5,11 +5,13 @@ import { Link } from '../ui/Link';
 import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
 import { DateLabel, LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
+import { IncidentConsole } from './IncidentConsole';
 import './platform-admin.css';
 
 const sections = [
   { id: 'overview', name: 'Instance overview', permission: 'platform.overview', group: 'Instance' },
   { id: 'settings', name: 'Configuration Centre', permission: 'platform.admin', group: 'Instance' },
+  { id: 'incidents', name: 'Operational notices', permission: 'platform.admin', group: 'Instance' },
   { id: 'database', name: 'Database', permission: 'platform.admin', group: 'Instance' },
   { id: 'mail', name: 'Mail', permission: 'platform.admin', group: 'Instance' },
   { id: 'voice', name: 'Voice infrastructure', permission: 'platform.admin', group: 'Instance' },
@@ -84,6 +86,7 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
 }
 
 function AdminBody({ identity, section, item }: { identity: PlatformIdentity; section: AdminSection; item?: string }) {
+  if (section === 'incidents') return <IncidentConsole item={item} />;
   if (item) {
     if (!detailSections.includes(section as DetailSection)) return <Notice tone="bad">This section does not have individual record pages.</Notice>;
     return <AdminDetail identity={identity} section={section as DetailSection} id={item} />;
