@@ -33,3 +33,10 @@
 .tap-diff { gap:.45rem; }
 .tap-diff li { min-width:0; border-top:1px solid var(--edge); padding:.45rem; }
 .tap-diff pre { margin:.25rem 0 0; overflow-wrap:anywhere; white-space:pre-wrap; }
+.tap-field-rows { list-style:none; display:grid; gap:.45rem; margin:0; padding:0; }
+.tap-field-rows > li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:.35rem; }
+.tap-table-scroll { max-width:100%; overflow:auto; border:1px solid var(--edge); border-radius:var(--radius-md); }
+.tap-edit-table { width:100%; min-width:max-content; border-collapse:collapse; text-align:start; }
+.tap-edit-table th,.tap-edit-table td { min-width:7rem; max-width:9rem; padding:.45rem; border-bottom:1px solid var(--edge); border-inline-end:1px solid var(--edge); text-align:start; }
+.tap-edit-table th { background:var(--surface-2); }
+.tap-edit-table th .ui-button { margin-top:.3rem; }

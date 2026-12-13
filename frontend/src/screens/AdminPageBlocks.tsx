@@ -3,6 +3,7 @@ import { request } from '../platform/api';
 import { pageSourceFormat } from '../platform/legacy';
 import { Button, Notice } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
+import { AdminPageBlockEditor } from './AdminPageBlockEditor';
 import { LoadState, readable, useRead } from './PageDirectory';
 
 type Blocks = ReturnType<typeof pageSourceFormat.decode>['blocks'];
@@ -26,7 +27,7 @@ const templates = [
 export function AdminPageBlocks({ source, disabled, update }: { source:string; disabled:boolean; update:(source:string)=>void }) {
   const [mode, setMode] = useState<'blocks' | 'library' | null>(null);
   const [template, setTemplate] = useState('0');
-  const [selected, setSelected] = useState<{ index:number; value:string } | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
   const [action, setAction] = useState<LibraryAction | null>(null);
   const parsed = pageSourceFormat.decode(source);
   const append = (text: string) => update([source.trimEnd(), text].filter(Boolean).join('\n\n'));
@@ -37,7 +38,7 @@ export function AdminPageBlocks({ source, disabled, update }: { source:string; d
     current.splice(index + step, 0, block);
     updateBlocks(current);
   }
-  const picked = selected ? pageSourceFormat.decode(selected.value) : null;
+  const picked = selected === null ? null : parsed.blocks[selected];
   return <section className="tap-workflow">
     <div className="tap-actions">
       <Button tone="quiet" disabled={disabled} aria-expanded={mode === 'blocks'} onClick={() => setMode(mode === 'blocks' ? null : 'blocks')}>Edit blocks</Button>
@@ -54,7 +55,7 @@ export function AdminPageBlocks({ source, disabled, update }: { source:string; d
         {parsed.blocks.map((block, index) => <li className="tap-revision" key={index}>
           <div className="tap-bar"><strong>{index + 1}. {block.type}</strong>
             <div className="tap-actions">
-              <Button tone="quiet" disabled={disabled} aria-label={'Edit block ' + (index + 1)} onClick={() => setSelected({ index, value: pageSourceFormat.encode([block]) })}>Edit</Button>
+              <Button tone="quiet" disabled={disabled} aria-label={'Edit block ' + (index + 1)} onClick={() => setSelected(index)}>Edit</Button>
               <Button tone="quiet" disabled={disabled || index === 0} aria-label={'Move block ' + (index + 1) + ' up'} onClick={() => move(index, -1)}>Up</Button>
               <Button tone="quiet" disabled={disabled || index === parsed.blocks.length - 1} aria-label={'Move block ' + (index + 1) + ' down'} onClick={() => move(index, 1)}>Down</Button>
               <Button tone="quiet" disabled={disabled} aria-label={'Save block ' + (index + 1) + ' as reusable'} onClick={() => {setMode('library'); setAction({kind:'save',block});}}>Reuse</Button>
@@ -65,16 +66,9 @@ export function AdminPageBlocks({ source, disabled, update }: { source:string; d
       </ol>}
     </div> : null}
     {mode === 'library' ? <Library disabled={disabled} insert={row => append(pageSourceFormat.encode(row.body))} action={action} setAction={setAction} /> : null}
-    {selected && picked ? <Dialog open title={'Edit block ' + (selected.index + 1)} onClose={() => setSelected(null)} actions={<>
-      <Button tone="quiet" onClick={() => setSelected(null)}>Cancel</Button>
-      <Button disabled={disabled || picked.errors.length > 0 || picked.blocks.length !== 1} onClick={() => {
-        updateBlocks(parsed.blocks.map((block, index) => index === selected.index ? picked.blocks[0]! : block));
-      }}>Apply block edits</Button>
-    </>}>
-      <label className="ui-field">Block source<textarea className="ui-input" rows={6} value={selected.value}
-        onChange={event => setSelected({ ...selected, value:event.currentTarget.value })} /></label>
-      {picked.errors.length || picked.blocks.length !== 1 ? <p className="tap-help">Enter one valid block.</p> : null}
-    </Dialog> : null}
+    {selected !== null && picked ? <AdminPageBlockEditor key={selected} block={picked} number={selected + 1}
+      close={() => setSelected(null)} onApply={updated => updateBlocks(parsed.blocks.map((block, index) => index === selected ? updated : block))} /> : null}
+
   </section>;
 }
 
