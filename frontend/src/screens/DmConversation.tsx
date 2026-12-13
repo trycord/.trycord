@@ -29,6 +29,7 @@ import { MessageComposer, previewPreference } from '../features/messages/Compose
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
 import { ThreadDialog, threadVersion } from '../features/messages/ThreadDialog';
 import { useThreadDock } from '../features/messages/useThreadDock';
+import { StageToolbar } from '../app/StageToolbar';
 import { Icon } from '../ui/Icon';
 import { Button, ContextAction, Notice } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
@@ -317,7 +318,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
 
   return (
     <main ref={conversation} className={'tb-conversation' + (threadDocked ? ' has-thread-panel' : '')}>
-      <header className="tb-convo-head">
+      <StageToolbar><header className="tb-convo-head">
         <div className="tb-convo-key">
           <span className="tb-convo-mark"><Icon name={dm?.isGroup ? 'users' : 'message'} size={18} /></span>
           <div className="tb-convo-identity">
@@ -335,7 +336,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
           <ContextAction icon="search" label="Find" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages} />
           <ContextAction icon="pin" label="Pinned" onClick={() => setPinsOpen(true)} />
         </div>
-      </header>
+      </header></StageToolbar>
 
       <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore} onFollowingChange={onFollowingChange}
         fetchOlder={fetchOlder}>

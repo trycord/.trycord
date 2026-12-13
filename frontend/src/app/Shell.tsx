@@ -8,7 +8,7 @@ import { Api, type ChannelRow, type ChannelTree, type DmSummary, type ServerSumm
 import { loadChannels } from '../platform/channels';
 import { conversationName } from '../features/dms/preview';
 import { onInboxChanged } from '../features/dms/changeSignal';
-import { dmEvents, mediaUrl, realtime } from '../platform/legacy';
+import { dmEvents, mediaUrl, realtime, voiceSession } from '../platform/legacy';
 import { loadPlaces, places } from '../platform/places';
 import { matchRoute, navigate, routeHref, usePathname } from '../platform/router';
 import { session, signOut } from '../platform/session';
@@ -16,6 +16,7 @@ import { useStore } from '../platform/useStore';
 import { Link } from '../ui/Link';
 import { Dialog, Menu } from '../ui/overlays';
 import { Icon } from '../ui/Icon';
+import { StageToolbarTarget } from './StageToolbar';
 import mark from '../../assets/trycord-assets/app/favicon.svg';
 
 // The product's settings hierarchy, with only the sections whose screens
@@ -75,9 +76,9 @@ function CommunityMark({ server }: { server: ServerSummary }) {
   </span>;
 }
 
-function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggleColumn }: {
+function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggleColumn, stageTarget }: {
   pathname: string; menuOpen: boolean; columnVisible: boolean;
-  onOpenColumn: () => void; onToggleColumn: () => void;
+  onOpenColumn: () => void; onToggleColumn: () => void; stageTarget: (target: HTMLDivElement | null) => void;
 }) {
   const state = useStore(places);
   const community = matchRoute(['/server/:id'], pathname);
@@ -95,12 +96,15 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggl
         aria-current={isDm ? 'location' : undefined}>
         <img src={mark} alt="" width="22" height="22" /><span>Trycord</span>
       </Link>
-      <div className="tb-command-scope">
-        <span className="tb-command-context" title={context}><Icon name={contextIcon} size={13} /><span>{context}</span></span>
+      <div className="tb-command-center">
+        <div className="tb-page-toolbar" ref={stageTarget} />
+        <div className="tb-command-scope">
+          <span className="tb-command-context" title={context}><Icon name={contextIcon} size={13} /><span>{context}</span></span>
+        </div>
       </div>
       <div className="tb-bar-tools">
         <Link className="tb-command-action" to="/search" aria-label="Search" title="Search"
-          aria-current={pathname === '/search' ? 'page' : undefined}><Icon name="search" size={18} /></Link>
+          aria-current={pathname === '/search' ? 'page' : undefined}><Icon name="search" size={17} /><span className="tb-global-search-label">Search Trycord</span></Link>
         <Link className="tb-command-action" to="/notifications" aria-label="Inbox" title="Inbox"
           aria-current={pathname === '/notifications' ? 'page' : undefined}><Icon name="bell" size={18} /></Link>
         <Link className="tb-command-action" to="/settings" aria-label="Settings" title="Settings"
@@ -221,6 +225,7 @@ function HomeColumn({ pathname }: { pathname: string }) {
 // The local column lists actual conversations, rather than creating a new DM
 // from a friend every time the reader chooses an existing thread.
 function DmsColumn({ pathname }: { pathname: string }) {
+  const [query, setQuery] = useState('');
   const [conversations, setConversations] = useState<DmSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; origin: HTMLElement; dm: DmSummary } | null>(null);
@@ -251,8 +256,13 @@ function DmsColumn({ pathname }: { pathname: string }) {
   }, [pathname]);
   useEffect(() => setMenu(null), [pathname]);
 
+  const visible = conversations?.filter(dm => conversationName(dm).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   return <>
-    <p className="tb-column-title">Messages</p>
+    <label className="tb-find-dm">
+      <Icon name="search" size={15} />
+      <input type="search" aria-label="Find a conversation" placeholder="Find a conversation"
+        value={query} onChange={event => setQuery(event.currentTarget.value)} />
+    </label>
     <Link className={'tb-column-link' + (pathname === '/dms' ? ' is-current' : '')}
       to="/dms" aria-current={pathname === '/dms' ? 'page' : undefined}>
       <Icon name="message" size={15} /><span>All conversations</span>
@@ -265,7 +275,8 @@ function DmsColumn({ pathname }: { pathname: string }) {
     {error ? <p className="tb-column-note" role="alert">{error}</p> : null}
     {conversations === null && !error ? <p className="tb-column-note" role="status">Reading conversations…</p>
       : conversations?.length === 0 ? <p className="tb-column-note">No conversations yet.</p>
-        : conversations?.map(dm => {
+        : visible?.length === 0 ? <p className="tb-column-note">No conversations match.</p>
+        : visible?.map(dm => {
           const address = '/dms/' + dm.id;
           const name = conversationName(dm);
           const active = pathname === address;
@@ -325,6 +336,7 @@ function channelIcon(type?: string): string {
 // The channels of one community, grouped by the categories the server sent.
 // A category collapses; the state is this visit's, not a stored preference.
 function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: string }) {
+  const [branding, setBranding] = useState<{ id: string; url: string } | null>(null);
   const [tree, setTree] = useState<ChannelTree | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -334,6 +346,17 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
   const [actionError, setActionError] = useState<string | null>(null);
   const state = useStore(places);
   const server = state.servers.find((entry) => String(entry.id) === String(serverId));
+  useEffect(() => {
+    let live = true;
+    async function readBanner() {
+      const address = server?.banner_url || (await Api.server(serverId)).banner_url;
+      const url = address ? await mediaUrl(address) : null;
+      if (live) setBranding(url ? { id: serverId, url } : null);
+    }
+    void readBanner().catch(() => { if (live) setBranding(null); });
+    return () => { live = false; };
+  }, [serverId, server?.banner_url]);
+
 
   useEffect(() => {
     let live = true;
@@ -417,7 +440,8 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
 
   return (
     <>
-      <Link className="tb-column-place" to={'/server/' + serverId}>
+      <Link className={'tb-column-place tb-community-banner' + (branding?.id === serverId ? ' has-banner' : '')} to={'/server/' + serverId}>
+        {branding?.id === serverId ? <img className="tb-community-banner-img" src={branding.url} alt="" onError={() => setBranding(null)} /> : null}
         <span className="tb-column-place-face" aria-hidden="true">
           {server ? <CommunityMark server={server} /> : '?'}
         </span>
@@ -500,6 +524,11 @@ function Column({ pathname }: { pathname: string }) {
 export function Shell({ children, inspector }: { children: ReactNode; inspector?: ReactNode }) {
   const pathname = usePathname();
   const sessionState = useStore(session);
+  const [stageTarget, setStageTarget] = useState<HTMLDivElement | null>(null);
+  const [desktop, setDesktop] = useState(() => globalThis.matchMedia?.('(min-width: 901px)')?.matches ?? false);
+  const [, setVoiceRevision] = useState(0);
+  useEffect(() => voiceSession.subscribe(() => setVoiceRevision(value => value + 1)), []);
+  const seat = voiceSession.current();
   const [drawerPath, setDrawerPath] = useState<string | null>(null);
   const drawerOpen = drawerPath === pathname;
   const [columnVisible, setColumnVisible] = useState(true);
@@ -507,7 +536,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
   useEffect(() => {
     const wide = window.matchMedia?.('(min-width: 901px)');
     if (!wide?.addEventListener) return;
-    const dismiss = () => { if (wide.matches) setDrawerPath(null); };
+    const dismiss = () => { setDesktop(wide.matches); if (wide.matches) setDrawerPath(null); };
     wide.addEventListener('change', dismiss);
     return () => wide.removeEventListener('change', dismiss);
   }, []);
@@ -530,13 +559,12 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
   return (
     <div className={'tb-workspace' + (inspector ? ' has-inspector' : '') + (columnVisible ? '' : ' hides-column')}>
       <WorkspaceBar pathname={pathname} menuOpen={drawerOpen} columnVisible={columnVisible}
-        onOpenColumn={() => setDrawerPath(pathname)} onToggleColumn={() => setColumnVisible(value => !value)} />
+        onOpenColumn={() => setDrawerPath(pathname)} onToggleColumn={() => setColumnVisible(value => !value)} stageTarget={setStageTarget} />
       <PlaceRail pathname={pathname} />
       <aside className="tb-column" aria-label="This place">
-        <div className="tb-column-body">
-          <Column pathname={pathname} />
-        </div>
-        <div className="tb-column-foot">
+        <div className="tb-column-body"><Column pathname={pathname} /></div>
+      </aside>
+      <footer className="tb-column-foot" aria-label="Your account controls">
           <div
             className="tb-user"
             onContextMenu={(event) => {
@@ -555,6 +583,21 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
                 ? <span className="tb-user-sub">@{sessionState.user.username}</span>
                 : null}
             </span>
+            {seat.joined ? <>
+              <button type="button" className="tb-tool tb-account-voice" disabled={seat.listenOnly}
+                aria-label={seat.muted ? 'Unmute microphone' : 'Mute microphone'} aria-pressed={seat.muted}
+                onClick={() => voiceSession.setMuted(!seat.muted)}>
+                <Icon name={seat.muted ? 'mic-off' : 'mic'} size={17} />
+              </button>
+              <button type="button" className="tb-tool tb-account-voice"
+                aria-label={seat.deafened ? 'Turn listening back on' : 'Deafen'} aria-pressed={seat.deafened}
+                onClick={() => voiceSession.setDeafened(!seat.deafened)}>
+                <Icon name={seat.deafened ? 'headphones-off' : 'headphones'} size={17} />
+              </button>
+            </> : null}
+            <Link to="/settings" className="tb-tool tb-account-settings" aria-label="Account settings" title="Account settings">
+              <Icon name="settings" size={17} />
+            </Link>
             {/* A right-click is a shortcut, not the only door: the same menu
                 opens from this button with the keyboard. */}
             <button
@@ -594,9 +637,10 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
               ]}
             />
           ) : null}
-        </div>
-      </aside>
-      <main className="tb-stage" id="stage">{children}</main>
+      </footer>
+      <main className="tb-stage" id="stage"><StageToolbarTarget.Provider value={desktop ? stageTarget : null}>
+        {children}
+      </StageToolbarTarget.Provider></main>
       {inspector ? <aside className="tb-inspector" aria-label="Details">{inspector}</aside> : null}
       {drawerOpen ? <Dialog open navigation title="Section navigation" onClose={() => setDrawerPath(null)}>
         <div className="tb-mobile-navigation">

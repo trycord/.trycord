@@ -65,13 +65,17 @@ function sizeOf(bytes?: number): string {
   return (value / 1024 / 1024).toFixed(1) + ' MB';
 }
 
+function isImageAttachment(attachment: DmAttachment): boolean {
+  return String(attachment.mime || attachment.content_type || attachment.contentType || '').startsWith('image/');
+}
+
 function Attachment({ attachment, resolveMedia }: {
   attachment: DmAttachment;
   resolveMedia?: (address: string) => Promise<string | null>;
 }) {
   const name = attachment.filename || attachment.name || 'Attachment';
   const address = attachment.url || (attachment.id ? '/api/attachments/' + encodeURIComponent(attachment.id) : '');
-  const isImage = String(attachment.mime || attachment.content_type || attachment.contentType || '').startsWith('image/');
+  const isImage = isImageAttachment(attachment);
   const [source, setSource] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -169,6 +173,10 @@ function MessageLine({ message, mine, continuation, actions }: {
     if (canDelete) items.push({ label: 'Delete message', icon: <Icon name="trash" />, danger: true, onSelect: () => actions.onDelete?.(message) });
   }
 
+  const files = message.attachments || [];
+  const attachments = files.map((attachment, index) => (
+    <Attachment key={(attachment.id || 'file') + index} attachment={attachment} resolveMedia={actions.resolveMedia} />
+  ));
   return (
     <div
       className={'tb-msg-line' + (continuation ? ' tb-msg-line--continued' : '') + (message.pending ? ' is-pending' : '')}
@@ -197,9 +205,8 @@ function MessageLine({ message, mine, continuation, actions }: {
       ) : message.content ? (
         <p className="tb-msg-text"><MessageText text={message.content} /></p>
       ) : null}
-      {(message.attachments || []).map((attachment, index) => (
-        <Attachment key={(attachment.id || 'file') + index} attachment={attachment} resolveMedia={actions.resolveMedia} />
-      ))}
+      {files.length > 1 && files.every(isImageAttachment)
+        ? <div className="tb-photo-grid">{attachments}</div> : attachments}
       <MessageEmbeds message={message} />
       {(message.reactions || []).length ? (
         <div className="tb-reactions">

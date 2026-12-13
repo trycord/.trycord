@@ -192,6 +192,7 @@ export interface ServerSummary {
   slug?: string | null;
   description?: string | null;
   icon_url?: string | null;
+  banner_url?: string | null;
   member_count?: number;
   is_owner?: boolean;
   permissions?: string[];
@@ -299,6 +300,7 @@ export interface VoiceParticipant {
 }
 
 export interface FriendPerson extends PersonSummary {
+  statusText?: string | null;
   presence?: string | null;
   avatarUrl?: string | null;
 }

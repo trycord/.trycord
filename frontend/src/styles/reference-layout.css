@@ -1,0 +1,142 @@
+/* Reference geometry, Trycord materials: separated rail, navigation,
+   toolbar, reading pane, detail pane and a dedicated account dock. */
+.tb-command-center, .tb-page-toolbar { min-width: 0; }
+.tb-command-center:has(.tb-page-toolbar > *) .tb-command-scope { display: none; }
+.tb-global-search-label { display: none; }
+.tb-find-dm {
+  min-width: 0; display: flex; align-items: center; gap: .45rem;
+  padding: .5rem .65rem; border: 1px solid var(--edge);
+  border-radius: var(--radius-md); background: var(--surface-2); color: var(--text-dim);
+}
+.tb-find-dm input { min-width: 0; width: 100%; padding: 0; border: 0; background: transparent; color: var(--text); }
+.tb-find-dm .ui-icon { flex: none; }
+.tb-community-banner { position: relative; min-height: 76px; padding: 12px 9px; overflow: hidden; border-radius: var(--radius-md); align-items: flex-start; }
+.tb-community-banner.has-banner { min-height: 112px; color: #fff; background: #202027; }
+.tb-community-banner-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.tb-community-banner.has-banner::after { content: ''; pointer-events: none; position: absolute; inset: 0; background: linear-gradient(180deg,#131317e6,#11121612 90%); }
+.tb-community-banner > :not(img) { position: relative; z-index: 1; }
+.tb-community-banner .tb-column-place-name { align-self: flex-start; }
+.tb-friends-layout { display: grid; min-height: 100%; gap: var(--tb-pane-gap, 10px); }
+.tb-friends-head { gap: .75rem; min-width: 0; }
+.tb-friends-head .tb-convo-title { display: flex; gap: .45rem; align-items: center; }
+.tb-friends-head .tb-tabs { margin: 0; border: 0; min-width: 0; }
+.tb-friends-head .tb-tab { border-radius: 8px; white-space: nowrap; padding-inline: .62rem; }
+.tb-friends-head .tb-friend-add-tab { color: var(--brand); }
+.tb-friends-body { display: grid; gap: .75rem; padding: 16px; }
+.tb-friends-body .tb-list-row { min-height: 53px; }
+.tb-friends-main, .tb-friends-active { min-width: 0; }
+.tb-friends-count { color: var(--text-dim); font-size: .79rem; font-weight: 650; margin: .85rem 0 0; }
+.tb-friends-search-form { display: grid; gap: .55rem; }
+.tb-friend-face {
+  position: relative; display: grid; place-items: center; flex: 0 0 36px;
+  width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--brand); font-weight: 800;
+}
+.tb-friend-face img { border-radius: inherit; object-fit: cover; }
+.tb-friend-presence { position: absolute; inset: auto -1px -1px auto; width: 13px; height: 13px; border: 2px solid var(--surface); border-radius: 50%; }
+.tb-friends-active .tb-list-row { align-items: center; }
+@media (min-width: 901px) {
+  .tb-workspace {
+    --tb-pane-gap: 12px; --tb-command-height: 48px;
+    --tb-rail-width: 64px; --tb-nav-width: clamp(200px, 21vw, 300px);
+    height: 100dvh; min-height: 0; padding: 16px 12px 12px; gap: var(--tb-pane-gap);
+    grid-template: var(--tb-command-height) minmax(0, 1fr) 56px / var(--tb-rail-width) var(--tb-nav-width) minmax(0, 1fr);
+    grid-template-areas: "rail column command" "rail column stage" "account account stage";
+  }
+  .tb-workspace.hides-column { grid-template-columns: var(--tb-rail-width) 0 minmax(0, 1fr); column-gap: var(--tb-pane-gap); }
+  .tb-workspace > .tb-inspector { display: none; }
+  .tb-workspace > :is(.tb-rail--desktop, .tb-column, .tb-command, .tb-stage, .tb-column-foot, .tb-inspector) {
+    border: 1px solid var(--edge); border-radius: 16px; min-height: 0; min-width: 0;
+  }
+  .tb-workspace > :is(.tb-rail--desktop, .tb-column, .tb-inspector) {
+    align-self: stretch; position: relative; top: auto; height: 100%; max-height: 100%;
+  }
+  .tb-workspace > .tb-rail--desktop { padding-inline: 3px; }
+  .tb-workspace > .tb-command {
+    position: relative; top: auto; grid-template-columns: minmax(0, 1fr) max-content; gap: .45rem;
+    padding-inline: 12px;
+  }
+  .tb-command-brand { display: none; }
+  .tb-command-context { border: 0; border-radius: 8px; }
+  .tb-page-toolbar .tb-convo-head {
+    min-height: 0; padding: 0; gap: .6rem; border: 0; background: transparent; box-shadow: none; backdrop-filter: none;
+  }
+  .tb-page-toolbar .tb-convo-title { font-size: 15px; }
+  .tb-page-toolbar .tb-convo-sub { font-size: 9px; }
+  .tb-page-toolbar .tb-convo-mark { width: 29px; height: 29px; }
+  .tb-page-toolbar .tb-convo-actions { gap: 3px; }
+  .tb-page-toolbar .tb-context-action { width: 32px; min-height: 32px; padding: 0; border-color: transparent; }
+  .tb-page-toolbar .tb-context-label { display: none; }
+  .tb-page-toolbar .tb-command-scope { padding: 0; }
+  .tb-workspace > .tb-column-foot {
+    grid-area: account; padding: 8px 11px; background: var(--surface); align-content: center;
+  }
+  .tb-stage { overflow: auto; background: var(--surface); }
+  .tb-stage > .tb-conversation { height: 100%; min-height: 0; }
+  .tb-stage .tb-conversation:not(:has(> .tb-convo-head)) { grid-template-rows: minmax(0, 1fr) auto; }
+  .tb-stage:has(> .tb-friends-layout) { background: transparent; border: 0; overflow: visible; }
+  .tb-friends-layout { height: 100%; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .tb-friends-main, .tb-friends-active { overflow: auto; }
+}
+@media (min-width: 1151px) {
+  .tb-workspace.has-inspector {
+    grid-template-columns: var(--tb-rail-width) var(--tb-nav-width) minmax(0, 1fr) clamp(220px, 18.5vw, 278px);
+    grid-template-areas: "rail column command command" "rail column stage inspector" "account account stage inspector";
+  }
+  .tb-workspace.has-inspector.hides-column {
+    grid-template-columns: var(--tb-rail-width) 0 minmax(0, 1fr) clamp(220px, 18.5vw, 278px);
+  }
+  .tb-workspace.has-inspector > .tb-inspector { display: block; }
+  .tb-friends-layout { grid-template-columns: minmax(0, 1fr) clamp(220px, 25vw, 350px); }
+  .tb-command-action:has(.tb-global-search-label) {
+    display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding-inline: .65rem;
+    width: clamp(130px,13vw,200px); border-color: var(--edge); background: var(--canvas);
+    text-decoration: none; flex-direction: row-reverse;
+  }
+  .tb-global-search-label { display: inline; white-space: nowrap; font-size: .78rem; }
+}
+@media (min-width: 901px) and (max-width: 1150px) {
+  .tb-friends-layout { grid-template-rows: minmax(0, 1fr) auto; }
+  .tb-friends-active { max-height: 175px; }
+}
+@media (max-width: 900px) {
+  .tb-workspace > .tb-column-foot { display: none; }
+  .tb-friends-layout { padding: 8px; }
+  .tb-friends-head { align-items: flex-start; flex-direction: column; padding: 8px 4px; }
+  .tb-friends-head .tb-tabs { flex-wrap: wrap; }
+  .tb-friends-head .tb-tab { min-height: 36px; }
+}
+/* Structural panes keep the shared Frosted Glass treatment. The shared
+   toolbar itself owns the glass, not its inline controls. */
+:root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:is(.tb-workspace > .tb-column-foot, .tb-workspace > .tb-stage:not(:has(> .tb-friends-layout))) {
+  background: var(--glass-film) var(--glass-fill);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px var(--glass-line);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) .tb-page-toolbar .tb-convo-head {
+  background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+/* Image pairs follow the reading width without affecting file downloads or messages. */
+.tb-photo-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 5px;
+  max-width: 580px; margin-block: 4px; min-width: 0;
+}
+.tb-photo-grid > .tb-attachment:has(> .tb-attachment-image) {
+  display: block; min-width: 0; margin: 0; padding: 0; overflow: hidden;
+  border-radius: var(--radius-md);
+}
+.tb-photo-grid .tb-attachment-image {
+  width: 100%; max-width: none; max-height: 260px; aspect-ratio: 1.3;
+  object-fit: cover; border-radius: inherit;
+}
+.tb-account-settings { text-decoration: none; }
+.tb-column-foot .tb-user-main { flex: 1 1 auto; }
+@media (min-width: 901px) {
+  .tb-friends-head .tb-tabs { overflow: auto hidden; scrollbar-width: thin; }
+}
+.tb-page-toolbar .tb-friends-head { justify-content: flex-start; }
+.tb-friend-actions { margin-inline-start: auto; display: flex; align-items: center; gap: .35rem; }
+.tb-friend-actions .tb-tool { width: 35px; height: 35px; }
+@media (pointer: coarse) { .tb-friend-actions .tb-tool { width: 44px; height: 44px; } }

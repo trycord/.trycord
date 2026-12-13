@@ -85,11 +85,11 @@ function NotPorted() {
 // A channel page owns the inspector's open state: the header's control and
 // the panel beside it are the same decision.
 function ChannelRoute({ serverId, channelId }: { serverId: string; channelId: string }) {
-  const [membersOpen, setMembersOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(true);
   const [narrowOpen, setNarrowOpen] = useState(false);
-  const [narrow, setNarrow] = useState(() => globalThis.matchMedia?.('(max-width: 1100px)').matches ?? false);
+  const [narrow, setNarrow] = useState(() => globalThis.matchMedia?.('(max-width: 1150px)').matches ?? false);
   useEffect(() => {
-    const media = globalThis.matchMedia?.('(max-width: 1100px)');
+    const media = globalThis.matchMedia?.('(max-width: 1150px)');
     if (!media) return;
     const change = () => { setNarrow(media.matches); setNarrowOpen(false); };
     media.addEventListener('change', change);

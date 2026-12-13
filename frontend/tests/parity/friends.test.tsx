@@ -50,6 +50,7 @@ describe('the friends screen', () => {
     Api.sendFriendRequest = async (id) => { asked.push(id); return { status: 'pending' }; };
 
     const view = render(<Friends />);
+    fireEvent.click(view.getByRole('tab', { name: 'Add friend' }));
     fireEvent.change(view.getByLabelText('Search people by username'), { target: { value: 'edsger' } });
     fireEvent.click(view.getByRole('button', { name: 'Search' }));
     expect(await view.findByText('Edsger')).toBeTruthy();

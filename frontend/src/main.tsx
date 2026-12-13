@@ -11,6 +11,7 @@ import './styles/base.css';
 import './styles/visual-preferences.css';
 import './styles/frosted.css';
 import './styles/personal-palette.css';
+import './styles/reference-layout.css';
 
 // The reader's density and theme are on the root before the first paint.
 applyDensity(storedDensity());
