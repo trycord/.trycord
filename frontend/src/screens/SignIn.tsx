@@ -9,7 +9,7 @@ import { Link } from '../ui/Link';
 import { useState, type FormEvent } from 'react';
 
 import { Api, ApiError, type MfaChallenge, type SessionAnswer } from '../platform/api';
-import { currentPath, navigate } from '../platform/router';
+import { currentPath, loginReturnPath, navigate } from '../platform/router';
 import { signIn } from '../platform/session';
 import { Button, Notice, TextField } from '../ui/primitives';
 import { AuthFrame } from './AuthFrame';
@@ -47,11 +47,11 @@ export function SignIn() {
   function finish(answer: SessionAnswer): void {
     signIn(answer);
     const current = currentPath();
-    // Known in-app routes can continue after the gate. Never take a raw
-    // redirect target from the query string or send a session in the URL.
+    // Old public sign-in links may name an in-app destination, never an origin.
+    const requested = current === '/login' ? loginReturnPath(new URLSearchParams(location.search).get('next') || '') : null;
     const resume = /^\/invite\/[A-Za-z0-9-]{3,24}$/.test(current)
       || /^\/developer(?:\/(?:keys|applications|webhooks))?$/.test(current);
-    navigate(resume ? current : '/', { replace: true });
+    navigate(requested || (resume ? current : '/'), { replace: true });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {

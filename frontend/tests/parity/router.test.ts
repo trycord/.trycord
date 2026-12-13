@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { logicalPath, matchPath, matchRoute, routeHref, segmentsOf } from '../../src/platform/router';
+import { loginReturnPath, logicalPath, matchPath, matchRoute, routeHref, segmentsOf } from '../../src/platform/router';
 
 describe('route matching', () => {
   it('matches exact addresses', () => {
@@ -48,5 +48,16 @@ describe('installed mount and compatibility links', () => {
     expect(routeHref('/developer/keys', '', false)).toBe('/developer/keys');
     expect(routeHref('https://example.test/guide', '/app', true)).toBe('https://example.test/guide');
     expect(logicalPath('/app/index.html', '/app')).toBe('/');
+  });
+});
+
+describe('legacy sign-in return targets', () => {
+  it('continues a known app route without accepting arbitrary destinations', () => {
+    expect(loginReturnPath('/home/developer/applications')).toBe('/developer/applications');
+    expect(loginReturnPath('/invite/abc')).toBe('/invite/abc');
+    expect(loginReturnPath('//example.test/path')).toBeNull();
+    expect(loginReturnPath('/\\example.test')).toBeNull();
+    expect(loginReturnPath('/register')).toBeNull();
+    expect(loginReturnPath('/home/../register')).toBeNull();
   });
 });

@@ -81,6 +81,16 @@ export function logicalPath(pathname: string, mount = clientMount()): string {
   return withoutMount === '/index.html' || withoutMount === '/client.html' ? '/' : withoutMount;
 }
 
+// Compatibility for public sign-in links without accepting arbitrary returns.
+export function loginReturnPath(value: string) {
+  if (!/^\/[A-Za-z0-9_/-]*$/.test(value) || value.includes('//')) return null;
+  const path = logicalPath(value.replace(/\/$/, '') || '/');
+  if (path === '/' || /^\/(?:home|dms|friends|developer|server|invite|settings|admin|communities|notifications)(?:\/[A-Za-z0-9_-]+)*$/.test(path)) {
+    return path;
+  }
+  return null;
+}
+
 export function currentPath(): string {
   return typeof location === 'undefined' ? '/' : logicalPath(location.pathname || '/');
 }

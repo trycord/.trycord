@@ -526,15 +526,18 @@ async function boot(options = {}) {
   // partial boots in tests and verification runs; a process told by its
   // deployment that it is the API server must not serve an HTML document, so
   // the role is not something a caller can switch back on.
+  let clientDir = null;
   const publicDir = options.publicSite === false || deploymentRole === 'backend' ? null
     : serveClient.mountPublicSite(app, {
       serverDir: __dirname,
       clientDir: null,
+      authClient: () => clientDir,
+      appMount: listen.mount,
       pages,
       originOf,
     });
 
-  const clientDir = options.client === false || deploymentRole === 'backend' ? null
+  clientDir = options.client === false || deploymentRole === 'backend' ? null
     : serveClient.mountClient(app, {
       serverDir: __dirname,
       appMount: listen.mount,

@@ -147,14 +147,17 @@ async function bootFrontend(options = {}) {
   // client, for the same reason boot() mounts it there: the site owns '/'
   // when it exists, and "open the app" keeps working wherever the client
   // is served from.
+  let clientDir = null;
   const publicDir = serveClient.mountPublicSite(app, {
     serverDir: __dirname,
     clientDir: null,
+    authClient: () => clientDir,
+    appMount: appMount,
     pages,
     originOf: serveClient.originOf,
   });
 
-  const clientDir = serveClient.mountClient(app, {
+  clientDir = serveClient.mountClient(app, {
     serverDir: __dirname,
     appMount,
     originOf: serveClient.originOf,

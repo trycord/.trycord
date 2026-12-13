@@ -33,7 +33,8 @@ const APP_ROUTE_PREFIXES = new Set([
 // the build if a route, a file or a link is missing. editable marks the pages
 // served through the page editor; everything else is served verbatim from disk.
 const CLEAN_PAGES = [
-  // The public site owns the whole account gate, not only its sign-in half.
+  // The standalone public site has a fallback account gate. A modern app
+  // build served alongside it answers the same addresses without a redirect.
   // These pages are not listed in the sitemap: a page whose only purpose is
   // to take a password or consume a one-time link is not a search result.
   { route: '/login', file: 'login.html', listed: false },
@@ -373,7 +374,7 @@ function mountPortal(app, opts) {
 // root and any shared asset names. public/home.html is previewable at /welcome, since
 // an operator may serve public/ from the domain root in front of a reverse proxy.
 function mountPublicSite(app, opts) {
-  const { serverDir, clientDir, pages, originOf } = opts;
+  const { serverDir, clientDir, pages, originOf, authClient, appMount } = opts;
   const siteOrigin = originOf || (() => '');
 
   let publicDir = null;
@@ -446,6 +447,25 @@ function mountPublicSite(app, opts) {
   app.use('/tests', (req, res) => {
     res.status(404).type('text').send('Not found');
   });
+  const authPaths = new Set(['/login', '/register', '/forgot', '/reset-password', '/verify-email']);
+  const bundledAuth = (done) => {
+    const modern = authClient?.();
+    if (!modern) return done(null);
+    fs.readFile(path.join(modern, 'index.html'), 'utf8', (err, html) =>
+      done(!err && html.includes('<meta name="trycord-auth" content="app"') ? html : null));
+  };
+  // Raw filenames bypassed published revisions via express.static. Keep
+  // bookmarks working but let each document's clean route own the rendering.
+  const alias = (route) => (req, res) => {
+    const queryAt = req.originalUrl.indexOf('?');
+    const query = queryAt < 0 ? '' : req.originalUrl.slice(queryAt);
+    res.set('Cache-Control', 'no-store').set('Referrer-Policy', 'no-referrer').redirect(302, route + query);
+  };
+  for (const { route, file } of CLEAN_PAGES) app.get('/' + file, alias(route));
+  app.get('/home.html', alias('/'));
+  if (fs.existsSync(path.join(publicDir, 'developers', 'index.html'))) {
+    app.get('/developers/index.html', alias('/developers/'));
+  }
   app.use(express.static(publicDir, {
     index: false,
     setHeaders(res) {
@@ -549,18 +569,27 @@ function mountPublicSite(app, opts) {
     };
   };
 
-  // One list drives the routes and the sitemap, and the links check reads it
-  // against the files on disk, so a route cannot exist here and be missing
-  // from the sitemap or from the site, or the other way round.
+  // The same-origin modern build answers the public account links too. Keep
+  // the static forms for site-only and classic-client deployments. Serve the
+  // new document in place rather than redirecting password/verification tokens
+  // through an edge that may already alias /register and /app/register.
+  const gate = (name, canonical) => {
+    const fallback = publicPage(name, canonical);
+    return (req, res) => {
+      bundledAuth(html => {
+        if (!html) return fallback(req, res);
+        res.status(200).set('Cache-Control', 'no-store').set('Referrer-Policy', 'no-referrer')
+          .set('X-Robots-Tag', 'noindex').type('html')
+          .send(html.replace(/<base href="[^"]*">/i, `<base href="${appMount || ''}/">`));
+      });
+    };
+  };
   for (const p of CLEAN_PAGES) {
-    app.get(p.route, p.editable ? editablePage(p.file, p.route.replace(/^\//, '')) : publicPage(p.file));
+    app.get(p.route, authPaths.has(p.route) ? gate(p.file, p.route)
+      : p.editable ? editablePage(p.file, p.route.replace(/^\//, '')) : publicPage(p.file));
   }
-  // Email links carry the token as a path segment. The public site owns these
-  // addresses, so a reset or verification sent by this instance lands on the
-  // page that explains it rather than on the application shell. The tokenless
-  // route above remains the canonical address.
-  app.get('/reset-password/:token', publicPage('reset-password.html', '/reset-password'));
-  app.get('/verify-email/:token', publicPage('verify-email.html', '/verify-email'));
+  app.get('/reset-password/:token', gate('reset-password.html', '/reset-password'));
+  app.get('/verify-email/:token', gate('verify-email.html', '/verify-email'));
   // Contact was merged into Support: /contact redirects rather than 404ing, so
   // existing inbound links and bookmarks keep working.
   app.get('/contact', (req, res) => res.redirect(301, '/support'));
