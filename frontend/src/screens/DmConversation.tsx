@@ -24,6 +24,7 @@ import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../featu
 import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
 import { useReadPosition } from '../features/messages/ReadPosition';
 import { MessageTimeline } from '../features/messages/Timeline';
+import { EncryptionControl } from '../features/messages/EncryptionControl';
 import { MessageComposer, previewPreference } from '../features/messages/Composer';
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
 import { ThreadDialog, threadVersion } from '../features/messages/ThreadDialog';
@@ -330,6 +331,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
               onMembersChanged={() => { notifyInboxChanged(); void Api.dm(conversationId).then(setDm).catch(e => setError(message(e))); }} /> : null}
           {dm?.isGroup ? <ContextAction icon="settings" label="Group settings"
             onClick={() => { closeThread(); setGroupOpen(true); }} /> : null}
+          {dm ? <EncryptionControl id={conversationId} /> : null}
           <ContextAction icon="search" label="Find" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages} />
           <ContextAction icon="pin" label="Pinned" onClick={() => setPinsOpen(true)} />
         </div>

@@ -18,6 +18,16 @@ import { State as legacyState } from '../../packages/store.js';
 // @ts-ignore -- the established modules are plain JavaScript without declarations.
 import * as encryptedModule from '../../js/ui/encrypted.js';
 
+// @ts-ignore -- the already-shipped E2EE operations are JavaScript.
+import { createDevice, deviceFromBackup } from '../../packages/e2ee/index.js';
+// @ts-ignore -- these are pure validators for the classic theme format.
+import { validateThemePackage } from '../../packages/theme.js';
+
+export const validateClassicTheme = validateThemePackage as (raw: unknown) => {
+  theme: { schemaVersion: number; name: string; version: string; tokens: Record<string, string> } | null;
+  problems: string[];
+};
+
 // @ts-ignore -- the legacy nav helper is a JavaScript module.
 import { setBase as legacySetBase } from '../../packages/nav.js';
 import { clientMount } from './router';
@@ -165,6 +175,109 @@ export interface EncryptedSurface {
 }
 
 export const encrypted = encryptedModule as unknown as EncryptedSurface;
+
+const keyChangeEvent = (realtimeModule as unknown as { E2EE_EVENTS: { KEY_CHANGE: string } }).E2EE_EVENTS.KEY_CHANGE;
+
+export const conversationEncryption = {
+  async status(id: string): Promise<string | null> {
+    const current = await encrypted.conversationState(id) as { state?: unknown } | null;
+    return typeof current?.state === 'string' ? current.state : null;
+  },
+  watch(id: string, callback: () => void) {
+    return realtime.on(keyChangeEvent, event => {
+      const row = event as { conversationId?: string; conversation_id?: string };
+      if (String(row.conversationId || row.conversation_id || '') === id) callback();
+    });
+  },
+  async enable(id: string) {
+    const open = await encryptedModule.ready();
+    if (!open) throw new Error('No signed-in device is available.');
+    await open.publishConversationKey(id);
+    return conversationEncryption.status(id);
+  },
+};
+
+export interface EncryptionDevice {
+  id: string;
+  label: string;
+  keyFingerprint?: string;
+  revoked?: boolean;
+  recoveryEnabled?: boolean;
+}
+
+function requireEncryptionAccount(viewerId: string): void {
+  if (!viewerId || legacyState.user?.id !== viewerId) throw new Error('Your signed-in account changed.');
+}
+
+async function currentEncryptionClient(viewerId: string) {
+  requireEncryptionAccount(viewerId);
+  const open = await encryptedModule.client();
+  requireEncryptionAccount(viewerId);
+  return open;
+}
+
+export const encryptionSettings = {
+  async inspect(viewerId: string) {
+    const open = await currentEncryptionClient(viewerId);
+    const device = open.device;
+    const answer = await open.api.listDevices();
+    requireEncryptionAccount(viewerId);
+    return {
+      local: device ? { id: String(device.id), label: String(device.label), fingerprint: String(await device.fingerprint()) } : null,
+      devices: (Array.isArray(answer?.devices) ? answer.devices : []) as EncryptionDevice[],
+    };
+  },
+  async register(viewerId: string) {
+    requireEncryptionAccount(viewerId);
+    await encryptedModule.ready();
+    requireEncryptionAccount(viewerId);
+  },
+  async reveal(viewerId: string) {
+    const open = await currentEncryptionClient(viewerId);
+    if (!open.device?.recoveryKey) throw new Error('No recovery key is available in this browser.');
+    return String(open.device.recoveryKey);
+  },
+  async backup(viewerId: string) {
+    const open = await currentEncryptionClient(viewerId);
+    if (!open.device) throw new Error('No device is registered in this browser.');
+    await open.backup();
+    requireEncryptionAccount(viewerId);
+  },
+  async revoke(viewerId: string, deviceId: string) {
+    const open = await currentEncryptionClient(viewerId);
+    if (open.device?.id === deviceId) throw new Error('Use another browser to revoke this device.');
+    await open.api.revokeDevice(deviceId);
+    requireEncryptionAccount(viewerId);
+  },
+  async safety(viewerId: string, peerId: string) {
+    const open = await currentEncryptionClient(viewerId);
+    const result = await open.api.safetyNumber(peerId);
+    requireEncryptionAccount(viewerId);
+    const digits = String(result?.digits || '');
+    if (!digits) throw new Error('No safety number is available.');
+    return { digits, display: String(result.display || digits) };
+  },
+  async recover(viewerId: string, recoveryKey: string) {
+    const open = await currentEncryptionClient(viewerId);
+    if (open.device) throw new Error('Recover in a browser with no registered local device.');
+    const material = await open.openBackup(recoveryKey);
+    requireEncryptionAccount(viewerId);
+    if (!material) throw new Error('This account does not have a key backup.');
+    const newDevice = await createDevice({ userId: viewerId,
+      label: encryptedModule.deviceLabel() + ' (recovered)', recoveryKey });
+    requireEncryptionAccount(viewerId);
+    await open.recover({ userId: viewerId, sourceDeviceId: material.deviceId, sourceKeys: deviceFromBackup(material), newDevice });
+    requireEncryptionAccount(viewerId);
+    await open.adoptDevice(newDevice);
+    requireEncryptionAccount(viewerId);
+    // Recovery registers the public identity. Complete the same prekey
+    // publication sequence the classic recovery page used.
+    await open.register();
+    requireEncryptionAccount(viewerId);
+    await open.publishPrekeys();
+    requireEncryptionAccount(viewerId);
+  },
+};
 
 // The old modules read the signed-in account from their own store. The
 // rebuild is the authority on who is signed in, so it writes that answer

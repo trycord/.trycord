@@ -93,7 +93,7 @@ the same navigation is available in the phone drawer.
 | Public | `/discover`, `/status`, `/support`, `/legal/:doc`, `/terms`, `/privacy`. Discover reads the public catalog; status reads instance and health; document routes open the configured public site. |
 | Account | `/login`, `/register`, `/forgot`, `/reset-password/:token`, `/verify-email/:token`. Registration reads the exact server-advertised terms and privacy versions. Delivery of email remains an instance capability. |
 | Workspace | `/`, `/home`, `/menu`, `/communities`, `/you`, `/search`, `/notifications`, `/friends`, `/dms`, `/dms/:id`, `/users/:id`. Search honors server scope and goes to the result's containing channel/community; inbox supports unread state and older pages. |
-| Settings | `/settings` and profile, security, privacy, notifications, appearance, language, backend, and updates. Profile text and images are persisted through the existing API. The older `/account/*` addresses resolve to these pages. |
+| Settings | `/settings` and profile, security, encryption, privacy, notifications, appearance, themes, language, backend, and updates. Profile text and images are persisted through the existing API. The older `/account/*` addresses resolve to these pages. |
 | Communities | `/servers/new`, `/invite/:code`, `/c/:slug`, and `/server/:id`. Member roster and channel, category, role, invite and identity settings pages read directly from the instance; supported edits follow existing permissions. |
 | Channels | `/server/:id/channel/:channel` and direct `…/pins` pages; no separate preview or decryption service is introduced. |
 
@@ -106,8 +106,7 @@ when public-site routes are available there.
 This slice is not a full-parity cutover. It does not natively port all legacy
 workspace documents, boards, polls, events and files, federation, developer and
 extension consoles, all platform admin screens, or every community settings
-section (e.g. analytics, integration and ownership). Account encryption
-management, onboarding and the instance chooser are separate from sign-in
+section (e.g. analytics, integration and ownership). Onboarding and the instance chooser are separate from sign-in
 and are not implemented here. A missing page remains an explicit unavailable
 route, not a fabricated screen or imaginary API.
 
@@ -121,7 +120,7 @@ the existing service; leaving the classic file in the bundle is not parity.
 | --- | --- |
 | Community rail, channel/DM navigation and context menus | Native. Verified real destinations, keyboard dismissal, permission-aware actions, and the narrow two-column drawer. The Trycord mark goes to Direct Messages; the sidebar lists real existing conversations. |
 | Group DM settings | Native. Group identity and image, direct addition, role changes, explicit removal and transfer, and leaving use the stock server, including its two-member floor. |
-| Personal themes | Native Frosted Glass/Solid, live device colour mode, preset accents and readability controls. The full legacy theme editor and CSS import/export remain open. |
-| Private messaging | The existing encryption adapter remains in use. Legacy device verification, key recovery and encryption management still need native UI; do not treat the adapter as a replacement for them. |
+| Personal themes | Native Frosted Glass/Solid, live device colour mode, presets, a validated local palette editor, and classic JSON import/export. Operators can list, install and roll back instance packages. Community-specific assignment and arbitrary CSS are not covered. |
+| Private messaging | Native device registration and revocation, safety-number comparison, recovery-key reveal, sealed backup and recovery. Direct conversations have a key/status control backed by the existing protocol. Older-message restoration and other deployment topologies are not claimed. |
 | Voice and federation | Incoming media and directory paths do not establish parity for publishing, real peers, operator controls or all voice workflows. |
 | Operators and integrations | Deep infrastructure and account/operator workflows, mail and backup administration, extension screens, and the remaining community analytics, onboarding and ownership paths need separate port and verification. |

@@ -37,6 +37,8 @@ const PublicDocument = lazy(() => import('../screens/AccountAccess').then((m) =>
 const Profile = lazy(() => import('../screens/ProfilePages').then((m) => ({ default: m.Profile })));
 const ProfileSettings = lazy(() => import('../screens/ProfilePages').then((m) => ({ default: m.ProfileSettings })));
 const CommunityOverview = lazy(() => import('../screens/CommunityOverview').then((m) => ({ default: m.CommunityOverview })));
+const EncryptionSettings = lazy(() => import('../screens/EncryptionSettings').then(m => ({ default: m.EncryptionSettings })));
+const ThemePackages = lazy(() => import('../screens/ThemePackages').then(m => ({ default: m.ThemePackages })));
 const CommunityChannels = lazy(() => import('../screens/ChannelPages').then((m) => ({ default: m.CommunityChannels })));
 const PinnedMessages = lazy(() => import('../screens/ChannelPages').then((m) => ({ default: m.PinnedMessages })));
 const CommunityInvites = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.CommunityInvites })));
@@ -71,7 +73,7 @@ const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/ve
   '/server/:id/members', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
   '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
   '/c/:slug', '/settings/profile', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
-  '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
+  '/settings/encryption', '/settings/themes', '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
 
 function NotPorted() {
   return <Page group="Workspace" title="Page not available" summary="This address is not included in the rebuild.">
@@ -217,6 +219,8 @@ export function App() {
   if (match?.pattern === '/settings/security') {
     return <Shell><SecuritySettings /></Shell>;
   }
+  if (match?.pattern === '/settings/encryption') return inside(<EncryptionSettings />);
+  if (match?.pattern === '/settings/themes') return inside(<ThemePackages />);
   if (match?.pattern === '/settings/language') {
     return <Shell><LanguageSettings /></Shell>;
   }

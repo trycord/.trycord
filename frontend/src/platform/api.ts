@@ -127,6 +127,17 @@ export async function request<T = unknown>(
 
 // -- the contracts the first screens read --------------------------------------
 
+export interface InstalledTheme {
+  id: string;
+  name: string;
+  version: string;
+  state?: string;
+}
+export interface InstanceThemes {
+  active?: InstalledTheme | null;
+  themes?: InstalledTheme[];
+}
+
 export interface SessionUser {
   id: string;
   username: string;
@@ -482,6 +493,11 @@ export const Api = {
     request<FriendPerson[]>('GET', '/api/users/search?q=' + encodeURIComponent(query)),
   createDm: (userId: string) =>
     request<{ id: string }>('POST', '/api/dms', { body: { userId } }),
+
+  instanceThemes: () => request<InstanceThemes>('GET', '/api/themes'),
+  exportInstanceTheme: (id: string) => request<unknown>('GET', '/api/themes/' + encodeURIComponent(id) + '/export'),
+  installInstanceTheme: (theme: unknown) => request<unknown>('POST', '/api/themes/import', { body: { theme } }),
+  rollbackInstanceTheme: () => request<unknown>('POST', '/api/themes/rollback', { body: {} }),
 
   privacy: () => request<PrivacySettings>('GET', '/api/me/privacy'),
   setPrivacy: (body: Partial<PrivacySettings>) =>
