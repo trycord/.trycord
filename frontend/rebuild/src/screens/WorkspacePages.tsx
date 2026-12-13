@@ -3,7 +3,8 @@ import { WorkspaceDocuments } from './WorkspaceDocuments';
 import { WorkspaceBoards } from './WorkspaceBoards';
 import { WorkspaceFiles } from './WorkspaceFiles';
 import { WorkspaceEvents } from './WorkspaceEvents';
-import { WorkspaceHub, WorkspaceSpaces } from './WorkspaceLayout';
+import { WorkspaceHub } from './WorkspaceLayout';
+import { WorkspaceSpaces } from './WorkspaceSpaces';
 import { WorkspacePolls } from './WorkspacePolls';
 
 import type { WorkspacePattern } from '../platform/workspaceRoutes';

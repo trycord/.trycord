@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { PagesApi } from '../platform/pagesApi';
 import { navigate } from '../platform/router';
 import { WorkspaceApi, workspaceRoute, type Poll, type PollDetail, type PollInput, type PollResults } from '../platform/workspaceApi';
 import { Link } from '../ui/Link';
 import { Button, Card, Notice } from '../ui/primitives';
 import { DateLabel, LoadState, useRead } from './PageDirectory';
+import { localEventInstant } from './WorkspaceEvents';
 import { WorkspaceLayout, useWorkspaceAccess, useWorkspaceAction } from './WorkspaceLayout';
 
 export function pollIsOpen(row: Poll, now = Date.now()) {
@@ -11,8 +13,8 @@ export function pollIsOpen(row: Poll, now = Date.now()) {
     && (!row.closesAt || new Date(row.closesAt).valueOf() > now);
 }
 
-function PollForm({ initial, save, cancel }: {
-  initial?: PollDetail; save: (input: PollInput) => Promise<void>; cancel: () => void;
+function PollForm({ server, initial, save, cancel }: {
+  server: string; initial?: PollDetail; save: (input: PollInput) => Promise<void>; cancel: () => void;
 }) {
   const [question, setQuestion] = useState(initial?.question || '');
   const [options, setOptions] = useState(initial?.options.map((entry) => entry.label).join('\n') || '');
@@ -20,6 +22,13 @@ function PollForm({ initial, save, cancel }: {
   const [multiple, setMultiple] = useState(!!initial?.allowsMultiple);
   const [maxChoices, setMaxChoices] = useState(initial?.maxChoices && initial.maxChoices > 1 ? String(initial.maxChoices) : '2');
   const [anonymous, setAnonymous] = useState(!!initial?.isAnonymous);
+  const [onlyRole, setOnlyRole] = useState(false);
+  const [role, setRole] = useState('');
+  const [quorum, setQuorum] = useState('');
+  const [opens, setOpens] = useState('');
+  const [closes, setCloses] = useState('');
+  const roles = useRead((signal) => !initial && onlyRole ? PagesApi.roles(server, signal) : Promise.resolve([]), [server, onlyRole]);
+
   const action = useWorkspaceAction();
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -33,7 +42,16 @@ function PollForm({ initial, save, cancel }: {
       if (allowed && (!Number.isInteger(limit) || limit < 2 || limit > labels.length)) {
         throw new Error('Maximum choices must be at least two and no more than the number of options.');
       }
-      await save({ question: question.trim(), options: labels, scoring, isAnonymous: anonymous,
+      const extras: Partial<PollInput> = {};
+      if (!initial) {
+        const opensAt = opens ? localEventInstant(opens) : null;
+        const closesAt = closes ? localEventInstant(closes) : null;
+        if (opensAt && closesAt && opensAt >= closesAt) throw new Error('Closing time must be after opening time.');
+        if (onlyRole && !roles.data?.some(row => row.id === role)) throw new Error('Choose a community role.');
+        if (quorum && (!Number.isSafeInteger(Number(quorum)) || Number(quorum) < 1)) throw new Error('The quorum must be a positive whole number.');
+        Object.assign(extras, { opensAt, closesAt, eligibility: onlyRole ? 'role' : 'members', requiredRoleId: onlyRole ? role : null, quorum: quorum ? Number(quorum) : null });
+      }
+      await save({ ...extras, question: question.trim(), options: labels, scoring, isAnonymous: anonymous,
         allowsMultiple: allowed, ...(allowed ? { maxChoices: limit } : {}) });
     });
   }
@@ -55,6 +73,19 @@ function PollForm({ initial, save, cancel }: {
         {' '}Allow multiple choices</label> : null}
       <label><input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.currentTarget.checked)} /> Anonymous ballots</label>
     </fieldset>
+    {!initial ? <fieldset className="tp-fieldset"><legend>Schedule and eligibility</legend>
+      <label className="tp-field">Opens (local time)<input className="ui-input" type="datetime-local" value={opens} onChange={event => setOpens(event.target.value)} /></label>
+      <label className="tp-field">Closes (local time)<input className="ui-input" type="datetime-local" value={closes} onChange={event => setCloses(event.target.value)} /></label>
+      <label className="tp-field">Quorum<input className="ui-input" type="number" min={1} step={1} value={quorum} onChange={event => setQuorum(event.target.value)} /></label>
+      <label><input type="checkbox" checked={onlyRole} onChange={event => setOnlyRole(event.target.checked)} /> Restrict voting to a role</label>
+      {onlyRole ? <>
+        <LoadState waiting={roles.waiting} error={roles.error} retry={roles.retry} empty={roles.data?.length === 0 ? 'There are no roles to choose from.' : undefined} />
+        {roles.data?.length ? <label className="tp-field">Eligible role<select className="ui-input" value={role} onChange={event => setRole(event.target.value)} required>
+          <option value="">Choose a role</option>
+          {roles.data.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+        </select></label> : null}
+      </> : null}
+    </fieldset> : <p className="tp-meta">The schedule and eligibility are set at creation.</p>}
     {action.feedback}<div className="tp-actions"><Button tone="quiet" onClick={cancel} disabled={action.busy}>Cancel</Button>
       <Button type="submit" disabled={action.busy || !question.trim()}>{action.busy ? 'Saving…' : initial ? 'Save poll' : 'Create poll'}</Button></div>
   </form>;
@@ -69,7 +100,7 @@ function PollList({ server }: { server: string }) {
   const polls = useRead((signal) => WorkspaceApi.polls(server, signal), [server]);
   return <WorkspaceLayout area="polls" server={server} title="Polls" summary="Ask the community a question and record its answer."
     actions={can('SEND_MESSAGES') && !adding ? <Button onClick={() => setAdding(true)}>New poll</Button> : null}>
-    {adding ? <Card title="New poll"><PollForm cancel={() => setAdding(false)} save={async (input) => {
+    {adding ? <Card title="New poll"><PollForm server={server} cancel={() => setAdding(false)} save={async (input) => {
       const row = await WorkspaceApi.savePoll(server, null, input);
       navigate(workspaceRoute(server, 'polls', row.id));
     }} /></Card> : null}
@@ -96,7 +127,7 @@ function ResultCard({ result, rank }: { result: PollResults; rank: boolean }) {
       const value = rank ? option.score : option.votes;
       return <li className="tp-result" key={option.id}><div className="tp-result-body">
         <div className="tp-result-header"><strong>{option.label}</strong><span className="tp-meta">
-          {value} {rank ? 'points' : 'votes'}{snapshot.winner === option.id ? ' · Winner' : snapshot.tied.includes(option.id) ? ' · Tied' : ''}
+          {value} {rank ? 'points' : 'votes'}{snapshot.winner === option.id ? ' · Winner' : snapshot.tied?.includes(option.id) ? ' · Tied' : ''}
         </span></div>
         <meter className="tw-meter" value={value} min={0} max={max} aria-label={option.label} />
       </div></li>;
@@ -108,15 +139,21 @@ function PollDetailView({ server, item, viewerId }: { server: string; item: stri
   const { can } = useWorkspaceAccess(server);
   const [editing, setEditing] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [recount, setRecount] = useState(false);
+  const [now, setNow] = useState(Date.now);
   const [picked, setPicked] = useState<string[]>([]);
   const action = useWorkspaceAction();
   const poll = useRead((signal) => WorkspaceApi.poll(server, item, signal), [server, item]);
   const row = poll.data;
   const canManage = !!row && (row.createdBy === viewerId || can('MANAGE_MESSAGES'));
   const showResults = !!row && (row.status === 'closed' || canManage);
-  const results = useRead((signal) => showResults ? WorkspaceApi.results(server, item, signal) : Promise.resolve(null),
-    [server, item, showResults, row?.status]);
-  const open = !!row && pollIsOpen(row);
+  const results = useRead((signal) => showResults ? WorkspaceApi.results(server, item, signal, recount) : Promise.resolve(null),
+    [server, item, showResults, row?.status, recount]);
+  useEffect(() => {
+    const clock = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(clock);
+  }, []);
+  const open = !!row && pollIsOpen(row, now);
   const ranked = row?.scoring === 'ranked';
   const single = !!row && !ranked && !row.allowsMultiple;
   function choose(id: string) {
@@ -139,11 +176,12 @@ function PollDetailView({ server, item, viewerId }: { server: string; item: stri
       ? <Button tone="quiet" onClick={() => { action.clear(); setEditing(true); }}>Edit poll</Button> : null}>
     <LoadState waiting={poll.waiting} error={poll.error} retry={poll.retry} />
     {row ? editing ? <Card title="Edit poll">
-      <PollForm initial={row} cancel={() => setEditing(false)} save={async (input) => {
+      <PollForm server={server} initial={row} cancel={() => setEditing(false)} save={async (input) => {
         await WorkspaceApi.savePoll(server, item, input);
         setEditing(false); setPicked([]); poll.retry(); results.retry();
       }} />
     </Card> : <Card title={row.status === 'closed' ? 'Poll closed' : open ? 'Ballot' : 'Not accepting votes'}>
+      {row.quorum ? <p className="tp-meta">Quorum: {row.quorum} required ballots.</p> : null}
       {row.eligibility === 'role' ? <p className="tp-meta">Voting is restricted to the eligible community role.</p> : null}
       {row.status !== 'closed' && row.opensAt && new Date(row.opensAt).valueOf() > Date.now()
         ? <p className="tp-meta">Opens <DateLabel value={row.opensAt} /></p> : null}
@@ -188,8 +226,15 @@ function PollDetailView({ server, item, viewerId }: { server: string; item: stri
       {action.feedback}
     </Card> : null}
     {row && showResults ? <Card title="Results">
+      {row.status === 'closed' && canManage ? <Button tone="quiet" onClick={() => setRecount(!recount)}>
+        {recount ? 'Hide recount' : 'Recount ballots'}
+      </Button> : null}
       <LoadState error={results.error} waiting={results.waiting} retry={results.retry} />
       {results.data ? <ResultCard result={results.data} rank={!!ranked} /> : null}
+      {recount && results.data?.recount ? <section className="tp-stack" aria-label="Recount">
+        <h3>Recount</h3><p className="tp-meta">A fresh count. The official recorded result above is unchanged.</p>
+        <ResultCard result={{ closed: true, results: results.data.recount }} rank={!!ranked} />
+      </section> : null}
     </Card> : row && row.status !== 'closed' ? <Notice>Results are visible to eligible organizers until the poll closes.</Notice> : null}
   </WorkspaceLayout>;
 }

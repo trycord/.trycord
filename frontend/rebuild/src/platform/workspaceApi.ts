@@ -18,8 +18,11 @@ export function workspaceRoute(server: string, area?: WorkspaceArea, item?: stri
   if (!item) return root + '/' + area;
   return root + '/' + workspaceSections.find((section) => section.id === area)?.singular + '/' + id(item);
 }
+export type SpaceItemKind = 'channel' | 'document' | 'board' | 'resource';
+export interface SpaceItemInput { kind: SpaceItemKind; targetId?: string; title?: string; url?: string }
+export interface SpaceInput { name: string; description: string; isPrivate: boolean; requiredRoleId: string | null }
 export interface SpaceItem { id: string; kind: string; targetId?: string | null; title?: string; url?: string | null }
-export interface Space { id: string; name: string; description?: string; isPrivate?: boolean; items: SpaceItem[] }
+export interface Space { id: string; name: string; description?: string; isPrivate?: boolean; requiredRoleId?: string | null; items: SpaceItem[] }
 export interface DocBlock {
   type: string;
   text?: string;
@@ -38,6 +41,12 @@ export interface DocBlock {
 }
 export interface Doc { id: string; title: string; body: DocBlock[]; revision: number; spaceId?: string | null; updatedAt?: string }
 export interface DocRevision { id: string; title: string; body: DocBlock[]; revision: number; createdAt?: string }
+export interface DocComparison {
+  from: { revision: number; title: string };
+  to: { revision: number; title: string };
+  titleChanged: boolean;
+  changes: { index: number; change: 'added' | 'removed' | 'changed'; before: DocBlock | null; after: DocBlock | null }[];
+}
 export interface DocComment { id: string; authorId: string; body: string; createdAt?: string; resolvedAt?: string | null }
 export interface EventInput {
   title: string;
@@ -77,19 +86,23 @@ export interface Poll {
   opensAt?: string | null;
   closesAt?: string | null;
   hasAnswers?: boolean;
+  quorum?: number | null;
 }
 export interface PollDetail extends Poll { options: Array<{ id: string; label: string }> }
 export interface PollInput {
   question: string; options: string[]; scoring: Poll['scoring']; isAnonymous: boolean; allowsMultiple: boolean; maxChoices?: number;
+  eligibility?: Poll['eligibility']; requiredRoleId?: string | null; quorum?: number | null; opensAt?: string | null; closesAt?: string | null;
 }
-export interface PollResults {
-  closed: boolean;
-  results: {
+export interface PollTally {
     options: Array<{ id: string; label: string; score: number; votes: number }>;
     ballots: number;
     winner: string | null;
-    tied: string[];
-  } | null;
+    tied?: string[];
+}
+export interface PollResults {
+  closed: boolean;
+  results: PollTally | null;
+  recount?: PollTally | null;
 }
 const getter = <T>(server: string, path: string, signal?: AbortSignal) =>
   request<T>('GET', api(server) + path, { signal });
@@ -103,6 +116,16 @@ export const WorkspaceApi = {
   spaces: (server: string, signal?: AbortSignal) => getter<Space[]>(server, '/spaces', signal),
   space: (server: string, spaceId: string, signal?: AbortSignal) => getter<Space>(server, '/spaces/' + id(spaceId), signal),
   createSpace: (server: string, name: string, description: string) => mutation<Space>('POST', server, '/spaces', { name, description }),
+  saveSpace: (server: string, spaceId: string | null, input: SpaceInput) =>
+    mutation<Space>(spaceId ? 'PATCH' : 'POST', server, spaceId ? '/spaces/' + id(spaceId) : '/spaces', input),
+  deleteSpace: (server: string, spaceId: string) =>
+    request('DELETE', api(server) + '/spaces/' + id(spaceId)),
+  addSpaceItem: (server: string, spaceId: string, input: SpaceItemInput) =>
+    mutation<SpaceItem>('POST', server, '/spaces/' + id(spaceId) + '/items', input),
+  deleteSpaceItem: (server: string, spaceId: string, itemId: string) =>
+    request('DELETE', api(server) + '/spaces/' + id(spaceId) + '/items/' + id(itemId)),
+  orderSpaceItems: (server: string, spaceId: string, orderedIds: string[]) =>
+    mutation<SpaceItem[]>('POST', server, '/spaces/' + id(spaceId) + '/reorder', { orderedIds }),
   documents: (server: string, q: string, offset: number, signal?: AbortSignal) => getter<Doc[]>(server, q
     ? '/documents/search?' + new URLSearchParams({ q, limit: '30' }) : '/documents?' + new URLSearchParams({
       limit: '30', offset: String(offset),
@@ -114,6 +137,8 @@ export const WorkspaceApi = {
     mutation<Doc>('PUT', server, doc(document), { title, body, revision }),
   revisions: (server: string, document: string, signal?: AbortSignal) =>
     getter<DocRevision[]>(server, doc(document) + '/revisions?limit=30', signal),
+  compareRevisions: (server: string, document: string, from: number, to: number, signal?: AbortSignal) =>
+    getter<DocComparison>(server, doc(document) + '/compare?' + new URLSearchParams({ from: String(from), to: String(to) }), signal),
   comments: (server: string, document: string, signal?: AbortSignal) =>
     getter<DocComment[]>(server, doc(document) + '/comments', signal),
   addComment: (server: string, document: string, body: string) =>
@@ -134,7 +159,8 @@ export const WorkspaceApi = {
     mutation<PollDetail>(value ? 'PATCH' : 'POST', server, value ? poll(value) : '/polls', input),
   vote: (server: string, value: string, choices: string[]) =>
     mutation<PollDetail>('POST', server, poll(value) + '/vote', { choices }),
-  results: (server: string, value: string, signal?: AbortSignal) => getter<PollResults>(server, poll(value) + '/results', signal),
+  results: (server: string, value: string, signal?: AbortSignal, recount = false) =>
+    getter<PollResults>(server, poll(value) + '/results' + (recount ? '?recount=1' : ''), signal),
   close: (server: string, value: string) => mutation<PollResults>('POST', server, poll(value) + '/close'),
 };
 

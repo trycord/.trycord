@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { navigate } from '../platform/router';
-import { WorkspaceApi, safeWorkspaceLink, visibleInWorkspace, workspaceRoute, type Doc, type DocBlock } from '../platform/workspaceApi';
+import { WorkspaceApi, safeWorkspaceLink, visibleInWorkspace, workspaceRoute, type Doc, type DocBlock, type DocRevision } from '../platform/workspaceApi';
 import { Link } from '../ui/Link';
+import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
 import { DateLabel, LoadState, useRead } from './PageDirectory';
 import { WorkspaceLayout, useWorkspaceAccess, useWorkspaceAction } from './WorkspaceLayout';
@@ -160,6 +161,11 @@ function DocumentDetail({ server, item, viewerId }: { server: string; item: stri
   const { can } = useWorkspaceAccess(server);
   const [editing, setEditing] = useState(false);
   const [history, setHistory] = useState(false);
+  const [compareFrom, setCompareFrom] = useState('');
+  const [compareTo, setCompareTo] = useState('');
+  const [comparison, setComparison] = useState<{ from: number; to: number } | null>(null);
+  const [restoring, setRestoring] = useState<{ source: DocRevision; expected: number } | null>(null);
+  const restoreAction = useWorkspaceAction();
   const [comment, setComment] = useState('');
   const action = useWorkspaceAction();
   const current = useRead(async (signal) => {
@@ -173,6 +179,12 @@ function DocumentDetail({ server, item, viewerId }: { server: string; item: stri
   const revisions = useRead((signal) => available && history ? WorkspaceApi.revisions(server, item, signal) : Promise.resolve([]),
     [server, item, available, history, current.data?.revision]);
   const row = current.data;
+  const diff = useRead((signal) => row && history && comparison
+    ? WorkspaceApi.compareRevisions(server, item, comparison.from, comparison.to, signal)
+    : Promise.resolve(null), [server, item, available, history, comparison]);
+  const revisionOptions = revisions.data || [];
+  const comparisonTo = compareTo || (row ? String(row.revision) : '');
+
   return <WorkspaceLayout server={server} area="documents" title={row?.title || 'Document'}
     summary={row ? 'Revision ' + row.revision : 'Community document'}
     actions={row ? <>
@@ -189,11 +201,59 @@ function DocumentDetail({ server, item, viewerId }: { server: string; item: stri
     </Card> : null}
     {row && history ? <Card title="Revision history">
       <LoadState waiting={revisions.waiting} error={revisions.error} retry={revisions.retry} />
-      {revisions.data?.map((revision) => <details className="tw-revision" key={revision.id}>
+      {revisionOptions.length > 1 ? <form className="tp-form-row" onSubmit={event => {
+        event.preventDefault();
+        if (compareFrom && comparisonTo && compareFrom !== comparisonTo)
+          setComparison({ from: Number(compareFrom), to: Number(comparisonTo) });
+      }}>
+        <label className="tp-field">Compare from
+          <select className="ui-input" value={compareFrom} onChange={event => setCompareFrom(event.target.value)} required>
+            <option value="">Choose a revision</option>
+            {revisionOptions.map(entry => <option key={entry.id} value={entry.revision}>Revision {entry.revision}</option>)}
+          </select>
+        </label>
+        <label className="tp-field">Compare to
+          <select className="ui-input" value={comparisonTo} onChange={event => setCompareTo(event.target.value)} required>
+            {revisionOptions.map(entry => <option key={entry.id} value={entry.revision}>Revision {entry.revision}</option>)}
+          </select>
+        </label>
+        <Button type="submit" disabled={!compareFrom || comparisonTo === compareFrom || diff.waiting && !!comparison}>Compare revisions</Button>
+      </form> : null}
+      {comparison ? <LoadState waiting={diff.waiting} error={diff.error} retry={diff.retry} /> : null}
+      {comparison && diff.data ? <section className="tp-stack" aria-label="Revision comparison">
+        <h3>Revision {diff.data.from.revision} compared with {diff.data.to.revision}</h3>
+        {diff.data.titleChanged ? <p>Title: {diff.data.from.title} → {diff.data.to.title}</p> : null}
+        {!diff.data.titleChanged && !diff.data.changes.length ? <p>No changes between these revisions.</p> : null}
+        {diff.data.changes.map(change => <div className="tw-revision" key={change.index}>
+          <p>Block {change.index + 1} · {change.change}</p>
+          {change.before ? <div><strong>Before</strong><DocumentContent blocks={[change.before]} /></div> : null}
+          {change.after ? <div><strong>After</strong><DocumentContent blocks={[change.after]} /></div> : null}
+        </div>)}
+      </section> : null}
+      {revisionOptions.map((revision) => <details className="tw-revision" key={revision.id}>
         <summary>Revision {revision.revision} · {revision.title} · <DateLabel value={revision.createdAt} /></summary>
         <DocumentContent blocks={revision.body} />
+        {can('MEMORIZE') && !editing && revision.revision !== row.revision ? <Button tone="quiet"
+          onClick={() => { restoreAction.clear(); setRestoring({ source: revision, expected: row.revision }); }}>
+          Restore revision {revision.revision}
+        </Button> : null}
       </details>)}
     </Card> : null}
+    {restoring ? <Dialog open title={'Restore revision ' + restoring.source.revision + '?'}
+      onClose={() => { if (!restoreAction.busy) setRestoring(null); }}>
+      <p>This creates a new revision with the selected title and content. No revision is deleted.</p>
+      {restoreAction.feedback}
+      <div className="tp-actions">
+        <Button tone="quiet" disabled={restoreAction.busy} onClick={() => setRestoring(null)}>Cancel</Button>
+        <Button disabled={restoreAction.busy} onClick={() => void restoreAction.run(async () => {
+          // Existing save checks the version the reader actually confirmed;
+          // stale restore requests cannot silently overwrite a newer edit.
+          await WorkspaceApi.updateDocument(server, item, restoring.source.title, restoring.source.body, restoring.expected);
+          setRestoring(null);
+          current.retry();
+        })}>Restore as new revision</Button>
+      </div>
+    </Dialog> : null}
     {row ? <Card title="Comments">
       <LoadState waiting={comments.waiting} error={comments.error} retry={comments.retry}
         empty={comments.data?.length === 0 ? 'No comments yet.' : undefined} />
