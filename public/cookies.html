@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/css/site.css">
   <link rel="stylesheet" href="/css/ember-docs.css">
   <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/legal-reading.css">
 </head>
 <body class="ember-legal">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -117,15 +118,26 @@
       </div>
     </div>
   </header>
-  <main id="main" class="page">
+  <main id="main" class="page legal-page">
     <div class="wrap">
       <header class="page-head"><p class="kicker">Privacy</p><h1>Cookies and local storage</h1><p class="lede">A short account of what this site and the clients keep on your device.</p></header>
-      <div class="prose">
+      <div class="prose-layout legal-layout">
+        <details class="legal-sidebar" hidden open>
+          <summary>On this page</summary>
+          <nav class="toc" aria-label="On this page"></nav>
+        </details>
+      <article class="prose legal-article">
         <h2>This website</h2><p>The site stores your light or dark choice so the pages open the way you left them. It does not set advertising or tracking cookies.</p>
         <h2>The web client</h2><p>The client keeps your sign-in token and layout choices in this browser. The token is never written into a link. Signing out removes it.</p>
         <h2>Encrypted conversations</h2><p>Device keys are kept in the browser that created them. The server holds public keys and a recovery-sealed copy of the private material.</p>
         <h2>Your control</h2><p>Clearing site data in your browser removes the stored session, theme and layout choices. You will need to sign in again.</p>
+      </article>
       </div>
+      <nav class="legal-related" aria-label="Related policies"><strong>Related policies</strong>
+        <a href="/terms">Terms of service</a>
+        <a href="/privacy">Privacy policy</a>
+        <a href="/trust-and-safety">Trust and safety</a>
+      </nav>
     </div>
   </main>
   <footer class="site-footer">

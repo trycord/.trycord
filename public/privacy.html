@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/css/site.css">
   <link rel="stylesheet" href="/css/ember-docs.css">
   <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/legal-reading.css">
 </head>
 <body class="ember-legal">
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -126,7 +127,7 @@
   </header>
 
 
-  <main id="main" class="page" data-crumbs="Legal">
+  <main id="main" class="page legal-page" data-crumbs="Legal">
     <div class="wrap">
       <div class="page-head">
         <p class="kicker">Legal</p>
@@ -139,8 +140,12 @@
           their jurisdiction, their subprocessors and their retention periods.
         </p>
       </div>
-      <div class="prose-layout">
-        <article class="prose">
+      <div class="prose-layout legal-layout">
+        <details class="legal-sidebar" hidden open>
+          <summary>On this page</summary>
+          <nav class="toc" aria-label="On this page"></nav>
+        </details>
+        <article class="prose legal-article">
           <!-- page:begin -->
           <div class="draft-note" role="note">
             <strong>Legal review required before publication.</strong> This
@@ -374,10 +379,12 @@
           </p>
           <!-- page:end -->
         </article>
-        <aside class="toc" aria-label="On this page">
-          <p class="toc-title">On this page</p>
-        </aside>
       </div>
+      <nav class="legal-related" aria-label="Related policies"><strong>Related policies</strong>
+        <a href="/terms">Terms of service</a>
+        <a href="/cookies">Cookies and local storage</a>
+        <a href="/trust-and-safety">Trust and safety</a>
+      </nav>
     </div>
   </main>
 

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/css/site.css">
   <link rel="stylesheet" href="/css/ember-docs.css">
   <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/legal-reading.css">
 </head>
 <body class="ember-legal">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -117,14 +118,26 @@
       </div>
     </div>
   </header>
-  <main id="main" class="page">
+  <main id="main" class="page legal-page">
     <div class="wrap">
       <header class="page-head"><p class="kicker">Project</p><h1>Licenses</h1><p class="lede">The code is MIT licensed. The assets keep their own licenses.</p></header>
-      <div class="prose">
+      <div class="prose-layout legal-layout">
+        <details class="legal-sidebar" hidden open>
+          <summary>On this page</summary>
+          <nav class="toc" aria-label="On this page"></nav>
+        </details>
+      <article class="prose legal-article">
         <h2>Trycord</h2><p>The server, clients, SDK, public site and tests in this repository are released under the MIT license. See the LICENSE file at the repository root.</p>
         <h2>Typography</h2><p>Manrope and JetBrains Mono are bundled in the assets library under their own font licenses. Their license text ships with the assets.</p>
         <h2>Other dependencies</h2><p>Each package installed by npm keeps its own license. The dependency manifests in the repository name those packages.</p>
+      </article>
       </div>
+      <nav class="legal-related" aria-label="Related policies"><strong>Related policies</strong>
+        <a href="/terms">Terms of service</a>
+        <a href="/privacy">Privacy policy</a>
+        <a href="/cookies">Cookies and local storage</a>
+        <a href="/trust-and-safety">Trust and safety</a>
+      </nav>
     </div>
   </main>
   <footer class="site-footer">

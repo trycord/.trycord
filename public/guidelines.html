@@ -9,8 +9,9 @@
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
   <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/legal-reading.css">
 </head>
-<body>
+<body class="ember-legal">
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="wrap masthead">
@@ -116,10 +117,15 @@
       </div>
     </div>
   </header>
-  <main id="main" class="page">
+  <main id="main" class="page legal-page">
     <div class="wrap">
       <header class="page-head"><p class="kicker">Guidelines</p><h1>Using Trycord well</h1><p class="lede">For people running an instance and people using one.</p></header>
-      <div class="prose">
+      <div class="prose-layout legal-layout">
+        <details class="legal-sidebar" hidden open>
+          <summary>On this page</summary>
+          <nav class="toc" aria-label="On this page"></nav>
+        </details>
+      <article class="prose legal-article">
         <h2>If you run an instance</h2><p>Keep the signing secret private, take database backups, and tell your members who to contact when something breaks. Decide who can moderate before you need a moderator.</p>
         <h2>If you run a community</h2><p>Write down what the place is for. Give roles only the permissions they need. Read the report queue rather than letting it pile up.</p>
         <h2>If you use a community</h2><p>Follow the rules set by the people who run it. Report problems with the report button on the message, file or person.</p>
@@ -127,7 +133,14 @@
 
         <h2>Content that is never allowed</h2>
         <p>We prohibit child sexual abuse material on every part of Trycord, whether it appears in a message, an attachment or a file, or arrives through a bot, an integration, an extension or federation from another instance. Running your own instance does not create an exception to this rule: no operator can allow it, and no configuration creates an exception.</p>
+      </article>
       </div>
+      <nav class="legal-related" aria-label="Related policies"><strong>Related policies</strong>
+        <a href="/terms">Terms of service</a>
+        <a href="/privacy">Privacy policy</a>
+        <a href="/cookies">Cookies and local storage</a>
+        <a href="/trust-and-safety">Trust and safety</a>
+      </nav>
     </div>
   </main>
   <footer class="site-footer">
