@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CommunityMemberProfile } from '../features/members/CommunityMemberProfile';
 import { CommunityProfilePreview, type CommunityPreviewDraft } from '../features/community/CommunitySettingsLayout';
 import { FileMemberReport } from '../features/community/FileMemberReport';
@@ -9,14 +9,14 @@ import { CommunityAdminApi } from '../platform/communityAdminApi';
 import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Dialog } from '../ui/overlays';
-import { Api, type ServerMember } from '../platform/api';
+import { Api, ApiError, type ServerMember } from '../platform/api';
 import { loadChannels } from '../platform/channels';
 import { PagesApi, communityRoute, type RoleRow } from '../platform/pagesApi';
 import { loadPlaces } from '../platform/places';
 import { navigate } from '../platform/router';
 import { Link } from '../ui/Link';
 import { Button, Card, Notice } from '../ui/primitives';
-import { DateLabel, LoadState, Page, readable, useRead } from './PageDirectory';
+import { DateLabel, LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
 
 export const communitySections = [
   { path: '/members', label: 'Members' },
@@ -374,30 +374,116 @@ export function CommunityInvites({ serverId }: { serverId: string }) {
   </Page>;
 }
 
+const inviteClosed = {
+  invalid: ['Invitation not found', 'Check that you have the full link, or ask the sender for a new invitation.'],
+  expired: ['Invitation expired', 'This link is no longer active. Ask the sender for a new invitation.'],
+  revoked: ['Invitation revoked', 'This link was withdrawn. Ask an authorised community member for a new invitation.'],
+  exhausted: ['Invitation used up', 'This link has reached its join limit. Ask the sender for a new invitation.'],
+} as const;
+type ClosedInvite = keyof typeof inviteClosed;
+type InviteIssue = ClosedInvite | 'verification_required' | 'signed_out';
+type InvitePreview = Awaited<ReturnType<typeof PagesApi.invitePreview>>;
+
+function invitationIssue(error: unknown): InviteIssue | undefined {
+  if (!(error instanceof ApiError)) return undefined;
+  switch (error.code) {
+    case 'INVITE_INVALID': return 'invalid';
+    case 'INVITE_EXPIRED': return 'expired';
+    case 'INVITE_REVOKED': return 'revoked';
+    case 'INVITE_EXHAUSTED': return 'exhausted';
+    case 'EMAIL_NOT_VERIFIED': return 'verification_required';
+  }
+  if (error.status === 401) return 'signed_out';
+}
+
+function ClosedInvitation({ reason }: { reason: ClosedInvite }) {
+  const [title, detail] = inviteClosed[reason];
+  return <Card title={title}><p className="tp-description">{detail}</p></Card>;
+}
+
+function inviteSignIn(code: string) {
+  return '/login?next=' + encodeURIComponent('/invite/' + code);
+}
+
 export function JoinInvite({ code }: { code: string }) {
-  const result = useRead((signal) => PagesApi.invitePreview(code, signal), [code]);
+  const account = useStore(session);
+  const localCode = /^[a-z\d][a-z\d-]{1,22}[a-z\d]$/i.test(code);
+  return <Page group="Community" title="Join by invitation" summary="Review the community and decide whether to join.">
+    {!localCode ? <ClosedInvitation reason="invalid" />
+      : account.status === 'signed-in' && account.user
+        ? <LocalInvite key={JSON.stringify([account.user.id, code])} code={code} />
+        : <Card title="Sign in to continue">
+          <p className="tp-description">Community details are only available once you sign in on this Trycord instance.</p>
+          <div className="tp-actions"><PageLink to={inviteSignIn(code)}>Sign in to view invitation</PageLink></div>
+        </Card>}
+  </Page>;
+}
+
+function LocalInvite({ code }: { code: string }) {
+  const result = useRead(async (signal): Promise<{ preview?: InvitePreview; issue?: InviteIssue }> => {
+    try {
+      return { preview: await PagesApi.invitePreview(code, signal) };
+    } catch (error) {
+      const issue = invitationIssue(error);
+      if (issue) return { issue };
+      throw error;
+    }
+  }, [code]);
+  const active = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [joinIssue, setJoinIssue] = useState<InviteIssue>();
+  const [problem, setProblem] = useState<string>();
+  const preview = result.data?.preview;
+  const state = preview?.invite?.state;
+
   async function join() {
+    if (active.current || state !== 'valid') return;
+    active.current = true;
     setBusy(true);
-    setProblem(null);
+    setProblem(undefined);
+    setJoinIssue(undefined);
     try {
       const joined = await PagesApi.acceptInvite(code);
       const serverId = joined.serverId || joined.server?.id || joined.id;
-      if (!serverId) throw new Error('The server did not include a community address.');
+      if (!serverId) throw new Error('Trycord did not return a community address. Check the invitation and try again.');
       void loadPlaces(true);
       navigate(communityRoute(serverId));
-    } catch (error) { setProblem(readable(error)); }
-    finally { setBusy(false); }
+    } catch (error) {
+      const issue = invitationIssue(error);
+      if (issue) setJoinIssue(issue);
+      else setProblem(readable(error));
+    } finally { active.current = false; setBusy(false); }
   }
-  return <Page group="Community" title="Join by invitation" summary="Check the invitation and community details before joining.">
-    <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
-    {result.data ? <Card title={result.data.server.name}>
-      <p className="tp-description">{result.data.server.description || 'No description yet.'}</p>
-      <Button disabled={busy || Boolean(result.data.invite?.state && result.data.invite.state !== 'valid')}
-        onClick={() => void join()}>{busy ? 'Joining…' : 'Join community'}</Button>
-      {result.data.invite?.state && result.data.invite.state !== 'valid' ? <Notice>This invitation is {result.data.invite.state}.</Notice> : null}
+
+  const issue = joinIssue || result.data?.issue || (preview && state !== 'valid'
+    ? state === 'revoked' || state === 'expired' || state === 'exhausted' ? state : 'invalid'
+    : undefined);
+  if (issue === 'invalid' || issue === 'revoked' || issue === 'expired' || issue === 'exhausted') {
+    return <ClosedInvitation reason={issue} />;
+  }
+  if (issue === 'signed_out') return <Card title="Sign in again">
+    <p className="tp-description">Your session has ended. Sign in again to continue with this invitation.</p>
+    <div className="tp-actions"><PageLink to={inviteSignIn(code)}>Sign in to view invitation</PageLink></div>
+  </Card>;
+
+  return <>
+    <LoadState waiting={result.waiting && 'Checking the invitation…'} error={result.error} retry={result.retry} />
+    {preview && state === 'valid' ? <Card title={preview.server.name}>
+      {preview.server.description ? <p className="tp-description">{preview.server.description}</p> : null}
+      <p className="tp-meta">Invitation to a community on this Trycord instance.</p>
+      {issue === 'verification_required' ? <Notice tone="bad">
+        Verify your email before joining. In Settings → Security, request a verification link under Recovery email. Open the link, then return to this invitation.
+      </Notice> : null}
+      {problem ? <Notice tone="bad">{problem}</Notice> : null}
+      <div className="tp-actions">
+        {issue === 'verification_required' ? <PageLink to="/settings/security#recovery-email">Open email verification settings</PageLink> : null}
+        <Button type="button" disabled={busy} onClick={() => void join()}>
+          {busy ? 'Joining…' : issue === 'verification_required' ? 'Try joining again' : 'Join community'}
+        </Button>
+      </div>
+    </Card> : issue === 'verification_required' ? <Card title="Verify your email">
+      <p className="tp-description">Verify your email under Recovery email in Settings → Security, then return to this invitation.</p>
+      <PageLink to="/settings/security#recovery-email">Open email verification settings</PageLink>
     </Card> : null}
-    {problem ? <Notice tone="bad">{problem}</Notice> : null}
-  </Page>;
+  </>;
 }
