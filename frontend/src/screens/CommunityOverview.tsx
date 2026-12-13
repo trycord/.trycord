@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from 'react';
 
+import { CommunityTemplateOwner } from '../features/community/CommunityTemplateMarket';
 import { Api, type ServerSummary } from '../platform/api';
 import { communityRoute } from '../platform/pagesApi';
 import { navigate } from '../platform/router';
@@ -48,6 +49,7 @@ export function CommunityOverview({ serverId, canonicalize = false }: { serverId
             {server.is_owner || server.permissions?.includes('MANAGE_SERVER') ? <PageLink to={communityRoute(server.id) + '/settings'}>Manage community</PageLink> : null}
             {server.is_owner || server.permissions?.includes('MANAGE_INVITES') ? <PageLink to={communityRoute(server.id) + '/invites'}>Manage invites</PageLink> : null}
           </div> : null}
+        {server.is_owner ? <CommunityTemplateOwner serverId={server.id} /> : null}
         <ul className="tb-list">
           <li className="tb-list-row">
             <span className="tb-list-main">

@@ -415,6 +415,18 @@ const MIGRATIONS = [
       }
     },
   },
+  {
+    version: 11,
+    name: 'Instance-local community template listings',
+    transactional: false,
+    async up(conn) {
+      const suffix = conn.dialect === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
+      for (const statement of require('./tables/communityTemplates')(suffix)) await conn.exec(statement);
+    },
+    async verify(conn) {
+      if (!(await tableExists(conn, 'community_templates'))) throw new Error('the community templates table is missing');
+    },
+  },
 ];
 
 // The version this build knows about.

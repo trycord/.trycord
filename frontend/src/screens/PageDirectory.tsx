@@ -1,3 +1,4 @@
+import { CommunityTemplateMarket } from '../features/community/CommunityTemplateMarket';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Api } from '../platform/api';
 import { loadPlaces, places } from '../platform/places';
@@ -72,6 +73,20 @@ export function useRead<T>(load: (signal: AbortSignal) => Promise<T>, dependenci
 }
 
 export function Discover({ signedIn }: { signedIn: boolean }) {
+  const [section, setSection] = useState<'communities' | 'templates'>('communities');
+  return <Page group="Public directory" title="Discover" summary="Find communities and free templates shared on this instance."
+    actions={signedIn ? <PageLink to="/servers/new">Create a community</PageLink> : <PageLink to="/login">Sign in</PageLink>}>
+    <div className="tp-actions" role="group" aria-label="Discover sections">
+      <Button tone={section === 'communities' ? 'primary' : 'quiet'} aria-pressed={section === 'communities'}
+        onClick={() => setSection('communities')}>Communities</Button>
+      <Button tone={section === 'templates' ? 'primary' : 'quiet'} aria-pressed={section === 'templates'}
+        onClick={() => setSection('templates')}>Template marketplace</Button>
+    </div>
+    {section === 'templates' ? <CommunityTemplateMarket signedIn={signedIn} /> : <DiscoverCommunities signedIn={signedIn} />}
+  </Page>;
+}
+
+function DiscoverCommunities({ signedIn }: { signedIn: boolean }) {
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState({ query: '', page: 1 });
   const [joining, setJoining] = useState<string | null>(null);
@@ -88,8 +103,7 @@ export function Discover({ signedIn }: { signedIn: boolean }) {
     } catch (error) { setProblem(readable(error)); }
     finally { setJoining(null); }
   }
-  return <Page group="Public directory" title="Discover" summary="Find communities that chose to be listed."
-    actions={signedIn ? <PageLink to="/servers/new">Create a community</PageLink> : <PageLink to="/login">Sign in</PageLink>}>
+  return <>
     <Card>
       <form className="tp-form-row" onSubmit={(event) => {
         event.preventDefault();
@@ -122,7 +136,7 @@ export function Discover({ signedIn }: { signedIn: boolean }) {
       <span>Page {search.page} of {result.data.pages}</span>
       <Button tone="quiet" disabled={search.page >= result.data.pages} onClick={() => setSearch({ ...search, page: search.page + 1 })}>Next</Button>
     </nav> : null}
-  </Page>;
+  </>;
 }
 
 function ResultList({ rows }: { rows: SearchRow[] }) {

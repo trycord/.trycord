@@ -58,7 +58,7 @@ function isUniqueViolation(e) {
   return /UNIQUE|unique|ER_DUP_ENTRY/i.test(msg) || e.code === 'ER_DUP_ENTRY' || e.code === 'SQLITE_CONSTRAINT_UNIQUE';
 }
 
-async function create({ name, description, joinCode, isPublic, isDiscoverable }, owner) {
+async function create({ name, description, joinCode, isPublic, isDiscoverable }, owner, layout = null) {
   const cleanName = String(name || '').trim().slice(0, 64);
   if (!cleanName) throw { code: 'VALIDATION_ERROR', message: 'Name required' };
   if (await require('./enforcement').isRestricted(owner.id, 'CREATE_COMMUNITIES')) {
@@ -97,14 +97,40 @@ async function create({ name, description, joinCode, isPublic, isDiscoverable },
       // ownership itself grants every permission, so an extra role would be
       // redundant at best and misleading at worst.
       await roles.createDefaults(serverId, t);
-      const catId = uuid();
-      await t.run('INSERT INTO categories (id, server_id, name, position) VALUES (?, ?, ?, ?)', [catId, serverId, 'Text Channels', 0]);
-      const channelId = uuid();
-      const defaultChannel = 'general';
-      await t.run(
-        'INSERT INTO channels (id, server_id, category_id, name, topic, type, position, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [channelId, serverId, catId, defaultChannel, 'General chat', 'text', 0, await slugs.forChannel(defaultChannel, serverId)]
-      );
+      let channelId;
+      let defaultChannel;
+      if (layout) {
+        // Only the internal template service supplies this shape; the normal
+        // create endpoint never passes arbitrary layouts from its request body.
+        await t.run('UPDATE servers SET federated = 0 WHERE id = ?', [serverId]);
+        const cats = [];
+        for (const [position, category] of layout.categories.entries()) {
+          const id = uuid();
+          await t.run('INSERT INTO categories (id, server_id, name, position) VALUES (?, ?, ?, ?)',
+            [id, serverId, category.name, position]);
+          cats.push(id);
+        }
+        const takenSlugs = new Set();
+        for (const [position, channel] of layout.channels.entries()) {
+          const id = uuid();
+          const rootSlug = slugs.slugify(channel.name);
+          let slug = rootSlug;
+          for (let suffix = 2; takenSlugs.has(slug); suffix++) slug = rootSlug + '-' + suffix;
+          takenSlugs.add(slug);
+          await t.run('INSERT INTO channels (id, server_id, category_id, name, topic, type, position, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [id, serverId, channel.category === null ? null : cats[channel.category], channel.name, '', channel.type, position, slug]);
+          if (position === 0) { channelId = id; defaultChannel = slug; }
+        }
+      } else {
+        const catId = uuid();
+        await t.run('INSERT INTO categories (id, server_id, name, position) VALUES (?, ?, ?, ?)', [catId, serverId, 'Text Channels', 0]);
+        channelId = uuid();
+        defaultChannel = 'general';
+        await t.run(
+          'INSERT INTO channels (id, server_id, category_id, name, topic, type, position, slug) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          [channelId, serverId, catId, defaultChannel, 'General chat', 'text', 0, await slugs.forChannel(defaultChannel, serverId)]
+        );
+      }
       // The slugs come back too: a client that has just created a community has
       // to build a link immediately, and without them the only addressable form
       // is the UUID it would otherwise have to round-trip for.
@@ -198,7 +224,14 @@ async function update(serverId, patch) {
   }
   if (!sets.length) throw { code: 'VALIDATION_ERROR', message: 'Nothing to update' };
   vals.push(serverId);
-  await db.run(`UPDATE servers SET ${sets.join(', ')} WHERE id = ?`, vals);
+  if (patch.isPublic === false) {
+    await db.transaction(async t => {
+      await t.run(`UPDATE servers SET ${sets.join(', ')} WHERE id = ?`, vals);
+      await t.run('DELETE FROM community_templates WHERE server_id = ?', [serverId]);
+    });
+  } else {
+    await db.run(`UPDATE servers SET ${sets.join(', ')} WHERE id = ?`, vals);
+  }
   return db.get('SELECT * FROM servers WHERE id = ?', [serverId]);
 }
 
@@ -274,6 +307,7 @@ async function transferOwnership(serverId, actorId, targetUserId) {
     if (!after || String(after.owner_id) !== target) {
       throw { code: 'CONFLICT', message: 'Ownership transfer did not apply' };
     }
+    await t.run('DELETE FROM community_templates WHERE server_id = ?', [serverId]);
     return { serverId: after.id, name: after.name, ownerId: target, previousOwnerId: String(actorId) };
   });
 }

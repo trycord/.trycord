@@ -418,6 +418,7 @@ async function boot(options = {}) {
 
   app.use('/api/auth', require('./routes/auth'));
   app.use('/api/users', require('./routes/users'));
+  app.use('/api/servers/:serverId/template', require('./routes/communityTemplates').ownerRoutes);
   app.use('/api/servers/:serverId/channels', require('./routes/channels'));
   app.use('/api/servers/:serverId/categories', require('./routes/categories'));
   app.use('/api/servers/:serverId/roles', require('./routes/roles'));
@@ -450,6 +451,7 @@ async function boot(options = {}) {
   // a second notion of who may see what.
   app.use('/api/servers/:serverId', require('./routes/workspace'));
   app.use('/api/invites', inviteRoutes.byCode);
+  app.use('/api/community-templates', require('./routes/communityTemplates').publicRoutes);
   app.use('/api/discover', require('./routes/discover'));
   // The public instance listing. Separate from community discovery: this one
   // is about instances, not about the communities inside one.

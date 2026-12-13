@@ -19,6 +19,7 @@
 const identity = require('./identity');
 const e2ee = require('./e2ee');
 const communities = require('./communities');
+const communityTemplates = require('./communityTemplates');
 const messaging = require('./messaging');
 const social = require('./social');
 const moderation = require('./moderation');
@@ -44,7 +45,7 @@ const forums = require('./forums');
 // users, channels, messages - and before nothing, because nothing references
 // them yet.
 const GROUPS = [
-  identity, e2ee, communities, messaging, social, moderation, instance, pages, continuum,
+  identity, e2ee, communities, communityTemplates, messaging, social, moderation, instance, pages, continuum,
   developer, extensions, workspace, forums, onboarding,
 ];
 
