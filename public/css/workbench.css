@@ -219,3 +219,42 @@
 @media (max-width: 570px) {
   .workbench-demo-list { grid-template-columns: minmax(0,1fr); gap: 1.65rem; }
 }
+
+/* These shortcuts are available before the tall phone capture and need no script. */
+.workbench-lead { padding-bottom: clamp(24px, 4vw, 52px); }
+.workbench-jumps {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: .1rem 1rem;
+  margin: .55rem auto 0; font-size: .82rem;
+}
+.workbench-jumps a, .workbench-proof-links a {
+  display: inline-flex; align-items: center; min-height: 44px; color: var(--color-text-secondary);
+  text-underline-offset: .2em;
+}
+.workbench-jumps a:is(:hover, :focus-visible), .workbench-proof-links a:is(:hover, :focus-visible) { color: var(--ember-accent); }
+.workbench-image { display: block; }
+.workbench-proof-links { display: flex; gap: 0 1.15rem; flex-wrap: wrap; }
+#privacy-title { scroll-margin-top: 85px; }
+.workbench-demo-text .workbench-demo-duration { margin-top: .55rem; font-size: .8rem; }
+.workbench-demo-close, .workbench-transcript > summary, .workbench-demo-fallback {
+  min-height: 44px; color: var(--ember-accent); font: inherit; font-size: .85rem;
+}
+.workbench-demo-close {
+  padding: .3rem .7rem; border: 1px solid var(--workbench-divider);
+  background: var(--workbench-panel); border-radius: .65rem; cursor: pointer;
+}
+.workbench-demo-close[hidden] { display: none; }
+.workbench-demo-fallback:not([hidden]) { display: inline-flex; align-items: center; }
+.workbench-transcript { margin-top: .3rem; }
+.workbench-transcript > summary { align-content: center; cursor: pointer; }
+.workbench-transcript > p { padding: .25rem .25rem .65rem; }
+@media (max-width: 570px) {
+  .workbench-lead { padding-top: 31px; }
+  .workbench-lead > p:not(.workbench-label) { margin-top: 15px; }
+  .workbench-paths { margin-top: 17px; }
+  .workbench-stage { padding: 14px; }
+  .workbench-screen { width: min(100%, 286px); }
+  .workbench-image { aspect-ratio: 390 / 844; }
+  .workbench-image img { height: 100%; object-fit: contain; }
+  .workbench-demos { margin-block: 54px; }
+  .workbench-demo-text h3 { margin-top: .8rem; }
+}
