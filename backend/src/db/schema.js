@@ -583,6 +583,8 @@ const INDEXES = [
   // and read on paths that touch another person, so they are indexed for exactly
   // the lookups those paths perform.
   'CREATE INDEX idx_blocks_blocked ON user_blocks(blocked_id)',
+  'CREATE INDEX idx_support_ticket_requester ON support_tickets(requester_id, updated_at)',
+  'CREATE INDEX idx_support_ticket_status ON support_tickets(status, updated_at)',
   'CREATE INDEX idx_notif_prefs_server ON notification_prefs(server_id)',
   'CREATE INDEX idx_sessions_user ON user_sessions(user_id, revoked_at)',
   // ---- Access patterns that were measured as full table scans ----------

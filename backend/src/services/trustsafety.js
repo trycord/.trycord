@@ -593,7 +593,7 @@ async function appellantFor(action) {
   return null;
 }
 
-async function submitAppeal(input) {
+async function submitAppeal(input, requesterId = null) {
   const actionId = String((input && input.actionId) || '');
   const reason = String((input && input.reason) || '').trim().slice(0, 4000) || 'No reason given';
   if (!actionId) bad('actionId is required');
@@ -601,10 +601,11 @@ async function submitAppeal(input) {
   const referenceId = String((input && input.referenceId) || '').trim().slice(0, 64);
   const action = await db.get('SELECT * FROM moderation_actions WHERE id = ?', [actionId]);
   if (!action) notFound('action not found');
+  const appellantId = await appellantFor(action);
+  if (requesterId !== null && appellantId !== requesterId) notFound('action not found');
+  if (!appellantId) bad('this action has no accountable account');
   const live = await actionLiveState(action);
   if (!live.live) bad(live.reason || 'this action is no longer active');
-  const appellantId = await appellantFor(action);
-  if (!appellantId) bad('this action has no accountable account');
   const existing = await db.get(
     `SELECT id, status FROM appeals WHERE action_id = ? AND status IN ('OPEN', 'UNDER_REVIEW')`,
     [actionId]

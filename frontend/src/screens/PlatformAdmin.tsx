@@ -10,15 +10,18 @@ import { Button, Card, Notice } from '../ui/primitives';
 import { DateLabel, LoadState, PageLink, readable, useRead } from './PageDirectory';
 import { AdminPublicPages } from './AdminPublicPages';
 import { AdminConfiguration } from './AdminConfiguration';
+import { AdminAccountEnforcement } from './AdminAccountEnforcement';
 import { AdminCredentials } from './AdminCredentials';
 import { AdminMailSettings } from './AdminMailSettings';
 import { AdminVoiceSettings } from './AdminVoiceSettings';
 import { IncidentConsole } from './IncidentConsole';
+import { StaffSupportDesk } from '../features/support/SupportDesk';
 import './platform-admin.css';
 
 const sections = [
   { id: 'overview', name: 'Instance overview', icon: 'home', permission: 'platform.admin', group: 'Workspace', summary: 'Manage the services, settings, and pages that run this instance.' },
   { id: 'trust', name: 'Trust & Safety overview', icon: 'shield', permission: 'platform.overview', group: 'Trust desk', summary: 'Triage reports and find the records your platform role lets you review.' },
+  { id: 'support', name: 'Support tickets', icon: 'message', permission: 'platform.support.view', group: 'Trust desk', summary: 'Read and respond to private requests sent to this instance.' },
   { id: 'reports', name: 'Reports', icon: 'flag', permission: 'platform.reports.view', group: 'Investigations', summary: 'Review submitted reports and their linked cases.' },
   { id: 'cases', name: 'Cases', icon: 'layers', permission: 'platform.cases.view', group: 'Investigations', summary: 'Track investigations, review decisions, and staff notes.' },
   { id: 'appeals', name: 'Appeals', icon: 'message', permission: 'platform.appeals.view', group: 'Investigations', summary: 'Review requests to reconsider moderation decisions.' },
@@ -43,9 +46,9 @@ const workspaces = [
 ] as const;
 type AdminWorkspace = typeof workspaces[number];
 type AdminDestination = (typeof sections)[number];
-type ConsoleSection = AdminSection | 'trust' | 'credentials';
+type ConsoleSection = AdminSection | 'trust' | 'credentials' | 'support';
 const consoleRoute = (section: ConsoleSection) =>
-  section === 'trust' ? '/admin/trust' : section === 'credentials' ? '/admin/credentials' : adminRoute(section);
+  section === 'trust' || section === 'credentials' || section === 'support' ? '/admin/' + section : adminRoute(section);
 const workspaceOf = (entry?: AdminDestination) =>
   workspaces.find(area => entry && (area.groups as readonly string[]).includes(entry.group)) || workspaces[0];
 function hasWorkspace(identity: PlatformIdentity, area: AdminWorkspace) {
@@ -199,6 +202,7 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
 }
 
 function AdminBody({ identity, section, item, lists }: { identity: PlatformIdentity; section: ConsoleSection; item?: string; lists: AdminListMemory }) {
+  if (section === 'support') return <StaffSupportDesk canWrite={allowed(identity, 'platform.support.manage')} />;
   if (section === 'credentials') return <AdminCredentials item={item} />;
   if (section === 'pages') return <AdminPublicPages route={item} />;
   if (section === 'incidents') return <IncidentConsole item={item} />;
@@ -387,6 +391,7 @@ function VerifyAudit() {
 
 function AdminDetail({ identity, section, id }: { identity: PlatformIdentity; section: DetailSection; id: string }) {
   const result = useRead(signal => api.detail(section, id, signal), [section, id]);
+  const [enforcementNotice, setEnforcementNotice] = useState<{ id: string; text: string } | null>(null);
   const response = result.data;
   const row = section === 'users' ? field(response, 'user') : section === 'communities' ? field(response, 'server') : response;
   const label = str(row, ...titles[section]) || id;
@@ -401,10 +406,15 @@ function AdminDetail({ identity, section, id }: { identity: PlatformIdentity; se
   const canReview = !!manage && !!current && allowed(identity, manage) &&
     (section === 'reports' || section === 'cases' || (section === 'appeals' && canDecide));
   const canNote = section !== 'communities' && allowed(identity, notePermission);
+  const otherAccount = section === 'users' && id !== identity.userId;
+  const canEnforce = otherAccount && allowed(identity, 'platform.users.enforce');
+  const canLift = otherAccount && !!str(detailEnforcement, 'state') && allowed(identity, 'platform.users.lift');
+  const hasActions = canReview || canDecide || canNote || canEnforce || canLift;
   return <>
     <div><PageLink to={adminRoute(section)}>Back to results</PageLink></div>
+    {enforcementNotice?.id === id ? <p role="status">{enforcementNotice.text}</p> : null}
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
-    {response ? <div className="ta-detail-layout" data-actions={canReview || canDecide || canNote}>
+    {response ? <div className="ta-detail-layout" data-actions={hasActions}>
       <div className="ta-detail-summary"><Card title={label}>
         <Definition entries={[
           ['Record ID', id],
@@ -421,7 +431,9 @@ function AdminDetail({ identity, section, id }: { identity: PlatformIdentity; se
         {content ? <p className="ta-text">{content}</p> : null}
         {ownedCase && allowed(identity, 'platform.cases.view') ? <PageLink to={adminRoute('cases', ownedCase)}>Open linked case</PageLink> : null}
       </Card></div>
-      {canReview || canDecide || canNote ? <aside className="ta-detail-actions" aria-label="Record actions">
+      {hasActions ? <aside className="ta-detail-actions" aria-label="Record actions">
+        {canEnforce || canLift ? <AdminAccountEnforcement key={id} id={id} label={label}
+          canEnforce={canEnforce} canLift={canLift} onSaved={text => { setEnforcementNotice({ id, text }); result.retry(); }} /> : null}
         {canReview && (section === 'reports' || section === 'cases' || section === 'appeals')
           ? <ReviewForm key={current} section={section} id={id} status={current} onSave={result.retry} /> : null}
         {canDecide ? <AppealDecision id={id} onSave={result.retry} /> : null}

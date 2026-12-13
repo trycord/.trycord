@@ -107,6 +107,28 @@ describe('platform administration', () => {
     expect(screen.queryByRole('button', { name: 'Add staff note' })).toBeNull();
   });
 
+  it('guards instance-wide enforcement and requires explicit ban confirmation', async () => {
+    const readIdentity = vi.spyOn(api, 'identity');
+    readIdentity.mockResolvedValue(identity(['platform.users.view', 'platform.users.enforce']));
+    vi.spyOn(api, 'detail').mockResolvedValue({ id: 'target', user: { id: 'target', username: 'Target' } });
+    const enforce = vi.spyOn(api, 'enforceUser').mockResolvedValue({});
+    const view = render(<PlatformAdmin section="users" item="target" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ban' }));
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Test fixture' } });
+    const submit = screen.getByRole('button', { name: 'Confirm ban' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: /confirm this instance-wide ban/ }));
+    fireEvent.click(submit);
+    await screen.findByText('Account banned.');
+    expect(enforce).toHaveBeenCalledWith('target', { actionType: 'ACCOUNT_BAN', reason: 'Test fixture', confirm: true });
+
+    view.unmount();
+    readIdentity.mockResolvedValue(identity(['platform.users.view']));
+    render(<PlatformAdmin section="users" item="target" />);
+    await screen.findByText('Target', { selector: 'h2' });
+    expect(screen.queryByRole('button', { name: 'Ban' })).toBeNull();
+  });
+
   it('does not display secret or arbitrary setting values', async () => {
     vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
     vi.spyOn(api, 'settings').mockResolvedValue({

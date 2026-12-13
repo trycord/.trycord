@@ -79,7 +79,7 @@ export function logicalPath(pathname: string, mount = clientMount()): string {
 export function loginReturnPath(value: string) {
   if (!/^\/[A-Za-z0-9_/-]*$/.test(value) || value.includes('//')) return null;
   const path = logicalPath(value.replace(/\/$/, '') || '/');
-  if (path === '/' || /^\/(?:home|dms|friends|developer|server|invite|settings|admin|communities|notifications)(?:\/[A-Za-z0-9_-]+)*$/.test(path)) {
+  if (path === '/' || path === '/support' || path === '/support/tickets' || /^\/(?:home|dms|friends|developer|server|invite|settings|admin|communities|notifications)(?:\/[A-Za-z0-9_-]+)*$/.test(path)) {
     return path;
   }
   return null;

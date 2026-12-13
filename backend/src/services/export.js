@@ -198,6 +198,7 @@ async function collect(userId) {
   );
 
 // Reports filed by this person. Reports *about* them are other people's data.
+  S.supportTickets = () => require('./support').exportFor(userId);
   S.reportsFiled = () => db.all(
     `SELECT id, target_type, target_id, reason, description, status, created_at
      FROM reports WHERE reporter_id = ? ORDER BY created_at DESC`, [userId]

@@ -29,6 +29,13 @@ router.get('/eligible', auth, async (req, res, next) => {
   } catch (e) { serviceError(res, e); }
 });
 
+// Signed-in support flow: knowing somebody else's action ID grants no access here.
+router.post('/mine', auth, rateLimit({ windowMs: 60000, max: 10 }), async (req, res) => {
+  try {
+    res.status(201).json(await ts.submitAppeal(req.body || {}, req.user.id));
+  } catch (e) { serviceError(res, e); }
+});
+
 router.post('/', rateLimit({ windowMs: 60000, max: 10 }), async (req, res, next) => {
   try {
     res.status(201).json(await ts.submitAppeal(req.body || {}));

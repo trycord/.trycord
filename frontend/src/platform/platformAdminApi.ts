@@ -1,6 +1,10 @@
 import { request } from './api';
 
 export type PlatformIdentity = { userId: string; username?: string; displayName?: string; role: string; roleLabel: string; permissions: string[]; capabilities?: { serviceCredentials?: boolean } };
+export type AccountAction =
+  | { actionType: 'WARNING'; reason: string }
+  | { actionType: 'SUSPENSION'; reason: string; expiresInHours: number }
+  | { actionType: 'ACCOUNT_BAN'; reason: string; confirm: true };
 export type AdminRecord = { id: string; [key: string]: unknown };
 export type AdminSection = 'overview' | 'users' | 'communities' | 'reports' | 'cases' | 'appeals' | 'audit'
   | 'approvals' | 'gdpr' | 'roles' | 'settings' | 'database' | 'mail' | 'voice' | 'incidents' | 'pages' | 'announcements';
@@ -54,6 +58,10 @@ export const platformAdminApi = {
     request('PATCH', root + listPaths[section] + '/' + encodeURIComponent(id), { body: { status, ...(note ? { note } : {}) } }),
   decideAppeal: (id: string, decision: 'APPROVED' | 'DENIED', note: string) =>
     request('PATCH', root + '/appeals/' + encodeURIComponent(id), { body: { decision, note } }),
+  enforceUser: (id: string, action: AccountAction) =>
+    request('POST', root + '/users/' + encodeURIComponent(id) + '/enforce', { body: action }),
+  liftUser: (id: string, reason: string) =>
+    request('POST', root + '/users/' + encodeURIComponent(id) + '/lift', { body: { reason } }),
   approveAccount: (id: string) =>
     request('POST', root + '/users/' + encodeURIComponent(id) + '/approve'),
   addNote: (section: 'reports' | 'cases' | 'appeals' | 'users', id: string, body: string) =>

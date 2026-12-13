@@ -477,6 +477,7 @@ async function boot(options = {}) {
   app.use('/api/search', require('./routes/search'));
   app.use('/api/reports', require('./routes/reports'));
   app.use('/api/appeals', require('./routes/appeals'));
+  app.use('/api/support', require('./routes/support'));
   app.use('/api/account', require('./routes/accountDeletion'));
   app.use('/api/admin', require('./routes/admin'));
   // The provider catalogue: what each subsystem can be configured to use, which

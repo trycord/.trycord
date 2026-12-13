@@ -253,6 +253,7 @@ async function eraseAccount({ userId, actorId }) {
   report.messagesRedacted = msgs ? msgs.c : 0;
 
   await revokeAccess(userId);
+  await require('./support').purgeFor(userId);
 
   // Identity columns are cleared in place. username/email are UNIQUE, so the
   // placeholder has to be unique too.

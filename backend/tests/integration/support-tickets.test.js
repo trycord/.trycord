@@ -1,0 +1,81 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startInstance, registerUser, apiClient } = require('../helpers/instance');
+
+test('private instance tickets, staff gates, durable replies and ownership-checked appeals', async t => {
+  const instance = await startInstance({ client: false, publicSite: false, env: { ADMIN_USERNAMES: 'rootoperator' } });
+  t.after(() => instance.stop());
+  const owner = await registerUser(instance, 'requester');
+  const outsider = await registerUser(instance, 'othermember');
+  const admin = await registerUser(instance, 'rootoperator');
+  const moderator = await registerUser(instance, 'trustmoderator');
+  const auditor = await registerUser(instance, 'auditonly');
+  const guest = apiClient(instance.baseUrl);
+  const own = '/api/support/tickets';
+  const staff = '/api/support/staff/tickets';
+  const draft = { category: 'safety', subject: 'Private concern', body: 'Private test description' };
+  const draftReply = { revision: 1, body: 'Anything', status: 'RESOLVED' };
+
+  assert.equal((await admin.post('/api/admin/roles', { userId: moderator.user.id, role: 'TRUST_SAFETY_MODERATOR' })).status, 200);
+  assert.equal((await admin.post('/api/admin/roles', { userId: auditor.user.id, role: 'MODERATION_AUDITOR' })).status, 200);
+  assert.equal((await guest.post(own, draft)).status, 401);
+  assert.equal((await owner.post(own, { ...draft, category: 'appeal' })).status, 400);
+
+  const created = await owner.post(own, { ...draft, status: 'RESOLVED', requesterId: outsider.user.id });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  const { id } = created.data;
+  assert.equal(created.data.status, 'OPEN');
+  assert.equal(created.data.requesterId, undefined);
+  assert.equal(created.headers.get('cache-control'), 'no-store');
+  assert.equal(created.data.entries[0].body, draft.body);
+  assert.equal((await outsider.get(own)).data.length, 0);
+  assert.equal((await outsider.get(own + '/' + id)).status, 404);
+  assert.equal((await outsider.post(own + '/' + id + '/replies', draftReply)).status, 404);
+  assert.equal((await outsider.get(staff)).status, 403);
+  assert.equal((await auditor.get(staff + '/' + id)).status, 403);
+  assert.equal((await owner.post(staff + '/' + id + '/replies', draftReply)).status, 403);
+  assert.equal((await moderator.get(staff + '?status=OPEN')).data[0].requesterId, owner.user.id);
+  assert.equal((await moderator.get(staff + '?status=RESOLVED')).data.length, 0);
+
+  const replyPath = staff + '/' + id + '/replies';
+  const waiting = await moderator.post(replyPath, { revision: 1, status: 'WAITING_FOR_YOU', body: 'Can you clarify?' });
+  assert.equal(waiting.status, 200, JSON.stringify(waiting.data));
+  assert.equal(waiting.data.entries[1].author, 'staff');
+  assert.equal((await moderator.post(replyPath, draftReply)).status, 409);
+  const reply = await owner.post(own + '/' + id + '/replies', { revision: 2, status: 'RESOLVED', body: 'Here are the details.' });
+  assert.equal(reply.status, 200);
+  assert.equal(reply.data.status, 'UNDER_REVIEW');
+  const racing = await Promise.all(['One', 'Two'].map(body => moderator.post(replyPath, { revision: 3, status: 'RESOLVED', body })));
+  assert.deepEqual(racing.map(item => item.status).sort(), [200, 409]);
+  assert.equal((await owner.post(own + '/' + id + '/replies', { revision: 4, body: 'More' })).status, 409);
+  const detail = await owner.get(own + '/' + id);
+  assert.deepEqual(detail.data.entries.map(entry => entry.author), ['requester', 'staff', 'requester', 'staff']);
+  assert.equal(detail.data.status, 'RESOLVED');
+  assert.equal((await instance.db.get('SELECT COUNT(*) AS n FROM support_ticket_entries WHERE ticket_id = ?', [id])).n, 4);
+  const exportResult = await owner.get('/api/me/export');
+  assert.equal(exportResult.status, 200);
+  assert.equal(exportResult.data.data.supportTickets[0].entries.length, 4);
+  assert.deepEqual((await outsider.get('/api/me/export')).data.data.supportTickets, []);
+
+  const warn = await admin.post('/api/admin/users/' + owner.user.id + '/warn', { reason: 'Disposable test warning' });
+  assert.equal(warn.status, 201, JSON.stringify(warn.data));
+  const actionId = (await owner.get('/api/appeals/eligible')).data.find(action => action.actionType === 'WARNING').actionId;
+  assert.equal((await outsider.post('/api/appeals/mine', { actionId, reason: 'Not mine' })).status, 404);
+  assert.equal((await guest.post('/api/appeals/mine', { actionId, reason: 'Not signed in' })).status, 401);
+  assert.equal((await owner.post('/api/appeals/mine', { actionId, reason: 'Please reconsider' })).status, 201);
+  assert.equal((await owner.get('/api/appeals/mine')).data[0].status, 'OPEN');
+  assert.equal((await outsider.get('/api/appeals/mine')).data.length, 0);
+  const adminAppeals = await moderator.get('/api/admin/appeals');
+  assert.equal(adminAppeals.status, 200);
+  assert.equal(adminAppeals.data.length, 1);
+  const ban = await admin.post('/api/admin/users/' + owner.user.id + '/enforce',
+    { actionType: 'ACCOUNT_BAN', reason: 'Disposable test ban', confirm: true });
+  assert.equal(ban.status, 200);
+  assert.ok([401, 403].includes((await owner.get(own)).status));
+  const login = await guest.post('/api/auth/login', { username: 'requester', password: 'correct-horse-battery' });
+  assert.equal(login.status, 403);
+  const lockedAction = login.data.error.details.actionId;
+  assert.equal(typeof lockedAction, 'string');
+  assert.equal((await guest.post('/api/appeals', { actionId: lockedAction, reason: 'Locked account appeal' })).status, 201);
+  assert.equal((await guest.get('/api/appeals/mine')).status, 401);
+});

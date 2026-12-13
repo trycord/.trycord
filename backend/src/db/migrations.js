@@ -459,6 +459,18 @@ const MIGRATIONS = [
       }
     },
   },
+  {
+    version: 14,
+    name: 'Instance Trust & Safety tickets',
+    transactional: false,
+    async up(conn) {
+      const engine = conn.dialect === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
+      for (const ddl of require('./tables/support')(engine)) await conn.exec(ddl);
+    },
+    async verify(conn) {
+      await assertTablesExist(conn, ['support_tickets', 'support_ticket_entries']);
+    },
+  },
 ];
 
 // The version this build knows about.

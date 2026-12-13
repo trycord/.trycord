@@ -20,6 +20,7 @@ const Friends = lazy(() => import('../screens/Friends').then(m => ({ default: m.
 const Home = lazy(() => import('../screens/Home').then(m => ({ default: m.Home })));
 const SettingsIndex = lazy(() => import('../screens/SettingsIndex').then(m => ({ default: m.SettingsIndex })));
 const Shell = lazy(() => import('./Shell').then(m => ({ default: m.Shell })));
+const SupportDesk = lazy(() => import('../features/support/SupportDesk').then(m => ({ default: m.SupportDesk })));
 const AppearanceSettings = lazy(() => import('../screens/AppearanceSettings').then(m => ({ default: m.AppearanceSettings })));
 const ConnectionSettings = lazy(() => import('../screens/ConnectionSettings').then(m => ({ default: m.ConnectionSettings })));
 const NotificationSettings = lazy(() => import('../screens/NotificationSettings').then(m => ({ default: m.NotificationSettings })));
@@ -72,7 +73,7 @@ function boot(): Promise<void> {
 
 const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/verify-email/:token', '/reset-password', '/verify-email',
   ...WORKSPACE_ROUTES,
-  '/discover', '/status', '/support', '/legal/:doc', '/terms', '/privacy',
+  '/discover', '/status', '/support', '/support/tickets', '/legal/:doc', '/terms', '/privacy',
   '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/servers/new',
   '/server/:id/members', '/server/:id/memory', '/server/:id/emojis', '/server/:id/onboarding', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
@@ -141,7 +142,8 @@ export function App() {
   };
   if (path === '/discover') return inside(<Discover signedIn={signedIn} />);
   if (path === '/status') return inside(<ServiceStatus />);
-  if (path === '/support' || path === '/terms' || path === '/privacy' || path === '/legal/:doc') {
+  if (path === '/support' || path === '/support/tickets') return inside(<SupportDesk />);
+  if (path === '/terms' || path === '/privacy' || path === '/legal/:doc') {
     return inside(<PublicDocument name={path === '/legal/:doc' ? match?.params.doc || '' : path.slice(1)} />);
   }
   if (path === '/register' || path === '/forgot' || path === '/reset-password/:token' || path === '/verify-email/:token' || path === '/reset-password' || path === '/verify-email') {

@@ -1,0 +1,19 @@
+.tc-support-desk { display: grid; gap: 1rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.tc-support-desk form { display: grid; justify-items: start; gap: .75rem; }
+.tc-support-desk form label { display: grid; gap: .35rem; inline-size: min(100%, 42rem); }
+.tc-support-desk :is(input, select, textarea) {
+  max-inline-size: 100%; background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--edge); border-radius: .55rem; padding: .6rem .7rem;
+}
+.tc-support-desk textarea { min-block-size: 6rem; resize: vertical; }
+.tc-support-desk .tc-support-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.tc-support-desk button { min-block-size: 44px; }
+.tc-support-items, .tc-support-history { display: grid; gap: .6rem; list-style: none; padding: 0; }
+.tc-support-items > li, .tc-support-history > li {
+  display: grid; gap: .2rem; padding: .6rem .75rem;
+  border: 1px solid var(--edge); border-radius: .65rem; background: var(--surface-2);
+}
+.tc-support-desk :is(p, small) { margin: .35rem 0; }
+.tc-support-desk small { color: var(--text-dim); }
+.tc-support-desk .tc-support-history p { white-space: pre-wrap; }
+.tc-support-items button { justify-self: start; text-align: start; white-space: normal; }
