@@ -5,7 +5,7 @@ import { Button, Card, Notice } from '../ui/primitives';
 
 const definitions = {
   warn: { label: 'Warn', detail: 'The account stays active. The user receives a warning.' },
-  suspend: { label: 'Suspend', detail: 'Temporarily blocks access to this Trycord instance and ends active sessions.' },
+  suspend: { label: 'Suspend', detail: 'Temporarily blocks access to this Trycord instance and ends active sessions. A suspension must have an end time.' },
   ban: { label: 'Ban', detail: 'Blocks access to this Trycord instance until a staff member lifts the ban.' },
   lift: { label: 'Lift enforcement', detail: 'Ends the current account suspension or ban.' },
 };
