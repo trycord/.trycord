@@ -29,6 +29,7 @@ async function requireApp(req, res, next) {
     if (!token) return fail(res, 'NOT_FOUND', 'not found');
     const app = await bots.appByToken(token[1]);
     if (!app) return fail(res, 'NOT_FOUND', 'not found');
+    if (app.installation_id) return fail(res, 'PERMISSION_DENIED', 'installed bots use the scoped versioned API', 403);
     // A disabled application is switched off, not merely quiet. The token
     // still matches - it is the same token - so the status has to be checked
     // here, or an administrator's "disable" does nothing and the application

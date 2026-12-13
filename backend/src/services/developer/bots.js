@@ -86,6 +86,7 @@ async function create({ serverId, ownerUserId, name, description, iconUrl, scope
 async function setCredential(applicationId, serverId, { scopes, rateLimitPerMinute } = {}) {
   const app = await bots.getApp(applicationId, serverId);
   if (!app) return null;
+  if (app.installation_id) throw Object.assign(new Error('Use installation management for this bot.'), { code: 'PERMISSION_DENIED' });
   const existing = await db.get(
     'SELECT * FROM developer_api_keys WHERE bot_application_id = ? AND status = ?',
     [app.id, 'active']
@@ -131,6 +132,7 @@ async function setCredential(applicationId, serverId, { scopes, rateLimitPerMinu
 async function rotateToken(applicationId, serverId) {
   const app = await bots.getApp(applicationId, serverId);
   if (!app) return null;
+  if (app.installation_id) throw Object.assign(new Error('Use installation management for this bot.'), { code: 'PERMISSION_DENIED' });
   const token = newToken();
   await db.run(
     'UPDATE bot_applications SET token_hash = ?, updated_at = ? WHERE id = ?',
@@ -155,6 +157,7 @@ async function rotateToken(applicationId, serverId) {
 async function revoke(applicationId, serverId, reason) {
   const app = await bots.getApp(applicationId, serverId);
   if (!app) return null;
+  if (app.installation_id) throw Object.assign(new Error('Use installation management for this bot.'), { code: 'PERMISSION_DENIED' });
   const ts = now();
   await db.run(
     'UPDATE bot_applications SET token_hash = ?, status = ?, updated_at = ? WHERE id = ?',
@@ -170,6 +173,7 @@ async function revoke(applicationId, serverId, reason) {
       ['revoked', ts, String(reason || 'application revoked').slice(0, 255), credential.key_id]
     );
   }
+  await require('./botInstalls').revokeSource(app.id);
   const updated = await bots.getApp(applicationId, serverId);
   return bots.appShape(updated);
 }

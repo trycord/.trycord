@@ -464,6 +464,7 @@ async function boot(options = {}) {
   // route cannot exist without being documented. The unversioned routes
   // underneath are untouched - a client written against them keeps working.
   app.use('/api/v1', require('./routes/developer'));
+  app.use('/api/bot-installs', require('./routes/botInstalls'));
   app.use('/api/extensions', require('./routes/extensions'));
   // End-to-end encryption: devices, prekey bundles, sessions, conversation
   // keys, encrypted attachments and recovery. Mounted with the other API

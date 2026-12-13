@@ -348,6 +348,7 @@ module.exports = {
       version: { type: 'string' },
       apiVersion: { type: 'string' },
       eventVersion: { type: 'integer' },
+      features: { type: 'object', properties: { botInstallLinks: { type: 'boolean' } } },
     },
   },
   ApiIndex: {

@@ -235,7 +235,9 @@ async function generations(keyId) {
  */
 async function list(ownerUserId) {
   const rows = await db.all(
-    'SELECT * FROM developer_api_keys WHERE owner_user_id = ? ORDER BY created_at DESC',
+    'SELECT k.* FROM developer_api_keys k WHERE k.owner_user_id = ?'
+    + ' AND NOT EXISTS (SELECT 1 FROM bot_applications a WHERE a.id=k.bot_application_id AND a.installation_id IS NOT NULL)'
+    + ' ORDER BY k.created_at DESC',
     [ownerUserId]
   );
   const groups = new Map();
@@ -276,6 +278,9 @@ async function rotate(keyId, ownerUserId, { overlapSeconds } = {}) {
   const rows = await generations(keyId);
   const previous = rows.find((r) => r.owner_user_id === ownerUserId && r.status === 'active');
   if (!previous) return null;
+  if (previous.bot_application_id && await db.get(
+    'SELECT id FROM bot_applications WHERE id=? AND installation_id IS NOT NULL', [previous.bot_application_id],
+  )) throw Object.assign(new Error('Use installation management to rotate this credential.'), { code: 'PERMISSION_DENIED' });
   const overlap = clampOverlap(overlapSeconds);
   const ts = now();
   const secret = newSecret();

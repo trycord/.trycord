@@ -193,10 +193,16 @@ test('the application gateway', async (t) => {
     });
     t.after(() => events.setTransport(null));
 
-    // The webhook and its subscription, so the dispatch has one to deliver to.
+    // The delivery transport above is local to this test. Stub only the fixture's
+    // DNS answer so the destination validator still runs without a public DNS dependency.
+    const dns = require('node:dns/promises');
+    const lookup = dns.lookup.bind(dns);
+    t.mock.method(dns, 'lookup', (host, opts) => host === 'gateway-webhook.example.test'
+      ? Promise.resolve([{ address: '93.184.216.34', family: 4 }])
+      : lookup(host, opts));
     const webhook = await owner.post('/api/v1/communities/' + serverId + '/webhooks', {
       name: 'The hook',
-      url: 'https://example.org/hook',
+      url: 'https://gateway-webhook.example.test/hook',
       events: ['message.created'],
     });
     assert.equal(webhook.status, 201, JSON.stringify(webhook.data));

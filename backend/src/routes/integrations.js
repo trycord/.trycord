@@ -146,7 +146,7 @@ router.delete('/apps/:appId/commands/:commandId', auth, resolveServer, requirePe
       const ok = await bots.removeCommand(req.params.commandId, req.params.appId, req.server.id);
       if (!ok) return fail(res, 'NOT_FOUND', 'command not found');
       res.json({ ok: true });
-    } catch (e) { next(e); }
+    } catch (e) { serviceError(res, e); }
   });
 
 router.delete('/apps/:appId', auth, resolveServer, requirePerm('MANAGE_SERVER'), async (req, res, next) => {
@@ -154,7 +154,7 @@ router.delete('/apps/:appId', auth, resolveServer, requirePerm('MANAGE_SERVER'),
     const ok = await bots.removeApp(req.params.appId, req.server.id);
     if (!ok) return fail(res, 'NOT_FOUND', 'application not found');
     res.json({ ok: true });
-  } catch (e) { next(e); }
+  } catch (e) { serviceError(res, e); }
 });
 
 module.exports = router;

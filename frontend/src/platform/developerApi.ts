@@ -5,13 +5,13 @@ const v = '/api/v1';
 const community = (server: string) => v + '/communities/' + id(server);
 export type ScopeGroup = { name: string; scopes: { name: string; description: string }[] };
 export type Key = { id: string; name: string; status: string; kind: string; scopes: string[]; expiresAt?: string; rateLimitPerMinute?: number };
-export type Bot = { id: string; name: string; description?: string; status: string; credential?: { scopes: string[] } };
+export type Bot = { id: string; name: string; description?: string; status: string; ownerUserId?: string; installationId?: string | null; credential?: { scopes: string[] } };
 export type Hook = { id: string; name: string; active: boolean };
 export type Subscription = {id: string; webhookId: string; events: string[]};
 export type Command = { id: string; name: string; description?: string };
 export const DeveloperApi = {
   scopes: (signal: AbortSignal) => request<{groups: ScopeGroup[]}>('GET', v + '/scopes', {signal, auth: false}),
-  instance: (signal: AbortSignal) => request<{name: string; apiVersion: string; eventVersion: number}>('GET', v + '/instance', {signal, auth: false}),
+  instance: (signal: AbortSignal) => request<{name: string; apiVersion: string; eventVersion: number; features?: { botInstallLinks?: boolean }}>('GET', v + '/instance', {signal, auth: false}),
   keys: (signal: AbortSignal) => request<{keys: Key[]}>('GET', v + '/keys', {signal}),
   createKey: (body: {name: string; scopes: string[]; expiresAt?: string}) => request<{key: Key; secret: string}>('POST', v + '/keys', {body}),
   rotateKey: (key: string) => request<{key: Key; secret: string}>('POST', v + '/keys/' + id(key) + '/rotate', {body: {overlapSeconds: 0}}),

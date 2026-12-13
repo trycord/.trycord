@@ -36,6 +36,7 @@ function appShape(r) {
     // The account the application posts as. It is a bot account of its own,
     // not the developer who made it.
     botUserId: r.bot_user_id || null,
+    installationId: r.installation_id || null,
     name: r.name,
     description: r.description || null,
     iconUrl: r.icon_url || null,
@@ -244,7 +245,7 @@ async function ensureBotIdentity(app) {
   return getApp(app.id);
 }
 
-async function createApp({ serverId, ownerUserId, name, description, iconUrl }, conn = null) {
+async function createApp({ serverId, ownerUserId, name, description, iconUrl, installationId = null }, conn = null) {
   const label = String(name || '').trim();
   if (!label || label.length > 64) bad('name must be 1-64 characters');
   const desc = description == null ? null : String(description).trim().slice(0, 500) || null;
@@ -261,9 +262,9 @@ async function createApp({ serverId, ownerUserId, name, description, iconUrl }, 
   const create = async (t) => {
     await t.run(
       'INSERT INTO bot_applications'
-      + ' (id, owner_user_id, server_id, name, description, icon_url, status, token_hash, created_at, updated_at)'
-      + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [id, ownerUserId, serverId, label, desc, icon, 'active', hashToken(token), ts, ts]
+      + ' (id, owner_user_id, server_id, name, description, icon_url, status, token_hash, created_at, updated_at, installation_id)'
+      + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, ownerUserId, serverId, label, desc, icon, 'active', hashToken(token), ts, ts, installationId]
     );
     // The bot's account is created with the application, so the two are born
     // together and an application is never left without an identity.
@@ -281,6 +282,7 @@ async function createApp({ serverId, ownerUserId, name, description, iconUrl }, 
 async function updateApp(appId, serverId, patch) {
   const app = await getApp(appId, serverId);
   if (!app) return null;
+  if (app.installation_id) managedInstallation();
   const sets = [];
   const vals = [];
   let nextName = null;
@@ -310,6 +312,9 @@ async function updateApp(appId, serverId, patch) {
     sets.push('updated_at = ?'); vals.push(now());
     vals.push(appId);
     await db.run('UPDATE bot_applications SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+    if (patch.status !== undefined && String(patch.status).toLowerCase() === 'disabled') {
+      await require('./developer/botInstalls').revokeSource(app.id);
+    }
   }
   // What the application is called and looks like is also what the community
   // sees, because the bot posts under its own account. The account's display
@@ -341,9 +346,16 @@ async function updateApp(appId, serverId, patch) {
 // The account itself stays. The messages it wrote are still in the
 // channels, and a message whose author has been deleted is a message with
 // a hole in it.
+function managedInstallation() {
+  throw Object.assign(new Error('Use installation management to remove or rotate this bot.'), { code: 'PERMISSION_DENIED' });
+}
+
 async function removeApp(appId, serverId) {
   const row = await getApp(appId, serverId);
   if (!row) return false;
+  if (row.installation_id) managedInstallation();
+  await db.run("UPDATE bot_applications SET status='disabled' WHERE id=?", [row.id]);
+  await require('./developer/botInstalls').revokeSource(row.id);
   if (row.bot_user_id) {
     const memberships = require('./memberships');
     await memberships.leave(row.server_id, row.bot_user_id).catch(() => {});
@@ -372,7 +384,7 @@ async function setCommand(appId, serverId, input) {
   // writable through this community's route just because the route resolved a server.
   const app = await getApp(appId, serverId);
   if (!app) return null;
-  if (!app) return null;
+  if (app.installation_id) managedInstallation();
   const name = String((input && input.name) || '').trim().toLowerCase();
   if (!COMMAND_RE.exec('/' + name)) {
     bad('command name must be 1-32 letters, digits, dash or underscore');
@@ -407,6 +419,7 @@ async function removeCommand(commandId, appId, serverId) {
   // scoped here and everywhere else. application_id alone is not ownership.
   const app = await getApp(appId, serverId);
   if (!app) return false;
+  if (app.installation_id) managedInstallation();
   const row = await db.get(
     'SELECT * FROM bot_commands WHERE id = ? AND application_id = ?', [commandId, app.id]
   );
@@ -433,7 +446,7 @@ async function appByToken(token) {
     ? await db.get('SELECT id, is_bot FROM users WHERE id = ?', [row.bot_user_id])
     : null;
   if (!botUser || Number(botUser.is_bot) !== 1 || String(botUser.id) === String(row.owner_user_id)) {
-    return ensureBotIdentity(row);
+    return row.installation_id ? null : ensureBotIdentity(row);
   }
   return row;
 }

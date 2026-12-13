@@ -76,10 +76,10 @@ async function applicationFor(ticket) {
   const record = consumeTicket(ticket);
   if (!record) return null;
   const row = await db.get(
-    'SELECT id, server_id, name, status, bot_user_id FROM bot_applications WHERE id = ?',
+    'SELECT id, server_id, name, status, bot_user_id, installation_id FROM bot_applications WHERE id = ?',
     [record.applicationId],
   );
-  if (!row) return null;
+  if (!row || row.installation_id) return null;
   if (String(row.status || 'active') !== 'active') return null;
   if (!row.bot_user_id || !(await db.get(
     'SELECT 1 AS ok FROM server_members WHERE server_id = ? AND user_id = ?',

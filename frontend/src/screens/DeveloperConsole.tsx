@@ -1,6 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { DeveloperApi as Dev, type Bot, type Hook, type ScopeGroup } from '../platform/developerApi';
 import { backendUrl } from '../platform/config';
+import { ApplicationInstallManagement, CommunityInstalledBots } from '../features/developer/BotInstallManagement';
+import { session } from '../platform/session';
 import { places } from '../platform/places';
 import { useStore } from '../platform/useStore';
 import { Button, Card, Notice, TextField } from '../ui/primitives';
@@ -101,13 +103,17 @@ function Commands({server, bot, actions}: {server: string; bot: Bot; actions: Ac
   </Card>;
 }
 
-function Applications({server, actions, scopes}: {server: string; actions: Actions; scopes: ScopeGroup[] | null}) {
+function Applications({server, actions, scopes, installsEnabled}: {server: string; actions: Actions; scopes: ScopeGroup[] | null; installsEnabled: boolean}) {
   const list = useRead(signal => Dev.apps(server, signal), [server]);
   const [editing, setEditing] = useState<Bot | null | undefined>();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [commands, setCommands] = useState('');
+  const [installs, setInstalls] = useState('');
+  const viewer = useStore(session).user;
+  const owns = (bot: Bot) => !!viewer && viewer.id === bot.ownerUserId;
+  const managesLinks = (bot: Bot) => installsEnabled && !bot.installationId && owns(bot);
   function form(bot: Bot | null) {setEditing(bot); setName(bot?.name || ''); setDescription(bot?.description || ''); setSelected([]);}
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -118,13 +124,19 @@ function Applications({server, actions, scopes}: {server: string; actions: Actio
       setEditing(undefined); list.retry();
     });
   }
-  const commandBot = list.data?.applications.find(bot => bot.id === commands);
+  // Clones are not locally authored applications: list them only in the
+  // separate manager surface, with its narrower uninstall permission.
+  const sourceBots = list.data?.applications.filter(bot => !bot.installationId);
+  const commandBot = sourceBots?.find(bot => bot.id === commands);
+  const installsBot = sourceBots?.find(bot => bot.id === installs && managesLinks(bot));
   return <div className="tp-stack">
     <Card title="Community applications" footer={list.data && scopes ? <Button tone="quiet" onClick={() => form(null)}>New application</Button> : null}>
-      <LoadState {...list} empty={list.data?.applications.length === 0 ? 'This community has no applications.' : undefined} />
-      {list.data?.applications.map(bot => <div className="td-row" key={bot.id}>
+      <LoadState {...list} empty={sourceBots?.length === 0 ? 'This community has no applications.' : undefined} />
+      {sourceBots?.map(bot => <div className="td-row" key={bot.id}>
         <div><strong>{bot.name}</strong><p className="tp-description">{bot.status}{bot.description ? ' · ' + bot.description : ''}</p><p className="tp-description">{bot.credential?.scopes.join(', ')}</p></div>
         <div className="tp-actions">
+          {managesLinks(bot) ? <Button tone="quiet" aria-expanded={installs === bot.id}
+            onClick={() => setInstalls(installs === bot.id ? '' : bot.id)}>Bot installs</Button> : null}
           <Button tone="quiet" onClick={() => setCommands(commands === bot.id ? '' : bot.id)}>{commands === bot.id ? 'Hide commands' : 'Commands'}</Button>
           {bot.status === 'active' ? <>
             <Button tone="quiet" onClick={() => form(bot)}>Edit</Button>
@@ -143,6 +155,7 @@ function Applications({server, actions, scopes}: {server: string; actions: Actio
           <Button tone="quiet" onClick={() => setEditing(undefined)}>Cancel</Button></div>
       </form>
     </Card> : null}
+    {installsBot ? <ApplicationInstallManagement key={installsBot.id} appId={installsBot.id} appName={installsBot.name} active={installsBot.status === 'active'} actions={actions} /> : null}
     {commandBot ? <Commands key={commandBot.id} server={server} bot={commandBot} actions={actions} /> : null}
   </div>;
 }
@@ -236,6 +249,8 @@ export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection
   const scopes = useRead(Dev.scopes, []);
   const instance = useRead(Dev.instance, []);
   const ready = servers.find(entry => entry.id === server);
+  const installsEnabled = instance.data?.features?.botInstallLinks === true;
+  const canManageTarget = ready && (ready.is_owner || ready.permissions?.some(permission => permission === '*' || permission === 'MANAGE_SERVER'));
   async function run(work: () => Promise<void>) {
     if (busy) return;
     setError(null); setBusy(true);
@@ -248,13 +263,15 @@ export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection
   if (section === 'keys') body = <Keys actions={actions} scopes={scopes.data?.groups || null} />;
   else body = <>
     <Card title="Community to manage">
-      <label className="tp-field">Community<select className="ui-input" value={server} onChange={e => {setError(null); setServer(e.target.value);}} disabled={busy}>
+      <label className="tp-field">Community<select className="ui-input" aria-label="Community" value={server} onChange={e => {setError(null); setServer(e.target.value);}} disabled={busy}>
         <option value="">Select a community</option>{servers.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
       </select></label>
       <p className="tp-description">This instance checks management permissions before showing community developer tools.</p>
     </Card>
-    {ready ? (section === 'applications' ? <Applications key={server} server={server} actions={actions} scopes={scopes.data?.groups || null} />
-      : <Webhooks key={server} server={server} actions={actions} />) : null}
+    {ready ? (section === 'applications' ? <>
+      <Applications key={'applications:' + server} server={server} actions={actions} scopes={scopes.data?.groups || null} installsEnabled={installsEnabled} />
+      {installsEnabled && canManageTarget ? <CommunityInstalledBots key={'installed:' + server} serverId={server} actions={actions} /> : null}
+    </> : <Webhooks key={server} server={server} actions={actions} />) : null}
   </>;
   return <Page group="This instance" title="Developer console" summary="Manage scoped credentials, community bots and webhook activity on your Trycord instance.">
     <nav className="tp-actions" aria-label="Developer sections">
@@ -265,6 +282,8 @@ export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection
       {instance.data ? <p>{instance.data.name} · API {instance.data.apiVersion} · Event envelope {instance.data.eventVersion}</p> : null}
       <a rel="noopener noreferrer" target="_blank" href={backendUrl() + '/api/v1/openapi.json'}>OpenAPI document</a>
     </Card>
+    {section === 'applications' && instance.data && !installsEnabled
+      ? <Notice>This instance does not currently offer bot install links. You can still manage its local applications.</Notice> : null}
     {section !== 'webhooks' && scopes.error ? <LoadState {...scopes} /> : null}
     {error ? <Notice tone="bad">{error}</Notice> : null}
     {body}

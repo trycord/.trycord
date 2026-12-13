@@ -5,7 +5,7 @@ import { clearLocalSession, signOut } from '../platform/session';
 import { navigate } from '../platform/router';
 import { Button, Notice, TextField } from '../ui/primitives';
 import { downloadLocalFile } from '../platform/localDownload';
-import { inviteAuthLink, inviteReturn } from './auth-continuation';
+import { consentAuthLink, consentReturn } from './auth-continuation';
 
 type Mode = 'enroll' | 'disable' | 'replace';
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Try again.';
@@ -40,7 +40,7 @@ export function TwoStepSettings({ required = false }: { required?: boolean }) {
     setMode(next); setPassword(''); setSecret(''); setCode(''); setError('');
   }
 
-  function signInAgain() { return inviteAuthLink('/login', required ? inviteReturn() : null); }
+  function signInAgain() { return consentAuthLink('/login', required ? consentReturn() : null); }
   async function finishSession() {
     const destination = signInAgain();
     await signOut();

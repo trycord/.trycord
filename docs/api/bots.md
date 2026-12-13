@@ -44,6 +44,24 @@ POST /api/v1/communities/{communityId}/applications/{applicationId}/rotate-token
 
 Rotating ends the old token at once.
 
+## Installing in another community
+
+In **Developer Console → Applications**, select the source community and open
+**Bot installs** on an application you own. Choose the requested scopes and
+link expiry, then copy the URL when shown. It is an invitation, not a bot
+credential, and it only works on that Trycord instance.
+
+A manager of the destination community signs in to review the permissions
+and explicitly approves the install. The owner can then issue a separate
+scoped token under **Installed communities**. It works only in the approved
+community, and the bot's channel permissions still apply. The install flow
+supports the versioned HTTP API, not the bot gateway or slash commands.
+
+Revoking the invitation stops future approvals. To stop an existing bot,
+remove its installation. The application owner and managers of the
+destination community can remove an installation without affecting other
+communities.
+
 ## The scopes are the permissions
 
 A credential carries scopes, and a route checks them. The scope a route

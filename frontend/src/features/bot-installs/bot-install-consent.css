@@ -1,0 +1,10 @@
+.tc-bot-consent { display: grid; gap: 1rem; width: min(100%, 48rem); margin-inline: auto; padding: clamp(.85rem, 3vw, 2rem); overflow-wrap: anywhere; }
+.tc-bot-consent header h1 { font-size: clamp(1.6rem, 4vw, 2.45rem); line-height: 1.15; margin-block: .2rem .55rem; }
+.tc-bot-consent-kicker { color: var(--text-dim); text-transform: uppercase; letter-spacing: .07em; font-weight: 720; font-size: .75rem; }
+.tc-bot-consent form, .tc-bot-consent-scopes, .tc-bot-consent-error { display: grid; gap: .75rem; min-inline-size: 0; }
+.tc-bot-consent select { min-inline-size: 0; max-inline-size: 100%; }
+.tc-bot-consent-description { white-space: pre-wrap; }
+.tc-bot-consent-scopes { list-style: none; padding: 0; }
+.tc-bot-consent-scopes li { background: var(--surface-2); border: 1px solid var(--edge); border-radius: .6rem; padding: .65rem .8rem; }
+.tc-bot-consent-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.tc-bot-consent-actions button { min-block-size: 44px; white-space: normal; }

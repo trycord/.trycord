@@ -8,7 +8,7 @@ import { Link } from '../ui/Link';
 import { AuthFrame } from './AuthFrame';
 import { AuthPasswordField } from './AuthPasswordField';
 import { AuthChallenge } from './AuthChallenge';
-import { inviteAuthLink, inviteReturn } from './auth-continuation';
+import { consentAuthLink, consentReturn } from './auth-continuation';
 import { LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
 
 type Legal = { termsVersion: string; privacyVersion: string; updated?: string };
@@ -66,8 +66,8 @@ export function AccountAccess({ mode, token }: { mode: 'register' | 'forgot' | '
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [done, setDone] = useState(false);
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
-  const invitation = mode === 'register' ? inviteReturn() : null;
-  function finish(answer: SessionAnswer) { signIn(answer); navigate(invitation || '/', { replace: true }); }
+  const consent = mode === 'register' ? consentReturn() : null;
+  function finish(answer: SessionAnswer) { signIn(answer); navigate(consent || '/', { replace: true }); }
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || done) return;
@@ -116,11 +116,13 @@ export function AccountAccess({ mode, token }: { mode: 'register' | 'forgot' | '
   return <AuthFrame title={challenge ? 'Two-step sign-in' : title}
     phase={challenge ? 'challenge' : mode}
     summary={challenge ? 'Your password has been changed. Complete your second factor to sign in.'
-      : register ? 'Join this Trycord instance.'
+      : register ? consent?.startsWith('/bot-install/')
+        ? 'Create an account on this instance. Bot installation still requires an eligible community.'
+        : 'Join this Trycord instance.'
       : forgot ? 'Enter the email address linked to your account.'
       : verify ? 'Confirm the email address linked to your account.'
       : 'Choose a new password for this Trycord instance.'}
-    foot={!challenge ? <Link to={inviteAuthLink('/login', invitation)}>Back to sign in</Link> : undefined}>
+    foot={!challenge ? <Link to={consentAuthLink('/login', consent)}>Back to sign in</Link> : undefined}>
     {challenge ? <AuthChallenge challenge={challenge} onSuccess={finish} onBack={() => navigate('/login', { replace: true })} /> : <>
     {missingToken ? <Notice tone="bad">{reset ? 'This password reset link is incomplete.' : 'This verification link is incomplete.'}</Notice> : null}
     {message && done ? <Notice tone="good">{message.text}</Notice> : null}

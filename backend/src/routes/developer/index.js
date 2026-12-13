@@ -19,7 +19,7 @@
 // it comes after the authentication.
 
 const express = require('express');
-const { wrap } = require('../../errors');
+const { fail, wrap } = require('../../errors');
 const { authenticate, requireScopes, denyBots } = require('../../services/developer/credentials');
 const { keyRateLimit } = require('../../services/developer/rateLimit');
 const usage = require('../../services/developer/usage');
@@ -41,10 +41,33 @@ function recordUsage(req, res, next) {
   return next();
 }
 
+// Installed apps can use only the HTTP capabilities reviewed by their target.
+// Most older bot routes were never designed around a granular consent grant.
+const installationRoutes = new Set([
+  'get /applications/self', 'get /whoami', 'get /communities/:serverId',
+  'get /communities/:serverId/channels/:channelId',
+  'get /communities/:serverId/channels/:channelId/messages',
+  'post /communities/:serverId/channels/:channelId/messages',
+]);
+function installationGate(definition) {
+  return (req, res, next) => {
+    if (req.principal?.installationId && !installationRoutes.has(definition.method + ' ' + definition.path)) {
+      return fail(res, 'PERMISSION_DENIED', 'installed bots cannot use this endpoint', 403);
+    }
+    return next();
+  };
+}
+function installationDestination(req, res, next) {
+  if (req.principal?.installationId && req.principal.communityId !== req.server.id) {
+    return fail(res, 'PERMISSION_DENIED', 'the bot is installed in a different community', 403);
+  }
+  return next();
+}
+
 function handlersFor(definition) {
   const handlers = [];
   if (definition.auth !== 'public') {
-    handlers.push(authenticate);
+    handlers.push(authenticate, installationGate(definition));
     // The application check comes before the scope check: a bot on a route
     // that is not for applications is told that, whatever scopes it holds.
     if (!definition.bots) handlers.push(denyBots);
@@ -53,7 +76,7 @@ function handlersFor(definition) {
     handlers.push(recordUsage);
   }
   if (definition.community) {
-    handlers.push(resolveServer);
+    handlers.push(resolveServer, installationDestination);
     handlers.push(definition.community === 'manage' ? requirePerm('MANAGE_SERVER') : requireMember);
   }
   handlers.push(wrap(definition.handler));

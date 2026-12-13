@@ -12,7 +12,7 @@ import { ConnectionSelector } from '../features/connection/ConnectionSelector';
 import { AuthFrame } from './AuthFrame';
 import { AuthPasswordField } from './AuthPasswordField';
 import { AuthChallenge } from './AuthChallenge';
-import { inviteAuthLink, inviteReturn } from './auth-continuation';
+import { consentAuthLink, consentReturn } from './auth-continuation';
 
 function describeError(error: unknown): string {
   if (error instanceof ApiError) {
@@ -52,16 +52,17 @@ export function SignIn({ sessionIssue }: { sessionIssue?: string } = {}) {
     }
   }, [challenge]);
 
-  const invitation = inviteReturn();
+  const consent = consentReturn();
+  const botInstall = Boolean(consent?.startsWith('/bot-install/'));
   function finish(answer: SessionAnswer): void {
     signIn(answer);
     const current = currentPath();
     // Old public sign-in links may name an in-app destination, never an origin.
     const requested = current === '/login' ? loginReturnPath(new URLSearchParams(location.search).get('next') || '') : null;
-    const safeRequested = requested === '/invite' || requested?.startsWith('/invite/') ? invitation : requested;
+    const safeRequested = requested === '/invite' || requested?.startsWith('/invite/') ? consent : requested;
     const resume = current === '/federation' || !!federatedLocation(current)
       || /^\/developer(?:\/(?:keys|applications|webhooks))?$/.test(current);
-    navigate(invitation || safeRequested || (resume ? current : '/'), { replace: true });
+    navigate(consent || safeRequested || (resume ? current : '/'), { replace: true });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -85,10 +86,11 @@ export function SignIn({ sessionIssue }: { sessionIssue?: string } = {}) {
   }
 
   return <AuthFrame title={challenge ? 'Two-step sign-in' : 'Sign in'}
-    summary={challenge ? 'Confirm it’s you to finish signing in.' : 'Use your account on this instance.'}
+    summary={challenge ? 'Confirm it’s you to finish signing in.' : botInstall
+      ? 'Sign in on this instance to review the bot, its permissions, and where to install it.' : 'Use your account on this instance.'}
     phase={challenge ? 'challenge' : 'login'}
-    tools={!challenge ? <ConnectionSelector disabled={busy} /> : undefined}
-    foot={!challenge ? <><p>New to this instance?</p><Link to={inviteAuthLink('/register', invitation)}>Create account</Link></> : undefined}>
+    tools={!challenge && !botInstall ? <ConnectionSelector disabled={busy} /> : undefined}
+    foot={!challenge ? <><p>New to this instance?</p><Link to={consentAuthLink('/register', consent)}>Create account</Link></> : undefined}>
     {challenge ? <AuthChallenge challenge={challenge} onSuccess={finish} onBack={() => {
       returnFocus.current = true; setChallenge(null); setError(null);
     }} /> : <form className="tc-auth-form" ref={form} onSubmit={(event) => void submit(event)} aria-busy={busy}>
@@ -101,6 +103,7 @@ export function SignIn({ sessionIssue }: { sessionIssue?: string } = {}) {
         onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
       <div className="tc-auth-form-actions">
         <Link to="/forgot">Forgot password?</Link>
+        {botInstall ? <Link to="/login">Leave installation link</Link> : null}
       </div>
       <Button className="tc-auth-submit" type="submit" disabled={busy || !username.trim() || !password}>
         {busy ? 'Signing in…' : 'Sign in'}

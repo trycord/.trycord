@@ -22,7 +22,7 @@ const path = require('path');
 // because a list only one side maintains drifts again.
 const APP_ROUTE_PREFIXES = new Set([
   'home', 'dms', 'settings', 'account', 'server', 'servers', 'c', 'admin',
-  'friends', 'notifications', 'discover', 'profile', 'users', 'invite',
+  'friends', 'notifications', 'discover', 'profile', 'users', 'invite', 'bot-install',
   'login', 'register', 'forgot', 'reset-password', 'verify-email', 'two-step',
   'menu', 'legal', 'channel', 'message', 'support',
   'collections', 'developer', 'extensions', 'federation', 'search', 'you',
@@ -31,7 +31,7 @@ const SHARED_PAGE_PREFIXES = new Set(['communities', 'instances', 'status', 'ter
 
 // Account entry can carry single-use credentials in its URL. These headers
 // apply to the bundled document regardless of its mount or deployment role.
-const AUTH_ENTRY_PREFIXES = new Set(['login', 'register', 'forgot', 'reset-password', 'verify-email', 'two-step']);
+const AUTH_ENTRY_PREFIXES = new Set(['login', 'register', 'forgot', 'reset-password', 'verify-email', 'two-step', 'bot-install']);
 function setAuthEntryHeaders(res) {
   return res.set({
     'Cache-Control': 'no-store',

@@ -298,6 +298,7 @@ module.exports = (engine) => [
       -- An application made before this column existed posts as its owner,
       -- and the column is filled in for it the next time it is saved.
       bot_user_id   VARCHAR(64),
+      installation_id VARCHAR(64),
       created_at    VARCHAR(64) NOT NULL,
       updated_at    VARCHAR(64) NOT NULL,
       FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE,

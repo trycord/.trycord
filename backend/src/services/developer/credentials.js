@@ -44,6 +44,11 @@ async function resolveCredential(token) {
     const result = await apiKeys.authenticate(token);
     if (result.error) return { error: result.error };
     const row = result.row;
+    // A bot installation must never authenticate as its human owner, including
+    // if a historic tool produced a personal-key generation for its row.
+    if (row.bot_application_id && await db.get(
+      'SELECT id FROM bot_applications WHERE id=? AND installation_id IS NOT NULL', [row.bot_application_id],
+    )) return { error: 'disabled' };
     return {
       principal: {
         kind: 'key',
@@ -68,15 +73,18 @@ async function resolveCredential(token) {
       [app.id, 'active']
     );
     if (!row) return { error: 'no_credential' };
+    const installation = app.installation_id ? await require('./botInstalls').activeChild(app) : null;
+    if (app.installation_id && !installation) return { error: 'disabled' };
     return {
       principal: {
         kind: 'bot',
         id: row.key_id,
         ownerUserId: app.owner_user_id,
         userId: bots.botUserIdOf(app),
-        scopes: apiKeys.readScopes(row.scopes),
+        scopes: installation ? installation.scopes : apiKeys.readScopes(row.scopes),
         rateLimit: Number(row.rate_limit_per_minute || apiKeys.DEFAULT_RATE_LIMIT),
         communityId: app.server_id,
+        installationId: app.installation_id || null,
         botApplicationId: app.id,
         generationId: row.id,
         lastUsedAt: row.last_used_at || null,

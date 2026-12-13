@@ -471,6 +471,22 @@ const MIGRATIONS = [
       await assertTablesExist(conn, ['support_tickets', 'support_ticket_entries']);
     },
   },
+  {
+    version: 15,
+    name: 'Scoped bot installations and invite links',
+    transactional: false,
+    async up(conn) {
+      const engine = conn.dialect === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
+      for (const ddl of require('./tables/botInstalls')(engine)) await conn.exec(ddl);
+      if (!(await actualColumns(conn, 'bot_applications')).includes('installation_id')) {
+        await conn.exec('ALTER TABLE bot_applications ADD COLUMN installation_id VARCHAR(64) NULL');
+      }
+    },
+    async verify(conn) {
+      await assertTablesExist(conn, ['bot_install_links', 'bot_installations']);
+      if (!(await actualColumns(conn, 'bot_applications')).includes('installation_id')) throw new Error('bot installation marker is missing');
+    },
+  },
 ];
 
 // The version this build knows about.

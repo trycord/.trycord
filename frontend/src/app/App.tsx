@@ -22,6 +22,7 @@ const Friends = lazy(() => import('../screens/Friends').then(m => ({ default: m.
 const Home = lazy(() => import('../screens/Home').then(m => ({ default: m.Home })));
 const SettingsIndex = lazy(() => import('../screens/SettingsIndex').then(m => ({ default: m.SettingsIndex })));
 const Shell = lazy(() => import('./Shell').then(m => ({ default: m.Shell })));
+const BotInstallConsent = lazy(() => import('../features/bot-installs/BotInstallConsent').then(m => ({ default: m.BotInstallConsent })));
 const SupportDesk = lazy(() => import('../features/support/SupportDesk').then(m => ({ default: m.SupportDesk })));
 const AppearanceSettings = lazy(() => import('../screens/AppearanceSettings').then(m => ({ default: m.AppearanceSettings })));
 const ConnectionSettings = lazy(() => import('../screens/ConnectionSettings').then(m => ({ default: m.ConnectionSettings })));
@@ -79,7 +80,7 @@ const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/ve
   ...FEDERATED_ROUTES,
   '/discover', '/status', '/support', '/support/tickets', '/legal/:doc', '/terms', '/privacy',
   '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/federation', '/instances',
-  '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/servers/new',
+  '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/bot-install/:code', '/servers/new',
   '/server/:id/members', '/server/:id/memory', '/server/:id/emojis', '/server/:id/onboarding', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
   '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
   '/c/:slug', '/settings/profile', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
@@ -194,6 +195,8 @@ export function App() {
   if (path === '/communities' || path === '/menu') return inside(<PlacesDirectory />);
   if (path === '/you') return inside(<You userId={state.user?.id || ''} />);
   if (path === '/users/:id') return inside(<Profile key={match?.params.id} userId={match?.params.id || ''} viewerId={state.user?.id || ''} />);
+  if (path === '/bot-install/:code') return inside(<BotInstallConsent key={JSON.stringify([state.user?.id, match?.params.code])}
+    code={match?.params.code || ''} />);
   if (path === '/invite/:code') return inside(<JoinInvite key={match?.params.code} code={match?.params.code || ''} />);
   if (path === '/servers/new') return inside(<NewCommunity />);
   if (path === '/settings/profile') return settingsScreen(<ProfileSettings />);

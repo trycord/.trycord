@@ -50,6 +50,7 @@ async function instanceInfo(req, res) {
     version: meta.version,
     apiVersion: API_VERSION,
     eventVersion: ENVELOPE_VERSION,
+    features: { botInstallLinks: true },
   });
 }
 

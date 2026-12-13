@@ -32,6 +32,18 @@ test('public auth links use the bundled app gate when a modern client is mounted
     assert.match(html, /<base href="\/app\/"/, route);
     assert.doesNotMatch(html, /test-token/, route);
   }
+  const installCode = 'X'.repeat(43);
+  for (const route of ['/bot-install/' + installCode, '/app/bot-install/' + installCode]) {
+    const reply = await fetch(instance.baseUrl + route, { redirect: 'manual' });
+    assert.equal(reply.status, 200);
+    assert.equal(reply.headers.get('location'), null);
+    assert.equal(reply.headers.get('cache-control'), 'no-store');
+    assert.equal(reply.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(reply.headers.get('x-robots-tag'), 'noindex');
+    const html = await reply.text();
+    assert.match(html, /<base href="\/app\/"/);
+    assert.ok(!html.includes(installCode));
+  }
   const ordinaryPage = await fetch(instance.baseUrl + '/app/settings/security');
   assert.equal(ordinaryPage.status, 200);
   assert.notEqual(ordinaryPage.headers.get('referrer-policy'), 'no-referrer');
