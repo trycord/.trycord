@@ -67,6 +67,10 @@ Members can edit their own community nickname and bio without changing their
 account profile or the identity people see in direct messages. Roster access
 doesn't grant access to restricted global profile details.
 
+Optional interest badges belong to the account profile and follow that
+profile's visibility. They identify interests, not community roles or
+authority.
+
 ## Free community templates
 
 Discover lists free, deliberately published layouts on the current instance.
