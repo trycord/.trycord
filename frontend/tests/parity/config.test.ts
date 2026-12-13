@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   backendUrl, chooseHealthyBackend, connectionEndpoints, DEFAULT_BACKEND_URL, loadStaticConfig, plausibleUrl, readStored,
@@ -109,6 +109,49 @@ describe('the backend address', () => {
       expect(visited).toHaveLength(1);
       expect(backendUrl()).toBe('https://backup.test');
     } finally { setApiUrl(null); resetStaticConfigForTests(); }
+  });
+
+  it('does not make the user wait for a stalled primary before using the healthy backup', async () => {
+    resetStaticConfigForTests();
+    vi.useFakeTimers();
+    try {
+      await loadStaticConfig(async () => Response.json({
+        backendUrl: 'https://primary.test', connectionSelector: true,
+        fallbackUrls: ['https://backup.test'],
+      }));
+      let primarySignal: AbortSignal | null | undefined;
+      const visited: string[] = [];
+      const boot = chooseHealthyBackend((request, init) => {
+        visited.push(String(request));
+        if (visited.length === 1) {
+          primarySignal = init?.signal;
+          return new Promise(() => {});
+        }
+        return Promise.resolve(Response.json({ ok: true, db: 'ok' }));
+      });
+      await vi.advanceTimersByTimeAsync(349);
+      expect(visited).toEqual(['https://primary.test/api/health']);
+      await vi.advanceTimersByTimeAsync(1);
+      await boot;
+      expect(visited).toEqual(['https://primary.test/api/health', 'https://backup.test/api/health']);
+      expect(backendUrl()).toBe('https://backup.test');
+      expect(primarySignal?.aborted).toBe(true);
+    } finally { vi.useRealTimers(); resetStaticConfigForTests(); }
+  });
+
+  it('bounds startup even when none of the opt-in endpoints responds', async () => {
+    resetStaticConfigForTests();
+    vi.useFakeTimers();
+    try {
+      await loadStaticConfig(async () => Response.json({
+        backendUrl: 'https://primary.test', connectionSelector: true,
+        fallbackUrls: ['https://backup.test'],
+      }));
+      const boot = chooseHealthyBackend(() => new Promise(() => {}));
+      await vi.advanceTimersByTimeAsync(2_850);
+      await boot;
+      expect(backendUrl()).toBe('https://primary.test');
+    } finally { vi.useRealTimers(); resetStaticConfigForTests(); }
   });
 
   it('keeps existing self-hosted and packaged defaults without the opt-in flag', async () => {

@@ -71,21 +71,47 @@ export function connectionEndpoints(): readonly string[] {
   return configuredEndpoints.slice();
 }
 
+const PRIMARY_HEAD_START_MS = 350;
+const HEALTH_TIMEOUT_MS = 2_500;
+
+async function healthy(origin: string, fetchImpl: typeof fetch, signal: AbortSignal): Promise<boolean> {
+  try {
+    const answer = await fetchImpl(origin + '/api/health', {
+      cache: 'no-store', credentials: 'omit', redirect: 'error', signal,
+    });
+    if (!answer.ok) return false;
+    const status = (await answer.json()) as { ok?: unknown; db?: unknown } | null;
+    return status?.ok === true && status.db === 'ok';
+  } catch {
+    return false;
+  }
+}
+
 export async function chooseHealthyBackend(fetchImpl: typeof fetch = fetch): Promise<void> {
-  if (readStored() || !configuredEndpoints.length) return;
-  for (const origin of configuredEndpoints) {
-    try {
-      const answer = await fetchImpl(origin + '/api/health', {
-        cache: 'no-store', credentials: 'omit', redirect: 'error',
-        signal: AbortSignal.timeout(2500),
-      });
-      if (!answer.ok) continue;
-      const status = (await answer.json()) as { ok?: unknown; db?: unknown } | null;
-      if (status?.ok === true && status.db === 'ok') {
-        automaticBackend = origin;
-        return;
-      }
-    } catch { /* An unreachable endpoint is not a reason to block sign-in. */ }
+  const [primary, ...backups] = configuredEndpoints;
+  if (readStored() || !primary) return;
+  const controller = new AbortController();
+  const probe = (origin: string) => healthy(origin, fetchImpl, controller.signal).then(ok => {
+    if (!ok) throw new Error('Endpoint not ready');
+    return origin;
+  });
+  const primaryProbe = probe(primary);
+  let headStart: ReturnType<typeof setTimeout> | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const earlyWinner = await Promise.race([
+      primaryProbe.catch(() => null),
+      new Promise<null>(resolve => { headStart = setTimeout(() => resolve(null), PRIMARY_HEAD_START_MS); }),
+    ]);
+    const winner = earlyWinner ?? await Promise.race([
+      Promise.any([primaryProbe, ...backups.map(probe)]).catch(() => null),
+      new Promise<null>(resolve => { deadline = setTimeout(() => resolve(null), HEALTH_TIMEOUT_MS); }),
+    ]);
+    if (winner) automaticBackend = winner;
+  } finally {
+    clearTimeout(headStart);
+    clearTimeout(deadline);
+    controller.abort();
   }
 }
 
