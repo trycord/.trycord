@@ -15,7 +15,7 @@ const seat: VoiceSeat = {
   outputs: [{ id: 's1', label: 'Headphones' }], inputDeviceId: '', outputDeviceId: '',
   canChooseOutput: true, sharing: false, sharedScreens: {},
 };
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 describe('Voice media', () => {
   it('wires each available setting to the media session', () => {
@@ -39,10 +39,14 @@ describe('Voice media', () => {
 
   it('uses the remote stream on a muted inline player and detaches it when removed', () => {
     const track = Object.assign(new EventTarget(), { readyState: 'live', muted: false });
-    const stream = { getVideoTracks: () => [track] } as unknown as MediaStream;
+    vi.stubGlobal('MediaStream', class {
+      constructor(readonly tracks: MediaStreamTrack[]) {}
+      getTracks() { return this.tracks; }
+    });
+    const stream = { getVideoTracks: () => [track], getAudioTracks: () => ['not included'] } as unknown as MediaStream;
     const view = render(<VoiceScreens seat={{ ...seat, participants: [{ userId: 'peer-id', displayName: 'Alex' }], sharedScreens: { 'peer-id': stream } }} />);
     const video = screen.getByLabelText('Screen shared by Alex') as HTMLVideoElement;
-    expect(video.srcObject).toBe(stream);
+    expect((video.srcObject as MediaStream).getTracks()).toEqual([track]);
     expect(video.muted).toBe(true);
     fireEvent(track, new Event('mute'));
     view.rerender(<VoiceScreens seat={seat} />);

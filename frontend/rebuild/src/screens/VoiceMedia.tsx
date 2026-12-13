@@ -50,7 +50,7 @@ function SharedScreen({ stream, label }: { stream: MediaStream; label: string })
     if (!node) return;
     const tracks = stream.getVideoTracks();
     const update = () => setUnavailable(!tracks.some(track => track.readyState === 'live' && !track.muted));
-    node.srcObject = stream;
+    node.srcObject = new MediaStream(tracks);
     update();
     for (const track of tracks) {
       for (const event of ['mute', 'unmute', 'ended']) track.addEventListener(event, update);
