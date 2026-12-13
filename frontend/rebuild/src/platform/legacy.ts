@@ -102,6 +102,13 @@ export interface VoiceParticipant {
   speaking?: boolean;
   connection?: string;
   muted?: boolean;
+  displayName?: string | null;
+  username?: string | null;
+}
+
+export interface VoiceDevice {
+  id: string;
+  label: string;
 }
 
 export interface VoiceSeat {
@@ -113,6 +120,13 @@ export interface VoiceSeat {
   connection: string;
   note?: string;
   participants: VoiceParticipant[];
+  inputs: VoiceDevice[];
+  outputs: VoiceDevice[];
+  inputDeviceId: string;
+  outputDeviceId: string;
+  canChooseOutput: boolean;
+  sharing: boolean;
+  sharedScreens: Record<string, MediaStream>;
 }
 
 export interface VoiceSurface {
@@ -122,6 +136,11 @@ export interface VoiceSurface {
   leave(): Promise<unknown>;
   setMuted(muted: boolean): void;
   setDeafened(deafened: boolean): void;
+  enableMic(): Promise<VoiceSeat>;
+  refreshDevices(): Promise<VoiceSeat>;
+  setInputDevice(deviceId: string): Promise<VoiceSeat>;
+  setOutputDevice(deviceId: string): Promise<VoiceSeat>;
+  stopScreenShare(): Promise<VoiceSeat>;
   setLocalUserId(id: string): void;
   capabilities(force?: boolean): Promise<{ enabled?: boolean }>;
 }

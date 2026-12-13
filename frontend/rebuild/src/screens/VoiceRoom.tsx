@@ -11,6 +11,7 @@ import { useEffect, useReducer, useState } from 'react';
 import { Api, type VoiceParticipant } from '../platform/api';
 import { voiceSession, voiceStates, type VoiceSeat } from '../platform/legacy';
 import { Button, Card, Notice } from '../ui/primitives';
+import { VoiceDevices, VoiceScreens } from './VoiceMedia';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
@@ -38,20 +39,23 @@ export function VoiceRoom({ serverId, channelId, channelName, meId }: {
   const [people, setPeople] = useState<VoiceParticipant[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mediaPending, setMediaPending] = useState(false);
+  const [roomError, setRoomError] = useState<string | null>(null);
 
   const inRoom = seat.joined && String(seat.channel?.id || '') === String(channelId);
+  const inAnotherRoom = seat.joined && !inRoom;
 
   useEffect(() => {
     let live = true;
     const load = () => {
       Api.voiceParticipants(channelId)
-        .then((rows) => { if (live) setPeople(Array.isArray(rows) ? rows : []); })
-        .catch((e: unknown) => { if (live) setError(message(e)); });
+        .then((rows) => { if (live) { setPeople(Array.isArray(rows) ? rows : []); setRoomError(null); } })
+        .catch((e: unknown) => { if (live) setRoomError(message(e)); });
     };
     load();
     const timer = setInterval(load, 5000);
     return () => { live = false; clearInterval(timer); };
-  }, [channelId]);
+  }, [channelId, inRoom]);
 
   async function join(): Promise<void> {
     setBusy(true);
@@ -68,7 +72,15 @@ export function VoiceRoom({ serverId, channelId, channelName, meId }: {
 
   async function leave(): Promise<void> {
     setBusy(true);
+    setError(null);
     try { await voiceSession.leave(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
+  }
+
+  async function runMedia(work: () => Promise<unknown>) {
+    if (busy || mediaPending) return;
+    setMediaPending(true);
+    setError(null);
+    try { await work(); } catch (e) { setError(message(e)); } finally { setMediaPending(false); }
   }
 
   const connectionWord = voiceStates[seat.connection] || seat.connection;
@@ -76,8 +88,8 @@ export function VoiceRoom({ serverId, channelId, channelName, meId }: {
   return (
     <div className="tb-stack">
       <Card title="In this room">
-        {error ? <Notice tone="bad">{error}</Notice> : null}
-        {people === null ? (
+        {roomError ? <Notice tone="bad">{roomError}</Notice> : null}
+        {people === null && roomError ? null : people === null ? (
           <p className="tb-muted" role="status">Reading the room…</p>
         ) : people.length === 0 ? (
           <p className="tb-muted">Nobody is in here right now. Join and they will see you.</p>
@@ -91,7 +103,8 @@ export function VoiceRoom({ serverId, channelId, channelName, meId }: {
                 <span className="tb-member-main">
                   <span className="tb-member-name">{personName(person)}</span>
                   <span className="tb-member-sub">
-                    {person.muted ? 'Muted' : 'Can speak'}{person.deafened ? ' · not hearing' : ''}
+                    {(inRoom && seat.participants.find(peer => String(peer.userId) === String(person.userId || person.id))?.speaking)
+                      ? 'Speaking' : person.muted ? 'Muted' : 'In room'}{person.deafened ? ' · not hearing' : ''}
                   </span>
                 </span>
               </li>
@@ -101,24 +114,28 @@ export function VoiceRoom({ serverId, channelId, channelName, meId }: {
       </Card>
 
       <Card title="Your seat">
+        {error ? <Notice tone="bad">{error}</Notice> : null}
         <p className="tb-muted" role="status">
-          {inRoom ? connectionWord : 'Not in the room'}
-          {seat.listenOnly ? ' · listening only' : ''}
+          {inRoom ? connectionWord : inAnotherRoom ? 'Connected to ' + (seat.channel?.name || 'another room') : 'Not in the room'}
+          {inRoom && seat.listenOnly ? ' · listening only' : ''}
         </p>
         {seat.note ? <Notice tone="info">{seat.note}</Notice> : null}
         <div className="tb-inline">
           {inRoom ? (
             <>
-              <Button tone="quiet" onClick={() => voiceSession.setMuted(!seat.muted)}>
+              <Button tone="quiet" disabled={busy || seat.listenOnly} aria-pressed={seat.muted} onClick={() => voiceSession.setMuted(!seat.muted)}>
                 {seat.muted ? 'Unmute' : 'Mute'}
               </Button>
-              <Button tone="quiet" onClick={() => voiceSession.setDeafened(!seat.deafened)}>
+              <Button tone="quiet" disabled={busy} aria-pressed={seat.deafened} onClick={() => voiceSession.setDeafened(!seat.deafened)}>
                 {seat.deafened ? 'Hear again' : 'Deafen'}
               </Button>
+              {seat.sharing ? <Button tone="quiet" disabled={mediaPending} onClick={() => void runMedia(() => voiceSession.stopScreenShare())}>Stop sharing</Button> : null}
               <Button tone="danger" disabled={busy} onClick={() => void leave()}>
                 {busy ? 'Leaving…' : 'Leave'}
               </Button>
             </>
+          ) : inAnotherRoom ? (
+            <Button tone="quiet" disabled={busy} onClick={() => void leave()}>Disconnect from other room</Button>
           ) : (
             <Button disabled={busy} onClick={() => void join()}>
               {busy ? 'Joining…' : 'Join the room'}
@@ -126,6 +143,10 @@ export function VoiceRoom({ serverId, channelId, channelName, meId }: {
           )}
         </div>
       </Card>
+      {inRoom ? <>
+        <VoiceDevices seat={seat} run={work => void runMedia(work)} pending={busy || mediaPending} />
+        <VoiceScreens seat={seat} />
+      </> : null}
     </div>
   );
 }
