@@ -1,3 +1,4 @@
+import {AdvancedSettings} from '../settings/SettingsPresentation';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
 
@@ -5,11 +6,7 @@ import {endpoints} from '../api';
 import {describeError} from '../api/errors';
 import {NotificationPrefs} from '../api/types';
 import {AppText, ErrorNotice, Screen, Section, SwitchRow} from '../components';
-import {
-  createNotifeeTransport,
-  registerDevice,
-  registrationFor,
-} from '../notifications';
+import {createNotifeeTransport, registerDevice, registrationFor} from '../notifications';
 import {useSession} from '../session/SessionProvider';
 import {useTheme} from '../theme';
 
@@ -175,27 +172,29 @@ export function NotificationSettingsScreen(): React.JSX.Element {
           ) : null}
         </Section>
 
-        <Section
-          title="This device"
-          subtitle="A push notification carries no message text. It says where to go, and the app fetches the rest once it is open.">
-          <SwitchRow
-            title="Push notifications on this device"
-            subtitle={
-              pushOn
-                ? 'This device is registered with the instance'
-                : 'Turn on to be told about messages while the app is closed'
-            }
-            value={pushOn}
-            disabled={pushBusy}
-            onValueChange={value => {
-              if (value) {
-                void enablePush();
-                return;
+        <AdvancedSettings title="Push notifications on this device">
+          <Section
+            title="This device"
+            subtitle="A push notification carries no message text. It says where to go, and the app fetches the rest once it is open.">
+            <SwitchRow
+              title="Push notifications on this device"
+              subtitle={
+                pushOn
+                  ? 'This device is registered with the instance'
+                  : 'Turn on to be told about messages while the app is closed'
               }
-              setPushOn(false);
-            }}
-          />
-        </Section>
+              value={pushOn}
+              disabled={pushBusy}
+              onValueChange={value => {
+                if (value) {
+                  void enablePush();
+                  return;
+                }
+                setPushOn(false);
+              }}
+            />
+          </Section>
+        </AdvancedSettings>
       </ScrollView>
     </Screen>
   );

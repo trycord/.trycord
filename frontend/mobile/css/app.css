@@ -752,3 +752,21 @@ svg { flex: none; }
 .m-screen:has(> .m-dm-full-chat) { padding-block-end: 0; }
 .m-dm-inbox-item .m-row__name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .m-chrome:has(.m-dm-full-chat) .m-bar :is(.m-bar__list, [aria-label="Trycord home"], [aria-label="Alerts"]) { display: none; }
+
+.m-settings-presentation, .m-settings-search { display: grid; gap: .45rem; min-width: 0; }
+.m-settings-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
+  padding: 4px; background: var(--m-deep); border: 1px solid var(--m-line); border-radius: var(--tc-radius-lg); }
+.m-settings-mode-button {
+  min-height: 44px; min-width: 0; padding: 6px; border: 1px solid transparent;
+  border-radius: var(--tc-radius-md); color: var(--m-ink-2); background: transparent;
+  font: inherit; font-weight: 650; cursor: pointer;
+}
+.m-settings-mode-button[aria-pressed="true"] { color: var(--m-ink); background: var(--m-brand-soft); border-color: var(--m-brand-line); }
+.m-settings-mode-note { color: var(--m-ink-2); font-size: var(--m-sm); margin: 0; }
+.m-settings-mode-note:empty { margin: 0; }
+.m-settings-search > label { color: var(--m-ink); font-size: var(--m-sm); font-weight: 650; }
+.m-settings-search .m-input { font-size: max(16px, var(--m-md)); }
+.m-settings-search .m-go { justify-self: start; }
+.m-settings-mode-button:focus-visible, .m-settings-search .m-input:focus-visible {
+  outline: 2px solid var(--tc-focus, var(--m-brand)); outline-offset: 2px;
+}

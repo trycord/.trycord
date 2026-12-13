@@ -8,6 +8,8 @@ import {RootParamList} from '../navigation/types';
 import {useSession} from '../session/SessionProvider';
 import {useTheme} from '../theme';
 import {fullTimestamp} from '../util/format';
+import {AdvancedSettings, SettingsModeControl} from '../settings/SettingsPresentation';
+import {useSettingsPresentation} from '../settings/presentation';
 
 /**
  * The settings.
@@ -21,6 +23,7 @@ export function SettingsScreen(): React.JSX.Element {
   const navigation = useNavigation<NativeStackNavigationProp<RootParamList>>();
   const {user, instance, signOut, realtimeStatus} = useSession();
   const [busy, setBusy] = useState(false);
+  const mode = useSettingsPresentation();
 
   async function leave(): Promise<void> {
     setBusy(true);
@@ -39,11 +42,13 @@ export function SettingsScreen(): React.JSX.Element {
           {padding: theme.spacing[4], gap: theme.spacing[5]},
         ]}>
         <View style={styles.head}>
-          <AppText variant="title">{user?.displayName || user?.username || 'Signed in'}</AppText>
+          <AppText variant="title">
+            {user?.displayName || user?.username || 'Signed in'}
+          </AppText>
           <AppText variant="meta" tone="muted">
             {user?.username ? `@${user.username}` : ''}
           </AppText>
-          {user?.email ? (
+          {mode === 'advanced' && user?.email ? (
             <AppText variant="meta" tone="faint">
               {user.email}
               {user.emailVerified ? ' · verified' : ' · not verified'}
@@ -51,9 +56,10 @@ export function SettingsScreen(): React.JSX.Element {
           ) : null}
         </View>
 
+        <SettingsModeControl />
         <Section title="Account">
           <ListRow
-            title="Account"
+            title={mode === 'basic' ? 'Profile and email' : 'Account'}
             icon="user"
             onPress={() => navigation.navigate('AccountSettings')}
             accessibilityHint="Your name, status and biography"
@@ -78,24 +84,26 @@ export function SettingsScreen(): React.JSX.Element {
           />
         </Section>
 
-        <Section title="Instance">
-          <ListRow title={instance?.name || instance?.url || 'Instance'} icon="globe" />
-          <ListRow
-            title={instance?.url || ''}
-            subtitle="The instance this session belongs to"
-            icon="link"
-          />
-          <ListRow
-            title={realtimeStatus === 'online' ? 'Live connection' : 'Reconnecting'}
-            icon={realtimeStatus === 'online' ? 'activity' : 'wifi-off'}
-          />
-        </Section>
+        <AdvancedSettings title="Connection and account details">
+          <Section title="Instance">
+            <ListRow title={instance?.name || instance?.url || 'Instance'} icon="globe" />
+            <ListRow
+              title={instance?.url || ''}
+              subtitle="The instance this session belongs to"
+              icon="link"
+            />
+            <ListRow
+              title={realtimeStatus === 'online' ? 'Live connection' : 'Reconnecting'}
+              icon={realtimeStatus === 'online' ? 'activity' : 'wifi-off'}
+            />
+          </Section>
 
-        {user?.createdAt ? (
-          <AppText variant="meta" tone="faint">
-            Account created {fullTimestamp(user.createdAt)}
-          </AppText>
-        ) : null}
+          {user?.createdAt ? (
+            <AppText variant="meta" tone="faint">
+              Account created {fullTimestamp(user.createdAt)}
+            </AppText>
+          ) : null}
+        </AdvancedSettings>
 
         <Button
           label="Sign out"

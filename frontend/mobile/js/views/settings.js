@@ -14,6 +14,7 @@ import { navigate, path } from '../../../packages/nav.js';
 import { nameOf, refreshMutes, State, applyToken, signOut } from '../../../packages/store.js';
 import { request } from '../../../packages/api.js';
 import { readPrefs, resetPrefs, rememberGlass } from '../prefs.js';
+import { changeSettingsPresentation, readSettingsPresentation, watchSettingsPresentation } from './settings-presentation.js';
 
 // -- the index ----------------------------------------------------------------
 
@@ -35,22 +36,87 @@ const GROUPS = [
 ];
 const DETAILS = new Map(GROUPS.flatMap(([, entries]) => entries.map(([id, ...detail]) => [id, detail])));
 
-async function index(host) {
+const BASIC_SECTIONS = new Set([
+  'settings.security', 'settings.privacy', 'settings.notifications', 'settings.appearance', 'settings.backend',
+]);
+const KEYWORDS = {
+  'settings.security': 'password passkey email sign in session authentication authenticator mfa 2fa',
+  'settings.privacy': 'block reports appeals delete export data contact presence',
+  'settings.encryption': 'e2ee end to end key device verification restore recovery',
+  'settings.notifications': 'alerts sound mentions mute do not disturb',
+  'settings.appearance': 'color colour glass dark light contrast reduced motion',
+  'settings.language': 'locale translate translation',
+  'settings.backend': 'instance server address hosting self hosted connection',
+  'settings.updates': 'version build upgrade release download',
+};
+const PROFILE = ['profile', 'Your profile', 'users', 'Name, avatar and profile details'];
+const ALL_GROUPS = [[null, [PROFILE]], ...GROUPS];
+
+function settingsHome() {
   const me = State.user || {};
-  host.appendChild(cardOf('Your profile', [row({
-    lead: el('span', { class: 'm-settings__glyph' }, icon('users', { size: 17 })),
-    title: nameOf(me) || me.username || 'You',
-    sub: me.username ? '@' + me.username : '',
-    chevron: true,
-    onClick: () => navigate(path(me.id ? '/users/' + me.id : '/you')),
-  })]));
-  for (const [label, entries] of GROUPS) {
-    host.appendChild(cardOf(label, entries.map(([pageId, title, iconName, sub]) => row({
-      lead: el('span', { class: 'm-settings__glyph' }, icon(iconName, { size: 17 })),
-      title, sub, chevron: true,
-      onClick: () => navigate(path('/' + ROUTES[pageId])),
-    }))));
+  const host = el('div', { class: 'm-settings-directory m-stack' });
+  const result = el('div', { class: 'm-stack', 'aria-label': 'Settings directory' });
+  const modeNote = el('p', { class: 'm-settings-mode-note' });
+  const search = el('input', { id: 'm-settings-filter', class: 'm-input',
+    type: 'search', maxlength: 100, placeholder: 'Search password, notifications, language…' });
+  search.value = '';
+  const status = el('p', { class: 'm-settings-mode-note', role: 'status' });
+  const reset = el('button', { type: 'button', class: 'm-go m-go--quiet', hidden: true, onClick: () => {
+    search.value = ''; paint(); search.focus();
+  } }, 'Clear search');
+  const modeButtons = ['basic', 'advanced'].map(value => el('button', {
+    class: 'm-settings-mode-button', type: 'button', 'aria-pressed': 'false',
+    onClick: () => changeSettingsPresentation(value),
+  }, value === 'basic' ? 'Basic' : 'Advanced'));
+  host.append(
+    el('div', { class: 'm-settings-presentation' },
+      el('div', { class: 'm-settings-mode', role: 'group', 'aria-label': 'Settings view' }, modeButtons),
+      modeNote),
+    el('div', { class: 'm-settings-search' },
+      el('label', { for: 'm-settings-filter' }, 'Find a setting'), search, status, reset),
+    result,
+  );
+
+  function paint() {
+    const mode = readSettingsPresentation();
+    const words = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    modeButtons[0].setAttribute('aria-pressed', mode === 'basic' ? 'true' : 'false');
+    modeButtons[1].setAttribute('aria-pressed', mode === 'advanced' ? 'true' : 'false');
+    modeNote.textContent = mode === 'basic' ? 'Everyday settings. Switch to Advanced to see all sections.'
+      : 'All settings for your account, app and instance.';
+    result.replaceChildren();
+    let count = 0;
+    for (const [label, entries] of ALL_GROUPS) {
+      const shown = entries.filter(([id, title, , description]) => {
+        if (!words.length) return mode === 'advanced' || id === 'profile' || BASIC_SECTIONS.has(id);
+        const index = [title, description, label, KEYWORDS[id]].join(' ').toLowerCase();
+        return words.every(word => index.includes(word));
+      });
+      if (!shown.length) continue;
+      count += shown.length;
+      result.appendChild(cardOf(label || 'Your profile', shown.map(([pageId, title, iconName, sub]) => row({
+        lead: el('span', { class: 'm-settings__glyph' }, icon(iconName, { size: 17 })),
+        title: pageId === 'profile' ? nameOf(me) || me.username || 'You' : title,
+        sub: pageId === 'profile' ? (me.username ? '@' + me.username : '') : sub,
+        chevron: true,
+        onClick: () => navigate(path(pageId === 'profile'
+          ? (me.id ? '/users/' + encodeURIComponent(me.id) : '/you')
+          : '/' + ROUTES[pageId])),
+      }))));
+    }
+    status.textContent = !words.length ? '' : count === 0 ? 'No matching settings.'
+      : count === 1 ? '1 matching section.' : count + ' matching sections.';
+    reset.hidden = !words.length || count > 0;
   }
+  search.addEventListener('input', paint);
+  // Paint again on mount in case another same-origin tab changed the preference.
+  paint();
+  let stop = () => {};
+  return {
+    node: host,
+    onMount() { stop(); stop = watchSettingsPresentation(paint); paint(); },
+    cleanup() { stop(); },
+  };
 }
 
 const ROUTES = {
@@ -746,7 +812,6 @@ async function updates(host) {
 }
 
 const SECTIONS = {
-  'settings': index,
   'settings.security': security,
   'settings.privacy': privacy,
   'settings.notifications': notifications,
@@ -758,8 +823,8 @@ const SECTIONS = {
 };
 
 export function renderSettings(ctx) {
-  const screen = consoleScreen(ctx.page.id, SECTIONS, ctx);
   const home = ctx.page.id === 'settings';
+  const screen = home ? settingsHome() : consoleScreen(ctx.page.id, SECTIONS, ctx);
   const [title, glyph, summary] = DETAILS.get(ctx.page.id)
     || ['Settings', 'settings', 'Manage your account, preferences and this installation.'];
   const header = el('header', { class: 'm-settings__intro' },

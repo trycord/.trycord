@@ -1,3 +1,4 @@
+import {AdvancedSettings} from '../settings/SettingsPresentation';
 import React, {useCallback, useEffect, useState} from 'react';
 import {KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View} from 'react-native';
 
@@ -116,36 +117,38 @@ export function SecuritySettingsScreen(): React.JSX.Element {
             </AppText>
           ) : null}
 
-          <Section title="Password">
-            <View style={[styles.form, {padding: theme.spacing[4], gap: theme.spacing[3]}]}>
-              <TextField
-                label="Current password"
-                value={currentPassword}
-                onChangeText={setCurrentPassword}
-                secureTextEntry
-                autoCapitalize="none"
-                autoComplete="current-password"
-                testID="security-current-password"
-              />
-              <TextField
-                label="New password"
-                value={newPassword}
-                onChangeText={setNewPassword}
-                secureTextEntry
-                autoCapitalize="none"
-                autoComplete="new-password"
-                textContentType="newPassword"
-                testID="security-new-password"
-              />
-              <Button
-                label="Change password"
-                onPress={() => void changePassword()}
-                busy={saving}
-                testID="security-change-password"
-              />
-            </View>
-          </Section>
-
+          <AdvancedSettings title="Password options">
+            <Section title="Password">
+              <View
+                style={[styles.form, {padding: theme.spacing[4], gap: theme.spacing[3]}]}>
+                <TextField
+                  label="Current password"
+                  value={currentPassword}
+                  onChangeText={setCurrentPassword}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoComplete="current-password"
+                  testID="security-current-password"
+                />
+                <TextField
+                  label="New password"
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoComplete="new-password"
+                  textContentType="newPassword"
+                  testID="security-new-password"
+                />
+                <Button
+                  label="Change password"
+                  onPress={() => void changePassword()}
+                  busy={saving}
+                  testID="security-change-password"
+                />
+              </View>
+            </Section>
+          </AdvancedSettings>
           <Section title="Two-step sign-in">
             <ListRow
               title={
@@ -160,37 +163,39 @@ export function SecuritySettingsScreen(): React.JSX.Element {
             />
           </Section>
 
-          <Section title="Signed-in devices">
-            {sessions.length ? (
-              sessions.map(session => (
-                <ListRow
-                  key={session.jti}
-                  title={session.userAgent || 'A device'}
-                  subtitle={
-                    session.lastUsedAt
-                      ? `Last used ${fullTimestamp(session.lastUsedAt)}`
-                      : undefined
-                  }
-                  icon="monitor"
-                />
-              ))
-            ) : (
+          <AdvancedSettings title="Manage signed-in devices">
+            <Section title="Signed-in devices">
+              {sessions.length ? (
+                sessions.map(session => (
+                  <ListRow
+                    key={session.jti}
+                    title={session.userAgent || 'A device'}
+                    subtitle={
+                      session.lastUsedAt
+                        ? `Last used ${fullTimestamp(session.lastUsedAt)}`
+                        : undefined
+                    }
+                    icon="monitor"
+                  />
+                ))
+              ) : (
+                <View style={[styles.row, {padding: theme.spacing[4]}]}>
+                  <AppText variant="meta" tone="faint">
+                    No other devices are signed in.
+                  </AppText>
+                </View>
+              )}
               <View style={[styles.row, {padding: theme.spacing[4]}]}>
-                <AppText variant="meta" tone="faint">
-                  No other devices are signed in.
-                </AppText>
+                <Button
+                  label="Sign out other devices"
+                  variant="secondary"
+                  onPress={() => void signOutOthers()}
+                  busy={busy}
+                  testID="security-revoke-others"
+                />
               </View>
-            )}
-            <View style={[styles.row, {padding: theme.spacing[4]}]}>
-              <Button
-                label="Sign out other devices"
-                variant="secondary"
-                onPress={() => void signOutOthers()}
-                busy={busy}
-                testID="security-revoke-others"
-              />
-            </View>
-          </Section>
+            </Section>
+          </AdvancedSettings>
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

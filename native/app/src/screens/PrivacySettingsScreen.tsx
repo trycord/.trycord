@@ -1,3 +1,4 @@
+import {AdvancedSettings} from '../settings/SettingsPresentation';
 import React, {useCallback, useEffect, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
 
@@ -14,11 +15,12 @@ const DM_CHOICES: {value: PrivacySettings['allowDmsFrom']; label: string}[] = [
   {value: 'nobody', label: 'Nobody'},
 ];
 
-const REQUEST_CHOICES: {value: PrivacySettings['allowFriendRequests']; label: string}[] = [
-  {value: 'anyone', label: 'Anyone'},
-  {value: 'friends', label: 'Friends'},
-  {value: 'nobody', label: 'Nobody'},
-];
+const REQUEST_CHOICES: {value: PrivacySettings['allowFriendRequests']; label: string}[] =
+  [
+    {value: 'anyone', label: 'Anyone'},
+    {value: 'friends', label: 'Friends'},
+    {value: 'nobody', label: 'Nobody'},
+  ];
 
 /**
  * Privacy.
@@ -122,23 +124,25 @@ export function PrivacySettingsScreen(): React.JSX.Element {
           ))}
         </Section>
 
-        <Section title="What others see">
-          <SwitchRow
-            title="Show when you are online"
-            value={settings.showOnline}
-            onValueChange={value => void update({showOnline: value})}
-          />
-          <SwitchRow
-            title="Show that you have read a message"
-            value={settings.showReadReceipts}
-            onValueChange={value => void update({showReadReceipts: value})}
-          />
-          <SwitchRow
-            title="Let people find you in search"
-            value={settings.allowSearch}
-            onValueChange={value => void update({allowSearch: value})}
-          />
-        </Section>
+        <AdvancedSettings title="Profile and presence visibility">
+          <Section title="What others see">
+            <SwitchRow
+              title="Show when you are online"
+              value={settings.showOnline}
+              onValueChange={value => void update({showOnline: value})}
+            />
+            <SwitchRow
+              title="Show that you have read a message"
+              value={settings.showReadReceipts}
+              onValueChange={value => void update({showReadReceipts: value})}
+            />
+            <SwitchRow
+              title="Let people find you in search"
+              value={settings.allowSearch}
+              onValueChange={value => void update({allowSearch: value})}
+            />
+          </Section>
+        </AdvancedSettings>
       </ScrollView>
     </Screen>
   );
