@@ -1,3 +1,4 @@
+import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 import { useCallback, useEffect, useState } from 'react';
 import { builtinPalette, checkPersonalPackage, PALETTE_KEYS, readPersonalPalette, savePersonalPalette,
   type PersonalPalette } from '../platform/personalPalette';
@@ -55,14 +56,10 @@ export function ThemePackages() {
     downloadPackage({ schemaVersion: 1, ...result.palette }, 'trycord-theme.json');
   }
 
-  return <main className="tb-page">
-    <header className="tb-page-head"><div>
-      <p className="tb-kicker">Appearance</p><h1 className="tb-title">Theme tools</h1>
-      <p className="tb-lede">Build a palette, preview an old theme package, or share a copy. Nothing is sent to your instance.</p>
-    </div></header>
+  return <SettingsPage title="Theme tools" summary="Build, preview or share a palette. Your personal palette stays in this browser.">
     {problems.length ? <Notice tone="bad"><ul>{problems.map(problem => <li key={problem}>{problem}</li>)}</ul></Notice> : null}
     {status ? <p className="tb-muted" role="status">{status}</p> : null}
-    <Card title="Personal palette">
+    <SettingsPanel id="palette" title="Personal palette">
       <div className="tb-stack">
         <p className="tb-muted">{active ? 'Active: ' + active.name + '. Turn it off to follow your colour mode and accent settings.'
           : 'Using the built-in colours. Solid and Frosted Glass still work with a personal palette.'}</p>
@@ -85,8 +82,8 @@ export function ThemePackages() {
           {active ? <Button tone="quiet" onClick={() => apply(null)}>Restore built-in colours</Button> : null}
         </div>
       </div>
-    </Card>
-    <Card title="Import theme package">
+    </SettingsPanel>
+    <SettingsPanel id="import" title="Import theme package">
       <div className="tb-stack">
         <label className="ui-field">Theme package JSON
           <textarea className="ui-input" rows={6} value={input} spellCheck={false} maxLength={32_768}
@@ -103,9 +100,9 @@ export function ThemePackages() {
         </label>
         <Button tone="quiet" disabled={!input.trim()} onClick={() => previewPackage(input)}>Preview package</Button>
       </div>
-    </Card>
+    </SettingsPanel>
     <InstanceThemePackages candidate={result.palette} />
-  </main>;
+  </SettingsPage>;
 }
 
 function InstanceThemePackages({ candidate }: { candidate?: PersonalPalette }) {

@@ -1,8 +1,9 @@
+import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Api } from '../platform/api';
 import { clearLocalSession, signOut } from '../platform/session';
 import { navigate } from '../platform/router';
-import { Button, Card, Notice, TextField } from '../ui/primitives';
+import { Button, Notice, TextField } from '../ui/primitives';
 import { downloadLocalFile } from '../platform/localDownload';
 
 type Mode = 'enroll' | 'disable' | 'replace';
@@ -82,7 +83,7 @@ export function TwoStepSettings({ required = false }: { required?: boolean }) {
   }
 
   return (
-    <Card title="Two-step sign-in">
+    <SettingsPanel id="two-step" title="Two-step sign-in">
       {codes ? <div className="tb-form">
         <Notice tone="good">{reauth ? 'Two-step sign-in is on.' : 'The old recovery codes were replaced.'}</Notice>
         <p>Save these one-time codes somewhere safe. They cannot be shown again.</p>
@@ -138,14 +139,12 @@ export function TwoStepSettings({ required = false }: { required?: boolean }) {
         </div> : null}
         {required && !codes ? <Button tone="quiet" onClick={() => void finishSession()} disabled={busy}>Back to sign-in</Button> : null}
       </>}
-    </Card>
+    </SettingsPanel>
   );
 }
 
 export function RequiredTwoStepSettings() {
-  return <main className="tb-page">
-    <header className="tb-page-head"><div><p className="tb-kicker">Instance security</p>
-      <h1 className="tb-title">Secure your Trycord account</h1></div></header>
+  return <SettingsPage title="Secure your Trycord account" summary="This instance requires two-step sign-in. Connect an authenticator app to continue.">
     <TwoStepSettings required />
-  </main>;
+  </SettingsPage>;
 }

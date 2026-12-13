@@ -1,9 +1,10 @@
+import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 // Self-hosted updates are installed by the instance operator.
 
 import { useEffect, useState } from 'react';
 
 import { Api, type InstanceSummary } from '../platform/api';
-import { Card, Notice } from '../ui/primitives';
+import { Notice } from '../ui/primitives';
 
 export function UpdatesSettings() {
   const [instance, setInstance] = useState<InstanceSummary | null>(null);
@@ -20,18 +21,11 @@ export function UpdatesSettings() {
   }, []);
 
   return (
-    <main className="tb-page">
-      <header className="tb-page-head">
-        <div>
-          <p className="tb-kicker">Preferences</p>
-          <h1 className="tb-title">This build</h1>
-          <p className="tb-lede">What is running, and how fresh it is.</p>
-        </div>
-      </header>
+    <SettingsPage title="Updates" summary="See what version this instance is running and how updates are installed.">
 
       {error ? <Notice tone="bad">{error}</Notice> : null}
 
-      <Card title="The build">
+      <SettingsPanel id="build" title="Instance build">
         {instance === null && !error ? (
           <p className="tb-muted" role="status">Reading the build…</p>
         ) : (
@@ -54,7 +48,7 @@ export function UpdatesSettings() {
           instance, not by an app store. This page says what is running, so a
           question to the operators can name it.
         </p>
-      </Card>
-    </main>
+      </SettingsPanel>
+    </SettingsPage>
   );
 }

@@ -1,7 +1,8 @@
+import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 import { useEffect, useState } from 'react';
 
 import { Api, type LocalisationLocale } from '../platform/api';
-import { Button, Card, Notice } from '../ui/primitives';
+import { Button, Notice } from '../ui/primitives';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
@@ -43,19 +44,12 @@ export function LanguageSettings() {
   }
 
   return (
-    <main className="tb-page">
-      <header className="tb-page-head">
-        <div>
-          <p className="tb-kicker">Preferences</p>
-          <h1 className="tb-title">Language</h1>
-          <p className="tb-lede">The words and formats this instance gives you.</p>
-        </div>
-      </header>
+    <SettingsPage title="Language" summary="Choose your language preference from the languages your instance offers.">
 
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {note ? <Notice tone="good">{note}</Notice> : null}
 
-      <Card title="Available languages">
+      <SettingsPanel id="languages" title="Available languages">
         {locales === null ? (
           <p className="tb-muted" role="status">Reading the languages…</p>
         ) : locales.length === 0 ? (
@@ -87,7 +81,7 @@ export function LanguageSettings() {
             })}
           </ul>
         )}
-      </Card>
-    </main>
+      </SettingsPanel>
+    </SettingsPage>
   );
 }

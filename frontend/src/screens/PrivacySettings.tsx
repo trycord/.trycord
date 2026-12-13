@@ -1,3 +1,4 @@
+import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 // Cards load independently so an error in one section does not hide the rest.
 
 import { useEffect, useState } from 'react';
@@ -7,7 +8,7 @@ import {
   type MemberAppeal, type PrivacyScope, type PrivacySettings, type ReportRow,
 } from '../platform/api';
 import { AccountDataSettings } from './AccountDataSettings';
-import { Button, Card, Notice, Switch, TextField } from '../ui/primitives';
+import { Button, Notice, Switch, TextField } from '../ui/primitives';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
@@ -76,7 +77,7 @@ function ReachCard() {
   }
 
   return (
-    <Card title="Who may reach you">
+    <SettingsPanel id="visibility" title="Visibility and contact">
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {saved ? <Notice tone="good">{saved}</Notice> : null}
       {settings === null ? (
@@ -114,7 +115,7 @@ function ReachCard() {
           </div>
         </div>
       )}
-    </Card>
+    </SettingsPanel>
   );
 }
 
@@ -148,7 +149,7 @@ function BlocksCard() {
   }
 
   return (
-    <Card title="Blocked">
+    <SettingsPanel id="blocked" title="Blocked accounts">
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {rows === null ? (
         <p className="tb-muted" role="status">Reading the list…</p>
@@ -169,7 +170,7 @@ function BlocksCard() {
           ))}
         </ul>
       )}
-    </Card>
+    </SettingsPanel>
   );
 }
 
@@ -188,7 +189,7 @@ function ReportsCard() {
   }, []);
 
   return (
-    <Card title="Your reports">
+    <SettingsPanel id="reports" title="Your reports">
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {rows === null ? (
         <p className="tb-muted" role="status">Reading your reports…</p>
@@ -208,7 +209,7 @@ function ReportsCard() {
           ))}
         </ul>
       )}
-    </Card>
+    </SettingsPanel>
   );
 }
 
@@ -272,7 +273,7 @@ function AppealsCard() {
   });
 
   return (
-    <Card title="Appeals">
+    <SettingsPanel id="appeals" title="Appeals">
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {eligible === null ? (
         <p className="tb-muted" role="status">Reading your appeals…</p>
@@ -349,7 +350,7 @@ function AppealsCard() {
           )}
         </div>
       )}
-    </Card>
+    </SettingsPanel>
   );
 }
 
@@ -357,19 +358,12 @@ function AppealsCard() {
 
 export function PrivacySettings() {
   return (
-    <main className="tb-page">
-      <header className="tb-page-head">
-        <div>
-          <p className="tb-kicker">Safety</p>
-          <h1 className="tb-title">Privacy</h1>
-          <p className="tb-lede">Who can reach you, and who can see you.</p>
-        </div>
-      </header>
+    <SettingsPage title="Privacy" summary="Manage who can see or reach you, and control your account data." links={[{ id: 'visibility', name: 'Visibility' }, { id: 'blocked', name: 'Blocked accounts' }, { id: 'reports', name: 'Reports' }, { id: 'appeals', name: 'Appeals' }, { id: 'data', name: 'Account data' }]}>
       <ReachCard />
       <BlocksCard />
       <ReportsCard />
       <AppealsCard />
       <AccountDataSettings />
-    </main>
+    </SettingsPage>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../../ui/Icon';
 import { Link } from '../../ui/Link';
 import { PagesApi, communityRoute } from '../../platform/pagesApi';
@@ -24,6 +24,9 @@ const groups = [
     { key: 'categories', name: 'Categories', icon: 'folder' },
     { key: 'invites', name: 'Invites', icon: 'link', grants: ['MANAGE_INVITES'] },
   ] },
+  { title: 'Resources', pages: [
+    { key: 'memory', name: 'Community memory', icon: 'bookmark' },
+  ] },
   { title: 'Safety', pages: [
     { key: 'blocked-terms', name: 'Blocked terms', icon: 'shield', grants: ['MANAGE_SERVER'] },
   ] },
@@ -40,25 +43,34 @@ export function CommunitySettingsLayout({ serverId, selected, children }: {
   const placeState = useStore(places);
   const known = placeState.servers.find(item => item.id === (section.data?.id || serverId));
   const home = communityRoute(serverId);
-  const title = groups.flatMap(({ pages }) => [...pages]).find(page => page.key === selected)?.name
-    || (selected === 'memory' ? 'Community memory' : 'Community settings');
+  const title = groups.flatMap(({ pages }) => [...pages]).find(page => page.key === selected)?.name || 'Community settings';
+  const editor = useRef<HTMLElement>(null);
+  const previous = useRef(selected);
+  useEffect(() => {
+    if (previous.current === selected) return;
+    previous.current = selected;
+    editor.current?.focus();
+  }, [selected]);
   const navigation = (close?: () => void) => <nav aria-label="Community settings sections" className="tc-settings-navigation">
     {groups.map(group => {
       const pages = group.pages.filter(page => !('grants' in page) || page.grants.some(grant => hasGrant(section.data, grant)));
       return pages.length ? <div className="tc-settings-nav-group" key={group.title}>
         <h2>{group.title}</h2>
-        {pages.map(page => <Link key={page.key} to={communitySettingsHref(serverId, page.key)} onClick={close}
+        {pages.map(page => <Link key={page.key} to={communitySettingsHref(serverId, page.key)} onClick={event => {
+          if (event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            close?.();
+            if (page.key === selected) editor.current?.focus();
+          }
+        }}
           aria-current={page.key === selected ? 'page' : undefined}>
           <Icon name={page.icon} size={15} />{page.name}
         </Link>)}
       </div> : null;
     })}
-    {selected === 'memory' ? <div className="tc-settings-nav-group"><h2>Resources</h2>
-      <Link to={communitySettingsHref(serverId, 'memory')} onClick={close} aria-current="page"><Icon name="bookmark" size={15} />Community memory</Link>
-    </div> : null}
   </nav>;
   const [disclosure, setDisclosure] = useState(false);
   return <div className="tc-server-settings">
+    <button className="tc-settings-skip ui-button" type="button" onClick={() => editor.current?.focus()}>Skip to settings editor</button>
     <aside className="tc-settings-sidebar">
       <Link to={home} className="tc-settings-back"><Icon name="chevron-left" size={16} /> Back to community</Link>
       <div className="tc-settings-sidebar-title">
@@ -68,11 +80,11 @@ export function CommunitySettingsLayout({ serverId, selected, children }: {
       <div className="tc-settings-desktop-navigation">{navigation()}</div>
       <details className="tc-settings-mobile-navigation" open={disclosure}
         onToggle={event => setDisclosure(event.currentTarget.open)}>
-        <summary>{title}<Icon name="chevron-down" size={16} /></summary>
+        <summary><span><small>Settings sections</small><strong>{title}</strong></span><Icon name="chevron-down" size={16} /></summary>
         {navigation(() => setDisclosure(false))}
       </details>
     </aside>
-    <main className="tc-settings-main" aria-label="Community settings editor">{children}</main>
+    <main ref={editor} tabIndex={-1} className="tc-settings-main" aria-label={title + ' settings editor'}>{children}</main>
   </div>;
 }
 
@@ -112,6 +124,6 @@ export function CommunityProfilePreview({ community, draft, editable }: {
         </div>
       </div>
     </article>
-    {editable ? <p className="tc-preview-explainer">Preview updates as you make changes. Save to publish them.</p> : null}
+    {editable ? <p className="tc-preview-explainer">Preview updates as you edit. Changes only take effect when saved.</p> : null}
   </aside>;
 }

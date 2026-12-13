@@ -113,3 +113,25 @@
 .tc-role-chip { display: inline-flex; gap: .4rem; align-items: center; max-width: 100%; padding: .3rem .6rem; border: 1px solid var(--edge); border-radius: 99px; overflow-wrap: anywhere; }
 .tc-role-chip > span { width: .65rem; height: .65rem; border-radius: 50%; display: inline-block; flex: none; background: var(--text-dim); }
 @media (max-width: 540px) { .tc-role-display { grid-template-columns: minmax(0, 1fr); } }
+
+.tc-settings-skip { position: fixed; z-index: 20; inset-block-start: .5rem; inset-inline-start: .5rem; }
+.tc-settings-skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+.tc-settings-main:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+.tc-settings-navigation svg, .tc-settings-back svg { flex: none; }
+.tc-settings-navigation a { overflow-wrap: anywhere; min-height: 36px; }
+.tc-settings-visibility { display: grid; gap: .55rem; min-width: 0; }
+.tc-settings-visibility > p { margin: 0; }
+.tc-settings-visibility > label { display: flex; align-items: flex-start; gap: .5rem; }
+.tc-settings-visibility input { flex: none; margin-block-start: .25em; }
+@media (max-width: 720px) {
+  .tc-settings-mobile-navigation summary > span { display: grid; gap: .2rem; }
+  .tc-settings-mobile-navigation summary small { color: var(--text-dim); }
+  .tc-settings-mobile-navigation[open] summary > svg { rotate: 180deg; }
+  .tc-settings-navigation a, .tc-settings-back { min-height: 44px; }
+  .tc-settings-main .tp-result.tc-settings-roster-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .tc-settings-main .tc-settings-roster-row > .tp-actions { width: auto; grid-column: 2; }
+}
+@media (max-width: 720px) {
+  .tc-settings-main .tp-result.tc-settings-resource-row { display: grid; }
+  .tc-settings-main .tc-settings-resource-row > .tp-actions { width: auto; }
+}

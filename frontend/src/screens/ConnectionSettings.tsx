@@ -1,10 +1,11 @@
+import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 import { useEffect, useState } from 'react';
 
 import { Api, type HealthSummary, type InstanceSummary } from '../platform/api';
 import { backendSource, backendUrl } from '../platform/config';
 import { requestNativeInstancePicker, runningInNativeShell } from '../features/native/instanceBridge';
 import { ConnectionSelector } from '../features/connection/ConnectionSelector';
-import { Button, Card, Notice } from '../ui/primitives';
+import { Button, Notice } from '../ui/primitives';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
@@ -35,18 +36,11 @@ export function ConnectionSettings() {
   }, []);
 
   return (
-    <main className="tb-page">
-      <header className="tb-page-head">
-        <div>
-          <p className="tb-kicker">Preferences</p>
-          <h1 className="tb-title">Connection</h1>
-          <p className="tb-lede">Which backend this client speaks to, and how healthy it is.</p>
-        </div>
-      </header>
+    <SettingsPage title="Connection" summary="Choose which Trycord instance this client talks to and check whether it responds.">
 
       {error ? <Notice tone="bad">{error}</Notice> : null}
 
-      <Card title="The address" footer={runningInNativeShell() ? <Button tone="quiet" onClick={requestNativeInstancePicker}>Switch instance</Button> : undefined}>
+      <SettingsPanel id="address" title="Instance address" footer={runningInNativeShell() ? <Button tone="quiet" onClick={requestNativeInstancePicker}>Switch instance</Button> : undefined}>
         <ConnectionSelector />
         <ul className="tb-list">
           <li className="tb-list-row">
@@ -56,9 +50,9 @@ export function ConnectionSettings() {
             </span>
           </li>
         </ul>
-      </Card>
+      </SettingsPanel>
 
-      <Card title="The instance">
+      <SettingsPanel id="health" title="Instance health">
         {instance === null && !error ? (
           <p className="tb-muted" role="status">Asking the instance…</p>
         ) : (
@@ -80,7 +74,7 @@ export function ConnectionSettings() {
             </li>
           </ul>
         )}
-      </Card>
-    </main>
+      </SettingsPanel>
+    </SettingsPage>
   );
 }

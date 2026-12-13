@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { CommunityMemberProfile } from '../features/members/CommunityMemberProfile';
 import { CommunityProfilePreview, type CommunityPreviewDraft } from '../features/community/CommunitySettingsLayout';
 import { FileMemberReport } from '../features/community/FileMemberReport';
@@ -74,7 +74,7 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
     {reporting ? <FileMemberReport server={serverId} member={reporting} close={() => setReporting(null)} /> : null}
     {moderating ? <ModerationRecords server={serverId} onClose={() => setModerating(false)} canBan={hasGrant(info.data, 'BAN_MEMBERS')} canQueue={['MANAGE_REPORTS', 'BAN_MEMBERS', 'KICK_MEMBERS', 'MANAGE_SERVER']
         .some(grant => hasGrant(info.data, grant))} /> : null}
-    <Card>
+    <Card title="Search the roster">
       <form className="tp-form-row" onSubmit={(event) => {
         event.preventDefault();
         setOffset(0);
@@ -86,6 +86,9 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
       </form>
     </Card>
     <Card title="Roster">
+      {typeof roster.data?.total === 'number' ? <p className="tp-meta" role="status">
+        {roster.data.total} {query ? 'matching ' : ''}{roster.data.total === 1 ? 'member' : 'members'}
+      </p> : null}
       <LoadState waiting={roster.waiting} error={roster.error} retry={roster.retry}
         empty={roster.data?.items.length === 0 ? 'No matching members.' : undefined} />
       {roster.data?.items.length ? <ul className="tp-result-list">
@@ -94,7 +97,7 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
           const label = nickname || row.displayName || row.display_name || row.username || 'Member';
           const summary = (row.roles || []).map((role) => role.name).filter(Boolean).join(' · ');
           const controls = memberControls(info.data, roles.data, row, user?.id);
-          return <li className="tp-result" key={row.id}>
+          return <li className="tp-result tc-settings-roster-row" key={row.id}>
             <span className="tp-letter" aria-hidden="true">{label.slice(0, 1)}</span>
             <div className="tp-result-body">
               <button type="button" className="tb-list-link tc-member-roster-link" onClick={() => setProfile({ member: row })}>{label}</button>
@@ -109,11 +112,11 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
           </li>;
         })}
       </ul> : null}
-      {offset > 0 || roster.data?.hasMore ? <div className="tp-pager">
+      {offset > 0 || roster.data?.hasMore ? <nav className="tp-pager" aria-label="Roster pages">
         <Button tone="quiet" disabled={!offset || roster.waiting} onClick={() => setOffset((value) => Math.max(0, value - 30))}>Previous</Button>
         <span>Page {Math.floor(offset / 30) + 1}</span>
         <Button tone="quiet" disabled={!roster.data?.hasMore} onClick={() => setOffset((value) => value + 30)}>Next</Button>
-      </div> : null}
+      </nav> : null}
     </Card>
   </Page>;
 }
@@ -130,17 +133,21 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
   const [isDiscoverable, setDiscoverable] = useState(!!(publicState?.isPublic && publicState.isDiscoverable));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const visibilityHelp = useId();
+  const values = { name: name.trim(), description: description.trim(), isPublic, isDiscoverable: isPublic && isDiscoverable };
+  const [saved, setSaved] = useState<typeof values | null>(null);
+  const hasSavedValues = !!saved && saved.name === values.name && saved.description === values.description
+    && saved.isPublic === values.isPublic && saved.isDiscoverable === values.isDiscoverable;
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    setSaved(false);
+    setSaved(null);
     setProblem(null);
     try {
-      await submit({ name: name.trim(), description: description.trim(), ...(publicState
-        ? { isPublic, isDiscoverable: isPublic && isDiscoverable } : {}) });
-      setSaved(true);
+      await submit({ name: values.name, description: values.description, ...(publicState
+        ? { isPublic: values.isPublic, isDiscoverable: values.isDiscoverable } : {}) });
+      setSaved(values);
     } catch (error) { setProblem(readable(error)); }
     finally { setBusy(false); }
   }
@@ -149,7 +156,10 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
       required minLength={2} maxLength={60} /></label>
     <label className="tp-field">Description<textarea className="ui-input" rows={4} value={description}
       onChange={(event) => setDescription(event.currentTarget.value)} maxLength={500} /></label>
-    {publicState ? <fieldset className="tp-fieldset"><legend>Visibility</legend>
+    {publicState ? <fieldset className="tp-fieldset tc-settings-visibility" aria-describedby={visibilityHelp}><legend>Visibility</legend>
+      <p className="tp-meta" id={visibilityHelp}>{isPublic
+        ? 'People can join this community without an invitation. The Discover listing is a separate choice.'
+        : 'People need an invitation to join. Private communities cannot appear in Discover.'}</p>
       <label><input type="checkbox" checked={isPublic} onChange={(event) => {
         const enabled = event.currentTarget.checked;
         setPublic(enabled);
@@ -158,7 +168,7 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
       <label><input type="checkbox" checked={isDiscoverable && isPublic} disabled={!isPublic}
         onChange={(event) => setDiscoverable(event.currentTarget.checked)} /> Show this community in Trycord Discover</label>
     </fieldset> : null}
-    {problem ? <Notice tone="bad">{problem}</Notice> : saved ? <Notice tone="good">Saved.</Notice> : null}
+    {problem ? <Notice tone="bad">{problem}</Notice> : hasSavedValues ? <Notice tone="good">Saved.</Notice> : null}
     <div><Button type="submit" disabled={busy || name.trim().length < 2}>{busy ? 'Saving…' : label}</Button></div>
   </form>;
   return preview ? <div className="tc-settings-profile-grid">
@@ -229,6 +239,7 @@ export function CommunityStructure({ serverId, selected }: { serverId: string; s
     if (saving || !name.trim()) return;
     setSaving(true);
     setProblem(null);
+    setSuccess('');
     try {
       if (selected === 'roles') {
         if (editing) await PagesApi.renameRole(serverId, editing, name.trim());
@@ -238,6 +249,7 @@ export function CommunityStructure({ serverId, selected }: { serverId: string; s
         else await PagesApi.createCategory(serverId, name.trim());
         void loadChannels(serverId, true);
       }
+      setSuccess((selected === 'roles' ? 'Role' : 'Category') + (editing ? ' renamed.' : ' created.'));
       setName('');
       setEditing(null);
       list.retry();
@@ -288,7 +300,7 @@ export function CommunityStructure({ serverId, selected }: { serverId: string; s
           return mutate(() => role ? CommunityAdminApi.reorderRoles(serverId, order) : CommunityAdminApi.reorderCategories(serverId, order), 'Order saved.');
         };
         return (
-        <li className="tp-result" key={row.id}>
+        <li className="tp-result tc-settings-resource-row" key={row.id}>
           <div className="tp-result-body">
             {role ? <strong className="tc-role-chip"><span aria-hidden="true"
               style={typeof (row as RoleRow).color === 'string' && /^#[0-9a-f]{6}$/i.test((row as RoleRow).color!)

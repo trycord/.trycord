@@ -1,3 +1,4 @@
+import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 // Muted channels are stored by ID; display names come from channel-tree data.
 
 import { useEffect, useRef, useState } from 'react';
@@ -7,7 +8,7 @@ import {
 } from '../platform/api';
 import { Icon } from '../ui/Icon';
 import { Menu } from '../ui/overlays';
-import { Button, Card, Notice, Switch } from '../ui/primitives';
+import { Button, Notice, Switch } from '../ui/primitives';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
@@ -64,7 +65,7 @@ function PeaceCard() {
   const end = Math.floor(Number(wellbeing?.quietEnd || 0) / 60);
 
   return (
-    <Card title="Peace">
+    <SettingsPanel id="quiet" title="Quiet hours and Do Not Disturb">
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {note ? <Notice tone="good">{note}</Notice> : null}
       {wellbeing === null ? (
@@ -126,7 +127,7 @@ function PeaceCard() {
           </div>
         </div>
       )}
-    </Card>
+    </SettingsPanel>
   );
 }
 
@@ -178,7 +179,7 @@ function CommunityCard() {
   }
 
   return (
-    <Card title="Community notifications">
+    <SettingsPanel id="communities" title="Community notifications">
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {servers === null ? (
         <p className="tb-muted" role="status">Reading your communities…</p>
@@ -220,7 +221,7 @@ function CommunityCard() {
           )}
         </div>
       )}
-    </Card>
+    </SettingsPanel>
   );
 }
 
@@ -283,7 +284,7 @@ function MutesCard() {
   }
 
   return (
-    <Card title="Muted channels">
+    <SettingsPanel id="muted" title="Muted channels">
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {muted === null ? (
         <p className="tb-muted" role="status">Reading the muted channels…</p>
@@ -323,7 +324,7 @@ function MutesCard() {
           }]}
         />
       ) : null}
-    </Card>
+    </SettingsPanel>
   );
 }
 
@@ -331,17 +332,10 @@ function MutesCard() {
 
 export function NotificationSettings() {
   return (
-    <main className="tb-page">
-      <header className="tb-page-head">
-        <div>
-          <p className="tb-kicker">Safety</p>
-          <h1 className="tb-title">Notifications</h1>
-          <p className="tb-lede">What reaches you, and when it stays quiet.</p>
-        </div>
-      </header>
+    <SettingsPage title="Notifications" summary="Choose what reaches you and when you want quiet." links={[{ id: 'quiet', name: 'Quiet hours' }, { id: 'communities', name: 'Communities' }, { id: 'muted', name: 'Muted channels' }]}>
       <PeaceCard />
       <CommunityCard />
       <MutesCard />
-    </main>
+    </SettingsPage>
   );
 }

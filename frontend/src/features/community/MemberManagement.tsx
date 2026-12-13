@@ -180,9 +180,17 @@ export function ModerationRecords({ server, onClose, canBan, canQueue }: { serve
     } catch (error) { setNotice({ ok: false, label: readable(error) }); }
     finally { setBusy(false); }
   }
+  const viewDescription = {
+    audit: 'Review recorded moderation actions and who took them.',
+    warnings: 'Review active warnings and lift them when appropriate.',
+    bans: 'Review who cannot rejoin and lift bans when appropriate.',
+    reports: 'Review member-submitted reports.',
+    cases: 'Review investigations and their current status.',
+    appeals: 'Review requests to reconsider moderation decisions.',
+  }[section];
   return <Dialog open wide title="Moderation records" onClose={closeRecords}>
     <div className="tp-stack">
-      <label className="tp-field">Show<select className="ui-input" value={section} disabled={busy} onChange={event => {
+      <label className="tp-field">Record type<select className="ui-input" value={section} disabled={busy} onChange={event => {
         setSection(event.currentTarget.value as typeof section); setPending(null); setNotice(null);
       }}>
         <option value="audit">Audit log</option><option value="warnings">Active warnings</option>
@@ -190,11 +198,12 @@ export function ModerationRecords({ server, onClose, canBan, canQueue }: { serve
         {canQueue ? <><option value="reports">Reports</option><option value="cases">Cases</option></> : null}
         <option value="appeals">Appeals</option>
       </select></label>
+      <p className="tp-meta">{viewDescription}</p>
       {pending ? <form className="tp-stack" onSubmit={(event) => void lift(event)}>
         <strong>Lift {pending.section === 'bans' ? 'ban' : 'warning'} for {pending.name}</strong>
         <label className="tp-field">Reason<textarea className="ui-input" required maxLength={500}
           value={reason} onChange={event => setReason(event.currentTarget.value)} /></label>
-        <div className="tp-actions"><Button tone="quiet" disabled={busy} onClick={() => setPending(null)}>Cancel</Button>
+        <div className="tp-actions"><Button tone="quiet" disabled={busy} onClick={() => { setPending(null); setReason(''); }}>Cancel</Button>
           <Button type="submit" disabled={busy || !reason.trim()}>Confirm lift</Button></div>
       </form> : null}
       {notice ? <Notice tone={notice.ok ? 'good' : 'bad'}>{notice.label}</Notice> : null}

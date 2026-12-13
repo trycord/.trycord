@@ -1,7 +1,8 @@
+import { SettingsPanel } from '../features/settings/SettingsSurface';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Api, type DeletionRequest } from '../platform/api';
 import { downloadLocalFile } from '../platform/localDownload';
-import { Button, Card, Notice, TextField } from '../ui/primitives';
+import { Button, Notice, TextField } from '../ui/primitives';
 
 const displayFailure = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong. Try again.';
 const deletionStatuses: Record<string, string> = {
@@ -79,7 +80,7 @@ export function AccountDataSettings() {
   const requestedAt = record?.requestedAt ? new Date(record.requestedAt) : null;
 
   return <>
-    <Card title="Your data">
+    <SettingsPanel id="data" title="Your data">
       {exportError ? <Notice tone="bad">{exportError}</Notice> : null}
       <p className="tb-muted">Download the personal data this instance includes in its account export.</p>
       <div className="tb-form-actions">
@@ -87,8 +88,8 @@ export function AccountDataSettings() {
           {exporting ? 'Preparing…' : 'Export my data'}
         </Button>
       </div>
-    </Card>
-    <Card title="Delete your account">
+    </SettingsPanel>
+    <SettingsPanel id="delete-account" title="Delete your account" caution>
       <p className="tb-muted">Send a deletion request to this instance’s administrators. If processed, your account is erased and your existing messages are kept under an anonymised identity. This is not immediate.</p>
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {record === undefined ? error
@@ -123,6 +124,6 @@ export function AccountDataSettings() {
           <Button tone="quiet" onClick={() => resetForm()} disabled={!!pending}>Back</Button>
         </div>
       </div> : null}
-    </Card>
+    </SettingsPanel>
   </>;
 }

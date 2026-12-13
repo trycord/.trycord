@@ -1,3 +1,4 @@
+import { SettingsSurface } from '../features/settings/SettingsSurface';
 // Exact child routes prevent unsupported addresses from falling through to a parent screen.
 
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
@@ -135,7 +136,7 @@ export function App() {
   if (state.status === 'loading') {
     return <p className="tb-boot" role="status">Opening Trycord…</p>;
   }
-  if (state.status === 'two-step-required') return <RequiredTwoStepSettings />;
+  if (state.status === 'two-step-required') return <main><SettingsSurface><RequiredTwoStepSettings /></SettingsSurface></main>;
   const inside = (screen: ReactNode) => {
     const content = <Suspense fallback={<p className="tb-boot" role="status">Opening page…</p>}>{screen}</Suspense>;
     return signedIn ? <Shell>{content}</Shell> : <main className="tp-public-page">{content}</main>;
@@ -155,7 +156,12 @@ export function App() {
   }
   if (!signedIn) return <SignIn />;
   if (path === '/login') return <Shell><Home user={state.user} /></Shell>;
-  if (path === '/extensions' || path === '/settings/extensions') return inside(<ExtensionsConsole />);
+  const settingsScreen = (screen: ReactNode, settingsPath = path || canonical) => (
+    <Shell><SettingsSurface path={settingsPath}>
+      <Suspense fallback={<p className="tb-boot" role="status">Opening settings…</p>}>{screen}</Suspense>
+    </SettingsSurface></Shell>
+  );
+  if (path === '/extensions' || path === '/settings/extensions') return settingsScreen(<ExtensionsConsole />, '/settings/extensions');
   if (path === '/search') return inside(<Search />);
   if ((path === '/federation' || path === '/instances') && !match?.rest.length) return inside(<ContinuumDirectory />);
   if ((path === '/developer' || path === '/developer/:section') && !match?.rest.length) {
@@ -184,7 +190,7 @@ export function App() {
   if (path === '/users/:id') return inside(<Profile key={match?.params.id} userId={match?.params.id || ''} viewerId={state.user?.id || ''} />);
   if (path === '/invite/:code') return inside(<JoinInvite key={match?.params.code} code={match?.params.code || ''} />);
   if (path === '/servers/new') return inside(<NewCommunity />);
-  if (path === '/settings/profile') return inside(<ProfileSettings />);
+  if (path === '/settings/profile') return settingsScreen(<ProfileSettings />);
   if (path === '/c/:slug') return inside(<CommunityOverview key={match?.params.slug} serverId={match?.params.slug || ''} canonicalize />);
   if (path === '/server/:id/channel/:channel/pins') {
     return inside(<PinnedMessages serverId={match?.params.id || ''} channelId={match?.params.channel || ''} />);
@@ -230,32 +236,16 @@ export function App() {
   if (match?.pattern === '/server/:id') {
     return inside(<CommunityOverview key={match.params.id} serverId={match.params.id || ''} />);
   }
-  if (match?.pattern === '/settings') {
-    return <Shell><SettingsIndex /></Shell>;
-  }
-  if (match?.pattern === '/settings/privacy') {
-    return <Shell><PrivacySettings /></Shell>;
-  }
-  if (match?.pattern === '/settings/notifications') {
-    return <Shell><NotificationSettings /></Shell>;
-  }
-  if (match?.pattern === '/settings/appearance') {
-    return <Shell><AppearanceSettings /></Shell>;
-  }
-  if (match?.pattern === '/settings/security') {
-    return <Shell><SecuritySettings /></Shell>;
-  }
-  if (match?.pattern === '/settings/encryption') return inside(<EncryptionSettings />);
-  if (match?.pattern === '/settings/themes') return inside(<ThemePackages />);
-  if (match?.pattern === '/settings/language') {
-    return <Shell><LanguageSettings /></Shell>;
-  }
-  if (match?.pattern === '/settings/backend') {
-    return <Shell><ConnectionSettings /></Shell>;
-  }
-  if (match?.pattern === '/settings/updates') {
-    return <Shell><UpdatesSettings /></Shell>;
-  }
+  if (path === '/settings') return settingsScreen(<SettingsIndex />);
+  if (path === '/settings/privacy') return settingsScreen(<PrivacySettings />);
+  if (path === '/settings/notifications') return settingsScreen(<NotificationSettings />);
+  if (path === '/settings/appearance') return settingsScreen(<AppearanceSettings />);
+  if (path === '/settings/security') return settingsScreen(<SecuritySettings />);
+  if (path === '/settings/encryption') return settingsScreen(<EncryptionSettings />);
+  if (path === '/settings/themes') return settingsScreen(<ThemePackages />);
+  if (path === '/settings/language') return settingsScreen(<LanguageSettings />);
+  if (path === '/settings/backend') return settingsScreen(<ConnectionSettings />);
+  if (path === '/settings/updates') return settingsScreen(<UpdatesSettings />);
   if (match?.pattern === '/' || match?.pattern === '/home') {
     return <Shell><Home user={state.user} /></Shell>;
   }

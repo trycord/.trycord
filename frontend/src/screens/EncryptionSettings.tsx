@@ -1,10 +1,11 @@
+import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { backendUrl } from '../platform/config';
 import { encryptionSettings as keys, type EncryptionDevice } from '../platform/legacy';
 import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Dialog } from '../ui/overlays';
-import { Button, Card, Notice } from '../ui/primitives';
+import { Button, Notice } from '../ui/primitives';
 
 type Snapshot = Awaited<ReturnType<typeof keys.inspect>>;
 const reason = (error: unknown) => error instanceof Error ? error.message : 'The encryption request could not be completed.';
@@ -71,15 +72,11 @@ function DeviceSettings({ viewerId }: { viewerId: string }) {
     });
   }
 
-  return <main className="tb-page">
-    <header className="tb-page-head"><div>
-      <p className="tb-kicker">Security</p><h1 className="tb-title">Encryption</h1>
-      <p className="tb-lede">Manage devices, compare safety numbers, and recover backed-up keys.</p>
-    </div></header>
+  return <SettingsPage title="Encryption" summary="Manage devices, compare safety numbers, and recover backed-up keys." links={[{ id: 'browser', name: 'This browser' }, { id: 'devices', name: 'Devices' }, { id: 'safety-number', name: 'Safety number' }, { id: 'recovery', name: 'Recover keys' }]}>
     {readError ? <Notice tone="bad">{readError} <Button tone="quiet" onClick={() => void refresh()}>Retry</Button></Notice> : null}
     {actionError ? <Notice tone="bad">{actionError}</Notice> : null}
     {status ? <p className="tb-muted" role="status">{status}</p> : null}
-    <Card title="This browser">
+    <SettingsPanel id="browser" title="This browser">
       {!snapshot ? <p role="status">{readError ? 'Device details unavailable.' : 'Reading this device…'}</p>
         : snapshot.local ? <div className="tb-stack">
           <strong>{snapshot.local.label}</strong><code className="tb-key-value">{fingerprint(snapshot.local.fingerprint)}</code>
@@ -92,8 +89,8 @@ function DeviceSettings({ viewerId }: { viewerId: string }) {
           <p className="tb-muted">This browser doesn’t have a registered encryption device.</p>
           <Button disabled={busy} onClick={() => void act(() => keys.register(viewerId), 'This browser is registered.', true)}>Register this browser</Button>
         </div>}
-    </Card>
-    <Card title="Registered devices">
+    </SettingsPanel>
+    <SettingsPanel id="devices" title="Registered devices">
       {snapshot?.devices.length ? <ul className="tb-list">
         {snapshot.devices.map(device => <li className="tb-list-row tb-group-member-row" key={device.id}>
           <div className="tb-list-main"><strong>{device.label}{device.id === snapshot.local?.id ? ' · This browser' : ''}</strong>
@@ -104,8 +101,8 @@ function DeviceSettings({ viewerId }: { viewerId: string }) {
             aria-label={'Revoke ' + device.label} onClick={() => setRevoke(device)}>Revoke</Button> : null}
         </li>)}
       </ul> : <p className="tb-muted">{snapshot ? 'No devices registered.' : 'The list is not available yet.'}</p>}
-    </Card>
-    <Card title="Safety number">
+    </SettingsPanel>
+    <SettingsPanel id="safety-number" title="Safety number">
       <form className="tb-stack" onSubmit={event => { event.preventDefault(); void compare(); }}>
         <label className="ui-field">Other person’s user ID
           <input className="ui-input" value={peer} disabled={busy} onChange={event => { setPeer(event.currentTarget.value); setNumber(null); }} />
@@ -122,8 +119,8 @@ function DeviceSettings({ viewerId }: { viewerId: string }) {
           }}>Mark as compared</Button>}
         </> : null}
       </form>
-    </Card>
-    <Card title="Recover keys">
+    </SettingsPanel>
+    <SettingsPanel id="recovery" title="Recover keys">
       {snapshot?.local ? <p className="tb-muted">Use a browser with no registered device, so you don’t replace the keys stored here.</p>
         : <form className="tb-stack" onSubmit={event => {
           event.preventDefault();
@@ -139,7 +136,7 @@ function DeviceSettings({ viewerId }: { viewerId: string }) {
           </label>
           <Button type="submit" disabled={busy || !snapshot}>Recover this browser</Button>
         </form>}
-    </Card>
+    </SettingsPanel>
     {secret ? <Dialog open title="Your recovery key" onClose={closeSecret} description="Anyone with this key and your sealed backup can recover it. Keep it private.">
       <div className="tb-stack"><code className="tb-key-value">{secret}</code>
         <Button tone="quiet" disabled={busy} onClick={() => void act(async () => {
@@ -157,5 +154,5 @@ function DeviceSettings({ viewerId }: { viewerId: string }) {
         }, 'Device revoked.', true)}>Revoke device</Button></>}>
       {actionError ? <Notice tone="bad">{actionError}</Notice> : null}
     </Dialog> : null}
-  </main>;
+  </SettingsPage>;
 }

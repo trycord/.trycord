@@ -23,40 +23,10 @@ import { keyboardContext, type ContextAnchor } from '../ui/contextTrigger';
 import { Icon } from '../ui/Icon';
 import { StageToolbarTarget } from './StageToolbar';
 import { ChannelOccupants, observeChannelOccupants } from '../features/voice/ChannelOccupants';
+import { SettingsNavigation } from '../features/settings/SettingsSurface';
 import './server-header.css';
 import './channel-activity.css';
 import mark from '../../assets/trycord-assets/app/favicon.svg?inline';
-
-const SETTINGS_GROUPS: ReadonlyArray<{
-  label: string;
-  sections: ReadonlyArray<{ to: string; title: string; icon: string }>;
-}> = [
-  { label: 'You', sections: [
-    { to: '/settings', title: 'All settings', icon: 'settings' },
-    { to: '/settings/profile', title: 'Profile', icon: 'users' },
-  ] },
-  {
-    label: 'Safety',
-    sections: [
-      { to: '/settings/security', title: 'Security', icon: 'shield' },
-      { to: '/settings/encryption', title: 'Encryption', icon: 'key' },
-      { to: '/settings/privacy', title: 'Privacy', icon: 'lock' },
-      { to: '/settings/notifications', title: 'Notifications', icon: 'bell' },
-    ],
-  },
-  {
-    label: 'Preferences',
-    sections: [
-      { to: '/settings/appearance', title: 'Appearance', icon: 'palette' },
-      { to: '/settings/themes', title: 'Theme tools', icon: 'image' },
-      { to: '/settings/extensions', title: 'Extensions', icon: 'package' },
-      { to: '/settings/language', title: 'Language', icon: 'globe' },
-      { to: '/settings/backend', title: 'Connection', icon: 'server' },
-      { to: '/settings/updates', title: 'Updates', icon: 'package' },
-    ],
-  },
-];
-
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
@@ -90,7 +60,7 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggl
   const community = matchRoute(['/server/:id'], pathname);
   const activeId = community?.params.id;
   const isDm = /^\/(dms|friends)(\/|$)/.test(pathname);
-  const isSettings = /^\/(settings|account)(\/|$)/.test(pathname);
+  const isSettings = pathname === '/extensions' || /^\/(settings|account)(\/|$)/.test(pathname);
   const currentPlace = state.servers.find(row => row.id === activeId);
   const currentEntry = HOME_LINKS.find(entry => pathname === entry.to || (entry.aliases || []).includes(pathname)
     || (entry.to !== '/' && pathname.startsWith(entry.to + '/')));
@@ -318,29 +288,7 @@ function DmsColumn({ pathname }: { pathname: string }) {
   </>;
 }
 
-function SettingsColumn({ pathname }: { pathname: string }) {
-  return (
-    <>
-      {SETTINGS_GROUPS.map((group) => (
-        <section key={group.label} className="tb-channel-group">
-          <p className="tb-column-title">{group.label}</p>
-          {group.sections.map((section) => (
-            <Link
-              key={section.to}
-              className={'tb-column-link' + (pathname === section.to ? ' is-current' : '')}
-              to={section.to}
-            >
-              <Icon name={section.icon} size={15} />
-              <span>{section.title}</span>
-            </Link>
-          ))}
-        </section>
-      ))}
-    </>
-  );
-}
 
-// A channel's icon says what kind of room it is; the type is the server's.
 function channelIcon(type?: string): string {
   const value = String(type || 'text');
   if (value === 'voice' || value === 'stage') return 'volume';
@@ -662,8 +610,10 @@ function Column({ pathname, visible = true }: { pathname: string; visible?: bool
   const community = matchRoute(['/server/:id'], pathname);
   if (community) return <CommunityColumn key={community.params.id} serverId={community.params.id || ''} pathname={pathname} visible={visible} />;
   const canonical = pathname === '/account' || pathname.startsWith('/account/')
-    ? '/settings' + pathname.slice('/account'.length) : pathname;
-  if (canonical === '/settings' || canonical.startsWith('/settings/')) return <SettingsColumn pathname={canonical} />;
+    ? '/settings' + pathname.slice('/account'.length) : pathname === '/extensions' ? '/settings/extensions' : pathname;
+  if (canonical === '/settings' || canonical.startsWith('/settings/')) {
+    return <SettingsNavigation pathname={canonical.replace(/\/$/, '')} />;
+  }
   if (pathname === '/dms' || pathname.startsWith('/dms/') || pathname === '/friends') {
     return <DmsColumn pathname={pathname} />;
   }
@@ -830,7 +780,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
           const link = (event.target as Element).closest('a[href]');
           if (link?.getAttribute('href') === routeHref(pathname)) closeAtlas();
         }}>
-          <p className="tb-atlas-intro">Pick a community to see its channels before you switch.</p>
+          <p className="tb-atlas-intro">{/^\/(settings|account)(\/|$)/.test(scope) ? 'Choose a settings section or switch to a community.' : 'Pick a community to see its channels before you switch.'}</p>
           <PlaceRail pathname={scope} embedded onPreview={path => {
             const currentCommunity = matchRoute(['/server/:id'], pathname);
             setAtlasPath(currentCommunity && path === '/server/' + currentCommunity.params.id ? null : path);

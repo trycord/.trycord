@@ -1,9 +1,10 @@
+import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 import { useState } from 'react';
 
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 import { applyTheme, storedTheme, type ThemeChoice } from '../platform/theme';
 import { applyVisualPreferences, DEFAULT_VISUAL, storedVisualPreferences, type VisualPreferences } from '../platform/visualPreferences';
-import { Button, Card } from '../ui/primitives';
+import { Button } from '../ui/primitives';
 
 const THEMES: ReadonlyArray<readonly [ThemeChoice, string, string]> = [
   ['dark', 'Dark', 'Charcoal background. Accent color can be set separately.'],
@@ -27,7 +28,7 @@ function VisualSettings() {
     applyVisualPreferences(next);
   }
   return <>
-    <Card title="Surface theme">
+    <SettingsPanel id="surfaces" title="Surface treatment">
       <label className="ui-field">
         <span className="ui-field-label">Panel surfaces</span>
         <select className="ui-input" aria-label="Panel surfaces" value={values.panels}
@@ -37,10 +38,10 @@ function VisualSettings() {
         </select>
         <span className="ui-field-hint">Frosted panels and translucent accents. High contrast keeps surfaces solid.</span>
       </label>
-    </Card>
-    <Card title="Readability and style">
+    </SettingsPanel>
+    <SettingsPanel id="readability" title="Readability and style">
     <p className="tb-muted">Changes apply immediately and are saved on this browser only.</p>
-    <div className="tb-stack">
+    <div className="ts-settings-select-grid">
       {(Object.keys(preferences) as Array<keyof typeof preferences>).map((key) => {
         const [label, choices] = preferences[key];
         return <label className="ui-field" key={key}>
@@ -55,7 +56,7 @@ function VisualSettings() {
         <Button tone="quiet" onClick={() => set(DEFAULT_VISUAL)}>Reset readability and style</Button>
       </div>
     </div>
-    </Card>
+    </SettingsPanel>
   </>;
 }
 
@@ -69,17 +70,10 @@ export function AppearanceSettings() {
 
 
   return (
-    <main className="tb-page">
-      <header className="tb-page-head">
-        <div>
-          <p className="tb-kicker">Preferences</p>
-          <h1 className="tb-title">Appearance</h1>
-          <p className="tb-lede">Colours and how much air the interface carries.</p>
-        </div>
-      </header>
+    <SettingsPage title="Appearance" summary="Choose the look and spacing of this browser. Changes apply immediately.">
 
-      <Card title="Colour mode">
-        <div className="tb-stack">
+      <SettingsPanel id="colour" title="Colour mode">
+        <div className="ts-settings-choice-rows">
           {THEMES.map(([value, label, text]) => (
             <div key={value} className="tb-inline">
               <span className="tb-list-main">
@@ -88,6 +82,7 @@ export function AppearanceSettings() {
               </span>
               <Button
                 tone={theme === value ? 'primary' : 'quiet'}
+                aria-label={label + ' colour mode'}
                 aria-pressed={theme === value}
                 onClick={() => {
                   setTheme(value);
@@ -99,11 +94,11 @@ export function AppearanceSettings() {
             </div>
           ))}
         </div>
-      </Card>
+      </SettingsPanel>
 
       <VisualSettings />
-      <Card title="Density">
-        <div className="tb-stack">
+      <SettingsPanel id="density" title="Spacing">
+        <div className="ts-settings-choice-rows">
           {DENSITIES.map((value) => (
             <div key={value} className="tb-inline">
               <span className="tb-list-main">
@@ -116,6 +111,7 @@ export function AppearanceSettings() {
               </span>
               <Button
                 tone={density === value ? 'primary' : 'quiet'}
+                aria-label={value.charAt(0).toUpperCase() + value.slice(1) + ' spacing'}
                 aria-pressed={density === value}
                 onClick={() => setDensity(applyDensity(value))}
               >
@@ -124,7 +120,7 @@ export function AppearanceSettings() {
             </div>
           ))}
         </div>
-      </Card>
-    </main>
+      </SettingsPanel>
+    </SettingsPage>
   );
 }

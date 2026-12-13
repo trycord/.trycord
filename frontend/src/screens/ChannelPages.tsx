@@ -56,6 +56,7 @@ export function CommunityChannels({ serverId }: { serverId: string }) {
         cancel={() => { setEditing(null); setCreating(false); }}
         submit={async (entry) => {
           await PagesApi.saveChannel(serverId, editing?.id || null, entry);
+          setFeedback({ ok: true, message: editing ? 'Channel changes saved.' : 'Channel created.' });
           setEditing(null);
           setCreating(false);
           tree.retry();
@@ -64,7 +65,7 @@ export function CommunityChannels({ serverId }: { serverId: string }) {
     {tree.data ? <Card title="Channel list">
       <LoadState empty={tree.data.channels?.length ? undefined : 'There are no channels to show.'} />
       {tree.data.channels?.length ? <ul className="tp-result-list">
-        {tree.data.channels.map((channel, index, list) => <li className="tp-result" key={channel.id}>
+        {tree.data.channels.map((channel, index, list) => <li className="tp-result tc-settings-resource-row" key={channel.id}>
           <div className="tp-result-body">
             <Link to={communityRoute(serverId, channel.id)} className="tb-list-link"><strong>{channel.name}</strong></Link>
             <p className="tp-meta">{(channel.type || 'text').replaceAll('_', ' ')}

@@ -1,10 +1,11 @@
+import { SettingsPage } from '../features/settings/SettingsSurface';
 import { useState } from 'react';
 import { ExtensionsApi as Api, type Capability, type InstalledEntry, type Policy, type RegistryEntry, type Workflow } from '../platform/extensionsApi';
 import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Button, Card, Notice } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
-import { LoadState, Page, readable, useRead } from './PageDirectory';
+import { LoadState, readable, useRead } from './PageDirectory';
 
 type Confirm = { title: string; description: string; label: string; action: () => Promise<void>; danger?: boolean };
 type Action = { error: string; clear: () => void; ask: (pending: Confirm) => void; busy: boolean; execute: (work: () => Promise<void>) => Promise<void>; report: (message: string) => void };
@@ -371,7 +372,7 @@ export function ExtensionsConsole() {
     finally { setBusy(false); }
   }
   const actions: Action = { ask, busy, execute, report: setStatus, error, clear: () => setError('') };
-  return <Page group="Instance" title="Extensions" summary="Review permissions, manage installed packages, and check workflow runs.">
+  return <SettingsPage title="Extensions" summary="Review packages and their permissions, or check workflows on this instance.">
     {error && !confirmation ? <Notice tone="bad">{error}</Notice> : null}
     {status ? <p role="status" className="tb-muted">{status}</p> : null}
     <div className="tb-form-actions" role="group" aria-label="Extension console sections">
@@ -396,5 +397,5 @@ export function ExtensionsConsole() {
       </>}>
       {error ? <Notice tone="bad">{error}</Notice> : null}
     </Dialog> : null}
-  </Page>;
+  </SettingsPage>;
 }

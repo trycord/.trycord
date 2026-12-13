@@ -1,3 +1,4 @@
+import { SettingsPage, SettingsPanel } from '../features/settings/SettingsSurface';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ProfileBadges, ProfileBadgeEditor } from '../features/profiles/ProfileBadges';
 import { Music } from '../features/music/Music';
@@ -130,7 +131,7 @@ function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () =>
     }, 'Image removed.')}>Remove {kind}</Button> : null}
   </div>;
   return <div className="tp-stack">
-    <Card title="Profile details">
+    <SettingsPanel id="profile" title="Profile details">
       <form className="tp-stack" onSubmit={save}>
         <label className="tp-field">Display name
           <input className="ui-input" value={name} onChange={(event) => setName(event.currentTarget.value)}
@@ -144,9 +145,9 @@ function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () =>
         </label>
         <div><Button type="submit" disabled={busy || !name.trim()}>{busy ? 'Saving…' : 'Save profile'}</Button></div>
       </form>
-    </Card>
+    </SettingsPanel>
     <ProfileBadgeEditor initial={initial.profileBadges} />
-    <Card title="Presence">
+    <SettingsPanel id="presence" title="Presence">
       <form className="tp-stack" onSubmit={(event) => {
         event.preventDefault();
         if (pendingPresence || busy) return;
@@ -166,26 +167,26 @@ function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () =>
         <p className="tp-meta">Your presence privacy still determines who can see this status.</p>
         <div><Button type="submit" disabled={busy}>{pendingPresence ? 'Saving…' : 'Save presence'}</Button></div>
       </form>
-    </Card>
-    <Card title="Profile images">
+    </SettingsPanel>
+    <SettingsPanel id="images" title="Profile images">
       <p className="tp-meta">Image changes apply immediately. Save any profile text before replacing an image.</p>
       <ProfilePhoto src={initial.bannerUrl} kind="banner" name={name} />
       <ProfilePhoto src={initial.avatarUrl} kind="avatar" name={name} />
       {fileActions('avatar', initial.avatarUrl)}
       {fileActions('banner', initial.bannerUrl)}
-    </Card>
+    </SettingsPanel>
     {feedback ? <Notice tone={feedback.good ? 'good' : 'bad'}>{feedback.text}</Notice> : null}
   </div>;
 }
 
 export function ProfileSettings() {
   const result = useRead((signal) => PagesApi.me(signal), []);
-  return <Page group="Settings" title="Profile" summary="Change your name, status, bio, interest badges and profile images."
+  return <SettingsPage title="Profile" summary="Choose what people see on your profile: your name, bio, images, interests and presence."
     actions={result.data ? <PageLink to={'/users/' + encodeURIComponent(result.data.id)}>View profile</PageLink> : null}>
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
     {result.data ? <>
       <EditProfile initial={result.data} refresh={result.retry} />
       <Music key={result.data.id} scope="profile" owner={result.data.id} manage />
     </> : null}
-  </Page>;
+  </SettingsPage>;
 }

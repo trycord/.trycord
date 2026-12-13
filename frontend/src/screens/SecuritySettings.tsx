@@ -1,3 +1,4 @@
+import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 // Password changes revoke other sessions through the server.
 
 import { useEffect, useState } from 'react';
@@ -7,7 +8,7 @@ import { navigate } from '../platform/router';
 import { applyToken, clearLocalSession } from '../platform/session';
 import { Dialog } from '../ui/overlays';
 import { TwoStepSettings } from './TwoStepSettings';
-import { Button, Card, Notice, TextField } from '../ui/primitives';
+import { Button, Notice, TextField } from '../ui/primitives';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
@@ -91,7 +92,7 @@ function SessionsCard() {
   }
 
   return (
-    <Card title="Where you are signed in">
+    <SettingsPanel id="sessions" title="Signed-in devices">
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {note ? <Notice tone="good">{note}</Notice> : null}
       {rows === null ? (
@@ -143,7 +144,7 @@ function SessionsCard() {
             {busy === 'all' ? 'Signing out…' : 'Sign out everywhere'}
           </Button>
         </>} />
-    </Card>
+    </SettingsPanel>
   );
 }
 
@@ -180,7 +181,7 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
   }
 
   return (
-    <Card title="The password">
+    <SettingsPanel id="password" title="Password">
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {note ? <Notice tone="good">{note}</Notice> : null}
       <form className="tb-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
@@ -208,24 +209,17 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
           </Button>
         </div>
       </form>
-    </Card>
+    </SettingsPanel>
   );
 }
 
 export function SecuritySettings() {
   const [sessionRevision, setSessionRevision] = useState(0);
   return (
-    <main className="tb-page">
-      <header className="tb-page-head">
-        <div>
-          <p className="tb-kicker">Safety</p>
-          <h1 className="tb-title">Security</h1>
-          <p className="tb-lede">Manage your authenticator, password, and signed-in devices.</p>
-        </div>
-      </header>
+    <SettingsPage title="Security" summary="Protect your sign-in and manage the devices that can access your account." links={[{ id: 'two-step', name: 'Two-step sign-in' }, { id: 'sessions', name: 'Signed-in devices' }, { id: 'password', name: 'Password' }]}>
       <TwoStepSettings />
       <SessionsCard key={sessionRevision} />
       <PasswordCard onChanged={() => setSessionRevision(value => value + 1)} />
-    </main>
+    </SettingsPage>
   );
 }
