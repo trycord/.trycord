@@ -189,12 +189,88 @@ async function download(id) {
   return safeDocument(row);
 }
 
-async function useTemplate(id, user, input) {
-  const document = await download(id);
-  const name = checkedText(input?.name, 64);
-  if (!name) throw { code: 'VALIDATION_ERROR', message: 'Enter a name for your new private community.' };
-  if (!document.layout.channels.length) throw unavailable();
-  return servers.create({ name, isPublic: false, isDiscoverable: false }, user, document.layout);
+const MAX_IMPORT_BYTES = 24 * 1024;
+function badImport(message) {
+  throw { code: 'VALIDATION_ERROR', message };
 }
 
-module.exports = { manage, publish, unpublish, list, download, useTemplate };
+function exactKeys(value, keys) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length === keys.length
+    && keys.every(key => Object.prototype.hasOwnProperty.call(value, key));
+}
+
+function importedLabel(value) {
+  if (typeof value !== 'string' || value.length > 32 || !safeLabel(value)) {
+    badImport('Template labels must be at most 32 letters, numbers, single spaces or hyphens.');
+  }
+  return value.trim();
+}
+
+function importPreview(raw) {
+  if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > MAX_IMPORT_BYTES) {
+    badImport('Choose a Trycord template JSON file up to 24 KB.');
+  }
+  let source;
+  try { source = JSON.parse(raw.replace(/^\uFEFF/, '')); }
+  catch { badImport('The file is not valid JSON.'); }
+  if (!exactKeys(source, ['format', 'version', 'title', 'summary', 'layout'])
+      || source.format !== FORMAT || source.version !== 1) {
+    badImport('Only Trycord community template files in format version 1 are supported.');
+  }
+  if (typeof source.title !== 'string' || source.title.length > 64 || !source.title.trim()
+      || typeof source.summary !== 'string' || source.summary.length > 300
+      || /[\p{Cc}\p{Cf}]/u.test(source.title)
+      || /[\p{Cc}\p{Cf}]/u.test(source.summary.replace(/[\n\r\t]/g, ''))
+      || LINK_OR_MENTION.test(source.title) || LINK_OR_MENTION.test(source.summary)) {
+    badImport('The template title or description is invalid. Links, mentions and invisible controls are not allowed.');
+  }
+  const layout = source.layout;
+  if (!exactKeys(layout, ['categories', 'channels'])
+      || !Array.isArray(layout.categories) || layout.categories.length > MAX_CATEGORIES
+      || !Array.isArray(layout.channels) || !layout.channels.length || layout.channels.length > MAX_CHANNELS) {
+    badImport('The layout needs 1–60 channels and can have at most 20 categories.');
+  }
+  // Rebuild every object explicitly. Do not copy unknown properties, inspect
+  // remote URLs, honor credentials, or pass anything outside this allowlist
+  // to the private community creator.
+  const categories = layout.categories.map(row => {
+    if (!exactKeys(row, ['name'])) badImport('A category may contain only a public name.');
+    return { name: importedLabel(row.name) };
+  });
+  const channels = layout.channels.map(row => {
+    if (!exactKeys(row, ['name', 'type', 'category']) || !CHANNEL_TYPES.includes(row.type)) {
+      badImport('A channel may contain only its public name, supported type and category.');
+    }
+    const category = row.category;
+    if (category !== null && (!Number.isInteger(category) || category < 0 || category >= categories.length)) {
+      badImport('A channel refers to a category that is not in this file.');
+    }
+    return { name: importedLabel(row.name), type: row.type, category };
+  });
+  const document = { format: FORMAT, version: 1, title: source.title.trim(), summary: source.summary.trim(),
+    layout: { categories, channels } };
+  return { document, fingerprint: fingerprint(document) };
+}
+
+async function makePrivateCommunity(layout, user, inputName) {
+  const name = checkedText(inputName, 64);
+  if (!name) badImport('Enter a name for your new private community.');
+  if (!layout.channels.length) throw unavailable();
+  return servers.create({ name, isPublic: false, isDiscoverable: false }, user, layout);
+}
+
+async function useTemplate(id, user, input) {
+  const document = await download(id);
+  return makePrivateCommunity(document.layout, user, input?.name);
+}
+
+async function importTemplate(user, input) {
+  const preview = importPreview(input?.raw);
+  if (input?.fingerprint !== preview.fingerprint) {
+    throw { code: 'CONFLICT', message: 'The file changed after preview. Review the current file before importing it.' };
+  }
+  return makePrivateCommunity(preview.document.layout, user, input?.name);
+}
+
+module.exports = { manage, publish, unpublish, list, download, useTemplate, importPreview, importTemplate };

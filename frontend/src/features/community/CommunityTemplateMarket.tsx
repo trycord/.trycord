@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { communityTemplatesApi as templates, type ListedTemplate, type PublicTemplateLabels, type TemplateDocument, type TemplateLayout } from '../../platform/communityTemplatesApi';
+import { useCallback, useState, type FormEvent } from 'react';
+import { communityTemplatesApi as templates, type ListedTemplate, type PublicTemplateLabels, type TemplateImportPreview, type TemplateDocument, type TemplateLayout } from '../../platform/communityTemplatesApi';
 import { communityRoute } from '../../platform/pagesApi';
 import { navigate } from '../../platform/router';
 import { loadPlaces } from '../../platform/places';
@@ -7,6 +7,7 @@ import { Button, Card, Notice } from '../../ui/primitives';
 import { Dialog } from '../../ui/overlays';
 import { LoadState, PageLink, readable, useRead } from '../../screens/PageDirectory';
 
+const MAX_IMPORT_BYTES = 24 * 1024;
 const captions = { text: 'Text', forum: 'Forum', voice: 'Voice', stage: 'Stage' };
 
 function LayoutPreview({ layout }: { layout: TemplateLayout }) {
@@ -14,7 +15,7 @@ function LayoutPreview({ layout }: { layout: TemplateLayout }) {
   const rows = [{ name: 'Uncategorised', channels: part(null) },
     ...layout.categories.map((row, index) => ({ name: row.name, channels: part(index) }))];
   return <div className="tb-stack">
-    {rows.filter(row => row.channels.length).map((row, index) => <section key={index} className="tp-result-body">
+    {rows.filter((row, index) => index > 0 || row.channels.length).map((row, index) => <section key={index} className="tp-result-body">
       <strong>{row.name}</strong>
       <ul className="tp-result-list">
         {row.channels.map((channel, index) => <li className="tp-result" key={index}>
@@ -30,7 +31,12 @@ export function CommunityTemplateMarket({ signedIn }: { signedIn: boolean }) {
   const [search, setSearch] = useState({ query: '', page: 1 });
   const result = useRead(signal => templates.list(search.query, search.page, signal), [search.query, search.page]);
   const [choosing, setChoosing] = useState<ListedTemplate | null>(null);
+  const [importing, setImporting] = useState(false);
   return <div className="tb-stack">
+    {signedIn ? <Card title="Import a template file">
+      <p className="tp-description">Bring a Trycord template JSON from another instance. The imported community is always private.</p>
+      <Button tone="quiet" onClick={() => setImporting(true)}>Import template JSON</Button>
+    </Card> : null}
     <Card title="Free community templates">
       <p className="tp-description">Browse layouts people chose to share on this Trycord instance. Downloads are free and contain no membership, messages or server permissions.</p>
       <form className="tp-form-row" onSubmit={(event) => {
@@ -61,8 +67,70 @@ export function CommunityTemplateMarket({ signedIn }: { signedIn: boolean }) {
       <span>Page {search.page}</span>
       <Button tone="quiet" disabled={result.waiting || !result.data?.hasMore} onClick={() => setSearch(state => ({ ...state, page: state.page + 1 }))}>Next</Button>
     </nav> : null}
+    {importing ? <ImportTemplateFile close={() => setImporting(false)} /> : null}
     {choosing ? <CreateFromTemplate key={choosing.id} row={choosing} close={() => setChoosing(null)} /> : null}
   </div>;
+}
+
+function ImportTemplateFile({ close }: { close: () => void }) {
+  const [source, setSource] = useState<{ raw: string; checked: TemplateImportPreview } | null>(null);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [reviewed, setReviewed] = useState(false);
+  const closeDialog = useCallback(() => { if (!busy) close(); }, [busy, close]);
+  async function pick(file: File | undefined) {
+    if (busy) return;
+    setSource(null); setProblem(''); setReviewed(false); setName('');
+    if (!file) return;
+    if (!file.size || file.size > MAX_IMPORT_BYTES) {
+      setProblem('Choose a Trycord template JSON file up to 24 KB.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const raw = await file.text();
+      const checked = await templates.previewImport(raw);
+      setSource({ raw, checked }); setName(checked.document.title);
+    } catch (error) { setProblem(readable(error)); }
+    finally { setBusy(false); }
+  }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !reviewed || !source || !name.trim()) return;
+    setBusy(true); setProblem('');
+    try {
+      const created = await templates.importFile({ raw: source.raw, fingerprint: source.checked.fingerprint, name: name.trim() });
+      void loadPlaces(true);
+      navigate(communityRoute(created.serverId));
+    } catch (error) { setProblem(readable(error)); }
+    finally { setBusy(false); }
+  }
+  return <Dialog open wide title="Import a Trycord template" onClose={closeDialog}
+    description="Only supported layout data is imported. This creates a separate, private community that does not appear in Discover or connect to federation.">
+    <form className="tb-stack" onSubmit={(event) => void submit(event)}>
+      <label className="tp-field">Trycord template JSON file<input className="ui-input" type="file"
+        accept=".json,application/json" disabled={busy} onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          void pick(file);
+        }} /></label>
+      {busy && !source ? <p className="tp-meta" role="status">Validating this file…</p> : null}
+      {problem ? <Notice tone="bad">{problem}</Notice> : null}
+      {source ? <>
+        <Card title="Validated import preview">
+          <p className="tp-description"><strong>{source.checked.document.title}</strong></p>
+          {source.checked.document.summary ? <p className="tp-description">{source.checked.document.summary}</p> : null}
+          <LayoutPreview layout={source.checked.document.layout} />
+        </Card>
+        <label className="tp-field">New community name<input className="ui-input" value={name} onChange={event => setName(event.currentTarget.value)}
+          required maxLength={64} disabled={busy} /></label>
+        <label><input type="checkbox" checked={reviewed} disabled={busy} onChange={(event) => setReviewed(event.currentTarget.checked)} />
+          {' '}I reviewed this layout and want to create a new private community.</label>
+        <Button type="submit" disabled={busy || !reviewed || !name.trim()}>{busy ? 'Importing…' : 'Import as private community'}</Button>
+      </> : null}
+    </form>
+  </Dialog>;
 }
 
 function CreateFromTemplate({ row, close }: { row: ListedTemplate; close: () => void }) {

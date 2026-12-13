@@ -12,7 +12,18 @@ function requireMarket(req, res, next) {
   if (!marketEnabled()) return fail(res, 'FEATURE_DISABLED', 'Public templates are disabled on this instance.', 403);
   next();
 }
-publicRoutes.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, requireMarket);
+publicRoutes.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+// Private file import does not expose a public directory or listing, so it
+// remains available to authenticated accounts with public discovery disabled.
+publicRoutes.post('/import/preview', auth, rateLimit({ windowMs: 60000, max: 30 }), (req, res) => {
+  try { res.json(templates.importPreview(req.body?.raw)); }
+  catch (error) { serviceError(res, error); }
+});
+publicRoutes.post('/import', auth, auth.requireVerified, rateLimit({ windowMs: 60000, max: 10 }), async (req, res) => {
+  try { res.status(201).json(await templates.importTemplate(req.user, req.body)); }
+  catch (error) { serviceError(res, error); }
+});
+publicRoutes.use(requireMarket);
 ownerRoutes.use(auth, resolveServer, requireOwner, (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
 publicRoutes.get('/', rateLimit({ windowMs: 60000, max: 100 }), async (req, res, next) => {

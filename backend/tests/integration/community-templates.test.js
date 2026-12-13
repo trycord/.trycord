@@ -90,3 +90,70 @@ test('explicit public templates include reviewed structure only, and use creates
   await owner.patch(src, { isPublic: true, isDiscoverable: false });
   assert.deepEqual((await (await guest(market)).json()).items, []);
 });
+
+test('imports portable JSON privately even with public discovery off; strict schema and no overwrite', async (t) => {
+  const instance = await startInstance({ env: { COMMUNITY_DISCOVERY_ENABLED: 'off' } });
+  t.after(() => instance.stop());
+  const owner = await registerUser(instance, 'jsonimporter');
+  const existing = (await owner.post('/api/servers', { name: 'Existing community' })).data;
+  const path = '/api/community-templates/import';
+  const original = {
+    format: 'trycord-community-template', version: 1, title: 'Imported layout', summary: 'A workshop layout.',
+    layout: {
+      categories: [{ name: ' Events ' }, { name: 'Later' }],
+      channels: [{ name: 'Event Chat', type: 'text', category: 0 }, { name: 'Event Forum', type: 'forum', category: null }],
+    },
+  };
+  const raw = JSON.stringify(original);
+  assert.equal((await fetch(instance.baseUrl + '/api/community-templates')).status, 403);
+  const guest = await fetch(instance.baseUrl + path + '/preview', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }),
+  });
+  assert.equal(guest.status, 401);
+  const preview = await owner.post(path + '/preview', { raw });
+  assert.equal(preview.status, 200, JSON.stringify(preview.data));
+  assert.equal(preview.data.document.layout.categories[0].name, 'Events');
+  assert.equal((await owner.get('/api/servers')).data.length, 1, 'preview does not create a community');
+  for (const invalid of [
+    'not-json',
+    JSON.stringify({ ...original, version: 2 }),
+    JSON.stringify({ ...original, members: [] }),
+    JSON.stringify({ ...original, roles: [] }),
+    JSON.stringify({ ...original, summary: 'Invite at discord.gg/example' }),
+    JSON.stringify({ ...original, layout: { ...original.layout, permissions: ['*'] } }),
+    JSON.stringify({ ...original, layout: { ...original.layout, categories: [{ name: '@mention' }] } }),
+    JSON.stringify({ ...original, layout: { ...original.layout, categories: Array(21).fill({ name: 'Safe' }) } }),
+    JSON.stringify({ ...original, layout: { ...original.layout, channels: [] } }),
+    JSON.stringify({ ...original, layout: { ...original.layout, channels: Array(61).fill(original.layout.channels[0]) } }),
+    JSON.stringify({ ...original, layout: { ...original.layout, channels: [{ ...original.layout.channels[0], messages: [] }] } }),
+    JSON.stringify({ ...original, layout: { ...original.layout, channels: [{ ...original.layout.channels[0], type: 'unsupported' }] } }),
+    JSON.stringify({ ...original, layout: { ...original.layout, channels: [{ ...original.layout.channels[0], category: '0' }] } }),
+    JSON.stringify({ ...original, layout: { ...original.layout, channels: [{ ...original.layout.channels[0], category: 4 }] } }),
+    ' '.repeat(24 * 1024) + raw,
+    '[{"format":"trycord-community-template"}]',
+  ]) {
+    assert.equal((await owner.post(path + '/preview', { raw: invalid })).status, 400, invalid.slice(0, 100));
+  }
+  assert.equal((await owner.post(path, { raw: JSON.stringify({ ...original, title: 'After preview' }),
+    fingerprint: preview.data.fingerprint, name: 'Wrong preview' })).status, 409);
+  assert.equal((await owner.get('/api/servers')).data.length, 1, 'rejected imports do not create a community');
+  const imported = await owner.post(path, { raw, fingerprint: preview.data.fingerprint, name: 'Existing community',
+    serverId: existing.serverId, isPublic: true, isDiscoverable: true, federated: true });
+  assert.equal(imported.status, 201, JSON.stringify(imported.data));
+  assert.notEqual(imported.data.serverId, existing.serverId, 'same display name must not overwrite');
+  assert.equal((await owner.get('/api/servers/' + existing.serverId)).data.name, 'Existing community');
+  const target = '/api/servers/' + imported.data.serverId;
+  const server = (await owner.get(target)).data;
+  assert.equal(server.is_public, false);
+  assert.equal(server.is_discoverable, false);
+  assert.equal(server.federated, false);
+  assert.equal(server.member_count, 1);
+  assert.deepEqual((await owner.get(target + '/roles')).data.map(row => row.name), ['@everyone']);
+  assert.deepEqual((await owner.get(target + '/invites')).data, []);
+  const layout = (await owner.get(target + '/channels')).data;
+  assert.deepEqual(layout.categories.map(row => row.name), ['Events', 'Later']);
+  assert.deepEqual(layout.channels.map(row => row.name), ['Event Chat', 'Event Forum']);
+  assert.equal(layout.channels[0].category_id, layout.categories[0].id);
+  assert.equal(layout.channels[1].category_id, null);
+  for (const row of layout.channels) assert.deepEqual((await owner.get('/api/channels/' + row.id + '/messages')).data, []);
+});
