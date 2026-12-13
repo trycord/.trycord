@@ -24,6 +24,21 @@ const row = (over: Record<string, unknown>) => ({
 });
 
 describe('the message timeline', () => {
+  it('opts only DM timelines into sender-aligned bubbles without losing grouping', () => {
+    const messages = [row({ content: 'First from me' }),
+      row({ id: 'm2', content: 'Continued from me' }),
+      row({ id: 'm3', authorId: 'u2', authorName: 'Grace', content: 'Incoming' })];
+    const view = render(<MessageTimeline mobileDm meId="u1" messages={messages} />);
+    const own = view.getByRole('group', { name: 'Ada' });
+    const incoming = view.getByRole('group', { name: 'Grace' });
+    expect(own.getAttribute('data-dm-side')).toBe('own');
+    expect(incoming.getAttribute('data-dm-side')).toBe('incoming');
+    expect(within(own).getByText('First from me')).toBeTruthy();
+    expect(within(own).getByText('Continued from me')).toBeTruthy();
+    view.rerender(<MessageTimeline meId="u1" messages={messages} />);
+    expect(view.container.querySelector('.tb-dm-bubbles, [data-dm-side]')).toBeNull();
+  });
+
   it('groups a run by one author, separates days and draws reactions', () => {
     const view = render(
       <MessageTimeline

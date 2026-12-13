@@ -404,6 +404,7 @@ export function ConversationScreen({route}: Props): React.JSX.Element {
                 message={item}
                 isMine={!!item.authorId && String(item.authorId) === myId}
                 compact={compact}
+                layout={kind === 'dm' ? 'dm' : 'channel'}
               />
             );
           }}

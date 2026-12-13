@@ -1,6 +1,7 @@
 import { useDirectionalSwipe } from '../ui/useDirectionalSwipe';
 import { backToDmInbox } from '../features/dms/mobileInbox';
 import '../features/dms/mobile-inbox.css';
+import '../features/dms/mobile-bubbles.css';
 // Encrypted messages are opened on-device and sent using the shared E2EE adapter.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -373,6 +374,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
           <p className="tb-muted">No messages yet. Say the first thing.</p>
         ) : (
           <MessageTimeline
+            mobileDm
             messages={messages}
             meId={meId}
             actions={{

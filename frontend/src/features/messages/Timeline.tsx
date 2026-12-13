@@ -314,10 +314,11 @@ function MessageLine({ message, mine, continuation, actions }: {
 }
 
 // One container: the face and name said once, then a line per message.
-function MessageGroup({ messages, meId, actions }: {
+function MessageGroup({ messages, meId, actions, mobileDm }: {
   messages: DmMessage[];
   meId?: string;
   actions: TimelineActions;
+  mobileDm?: boolean;
 }) {
   const first = messages[0] as DmMessage;
   const authorLabel = useId();
@@ -332,7 +333,8 @@ function MessageGroup({ messages, meId, actions }: {
   const mine = (message: DmMessage) => !!meId && String(message.authorId) === String(meId);
 
   return (
-    <div className="tb-msg" role="group" aria-labelledby={authorLabel}>
+    <div className="tb-msg" role="group" aria-labelledby={authorLabel}
+      data-dm-side={mobileDm ? (mine(first) ? 'own' : 'incoming') : undefined}>
       <span className="tb-msg-face" aria-hidden="true">
         {avatar
           ? <img className="tb-msg-avatar" src={avatar} alt="" width="34" height="34" />
@@ -355,11 +357,12 @@ function MessageGroup({ messages, meId, actions }: {
   );
 }
 
-export function MessageTimeline({ messages, meId, actions = {}, hideDaySeparators }: {
+export function MessageTimeline({ messages, meId, actions = {}, hideDaySeparators, mobileDm }: {
   messages: DmMessage[];
   meId?: string;
   actions?: TimelineActions;
   hideDaySeparators?: boolean;
+  mobileDm?: boolean;
 }) {
   // One pass: a day separator when the day changes, and a new container only
   // when the author changes or the last message is older than the window.
@@ -369,7 +372,7 @@ export function MessageTimeline({ messages, meId, actions = {}, hideDaySeparator
 
   const flush = () => {
     if (!group.length) return;
-    out.push(<MessageGroup key={'group-' + (group[0] as DmMessage).id} messages={group} meId={meId} actions={actions} />);
+    out.push(<MessageGroup key={'group-' + (group[0] as DmMessage).id} messages={group} meId={meId} actions={actions} mobileDm={mobileDm} />);
     group = [];
   };
 
@@ -397,5 +400,5 @@ export function MessageTimeline({ messages, meId, actions = {}, hideDaySeparator
   }
   flush();
 
-  return <div className="tb-timeline">{out}</div>;
+  return <div className={mobileDm ? 'tb-timeline tb-dm-bubbles' : 'tb-timeline'}>{out}</div>;
 }
