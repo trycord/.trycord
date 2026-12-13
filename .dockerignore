@@ -7,9 +7,25 @@
 # Secrets and local config - the image must be configured at runtime.
 .env
 .env.*
+**/.env
+**/.env.*
 !.env.example
 *.pem
 *.key
+*.pfx
+*.p12
+*.jks
+*.keystore
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12
+**/*.jks
+**/*.keystore
+.npmrc
+.dev.vars
+.dev.vars.*
+backend/instance/
 
 # Host databases and their WAL sidecars. A published image must never carry
 # someone's data; /data is a volume for that.
@@ -17,6 +33,16 @@
 *.db-journal
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite-*
+**/*.sqlite3
+**/*.sqlite3-*
 perf-baseline.db
 server.db
 data/

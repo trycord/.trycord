@@ -6,7 +6,7 @@ No corruption was found. The CSS file structure is intact and all pages load suc
 ## Investigation Process
 
 ### 1. File Inspection
-- **File**: `/home/ultim/trycord/.trycord/public/css/site.css`
+- **File**: `public/css/site.css`
 - **Total lines**: 2,816
 - **Status**: ✅ Healthy
 

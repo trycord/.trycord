@@ -82,7 +82,7 @@ The command, and its real output:
 ```bash
 $ node native/scripts/check-native.mjs
 trycord native check
-  root: /home/ultim/trycord/.trycord/native
+  root: <checkout>/native
   json files parsed: 6
   source files scanned: 91
   relative imports resolved: 290

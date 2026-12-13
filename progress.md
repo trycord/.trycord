@@ -50,7 +50,6 @@ verified.
 
 ### Repository and asset authority
 
-- Repository root: `/home/ultim/trycord/.trycord`.
 - Frontend client: `frontend/` (desktop and mobile modules, shared packages,
   styles, assets).
 - Backend: `backend/` (REST API, WebSocket gateway, static client and site server).
@@ -2518,3 +2517,12 @@ build; headless Chrome renders the app.
 - Verified a live reply from a phone-sized session, in-conversation search,
   and workspace document revision history. The 98 public-site tests passed.
   Chromium loaded both responsive captures and played all three clips on tap.
+
+### Repository hygiene
+
+- Added ignore rules for local signing material, SQLite files, and dependency
+  symlinks. Environment templates and source directories remain tracked.
+- Made audit examples independent of individual checkout paths.
+- Checked the public-site suite and deployment-file validation; both passed.
+  A redacted pattern scan of both published histories found only example
+  placeholders. No Git history was rewritten.

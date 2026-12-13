@@ -3,8 +3,7 @@
 What licence governs what, and what each one obliges the people who
 redistribute this project.
 
-The audit was run against the checkout at `/home/ultim/trycord/.trycord` on
-2026-10-20. Every licence named below was read out of the package itself
+The repository was audited on 2026-10-20. Every licence named below was read out of the package itself
 (`package.json` of the installed package, or the registry record for the
 packages that are not installed in this checkout), not from memory.
 
