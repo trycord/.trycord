@@ -126,6 +126,6 @@ it('does not expose source link tools to a manager who did not own the original 
   const ownerRead = vi.spyOn(Installs, 'invites');
   await selectAs('other-manager', 'home');
   expect(screen.queryByRole('button', { name: 'Bot installs' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Edit', exact: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Edit$/ })).toBeTruthy();
   expect(ownerRead).not.toHaveBeenCalled();
 });
