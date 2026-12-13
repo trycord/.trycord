@@ -1,0 +1,10 @@
+/* Touch browsers may zoom to focus fields rendered below 16px. Keep typing
+   controls readable without blocking the browser's own zoom gestures. */
+@media (any-pointer: coarse) {
+  input:not([type="checkbox" i]):not([type="radio" i]):not([type="button" i]):not([type="submit" i]):not([type="reset" i]):not([type="range" i]):not([type="color" i]):not([type="file" i]),
+  textarea,
+  select,
+  [contenteditable]:not([contenteditable="false" i]) {
+    font-size: max(16px, 1em) !important;
+  }
+}

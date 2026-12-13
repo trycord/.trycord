@@ -13,7 +13,7 @@ if (!existsSync(builtEntry)) throw new Error('Run Vite build before staging the 
 // The hashed Vite assets share the existing assets directory without replacing
 // the canonical image and token trees. Raw legacy bridges serve the mobile and
 // developer portal, which still import packages and shared modules by URL.
-for (const name of ['assets', 'css', 'js', 'mobile', 'packages', 'portal', 'backend.json']) {
+for (const name of ['assets', 'css', 'js', 'mobile', 'packages', 'portal', 'backend.json', 'app.webmanifest']) {
   cpSync(join(pkg, name), join(out, name), { recursive: true, force: false });
 }
 renameSync(builtEntry, join(out, 'index.html'));
@@ -27,7 +27,12 @@ if (mount && !/^\/(?:[A-Za-z0-9_-]+\/?)+$/.test(mount)) {
 const index = join(out, 'index.html');
 const document = readFileSync(index, 'utf8')
   .replace('<base href="/">', '<base href="' + mount + '/">')
-  .replace('</head>', '  <meta name="trycord-history" content="legacy-server">\n</head>');
+  .replace('</head>', [
+    '  <meta name="trycord-history" content="legacy-server">',
+    '  <link rel="manifest" href="./app.webmanifest">',
+    '  <link rel="apple-touch-icon" href="./assets/trycord-assets/app/trycord-apple-touch-icon.png">',
+    '</head>',
+  ].join('\n'));
 writeFileSync(index, document);
 
 const named = process.env.TRYCORD_STATIC_API_URL;

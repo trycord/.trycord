@@ -17,6 +17,7 @@ import './styles/frosted.css';
 import './styles/personal-palette.css';
 import './styles/reference-layout.css';
 import './styles/mobile-atlas.css';
+import './styles/touch-inputs.css';
 
 // The reader's density and theme are on the root before the first paint.
 applyDensity(storedDensity());
