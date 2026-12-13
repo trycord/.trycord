@@ -23,7 +23,7 @@ async fn checked_update(
         .map_err(|_| "The native updater could not start.")?
         .check()
         .await
-        .map_err(|_| "Could not check the signed release feed. You can try again or open Trycord.")
+        .map_err(|_| "Could not check the signed release feed. You can try again or open Trycord.".to_owned())
 }
 
 #[cfg(desktop)]

@@ -50,6 +50,9 @@ jobs:
         with:
           java-version: '17'
           distribution: temurin
+      - name: Android SDK command-line tools
+        if: matrix.platform == 'android'
+        uses: android-actions/setup-android@v3
       - name: Android native toolchain
         if: matrix.platform == 'android'
         run: |
