@@ -1,0 +1,75 @@
+.tc-route-loading {
+  --tc-load-bg: var(--canvas, #151517);
+  --tc-load-mark: color-mix(in srgb, var(--text, #f8f2ed) 12%, transparent);
+  --tc-load-edge: color-mix(in srgb, var(--text, #f8f2ed) 8%, transparent);
+  min-width: 0;
+  color: var(--text, #f8f2ed);
+}
+.tc-load-status {
+  position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.tc-route-loading--frame { min-height: 100dvh; background: var(--tc-load-bg); }
+.tc-load-layout { display: flex; min-width: 0; }
+.tc-route-loading--frame .tc-load-layout { min-height: 100dvh; }
+.tc-load-rail {
+  flex: 0 0 5rem; display: grid; align-content: start; justify-items: center; gap: .75rem;
+  padding: 1rem .5rem; border-inline-end: 1px solid var(--tc-load-edge);
+}
+.tc-load-rail > i { height: 34px; width: 34px; border-radius: 10px; background: var(--tc-load-mark); }
+.tc-load-pane { flex: 1; display: grid; gap: min(2vh, 1rem); align-content: start; min-width: 0; padding: clamp(12px, 3vw, 32px); }
+.tc-load-heading, .tc-load-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tc-load-heading { min-height: 52px; }
+.tc-load-avatar { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; background: var(--tc-load-mark); }
+.tc-load-heading .tc-load-avatar { border-radius: 10px; }
+.tc-load-bars { width: min(70%, 22rem); min-width: 0; display: grid; gap: 8px; }
+.tc-load-bars i { height: 8px; border-radius: 6px; background: var(--tc-load-mark); }
+.tc-load-bars i:first-child { height: 11px; }
+.tc-load-heading .tc-load-bars { width: min(75%, 15rem); }
+.tc-load-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.tc-load-cards > div, .tc-load-auth {
+  min-height: 96px; padding: 14px; border: 1px solid var(--tc-load-edge); border-radius: 12px;
+}
+.tc-load-cards .tc-load-bars { width: 100%; }
+.tc-load-rows { display: grid; gap: 14px; }
+.tc-load-row { min-height: 48px; }
+.tc-load-row:nth-child(even) .tc-load-bars { width: min(55%, 16rem); }
+.tc-load-cover { height: clamp(74px, 15vw, 150px); border-radius: 12px; background: var(--tc-load-mark); }
+.tc-route-loading[data-loading-view="auth"] .tc-load-pane {
+  width: min(100%, 31rem); margin: auto; flex: none;
+}
+.tc-load-auth { display: grid; gap: 12px; }
+.tc-load-auth i { height: 36px; border-radius: 7px; background: var(--tc-load-mark); }
+.tc-load-auth i:last-child { width: 34%; }
+
+.tc-route-loading[data-loading-view="chat"], .tc-route-loading[data-loading-view="chat"] .tc-load-layout,
+.tc-route-loading[data-loading-view="chat"] .tc-load-pane { min-height: 0; height: 100%; }
+.tc-route-loading[data-loading-view="chat"].tc-route-loading--frame { height: 100dvh; }
+.tc-route-loading[data-loading-view="chat"] .tc-load-pane {
+  grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch;
+  overflow: hidden;
+}
+.tc-load-message-rows { align-content: end; gap: 12px; overflow: hidden; min-height: 0; }
+.tc-load-compose {
+  display: flex; align-items: center; gap: 10px; height: 50px; border-radius: 14px;
+  padding: 7px 12px; border: 1px solid var(--tc-load-edge);
+}
+.tc-load-compose i:first-child { width: 25px; height: 25px; border-radius: 6px; background: var(--tc-load-mark); }
+.tc-load-compose i:last-child { width: min(70%, 15rem); height: 8px; border-radius: 5px; background: var(--tc-load-mark); }
+.tc-loading-nojs { margin: 0; padding: 1rem; color: var(--text, #f8f2ed); background: var(--canvas, #151517); }
+body:has(.tc-loading-nojs) .tc-route-loading--static { display: none; }
+
+@media (max-width: 900px) {
+  .tc-load-rail { display: none; }
+  .tb-workspace:has(> .tb-stage > .tc-route-loading[data-loading-direct="true"]) {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr); grid-template-areas: "stage"; padding: 0; gap: 0;
+  }
+  .tb-workspace:has(> .tb-stage > .tc-route-loading[data-loading-direct="true"]) > :is(.tb-command, .tb-thumb-dock) { display: none; }
+  .tb-workspace:has(> .tb-stage > .tc-route-loading[data-loading-direct="true"]) > .tb-stage {
+    border: 0; border-radius: 0; overflow: hidden;
+  }
+  .tc-route-loading[data-loading-direct="true"] .tc-load-pane {
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+}

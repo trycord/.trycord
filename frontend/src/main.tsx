@@ -2,6 +2,7 @@ import { StrictMode, Suspense, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './app/App';
+import { AppRouteLoading } from './app/RouteLoading';
 import { AppLoadBoundary } from './app/AppLoadBoundary';
 import { NativeInstanceGate } from './features/native/NativeInstanceGate';
 import { NativeLaunch } from './features/native/NativeLaunch';
@@ -43,7 +44,7 @@ function PackagedTrycord() {
 createRoot(mount).render(
   <StrictMode>
     <AppLoadBoundary>
-      <Suspense fallback={<p className="tb-boot" role="status">Opening Trycord…</p>}>
+      <Suspense fallback={<AppRouteLoading />}>
         {nativeShell ? <PackagedTrycord /> : <App />}
       </Suspense>
     </AppLoadBoundary>

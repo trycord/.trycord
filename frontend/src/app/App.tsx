@@ -1,3 +1,4 @@
+import { RouteLoading, type LoadingView } from './RouteLoading';
 import { FEDERATED_ROUTES } from '../platform/federatedRoutes';
 import { SettingsSurface } from '../features/settings/SettingsSurface';
 // Exact child routes prevent unsupported addresses from falling through to a parent screen.
@@ -89,7 +90,7 @@ const ROUTES = [TWO_STEP_ENTRY, '/login', '/register', '/forgot', '/reset-passwo
 
 function TwoStepSetupEntry() {
   useEffect(() => { navigate(TWO_STEP_SETTINGS, { replace: true }); }, []);
-  return <p className="tb-boot" role="status">Opening security settings…</p>;
+  return <RouteLoading pathname={TWO_STEP_SETTINGS} view="settings" frame />;
 }
 
 function NotPorted() {
@@ -114,7 +115,7 @@ function ChannelRoute({ serverId, channelId }: { serverId: string; channelId: st
   const inspector = <MemberSidebar serverId={serverId} channelId={channelId} />;
   return (
     <Shell inspector={!narrow && membersOpen ? inspector : undefined}>
-      <Suspense fallback={<p className="tb-boot" role="status">Opening conversation…</p>}>
+      <Suspense fallback={<RouteLoading pathname="/channel" view="chat" />}>
         <CommunityEmojiProvider key={serverId} serverId={serverId}>
           <ChannelConversation
             key={serverId + '/' + channelId}
@@ -144,11 +145,15 @@ export function App() {
   const signedIn = state.status === 'signed-in';
 
   if (state.status === 'loading') {
-    return <p className="tb-boot" role="status">Opening Trycord…</p>;
+    return <RouteLoading pathname={canonical} frame />;
   }
-  if (state.status === 'two-step-required') return <main><SettingsSurface><RequiredTwoStepSettings /></SettingsSurface></main>;
-  const inside = (screen: ReactNode) => {
-    const content = <Suspense fallback={<p className="tb-boot" role="status">Opening page…</p>}>{screen}</Suspense>;
+  if (state.status === 'two-step-required') return <main><SettingsSurface>
+    <Suspense fallback={<RouteLoading pathname={TWO_STEP_SETTINGS} view="settings" />}>
+      <RequiredTwoStepSettings />
+    </Suspense>
+  </SettingsSurface></main>;
+  const inside = (screen: ReactNode, view?: LoadingView) => {
+    const content = <Suspense fallback={<RouteLoading pathname={canonical} view={view} />}>{screen}</Suspense>;
     return signedIn ? <Shell>{content}</Shell> : <main className="tp-public-page">{content}</main>;
   };
   if (path === '/discover') return inside(<Discover signedIn={signedIn} />);
@@ -160,16 +165,16 @@ export function App() {
   if (path === '/register' || path === '/forgot' || path === '/reset-password/:token' || path === '/verify-email/:token' || path === '/reset-password' || path === '/verify-email') {
     const mode = path === '/register' ? 'register' : path === '/forgot' ? 'forgot' : path?.startsWith('/reset-password') ? 'reset' : 'verify';
     const token = match?.params.token;
-    return <Suspense fallback={<p className="tb-boot" role="status">Opening account access…</p>}>
+    return <Suspense fallback={<RouteLoading pathname={canonical} view="auth" frame />}>
       <AccountAccess key={mode + ':' + (token || '')} mode={mode} token={token} />
     </Suspense>;
   }
   if (!signedIn) return <SignIn sessionIssue={state.error || undefined} />;
   if (path === TWO_STEP_ENTRY) return <TwoStepSetupEntry />;
-  if (path === '/login') return <Shell><Home user={state.user} /></Shell>;
+  if (path === '/login') return inside(<Home user={state.user} />, 'home');
   const settingsScreen = (screen: ReactNode, settingsPath = path || canonical) => (
     <Shell><SettingsSurface path={settingsPath}>
-      <Suspense fallback={<p className="tb-boot" role="status">Opening settings…</p>}>{screen}</Suspense>
+      <Suspense fallback={<RouteLoading pathname={settingsPath} view="settings" />}>{screen}</Suspense>
     </SettingsSurface></Shell>
   );
   if (path === '/extensions' || path === '/settings/extensions') return settingsScreen(<ExtensionsConsole />, '/settings/extensions');
@@ -191,7 +196,7 @@ export function App() {
   if (match && (path === '/admin' || path === '/admin/announcements' || path === '/admin/:section' || path === '/admin/:section/:id'
       || ADMIN_COMPAT_ROUTES.some(route => route === path))) {
     const section = resolveAdminSection(match);
-    return <Suspense fallback={<p className="tb-boot" role="status">Opening administration…</p>}>
+    return <Suspense fallback={<RouteLoading pathname={canonical} view="admin" frame />}>
       <PlatformAdmin section={section} item={match?.params.id} />
     </Suspense>;
   }
@@ -228,7 +233,7 @@ export function App() {
     if (section === 'members') screen = <CommunityMembers key={id} serverId={id} />;
     if (section === 'invites') screen = <CommunityInvites key={id} serverId={id} />;
     if (section === 'roles' || section === 'categories') screen = <CommunityStructure key={pathname} serverId={id} selected={section} />;
-    if (screen) return <Suspense fallback={<p className="tb-boot" role="status">Opening community settings…</p>}>
+    if (screen) return <Suspense fallback={<RouteLoading pathname={canonical} view="settings" frame />}>
       <CommunitySettingsLayout key={id} serverId={id} selected={section}>{screen}</CommunitySettingsLayout>
     </Suspense>;
   }
@@ -241,10 +246,10 @@ export function App() {
     return inside(<DmConversation key={match.params.id} conversationId={match.params.id || ''} />);
   }
   if (match?.pattern === '/dms') {
-    return <Shell><DirectMessages /></Shell>;
+    return inside(<DirectMessages />, 'inbox');
   }
   if (match?.pattern === '/friends') {
-    return <Shell><Friends /></Shell>;
+    return inside(<Friends />, 'directory');
   }
   if (match?.pattern === '/server/:id/channel/:channel') {
     return <ChannelRoute serverId={match.params.id || ''} channelId={match.params.channel || ''} />;
@@ -263,7 +268,7 @@ export function App() {
   if (path === '/settings/backend') return settingsScreen(<ConnectionSettings />);
   if (path === '/settings/updates') return settingsScreen(<UpdatesSettings />);
   if (match?.pattern === '/' || match?.pattern === '/home') {
-    return <Shell><Home user={state.user} /></Shell>;
+    return inside(<Home user={state.user} />, 'home');
   }
   return <Shell><NotPorted /></Shell>;
 }

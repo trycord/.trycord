@@ -8,10 +8,27 @@
   <meta name="color-scheme" content="dark light" />
   <meta name="description" content="Trycord - communities that own their communication, identity and data." />
   <link rel="icon" type="image/svg+xml" href="./assets/trycord-assets/app/favicon.svg?inline" />
+  <link rel="stylesheet" href="/src/styles/route-loading.css" />
   <title>Trycord</title>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <main class="tc-route-loading tc-route-loading--frame tc-route-loading--static" data-loading-view="home">
+      <span class="tc-load-status" role="status">Loading Trycord</span>
+      <div class="tc-load-layout" aria-hidden="true">
+        <div class="tc-load-rail"><i></i><i></i><i></i><i></i></div>
+        <div class="tc-load-pane">
+          <div class="tc-load-heading"><i class="tc-load-avatar"></i><div class="tc-load-bars"><i></i><i></i></div></div>
+          <div class="tc-load-cards">
+            <div><div class="tc-load-bars"><i></i><i></i></div></div>
+            <div><div class="tc-load-bars"><i></i><i></i></div></div>
+            <div><div class="tc-load-bars"><i></i><i></i></div></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <noscript><p class="tc-loading-nojs">Trycord needs JavaScript to load. Enable it and reload the page.</p></noscript>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>
