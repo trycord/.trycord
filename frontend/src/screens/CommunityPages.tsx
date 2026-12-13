@@ -11,9 +11,9 @@ import { useStore } from '../platform/useStore';
 import { Dialog } from '../ui/overlays';
 import { Api, ApiError, type ServerMember } from '../platform/api';
 import { loadChannels } from '../platform/channels';
-import { PagesApi, communityRoute, type RoleRow } from '../platform/pagesApi';
+import { PagesApi, communityRoute, type InviteRow, type RoleRow } from '../platform/pagesApi';
 import { loadPlaces } from '../platform/places';
-import { navigate } from '../platform/router';
+import { navigate, routeHref } from '../platform/router';
 import { Link } from '../ui/Link';
 import { Button, Card, Notice } from '../ui/primitives';
 import { DateLabel, LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
@@ -327,49 +327,91 @@ export function CommunityStructure({ serverId, selected }: { serverId: string; s
   </Page>;
 }
 
+function inactiveInvite(row: InviteRow) {
+  const expiry = row.expiresAt || row.expires_at;
+  const max = row.maxUses ?? row.max_uses;
+  if (row.revoked) return 'Revoked';
+  if (expiry && new Date(expiry).getTime() <= Date.now()) return 'Expired';
+  if (max != null && (row.uses ?? 0) >= max) return 'Used up';
+  return null;
+}
+
+function inviteLink(code: string) {
+  return new URL(routeHref('/invite/' + encodeURIComponent(code)), window.location.origin).href;
+}
+
+function InviteLinkField({ row, copied }: { row: InviteRow; copied: (text: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const url = inviteLink(row.code);
+  async function copy() {
+    if (inactiveInvite(row)) {
+      copied('This link is no longer active.');
+      return;
+    }
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(url);
+      copied('Invite link copied.');
+    } catch {
+      input.current?.focus();
+      input.current?.select();
+      copied('Link selected. Copy it using your browser or keyboard.');
+    }
+  }
+  return <div className="tp-form-row">
+    <label className="tp-field">Invite URL<input ref={input} className="ui-input" value={url} readOnly
+      onFocus={event => event.currentTarget.select()} /></label>
+    <Button tone="quiet" onClick={() => void copy()}>Copy invite link</Button>
+  </div>;
+}
+
 export function CommunityInvites({ serverId }: { serverId: string }) {
   const result = useRead((signal) => PagesApi.invites(serverId, signal), [serverId]);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
-  async function run(action: () => Promise<unknown>, success: string, refresh = true) {
+  async function run(action: () => Promise<unknown>, success: string) {
     setBusy(true);
     setFeedback(null);
     try {
       await action();
       setFeedback({ ok: true, text: success });
       setRevoking(null);
-      if (refresh) result.retry();
+      result.retry();
     } catch (error) { setFeedback({ ok: false, text: readable(error) }); }
     finally { setBusy(false); }
   }
-  return <Page group="Community" title="Invites" summary="Create and revoke invitations to this community."
+  return <Page group="Community" title="Invites" summary="Create and share an invite link to this community. Revoke a link to stop new people using it."
     actions={result.data ? <Button disabled={busy} onClick={() => void run(
-      () => PagesApi.createInvite(serverId), 'Invite created.',
+      () => PagesApi.createInvite(serverId), 'Invite link created. Copy it below.',
     )}>Create invite</Button> : null}>
     <CommunityLinks serverId={serverId} selected="/invites" showManage />
     {feedback ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.text}</Notice> : null}
-    <Card title="Invite codes">
+    <Card title="Invite links">
       <LoadState waiting={result.waiting} error={result.error} retry={result.retry}
         empty={result.data?.length === 0 ? 'No invites yet.' : undefined} />
-      {result.data?.length ? <ul className="tp-result-list">{result.data.map((row) => <li className="tp-result" key={row.id}>
-        <div className="tp-result-body"><code>{row.code}</code>{row.revoked ? <span className="tp-meta">Revoked</span> : null}<p className="tp-meta">
-          {row.uses ?? 0} uses{(row.maxUses ?? row.max_uses) ? ' of ' + (row.maxUses ?? row.max_uses) : ''}
-          {(row.expiresAt || row.expires_at) ? <> · Expires <DateLabel value={row.expiresAt || row.expires_at} /></> : ''}
-        </p></div>
-        <div className="tp-actions">
-          <Button tone="quiet" disabled={busy} onClick={() => void run(async () => {
-            if (!navigator.clipboard) throw new Error('Clipboard unavailable. Select and copy the invite code instead.');
-            await navigator.clipboard.writeText(row.code);
-          }, 'Invite code copied.', false)}>Copy code</Button>
-          {row.revoked ? null : revoking === row.id ? <>
-            <Button tone="quiet" onClick={() => setRevoking(null)}>Cancel</Button>
-            <Button tone="danger" disabled={busy} onClick={() => void run(
-              () => PagesApi.revokeInvite(serverId, row.id), 'Invite revoked.',
-            )}>Confirm revoke</Button>
-          </> : <Button tone="quiet" disabled={busy} onClick={() => setRevoking(row.id)}>Revoke</Button>}
-        </div>
-      </li>)}</ul> : null}
+      {result.data?.length ? <ul className="tp-result-list">{result.data.map((row) => {
+        const inactive = inactiveInvite(row);
+        const max = row.maxUses ?? row.max_uses;
+        return <li className="tp-result tc-settings-resource-row" key={row.id}>
+          <div className="tp-result-body">
+            {inactive ? <p className="tp-meta"><strong>{inactive}</strong> · <code>{row.code}</code></p>
+              : <InviteLinkField row={row} copied={text => setFeedback({ ok: true, text })} />}
+            <p className="tp-meta">
+              {row.uses ?? 0} uses{max != null ? ' of ' + max : ''}
+              {(row.expiresAt || row.expires_at) ? <> · Expires <DateLabel value={row.expiresAt || row.expires_at} /></> : ''}
+            </p>
+          </div>
+          <div className="tp-actions">
+            {row.revoked ? null : revoking === row.id ? <>
+              <Button tone="quiet" onClick={() => setRevoking(null)}>Cancel</Button>
+              <Button tone="danger" disabled={busy} onClick={() => void run(
+                () => PagesApi.revokeInvite(serverId, row.id), 'Invite revoked.',
+              )}>Confirm revoke</Button>
+            </> : <Button tone="quiet" disabled={busy} onClick={() => setRevoking(row.id)}>Revoke</Button>}
+          </div>
+        </li>;
+      })}</ul> : null}
     </Card>
   </Page>;
 }
