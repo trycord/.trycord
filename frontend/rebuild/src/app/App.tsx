@@ -11,18 +11,11 @@ import { matchRoute, usePathname } from '../platform/router';
 import { bootSession, session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { WORKSPACE_ROUTES, type WorkspacePattern } from '../platform/workspaceRoutes';
-import { AppearanceSettings } from '../screens/AppearanceSettings';
-import { ConnectionSettings } from '../screens/ConnectionSettings';
-import { LanguageSettings } from '../screens/LanguageSettings';
 import { RequiredTwoStepSettings } from '../screens/TwoStepSettings';
-import { SecuritySettings } from '../screens/SecuritySettings';
-import { UpdatesSettings } from '../screens/UpdatesSettings';
 import { MemberSidebar } from '../features/members/MemberSidebar';
 import { DirectMessages } from '../screens/DirectMessages';
 import { Friends } from '../screens/Friends';
 import { Home } from '../screens/Home';
-import { NotificationSettings } from '../screens/NotificationSettings';
-import { PrivacySettings } from '../screens/PrivacySettings';
 import { SettingsIndex } from '../screens/SettingsIndex';
 import { SignIn } from '../screens/SignIn';
 import { Shell } from './Shell';
@@ -30,6 +23,13 @@ import { Dialog } from '../ui/overlays';
 import { Page, PageLink, Discover, Search, Inbox, PlacesDirectory, ServiceStatus, You } from '../screens/PageDirectory';
 import { AdminAnnouncements } from '../features/account-surfaces/Announcements';
 
+const AppearanceSettings = lazy(() => import('../screens/AppearanceSettings').then(m => ({ default: m.AppearanceSettings })));
+const ConnectionSettings = lazy(() => import('../screens/ConnectionSettings').then(m => ({ default: m.ConnectionSettings })));
+const NotificationSettings = lazy(() => import('../screens/NotificationSettings').then(m => ({ default: m.NotificationSettings })));
+const PrivacySettings = lazy(() => import('../screens/PrivacySettings').then(m => ({ default: m.PrivacySettings })));
+const SecuritySettings = lazy(() => import('../screens/SecuritySettings').then(m => ({ default: m.SecuritySettings })));
+const UpdatesSettings = lazy(() => import('../screens/UpdatesSettings').then(m => ({ default: m.UpdatesSettings })));
+const LanguageSettings = lazy(() => import('../screens/LanguageSettings').then(m => ({ default: m.LanguageSettings })));
 const AccountAccess = lazy(() => import('../screens/AccountAccess').then((m) => ({ default: m.AccountAccess })));
 const ChannelConversation = lazy(() => import('../screens/ChannelConversation').then((m) => ({ default: m.ChannelConversation })));
 const DmConversation = lazy(() => import('../screens/DmConversation').then((m) => ({ default: m.DmConversation })));
@@ -155,7 +155,7 @@ export function App() {
   }
   if (path === '/admin/announcements') return inside(<AdminAnnouncements />);
   if ((path === '/admin' || path === '/admin/:section' || path === '/admin/:section/:id') && !match?.rest.length) {
-    return inside(<PlatformAdmin key={pathname} section={match?.params.section} item={match?.params.id} />);
+    return inside(<PlatformAdmin key={pathname} section={match?.params.section === 'servers' ? 'communities' : match?.params.section} item={match?.params.id} />);
   }
   if (path === '/collections' || path === '/collections/:collectionId') {
     const id = match?.params.collectionId || new URLSearchParams(location.search).get('id') || undefined;
