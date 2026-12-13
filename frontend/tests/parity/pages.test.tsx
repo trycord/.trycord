@@ -101,4 +101,29 @@ describe('ported page states', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull());
     expect(calls.markRead).toHaveBeenLastCalledWith('notification');
   });
+  it('links search validation to the field, then retries a submitted query after a failure', async () => {
+    calls.search.mockRejectedValueOnce(new Error('Search is unavailable')).mockResolvedValueOnce([]);
+    render(<Search />);
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    const field = screen.getByRole('searchbox', { name: 'Search text' });
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: 'trail' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await screen.findByText('Search is unavailable');
+    fireEvent.change(field, { target: { value: 'unsent draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No matches. Try different words or another community.')).toBeTruthy();
+    expect(calls.search).toHaveBeenLastCalledWith('trail', '', expect.any(AbortSignal));
+  });
+
+  it('keeps inbox failure distinct from an empty server result and retries', async () => {
+    calls.notifications.mockRejectedValueOnce(new Error('Inbox unavailable')).mockResolvedValueOnce({ items: [], unreadCount: 0 });
+    render(<Inbox />);
+    await screen.findByText('Inbox unavailable');
+    expect(screen.queryByText('No notifications yet.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No notifications yet.')).toBeTruthy();
+  });
+
 });

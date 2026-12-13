@@ -6,8 +6,8 @@ import { Icon } from '../ui/Icon';
 import { Link } from '../ui/Link';
 import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
-import { LoadState, PageLink, readable, useRead } from './PageDirectory';
-import { WorkspaceLayout, useWorkspaceAccess } from './WorkspaceLayout';
+import { PageLink, readable, useRead } from './PageDirectory';
+import { WorkspaceReadState, WorkspaceLayout, useWorkspaceAccess } from './WorkspaceLayout';
 import './workspace-files.css';
 
 export function canRemoveWorkspaceFile(file: WorkspaceFile, viewerId: string, managesMessages: boolean): boolean {
@@ -163,7 +163,7 @@ export function WorkspaceFiles({ server, item, viewerId, area }: FilesPageProps)
     }} /> : null}
     {notice ? <Notice tone="good">{notice}</Notice> : null}
     {problem && !active ? <Notice tone="bad">{problem}</Notice> : null}
-    <LoadState waiting={library.waiting} error={library.error} retry={library.retry} />
+    <WorkspaceReadState skeleton="rows" waiting={(library.waiting) && 'Loading files…'} error={library.error} retry={library.retry} />
     {!library.waiting && library.data && item ? file ? <Card title="File details" footer={tools(file, true)}>
       <dl className="tw-file-facts">
         <div><dt>Size</dt><dd>{fileSize(file.size)}</dd></div>
@@ -185,7 +185,7 @@ export function WorkspaceFiles({ server, item, viewerId, area }: FilesPageProps)
             <span className="tp-meta">{fileSize(row.size)} · <FileDate value={row.createdAt} /></span>
           </div>{tools(row)}
         </li>)}
-      </ul> : <LoadState empty={listed.length ? 'No files match this filter.' : 'No files here yet.'} />}
+      </ul> : <WorkspaceReadState empty={listed.length ? 'No files match this filter.' : 'No files here yet.'} />}
     </Card> : null}
     {active ? <Dialog open title="Remove this file?" description="This removes the file for everyone in the community."
       onClose={() => { if (!busy) { setActive(null); setProblem(null); } }}

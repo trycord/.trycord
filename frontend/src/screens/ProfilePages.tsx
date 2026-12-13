@@ -10,7 +10,8 @@ import { navigate } from '../platform/router';
 import { session } from '../platform/session';
 import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
-import { DateLabel, LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
+import './people-panels.css';
+import { DateLabel, LoadState, PageLink, readable, useRead } from './PageDirectory';
 
 function ProfilePhoto({ src, kind, name }: { src?: string | null; kind: 'avatar' | 'banner'; name: string }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -20,9 +21,9 @@ function ProfilePhoto({ src, kind, name }: { src?: string | null; kind: 'avatar'
     if (src) void mediaUrl(src).then((value) => { if (live) setUrl(value); }).catch(() => {});
     return () => { live = false; };
   }, [src]);
-  if (kind === 'banner') return url ? <img className="tp-profile-banner" src={url} alt="" /> : null;
+  if (kind === 'banner') return url ? <img className="tp-profile-banner" src={url} alt="" onError={() => setUrl(null)} /> : null;
   return <span className="tp-letter tp-letter--profile" aria-hidden="true">
-    {url ? <img src={url} alt="" /> : name.slice(0, 1)}
+    {url ? <img src={url} alt="" onError={() => setUrl(null)} /> : Array.from(name)[0]?.toLocaleUpperCase() || '?'}
   </span>;
 }
 
@@ -40,33 +41,46 @@ export function Profile({ userId, viewerId }: { userId: string; viewerId: string
     try { await run(); } catch (error) { setFeedback({ ok: false, text: readable(error) }); }
     finally { setBusy(false); }
   }
-  return <Page group={own ? 'Your account' : 'People'} title={user?.displayName || user?.username || 'Profile'}
-    summary={user ? '@' + user.username : 'Information this member has shared.'}
-    actions={own ? <PageLink to="/settings/profile">Edit profile</PageLink> : null}>
-    <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
-    {user ? <Card title="About" footer={!own && user.relation === 'friend'
-      ? <Button disabled={busy} onClick={() => void act(async () => {
-        const dm = await Api.createDm(user.id);
-        navigate('/dms/' + encodeURIComponent(dm.id));
-      })}>Message</Button>
-      : !own && user.relation === 'none' ? <Button disabled={busy} onClick={() => void act(async () => {
-        const answer = await Api.sendFriendRequest(user.id);
-        result.retry();
-        setFeedback({ ok: true, text: answer.autoAccepted ? 'Friend added.' : 'Friend request sent.' });
-      })}>Add friend</Button>
-      : !own && user.relation?.startsWith('pending') ? <PageLink to="/friends">View friend requests</PageLink> : undefined}>
-      <ProfilePhoto src={user.bannerUrl} kind="banner" name={user.displayName || user.username} />
-      <div className="tp-card-title">
-        <ProfilePhoto src={user.avatarUrl} kind="avatar" name={user.displayName || user.username} />
-        <div><h2>{user.displayName || user.username}</h2>
-          {user.statusText ? <p>{user.statusText}</p> : null}</div>
-      </div>
-      <ProfileBadges values={user.profileBadges} />
-      <p className="tp-description">{user.bio || 'No bio yet.'}</p>
-      {user.createdAt ? <p className="tp-meta">Joined <DateLabel value={user.createdAt} /></p> : null}
-    </Card> : null}
+  return <section className="tb-page p9-profile" aria-label="Member profile">
+    {!user ? <header className="tb-page-head"><div><p className="tb-kicker">People</p>
+      <h1 className="tb-title">Profile</h1><p className="tb-lede">Information this member has shared.</p></div></header> : null}
+    <LoadState waiting={result.waiting && 'Loading profile…'} error={result.error} retry={result.retry} />
+    {user ? <>
+      <header className="p9-profile-hero">
+        <div className="p9-profile-banner" aria-hidden="true">
+          <ProfilePhoto src={user.bannerUrl} kind="banner" name={user.displayName || user.username} />
+        </div>
+        <div className="p9-profile-identity">
+          <ProfilePhoto src={user.avatarUrl} kind="avatar" name={user.displayName || user.username} />
+          <div className="p9-profile-name">
+            <h1 className="tb-title">{user.displayName || user.username}</h1>
+            <p className="tb-muted">@{user.username}</p>
+          </div>
+          <div className="p9-profile-actions">
+            {own ? <PageLink to="/settings/profile">Edit profile</PageLink> : null}
+            {!own && user.relation === 'friend' ? <Button disabled={busy} onClick={() => void act(async () => {
+              const dm = await Api.createDm(user.id);
+              navigate('/dms/' + encodeURIComponent(dm.id));
+            })}>Message</Button> : null}
+            {!own && user.relation === 'none' ? <Button disabled={busy} onClick={() => void act(async () => {
+              const answer = await Api.sendFriendRequest(user.id);
+              result.retry();
+              setFeedback({ ok: true, text: answer.autoAccepted ? 'Friend added.' : 'Friend request sent.' });
+            })}>Add friend</Button> : null}
+            {!own && user.relation?.startsWith('pending') ? <PageLink to="/friends">View friend requests</PageLink> : null}
+          </div>
+        </div>
+      </header>
+      {feedback ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.text}</Notice> : null}
+      <Card title="About">
+        {user.statusText ? <p className="p9-profile-status">{user.statusText}</p> : null}
+        <p className="tp-description p9-profile-bio">{user.bio || 'No bio yet.'}</p>
+        <ProfileBadges values={user.profileBadges} />
+        {user.createdAt ? <p className="tp-meta p9-profile-joined">Joined <DateLabel value={user.createdAt} /></p> : null}
+      </Card>
+    </> : null}
     {user ? <Music key={user.id} scope="profile" owner={user.id} /> : null}
-    {user && !own ? <div className="tb-form-actions">
+    {user && !own ? <div role="group" aria-label="Privacy and safety actions" className="tb-form-actions p9-profile-safety">
       <Button tone="quiet" onClick={() => setBlocking(true)} disabled={busy}>Block this person</Button>
       <Button tone="quiet" onClick={() => setReporting(true)} disabled={busy}>Report this person</Button>
     </div> : null}
@@ -84,8 +98,7 @@ export function Profile({ userId, viewerId }: { userId: string; viewerId: string
           } finally { closeBlock(); }
         })}>Block person</Button>
       </>} />
-    {feedback ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.text}</Notice> : null}
-  </Page>;
+  </section>;
 }
 
 function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () => void }) {

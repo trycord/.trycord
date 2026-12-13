@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { communityRoute } from '../platform/pagesApi';
 import { navigate } from '../platform/router';
 import { WorkspaceApi, safeWorkspaceLink, visibleInWorkspace, workspaceRoute, type EventInput, type Rsvp, type WorkspaceEvent } from '../platform/workspaceApi';
 import { Link } from '../ui/Link';
 import { Button, Card, Notice } from '../ui/primitives';
-import { LoadState, PageLink, useRead } from './PageDirectory';
-import { WorkspaceLayout, useWorkspaceAccess, useWorkspaceAction } from './WorkspaceLayout';
+import { PageLink, useRead } from './PageDirectory';
+import { WorkspaceFieldError, WorkspaceReadState, WorkspaceLayout, useWorkspaceAccess, useWorkspaceAction } from './WorkspaceLayout';
 
 const statuses: ReadonlyArray<[Rsvp, string]> = [['going', 'Going'], ['maybe', 'Maybe'], ['declined', 'Not going']];
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -39,6 +39,11 @@ function EventForm({ initial, save, cancel }: {
   const [capacity, setCapacity] = useState(initial?.capacity ? String(initial.capacity) : '');
   const [visibility, setVisibility] = useState<EventInput['attendanceVisibility']>(initial?.attendanceVisibility || 'members');
   const action = useWorkspaceAction();
+  const fields = useId();
+  const field = (name: string) => {
+    const id = fields + name;
+    return { id, 'aria-invalid': action.invalid === id || undefined, 'aria-describedby': action.invalid === id ? id + '-problem' : undefined };
+  };
   const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
   function submit(e: FormEvent) {
@@ -46,14 +51,15 @@ function EventForm({ initial, save, cancel }: {
     void action.run(async () => {
       const startsAt = localEventInstant(starts);
       const endsAt = localEventInstant(ends);
-      if (new Date(endsAt) <= new Date(startsAt)) throw new Error('The event must end after it starts.');
+      if (new Date(endsAt) <= new Date(startsAt)) throw new WorkspaceFieldError('Enter an end time after the start time.', fields + 'ends');
       const locationUrl = location.trim() ? safeWorkspaceLink(location.trim()) : null;
-      if (location.trim() && (!locationUrl || !/^https?:\/\//i.test(locationUrl))) throw new Error('Enter an HTTP or HTTPS location URL.');
+      if (location.trim() && (!locationUrl || !/^https?:\/\//i.test(locationUrl))) throw new WorkspaceFieldError('Enter an HTTP or HTTPS location URL.', fields + 'location');
       await save({ title: title.trim(), description: description.trim(), startsAt, endsAt,
         timezone: initial?.timezone || localZone, locationUrl, capacity: capacity ? Number(capacity) : null, attendanceVisibility: visibility });
     });
   }
-  return <form className="tp-stack" onSubmit={submit}>
+  return <form className="tp-stack" onSubmit={submit} aria-busy={action.busy}>
+    {action.feedback}
     <label className="tp-field">Event title<input className="ui-input" value={title} required maxLength={255}
       onChange={(e) => setTitle(e.currentTarget.value)} /></label>
     <label className="tp-field">Description<textarea className="ui-input" rows={3} value={description} maxLength={10000}
@@ -62,11 +68,11 @@ function EventForm({ initial, save, cancel }: {
     <div className="tp-form-row">
       <label className="tp-field">Starts<input className="ui-input" type="datetime-local" value={starts} required
         onChange={(e) => setStarts(e.currentTarget.value)} /></label>
-      <label className="tp-field">Ends<input className="ui-input" type="datetime-local" value={ends} required
+      <label className="tp-field">Ends<input className="ui-input" type="datetime-local" value={ends} {...field('ends')} required
         onChange={(e) => setEnds(e.currentTarget.value)} /></label>
     </div>
     <div className="tp-form-row">
-      <label className="tp-field">Location link (optional)<input className="ui-input" type="url" value={location}
+      <label className="tp-field">Location link (optional)<input className="ui-input" type="url" value={location} {...field('location')}
         onChange={(e) => setLocation(e.currentTarget.value)} /></label>
       <label className="tp-field tp-field--short">Capacity (optional)<input className="ui-input" type="number" value={capacity}
         min={1} step={1} onChange={(e) => setCapacity(e.currentTarget.value)} /></label>
@@ -76,7 +82,6 @@ function EventForm({ initial, save, cancel }: {
         <option value="members">Community members</option><option value="organisers">Organizers only</option>
       </select>
     </label>
-    {action.feedback}
     <div className="tp-actions"><Button tone="quiet" disabled={action.busy} onClick={cancel}>Cancel</Button>
       <Button type="submit" disabled={action.busy || !title.trim()}>{action.busy ? 'Saving…' : initial ? 'Save changes' : 'Create event'}</Button></div>
   </form>;
@@ -107,7 +112,7 @@ function EventList({ server }: { server: string }) {
       navigate(workspaceRoute(server, 'events', row.id));
     }} /></Card> : null}
     <Card title="Upcoming">
-      <LoadState waiting={events.waiting} error={events.error} retry={events.retry}
+      <WorkspaceReadState skeleton="rows" waiting={(events.waiting) && 'Loading events…'} error={events.error} retry={events.retry}
         empty={events.data && upcoming.length === 0 ? 'No upcoming events.' : undefined} />
       {upcoming.length ? rows(upcoming) : null}
     </Card>
@@ -134,7 +139,7 @@ function EventDetail({ server, item, viewerId }: { server: string; item: string;
   return <WorkspaceLayout area="events" server={server} title={row?.title || 'Event'}
     summary={row ? humanTime(row.startsAt, row.timezone) + ' · ' + row.timezone : 'Community event'}
     actions={row && can('MANAGE_CHANNELS') && !editing ? <Button onClick={() => setEditing(true)}>Edit event</Button> : null}>
-    <LoadState waiting={event.waiting} error={event.error} retry={event.retry} />
+    <WorkspaceReadState waiting={event.waiting} error={event.error} retry={event.retry} />
     {row ? editing ? <Card title="Edit event"><EventForm initial={row} cancel={() => setEditing(false)} save={async (input) => {
       await WorkspaceApi.saveEvent(server, item, input);
       setEditing(false); event.retry(); attendance.retry();
@@ -148,7 +153,7 @@ function EventDetail({ server, item, viewerId }: { server: string; item: string;
         {row.voiceChannelId ? <PageLink to={communityRoute(server, row.voiceChannelId)}>Open voice room</PageLink> : null}</div>
     </Card> : null}
     {row ? <Card title="Attendance">
-      <LoadState waiting={attendance.waiting} error={attendance.error} retry={attendance.retry} />
+      <WorkspaceReadState waiting={attendance.waiting} error={attendance.error} retry={attendance.retry} />
       {details ? <>
         <dl className="tp-facts">{statuses.map(([id, label]) => <div key={id}><dt>{label}</dt><dd>{details.counts[id] || 0}</dd></div>)}</dl>
         {details.capacity ? <p className="tp-meta">Capacity: {details.capacity}</p> : null}

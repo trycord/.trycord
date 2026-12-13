@@ -1,0 +1,38 @@
+.p9-search-form {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(9rem, .45fr) auto;
+  align-items: start; gap: 10px; min-width: 0;
+}
+.p9-search-form .tp-field { display: grid; gap: 5px; min-width: 0; }
+.p9-search-form > .ui-button { margin-top: calc(1em + 6px); }
+.p9-search-form > [role="alert"] { grid-column: 1 / -1; margin: 0; }
+.p9-search-query .ui-input { width: 100%; }
+.p9-results-context { color: var(--text-dim); margin: 0 0 10px; overflow-wrap: anywhere; }
+.p9-results-context > strong { color: var(--text); }
+.p9-personal-results { min-width: 0; }
+.p9-personal-results [role="status"], .p9-personal-results .tp-empty { margin: 7px 0; }
+.p9-search-list .tb-list-link:hover { text-decoration: underline; }
+.p9-search-list .tp-result-body, .p9-inbox-entry .tp-result-body { min-width: 0; overflow-wrap: anywhere; }
+.p9-inbox-snapshot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.p9-inbox-snapshot:empty { display: none; }
+.p9-inbox-snapshot p { margin: 0; }
+.p9-inbox-results .tp-result-list { gap: 5px; }
+.p9-inbox-entry { border-inline-start: 2px solid transparent; padding-inline-start: 8px; }
+.p9-inbox-entry--unread { border-inline-start-color: var(--brand); background: var(--surface-2); border-radius: var(--radius-sm); }
+.p9-inbox-unread { font-size: .73rem; font-weight: 720; color: var(--text); border: 1px solid var(--edge); border-radius: 999px; padding: 1px 5px; }
+.p9-you-links {
+  list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 9px; margin: 0; padding: 0;
+}
+.p9-you-link {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; min-height: 67px; height: 100%;
+  gap: 10px; padding: 10px; color: var(--text); text-decoration: none; border: 1px solid var(--edge); border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.p9-you-link:hover { background: var(--surface-2); border-color: var(--brand); }
+.p9-you-link small { display: block; color: var(--text-dim); margin-top: 4px; line-height: 1.35; }
+@media (max-width: 600px) {
+  .p9-search-form { grid-template-columns: minmax(0, 1fr); }
+  .p9-search-form > .ui-button { margin: 0; justify-self: start; }
+  .p9-inbox-filters { gap: 5px; }
+  .p9-search-form .ui-button, .p9-inbox-filters .ui-button, .p9-inbox-snapshot .ui-button, .p9-inbox-results .ui-button { min-height: 44px; }
+}

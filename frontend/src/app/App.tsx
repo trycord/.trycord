@@ -86,7 +86,7 @@ const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/ve
   '/settings/encryption', '/settings/themes', '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
 
 function NotPorted() {
-  return <Page group="Workspace" title="Page not available" summary="This address is not included in the rebuild.">
+  return <Page group="Workspace" title="Page not available" summary="That page may have moved. Go back home or search Trycord for what you need.">
     <div className="tp-actions"><PageLink to="/">Back home</PageLink><PageLink to="/search">Search Trycord</PageLink></div>
   </Page>;
 }

@@ -1,8 +1,9 @@
 import { CommunityTemplateMarket } from '../features/community/CommunityTemplateMarket';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Api } from '../platform/api';
 import { loadPlaces, places } from '../platform/places';
 import { navigate } from '../platform/router';
+import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Link } from '../ui/Link';
 import { Button, Card, Notice } from '../ui/primitives';
@@ -11,6 +12,7 @@ import { PagesApi, communityRoute, notificationRoute, type SearchRow, type Notif
 import { WorkspaceApi, workspaceRoute, type Space } from '../platform/workspaceApi';
 import { PublicIncidentTimeline } from './IncidentConsole';
 import './page-directory.css';
+import './personal-directory.css';
 
 export function readable(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong.';
@@ -18,14 +20,15 @@ export function readable(error: unknown) {
 export function Page({ group, title, summary, actions, children }: {
   group: string; title: string; summary: string; actions?: ReactNode; children: ReactNode;
 }) {
-  return <section className="tb-page tp-directory">
-    <header className="tb-page-head">
-      <div>
+  const heading = useId();
+  return <section className="tb-page tp-directory" aria-labelledby={heading}>
+    <header className="tb-page-head tp-page-heading">
+      <div className="tp-page-intro">
         <p className="tb-kicker">{group}</p>
-        <h1 className="tb-title">{title}</h1>
+        <h1 className="tb-title" id={heading}>{title}</h1>
         <p className="tb-lede">{summary}</p>
       </div>
-      {actions ? <div className="tp-actions">{actions}</div> : null}
+      {actions ? <div className="tp-actions tp-page-actions">{actions}</div> : null}
     </header>
     {children}
   </section>;
@@ -45,7 +48,10 @@ export function LoadState({ error, waiting, empty, retry }: {
 }) {
   if (error) return <div className="tp-status"><Notice tone="bad">{error}</Notice>
     {retry ? <Button tone="quiet" onClick={retry}>Try again</Button> : null}</div>;
-  if (waiting) return <p className="tp-empty" role="status">{typeof waiting === 'string' ? waiting : 'Loading…'}</p>;
+  if (waiting) return <p className="tp-empty tp-loading" role="status">
+    <span className="tp-loading-mark" aria-hidden="true" />
+    {typeof waiting === 'string' ? waiting : 'Loading…'}
+  </p>;
   return empty ? <p className="tp-empty">{empty}</p> : null;
 }
 
@@ -72,75 +78,111 @@ export function useRead<T>(load: (signal: AbortSignal) => Promise<T>, dependenci
   return { data, error, waiting, retry: () => setVersion((previous) => previous + 1) };
 }
 
+type DiscoveryQuery = { query: string; page: number };
+
+function DirectoryLoading({ label, cards = 2 }: { label: string; cards?: number }) {
+  return <div className="tp-directory-loading" role="status">
+    <p>{label}</p>
+    <div className="tp-community-grid" aria-hidden="true">
+      {Array.from({ length: cards }, (_, index) => <div className="tp-directory-placeholder" key={index}><i /><i /><i /></div>)}
+    </div>
+  </div>;
+}
+
 export function Discover({ signedIn }: { signedIn: boolean }) {
   const [section, setSection] = useState<'communities' | 'templates'>('communities');
-  return <Page group="Public directory" title="Discover" summary="Find communities and free templates shared on this instance."
+  const [draft, setDraft] = useState('');
+  const [search, setSearch] = useState<DiscoveryQuery>({ query: '', page: 1 });
+  return <Page group="Public directory" title="Discover" summary="Find public communities that opted into this instance’s directory, or browse free community templates."
     actions={signedIn ? <PageLink to="/servers/new">Create a community</PageLink> : <PageLink to="/login">Sign in</PageLink>}>
-    <div className="tp-actions" role="group" aria-label="Discover sections">
-      <Button tone={section === 'communities' ? 'primary' : 'quiet'} aria-pressed={section === 'communities'}
-        onClick={() => setSection('communities')}>Communities</Button>
-      <Button tone={section === 'templates' ? 'primary' : 'quiet'} aria-pressed={section === 'templates'}
-        onClick={() => setSection('templates')}>Template marketplace</Button>
+    <div className="tp-directory-band">
+      <div className="tp-actions" role="group" aria-label="Discover sections">
+        <Button tone={section === 'communities' ? 'primary' : 'quiet'} aria-pressed={section === 'communities'}
+          onClick={() => setSection('communities')}>Communities</Button>
+        <Button tone={section === 'templates' ? 'primary' : 'quiet'} aria-pressed={section === 'templates'}
+          onClick={() => setSection('templates')}>Template marketplace</Button>
+      </div>
+      {signedIn ? <PageLink to="/federation">Explore federated communities</PageLink> : null}
     </div>
-    {section === 'templates' ? <CommunityTemplateMarket signedIn={signedIn} /> : <DiscoverCommunities signedIn={signedIn} />}
+    {section === 'templates' ? <CommunityTemplateMarket signedIn={signedIn} />
+      : <DiscoverCommunities signedIn={signedIn} draft={draft} setDraft={setDraft} search={search} setSearch={setSearch} />}
   </Page>;
 }
 
-function DiscoverCommunities({ signedIn }: { signedIn: boolean }) {
-  const [draft, setDraft] = useState('');
-  const [search, setSearch] = useState({ query: '', page: 1 });
+function DiscoverCommunities({ signedIn, draft, setDraft, search, setSearch }: {
+  signedIn: boolean; draft: string; setDraft: (value: string) => void; search: DiscoveryQuery; setSearch: (value: DiscoveryQuery) => void;
+}) {
   const [joining, setJoining] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ id: string; text: string } | null>(null);
   const { servers } = useStore(places);
   const result = useRead((signal) => PagesApi.discover(search.query, search.page, signal), [search.query, search.page]);
   async function join(serverId: string) {
+    if (!signedIn || joining !== null) return;
     setJoining(serverId);
     setProblem(null);
     try {
       await PagesApi.joinPublic(serverId);
       void loadPlaces(true);
       navigate(communityRoute(serverId));
-    } catch (error) { setProblem(readable(error)); }
+    } catch (error) { setProblem({ id: serverId, text: readable(error) }); }
     finally { setJoining(null); }
   }
-  return <>
+  function apply(query: string) {
+    setProblem(null);
+    if (query === search.query && search.page === 1) result.retry();
+    else setSearch({ query, page: 1 });
+  }
+  return <section className="tp-directory-section" aria-label="Public communities on this instance">
     <Card>
-      <form className="tp-form-row" onSubmit={(event) => {
+      <form className="tp-form-row tp-directory-form" onSubmit={(event) => {
         event.preventDefault();
-        setSearch({ query: draft.trim(), page: 1 });
+        apply(draft.trim());
       }}>
         <label className="tp-field">Find a community<input className="ui-input" type="search" value={draft} maxLength={100}
           onChange={(event) => setDraft(event.currentTarget.value)} placeholder="Name or topic" /></label>
         <Button type="submit">Search</Button>
+        {search.query ? <Button type="button" tone="quiet" onClick={() => { setDraft(''); apply(''); }}>Clear search</Button> : null}
       </form>
     </Card>
-    {problem ? <Notice tone="bad">{problem}</Notice> : null}
-    <LoadState error={result.error} waiting={result.waiting && 'Reading the public directory…'} retry={result.retry}
-      empty={result.data?.items.length === 0 ? 'No public communities match that search.' : undefined} />
-    {result.data?.items.length ? <div className="tp-card-grid">
+    {result.waiting ? <DirectoryLoading label="Reading the public directory…" /> : null}
+    <LoadState error={result.error} retry={result.retry}
+      empty={!result.waiting && result.data?.items.length === 0 ? 'No public communities match that search.' : undefined} />
+    {!result.waiting && result.data ? <p className="tp-meta tp-directory-summary" role="status">
+      {result.data.total} {result.data.total === 1 ? 'public community' : 'public communities'}{search.query ? <> matching “{search.query}”</> : null} on this instance
+    </p> : null}
+    {!result.waiting && result.data?.items.length ? <ul className="tp-community-grid">
       {result.data.items.map((row) => {
         const joined = servers.some((entry) => entry.id === row.id);
-        return <Card key={row.id} footer={signedIn
-          ? joined ? <PageLink to={communityRoute(row.id)}>Open community</PageLink> : <Button disabled={joining !== null}
-            onClick={() => void join(row.id)} aria-label={'Join ' + row.name}>{joining === row.id ? 'Joining…' : 'Join'}</Button>
-          : <PageLink to="/login">Sign in to join</PageLink>}>
-          <div className="tp-card-title"><span className="tp-letter" aria-hidden="true">{row.name.slice(0, 1)}</span>
-            <h2>{row.name}</h2></div>
-          <p className="tp-description">{row.description || 'No description yet.'}</p>
-          <p className="tp-meta">{row.member_count ?? 0} members · {row.channel_count ?? 0} channels</p>
-        </Card>;
+        const failedJoin = problem?.id === row.id ? problem.text : null;
+        return <li key={row.id}><Card footer={<>
+          {failedJoin ? <Notice tone="bad">{failedJoin}</Notice> : null}
+          {signedIn
+            ? joined ? <Link className="ui-button ui-button--quiet tp-link" to={communityRoute(row.id)} aria-label={'Open ' + row.name}>Open community</Link>
+              : <Button type="button" disabled={joining !== null} onClick={() => void join(row.id)} aria-label={'Join ' + row.name}>
+                {joining === row.id ? 'Joining…' : failedJoin ? 'Retry joining' : 'Join community'}</Button>
+            : <Link className="ui-button ui-button--quiet tp-link" to="/login" aria-label={'Sign in to join ' + row.name}>Sign in to join</Link>}
+        </>}>
+          <div className="tp-card-title"><span className="tp-letter" aria-hidden="true">{Array.from(row.name)[0]}</span>
+            <div><h2>{row.name}</h2><p className="tp-meta">{joined ? 'Joined' : 'Public listing'}</p></div>
+          </div>
+          {row.description ? <p className="tp-description">{row.description}</p> : null}
+          {row.member_count != null || row.channel_count != null ? <p className="tp-meta">
+            {[row.member_count == null ? null : row.member_count + (row.member_count === 1 ? ' member' : ' members'),
+              row.channel_count == null ? null : row.channel_count + (row.channel_count === 1 ? ' channel' : ' channels')].filter(Boolean).join(' · ')}
+          </p> : null}
+        </Card></li>;
       })}
-    </div> : null}
+    </ul> : null}
     {result.data && result.data.pages > 1 ? <nav className="tp-pager" aria-label="Discovery pages">
-      <Button tone="quiet" disabled={search.page === 1} onClick={() => setSearch({ ...search, page: search.page - 1 })}>Previous</Button>
+      <Button tone="quiet" disabled={result.waiting || search.page === 1} onClick={() => { setProblem(null); setSearch({ ...search, page: search.page - 1 }); }}>Previous</Button>
       <span>Page {search.page} of {result.data.pages}</span>
-      <Button tone="quiet" disabled={search.page >= result.data.pages} onClick={() => setSearch({ ...search, page: search.page + 1 })}>Next</Button>
+      <Button tone="quiet" disabled={result.waiting || search.page >= result.data.pages} onClick={() => { setProblem(null); setSearch({ ...search, page: search.page + 1 }); }}>Next</Button>
     </nav> : null}
-  </>;
+  </section>;
 }
 
 function ResultList({ rows }: { rows: SearchRow[] }) {
-  return <ul className="tp-result-list">
+  return <ul className="tp-result-list p9-search-list" aria-label="Search results">
     {rows.map((entry) => {
       const isDocument = entry.kind === 'document';
       const path = isDocument ? workspaceRoute(entry.server_id, 'documents', entry.id)
@@ -184,43 +226,55 @@ export function Search() {
   const [scope, setScope] = useState('');
   const [submitted, setSubmitted] = useState({ query: '', scope: '', submission: 0 });
   const [problem, setProblem] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
   const { servers } = useStore(places);
   const found = useRead((signal) => submitted.query ? searchWithSpaceAccess(submitted.query, submitted.scope, signal) : Promise.resolve([]),
     [submitted.query, submitted.scope, submitted.submission]);
   return <Page group="Workspace" title="Search" summary="Find messages and documents you already have permission to read.">
     <Card>
-      <form className="tp-form-row" onSubmit={(event) => {
+      <form className="p9-search-form" onSubmit={(event) => {
         event.preventDefault();
         const value = draft.trim();
-        if (value.length < 2) { setProblem('Type at least two characters to search.'); return; }
+        if (value.length < 2) { setProblem('Type at least two characters to search.'); input.current?.focus(); return; }
         setProblem(null);
         setSubmitted({ query: value, scope, submission: submitted.submission + 1 });
       }}>
-        <label className="tp-field">Search text<input type="search" className="ui-input" maxLength={200} value={draft}
-          onChange={(event) => setDraft(event.currentTarget.value)} placeholder="Words, or a filter like has:file" /></label>
-        <label className="tp-field tp-field--short">Community<select className="ui-input" value={scope}
+        <div className="tp-field p9-search-query">
+          <label htmlFor="p9-search-query">Search text</label>
+          <input id="p9-search-query" type="search" className="ui-input" maxLength={200} value={draft} ref={input}
+            aria-invalid={problem ? true : undefined} aria-describedby={problem ? 'p9-search-error p9-search-hint' : 'p9-search-hint'}
+            onChange={(event) => { setDraft(event.currentTarget.value); if (problem) setProblem(null); }}
+            placeholder="Words or a search filter" />
+          <span id="p9-search-hint" className="tb-muted">Try a few words, or a filter like <code>has:file</code>.</span>
+        </div>
+        <label className="tp-field">Community<select className="ui-input" value={scope}
           onChange={(event) => setScope(event.currentTarget.value)}>
           <option value="">All communities</option>
           {servers.map((server) => <option value={server.id} key={server.id}>{server.name}</option>)}
         </select></label>
         <Button type="submit">Search</Button>
+        {problem ? <p id="p9-search-error" className="ui-field-note ui-field-note--bad" role="alert">{problem}</p> : null}
       </form>
-      {problem ? <Notice tone="bad">{problem}</Notice> : null}
     </Card>
-    {submitted.query ? <Card title="Results">
-      <LoadState error={found.error} waiting={found.waiting && 'Searching…'} retry={found.retry}
-        empty={found.data?.length === 0 ? 'No matches. Try different words or another community.' : undefined} />
-      {found.data?.length ? <ResultList rows={found.data} /> : null}
-    </Card> : null}
+    {submitted.query ? <section className="p9-personal-results" aria-label="Search results" aria-busy={found.waiting}>
+      <Card title="Results">
+        <p className="p9-results-context">Search for <strong>{submitted.query}</strong>{submitted.scope
+          ? ' in ' + (servers.find(server => server.id === submitted.scope)?.name || 'the selected community') : ' across your communities'}</p>
+        <LoadState error={found.error} waiting={found.waiting && 'Searching…'} retry={found.retry}
+          empty={found.data?.length === 0 ? 'No matches. Try different words or another community.' : undefined} />
+        {found.data?.length ? <><p className="tb-muted" role="status">{found.data.length} {found.data.length === 1 ? 'result' : 'results'}</p>
+          <ResultList rows={found.data} /></> : null}
+      </Card>
+    </section> : <p className="tb-muted">Results will appear after you run a search.</p>}
   </Page>;
 }
 
 export function Inbox() {
   const [category, setCategory] = useState<'all' | 'mention'>('all');
   return <Page group="Workspace" title="Notifications" summary="Replies, mentions, and other updates for your account.">
-    <div className="tp-actions" role="group" aria-label="Notification filter">
-      <Button tone="quiet" aria-pressed={category === 'all'} onClick={() => setCategory('all')}>All notifications</Button>
-      <Button tone="quiet" aria-pressed={category === 'mention'} onClick={() => setCategory('mention')}>Mentions &amp; replies</Button>
+    <div className="tp-actions p9-inbox-filters" role="group" aria-label="Notification filter">
+      <Button tone={category === 'all' ? 'primary' : 'quiet'} aria-pressed={category === 'all'} onClick={() => setCategory('all')}>All notifications</Button>
+      <Button tone={category === 'mention' ? 'primary' : 'quiet'} aria-pressed={category === 'mention'} onClick={() => setCategory('mention')}>Mentions &amp; replies</Button>
     </div>
     <InboxItems key={category} mentionsOnly={category === 'mention'} />
   </Page>;
@@ -247,23 +301,27 @@ function InboxItems({ mentionsOnly }: { mentionsOnly: boolean }) {
     finally { setBusy(false); }
   }
   return <>
-    {!mentionsOnly ? <Button tone="quiet" disabled={busy || !unread} onClick={() => void run(async () => {
+    <div className="p9-inbox-snapshot">
+    {inbox.data ? <p className="tb-muted" role="status">{unread ? unread + ' unread' : 'No unread notifications'}</p> : null}
+    {!mentionsOnly && inbox.data ? <Button tone="quiet" disabled={busy || !unread} onClick={() => void run(async () => {
       await PagesApi.markAllRead();
       const now = new Date().toISOString();
       setItems((previous) => previous.map((entry) => ({ ...entry, readAt: entry.readAt || now })));
       setUnread(0);
     })}>Mark all read</Button> : null}
+    </div>
     {problem ? <Notice tone="bad">{problem}</Notice> : null}
-    <Card title={unread ? unread + ' unread' : mentionsOnly ? 'Mentions and replies' : 'Inbox'}>
+    <section className="p9-personal-results p9-inbox-results" aria-label={mentionsOnly ? 'Mentions and replies' : 'Notification history'} aria-busy={inbox.waiting || busy}>
+    <Card title={mentionsOnly ? 'Mentions and replies' : 'Inbox'}>
       <LoadState error={inbox.error} waiting={inbox.waiting && 'Loading notifications…'} retry={inbox.retry}
-        empty={inbox.data && items.length === 0 ? (mentionsOnly ? 'No mentions or replies yet.' : 'No notifications yet.') : undefined} />
+        empty={inbox.data?.items.length === 0 && items.length === 0 ? (mentionsOnly ? 'No mentions or replies yet.' : 'No notifications yet.') : undefined} />
       {items.length > 0 ? <ul className="tp-result-list">
         {items.map((entry) => {
           const path = notificationRoute(entry);
-          return <li className="tp-result" key={entry.id}>
+          return <li className={'tp-result p9-inbox-entry' + (!entry.readAt ? ' p9-inbox-entry--unread' : '')} key={entry.id}>
             <span className={'tp-result-icon' + (!entry.readAt ? ' tp-result-icon--new' : '')}><Icon name="bell" size={17} /></span>
             <div className="tp-result-body">
-              <div className="tp-result-header"><strong>{entry.title || entry.type.replaceAll('_', ' ')}</strong><DateLabel value={entry.createdAt} /></div>
+              <div className="tp-result-header"><strong>{entry.title || entry.type.replaceAll('_', ' ')}</strong>{!entry.readAt ? <span className="p9-inbox-unread">Unread</span> : null}<DateLabel value={entry.createdAt} /></div>
               {entry.detail || entry.actor ? <p className="tp-description">{[entry.actor?.displayName || entry.actor?.username, entry.detail].filter(Boolean).join(" · ")}</p> : null}
               <div className="tp-actions">
                 {path ? <PageLink to={path}>{entry.context?.serverId && entry.context.messageId && path.includes('?message=') ? 'Open message' : 'Open'}</PageLink> : null}
@@ -283,48 +341,97 @@ function InboxItems({ mentionsOnly }: { mentionsOnly: boolean }) {
         setItems((previous) => previous.concat(response.items.filter((row) => !previous.some((item) => row.id === item.id))));
         setUnread(mentionsOnly ? (response.unreadByCategory?.mention ?? 0) : response.unreadCount);
         setNext(response.nextCursor || null);
-      })}>Load older</Button> : null}
+      })}>{busy ? 'Working…' : 'Load older'}</Button> : null}
     </Card>
+    </section>
   </>;
 }
 
 export function PlacesDirectory() {
   const state = useStore(places);
-  return <Page group="Workspace" title="Communities" summary="Go to a community you’ve joined, or find a new one."
+  const [filter, setFilter] = useState('');
+  const query = filter.trim().toLocaleLowerCase();
+  const visible = state.servers.filter(row => !query || [row.name, row.description]
+    .some(field => field?.toLocaleLowerCase().includes(query)));
+  const loading = state.status === 'loading' || state.status === 'idle';
+  useEffect(() => { if (state.status === 'idle') void loadPlaces(); }, [state.status]);
+  return <Page group="Workspace" title="Communities" summary="Open a local community you’ve joined. Communities relayed from another instance are listed separately in Continuum."
     actions={<><PageLink to="/discover">Discover</PageLink><PageLink to="/servers/new">Create a community</PageLink></>}>
-    <LoadState error={state.error} waiting={state.status === 'loading'} retry={() => void loadPlaces(true)}
-      empty={state.status === 'ready' && !state.servers.length ? 'You haven’t joined any communities yet.' : undefined} />
-    <div className="tp-card-grid">{state.servers.map((row) => <Card key={row.id}
-      footer={<PageLink to={communityRoute(row.id)}>Open community</PageLink>}>
-      <div className="tp-card-title"><span className="tp-letter" aria-hidden="true">{row.name.slice(0, 1)}</span>
-        <h2>{row.name}</h2></div>
-      <p className="tp-description">{row.description || 'No description yet.'}</p>
-    </Card>)}</div>
+    <section className="tp-directory-section" aria-label="Joined local communities">
+      {state.servers.length ? <Card><label className="tp-field">Filter your communities
+        <input className="ui-input" type="search" value={filter} maxLength={100}
+          onChange={event => setFilter(event.currentTarget.value)} placeholder="Name or description" />
+      </label></Card> : null}
+      {loading && !state.servers.length ? <DirectoryLoading label="Reading your communities…" /> : null}
+      <LoadState error={state.error} retry={() => void loadPlaces(true)}
+        empty={state.status === 'ready' && !state.servers.length ? 'You haven’t joined any communities yet.' : undefined} />
+      {query && !visible.length && state.servers.length ? <p className="tp-empty" role="status">No joined communities match this filter.</p> : null}
+      {visible.length ? <ul className="tp-community-grid">{visible.map((row) => <li key={row.id}><Card
+        footer={<Link className="ui-button ui-button--quiet tp-link" to={communityRoute(row.id)} aria-label={'Open ' + row.name}>Open community</Link>}>
+        <div className="tp-card-title"><span className="tp-letter" aria-hidden="true">{Array.from(row.name)[0]}</span>
+          <div><h2>{row.name}</h2><p className="tp-meta">Joined</p></div></div>
+        {row.description ? <p className="tp-description">{row.description}</p> : null}
+      </Card></li>)}</ul> : null}
+      <div className="tp-directory-band"><p className="tp-meta">Looking for a community from another instance?</p>
+        <PageLink to="/federation">Explore federated communities</PageLink></div>
+    </section>
   </Page>;
 }
 
 export function You({ userId }: { userId: string }) {
-  return <Page group="Workspace" title="You" summary="Your Trycord profile, connections and preferences.">
-    <div className="tp-card-grid">
-      <Card title="Identity"><PageLink to={'/users/' + encodeURIComponent(userId)}>View profile</PageLink><PageLink to="/settings/profile">Edit profile</PageLink></Card>
-      <Card title="Connections"><PageLink to="/friends">Friends</PageLink><PageLink to="/dms">Conversations</PageLink></Card>
-      <Card title="Preferences"><PageLink to="/settings">All settings</PageLink><PageLink to="/notifications">Inbox</PageLink></Card>
-    </div>
+  const items = [
+    { description: 'See the profile other members can open.', icon: 'users', to: '/users/' + encodeURIComponent(userId), label: 'View profile' },
+    { description: 'Change your name, bio, images or presence.', icon: 'edit', to: '/settings/profile', label: 'Edit profile' },
+    { description: 'See your friends and manage requests.', icon: 'users', to: '/friends', label: 'Friends' },
+    { description: 'Open your direct and group messages.', icon: 'message', to: '/dms', label: 'Conversations' },
+    { description: 'Manage your account and personal preferences.', icon: 'settings', to: '/settings', label: 'All settings' },
+    { description: 'Check mentions, replies and updates.', icon: 'bell', to: '/notifications', label: 'Inbox' },
+    { description: 'Open and organise your saved items.', icon: 'bookmark', to: '/collections', label: 'Collections' },
+  ];
+  return <Page group="Account" title="You" summary="Your Trycord profile, connections and preferences.">
+    <ul className="p9-you-links" aria-label="Account destinations">
+      {items.map(item => <li key={item.to}><Link className="p9-you-link" to={item.to}>
+        <span className="tp-result-icon"><Icon name={item.icon} size={18} /></span>
+        <span><strong>{item.label}</strong><small>{item.description}</small></span>
+        <Icon name="chevron-right" size={15} />
+      </Link></li>)}
+    </ul>
   </Page>;
 }
 
 export function ServiceStatus() {
+  const signedIn = useStore(session).status === 'signed-in';
+  const instance = useRead(Api.instance, []);
   const status = useRead(async () => {
-    const [instance, health] = await Promise.all([Api.instance(), Api.health()]);
-    return { instance, health };
+    const health = await Api.health();
+    // Current instances return ok/db; keep the older display fields for servers
+    // running a previous version. Never infer health from an absent field.
+    const wire = health as typeof health & { ok?: boolean; db?: string };
+    return { health: wire, checkedAt: new Date().toISOString() };
   }, []);
-  return <Page group="Instance" title="Service status" summary="What the connected instance is reporting now."
-    actions={<PageLink to="/login">Sign in</PageLink>}>
-    <LoadState waiting={status.waiting} error={status.error} retry={status.retry} />
-    {status.data ? <Card title={status.data.instance.name || 'Trycord'}>
-      <dl className="tp-facts"><div><dt>Health</dt><dd>{status.data.health.status || 'Not reported'}</dd></div>
-        <div><dt>Version</dt><dd>{status.data.instance.version || status.data.health.version || 'Not reported'}</dd></div></dl>
-    </Card> : null}
+  const health = status.data?.health;
+  const reported = health?.ok === true ? 'Responding' : health?.ok === false ? 'Reports a problem' : health?.status || 'Not reported';
+  const database = health?.db === 'ok' ? 'Reachable' : health?.db === 'unreachable' ? 'Unreachable' : health?.database || 'Not reported';
+  return <Page group="Instance" title="Service status" summary="Live checks for the Trycord instance you’re connected to. These checks do not describe other instances."
+    actions={!signedIn ? <PageLink to="/login">Sign in</PageLink> : undefined}>
+    <section className="tp-directory-section" aria-label="Current instance checks">
+      <div className="tp-directory-band">
+        <div><h2>{instance.data?.name || 'Connected instance'}</h2>
+          {status.data ? <p className="tp-meta">Last checked <time dateTime={status.data.checkedAt}>{new Date(status.data.checkedAt).toLocaleTimeString()}</time></p> : null}
+        </div>
+        <Button type="button" tone="quiet" disabled={status.waiting || instance.waiting} onClick={() => { status.retry(); instance.retry(); }}>
+          {status.waiting ? 'Checking…' : 'Check again'}
+        </Button>
+      </div>
+      {instance.error ? <p className="tp-meta" role="status">Instance details could not be loaded.</p> : null}
+      {status.waiting ? <DirectoryLoading label="Checking the application API and database…" cards={1} />
+        : status.error ? <Notice tone="bad">The health check did not succeed. The application or its database may be unavailable. {status.error}</Notice>
+        : health ? <Card><dl className="tp-facts tp-status-facts">
+          <div><dt>Application API</dt><dd>{reported}</dd></div>
+          <div><dt>Database</dt><dd>{database}</dd></div>
+          <div><dt>Version</dt><dd>{instance.data?.version || health.version || 'Not reported'}</dd></div>
+        </dl></Card> : null}
+    </section>
     <PublicIncidentTimeline />
   </Page>;
 }

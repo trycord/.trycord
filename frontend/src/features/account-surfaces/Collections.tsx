@@ -108,7 +108,7 @@ function CollectionContents({ id, userId, onChanged }: { id: string; userId: str
   if (details.pending) return <Notice>Loading this collection…</Notice>;
   if (details.error) return <LoadFailure error={details.error} onRetry={details.reload} />;
   const entry = details.value;
-  if (!entry || entry.id !== id) return null;
+  if (!entry || entry.id !== id) return <LoadFailure error={new Error('This collection could not be opened.')} onRetry={details.reload} />;
   const mine = entry.ownerId === userId;
   const items = entry.items ?? [];
   function reload() { setDialog(null); onChanged(); details.reload(); }
@@ -122,14 +122,15 @@ function CollectionContents({ id, userId, onChanged }: { id: string; userId: str
   }
   return <section className="tb-account-stack tb-collection-detail" aria-label="Collection contents">
     <header className="tb-account-detail-heading">
-      <div><h2>{entry.name}</h2><p className="tb-muted">{entry.serverName} · {entry.visibility === 'community' ? 'Shared' : 'Private'}</p></div>
+      <div><h2>{entry.name}</h2><p className="tb-muted">{entry.serverName}</p></div>
+      <span className="tb-account-chip">{entry.visibility === 'community' ? 'Shared' : 'Private'}</span>
       {mine ? <div className="tb-account-actions">
         <Button onClick={() => setDialog('link')}>Save a link</Button>
         <Button tone="quiet" onClick={() => setDialog('edit')}>Edit collection</Button>
         <Button tone="danger" onClick={() => setDialog('delete')}>Delete collection</Button>
       </div> : null}
     </header>
-    {!items.length ? <Notice>This collection is empty.</Notice> : <ul className="tb-account-list" aria-label="Saved items">
+    {!items.length ? <div className="p9-collection-empty"><strong>No saved items yet.</strong><p>{mine ? 'Use Save a link to add your first item.' : 'New items will appear here when the owner adds them.'}</p></div> : <ul className="tb-account-list" aria-label="Saved items">
       {items.map((item) => {
         const href = item.itemType === 'link' ? safeSavedLink(item.itemRef) : null;
         const name = itemTitle(item);
@@ -160,8 +161,9 @@ export function Collections({ userId, collectionId }: { userId: string; collecti
     <SurfaceHeader kicker="Personal" title="Collections"
       lede="Keep a private list, or share references with members of a community."
       actions={collections.value ? <Button onClick={() => setCreating(true)}>New collection</Button> : undefined} />
-    <div className="tb-collection-grid">
-      <section aria-label="Your collections and shared collections">
+    <div className={'tb-collection-grid p9-collection-grid' + (collectionId ? ' p9-collection-grid--detail' : '')}>
+      <section className="p9-collection-list" aria-label="Your collections and shared collections">
+        <h2>Collections list</h2>
         {collections.pending ? <Notice>Loading collections…</Notice>
           : collections.error ? <LoadFailure error={collections.error} onRetry={collections.reload} />
           : !collections.value?.length ? <Notice>No collections yet. Create one to start saving links.</Notice>
@@ -169,12 +171,15 @@ export function Collections({ userId, collectionId }: { userId: string; collecti
             <Link to={collectionPath(entry.id)} className="tb-account-row tb-collection-choice" aria-current={entry.id === collectionId ? 'page' : undefined}>
               <span className="tb-account-row-copy"><strong>{entry.name}</strong>
                 <span className="tb-muted">{entry.serverName} · {entry.visibility === 'community' ? 'Shared' : 'Private'}</span></span>
-              <span className="tb-account-chip">{entry.itemCount ?? 0}</span>
+              <span className="tb-account-chip">{entry.itemCount ?? 0}<span className="p9-collection-item-unit"> {(entry.itemCount ?? 0) === 1 ? 'item' : 'items'}</span></span>
             </Link>
           </li>)}</ul>}
       </section>
-      {collectionId ? <CollectionContents key={collectionId} id={collectionId} userId={userId} onChanged={collections.reload} />
-        : <Notice>Choose a collection to see its saved items.</Notice>}
+      <div className="p9-collection-stage">
+        {collectionId ? <><Link className="p9-collection-back" to="/collections">Back to collections</Link>
+          <CollectionContents key={collectionId} id={collectionId} userId={userId} onChanged={collections.reload} /></>
+          : collections.value?.length ? <div className="p9-collection-empty">Choose a collection to see its saved items.</div> : null}
+      </div>
     </div>
     {creating ? <CollectionEditor onClose={() => setCreating(false)} onDone={(entry) => {
       setCreating(false); collections.reload(); navigate(collectionPath(entry.id));

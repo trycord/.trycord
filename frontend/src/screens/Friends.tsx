@@ -7,6 +7,8 @@ import { StageToolbar } from '../app/StageToolbar';
 import { mediaUrl, realtime } from '../platform/legacy';
 import { navigate } from '../platform/router';
 import { Icon } from '../ui/Icon';
+import { Link } from '../ui/Link';
+import './people-panels.css';
 import { Dialog, Menu } from '../ui/overlays';
 import { Button, Notice } from '../ui/primitives';
 
@@ -45,6 +47,7 @@ function FriendFace({ person }: { person: FriendPerson }) {
 export function Friends() {
   const [friends, setFriends] = useState<FriendPerson[] | null>(null);
   const [requests, setRequests] = useState<FriendRequests>({});
+  const [readError, setReadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [tab, setTab] = useState<'all' | 'online' | 'pending' | 'add'>('all');
@@ -57,13 +60,13 @@ export function Friends() {
   const [removing, setRemoving] = useState<FriendPerson | null>(null);
 
   async function load(): Promise<void> {
-    setError(null);
+    setReadError(null);
     try {
       const [list, waiting] = await Promise.all([Api.friends(), Api.friendRequests()]);
       setFriends(Array.isArray(list) ? list : []);
       setRequests(waiting || {});
     } catch (e) {
-      setError(message(e));
+      setReadError(message(e));
     }
   }
 
@@ -108,7 +111,8 @@ export function Friends() {
   async function search(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     const wanted = query.trim();
-    if (!wanted) return;
+    if (!wanted || searching) return;
+    setResults(null);
     setSearching(true);
     setError(null);
     setNote(null);
@@ -137,17 +141,30 @@ export function Friends() {
   ] as const;
 
   return (
-    <div className="tb-friends-layout">
+    <div className="tb-friends-layout p9-friends-layout">
       <StageToolbar><header className="tb-convo-head tb-friends-head">
         <h1 className="tb-convo-title"><Icon name="users" size={18} /> Friends</h1>
-        <div className="tb-tabs" role="tablist" aria-label="Friends views">
-          {tabs.map(view => <button key={view.id} type="button" role="tab" aria-selected={tab === view.id}
-            className={'tb-tab' + (tab === view.id ? ' is-current' : '') + (view.id === 'add' ? ' tb-friend-add-tab' : '')}
-            onClick={() => setTab(view.id)}>{view.label}</button>)}
-        </div>
       </header></StageToolbar>
       <section className="ui-card tb-friends-main" aria-label="Friends list">
         <div className="ui-card-body tb-friends-body">
+          <div className="tb-tabs p9-friends-tabs" role="tablist" aria-label="Friends views">
+            {tabs.map((view, index) => <button key={view.id} id={'p9-friends-tab-' + view.id} type="button" role="tab"
+              aria-controls="p9-friends-panel" aria-selected={tab === view.id} tabIndex={tab === view.id ? 0 : -1}
+              className={'tb-tab' + (tab === view.id ? ' is-current' : '') + (view.id === 'add' ? ' tb-friend-add-tab' : '')}
+              onClick={() => setTab(view.id)} onKeyDown={event => {
+                const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+                const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                  : step ? (index + step + tabs.length) % tabs.length : null;
+                if (next === null) return;
+                event.preventDefault();
+                const target = tabs[next]!;
+                setTab(target.id);
+                event.currentTarget.parentElement?.querySelector<HTMLElement>('#p9-friends-tab-' + target.id)?.focus();
+              }}>{view.label}</button>)}
+          </div>
+          {readError ? <div className="p9-friends-load-failure"><Notice tone="bad">{readError}</Notice>
+            <Button tone="quiet" onClick={() => void load()}>Retry friends and requests</Button></div> : null}
+          <div className="p9-friends-panel" id="p9-friends-panel" role="tabpanel" aria-labelledby={'p9-friends-tab-' + tab} tabIndex={0}>
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {note ? <Notice tone="good">{note}</Notice> : null}
 
@@ -159,7 +176,7 @@ export function Friends() {
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Their username"
+            placeholder="Their username" maxLength={100}
             aria-label="Search people by username"
           />
         </label>
@@ -174,7 +191,7 @@ export function Friends() {
         <section className="ui-card">
           <h2 className="ui-card-title">Search results</h2>
           <div className="ui-card-body">
-            {results.length === 0 ? <p className="tb-muted">Nobody matched.</p> : (
+            {results.length === 0 ? <p className="tb-muted" role="status">Nobody matched. Check the spelling and try again.</p> : (
               <ul className="tb-list">
                 {results.map((person) => (
                   <li key={person.id} className="tb-list-row">
@@ -208,7 +225,7 @@ export function Friends() {
           </label>
           <h2 className="tb-friends-count">{tab === 'online' ? 'Online' : 'All friends'}{friends ? ' · ' + visible.length : ''}</h2>
           <div className="ui-card-body">
-            {friends === null ? <p className="tb-muted" role="status">Reading your friends…</p>
+            {friends === null ? (readError ? null : <p className="tb-muted" role="status">Reading your friends…</p>)
               : visible.length === 0 ? <p className="tb-muted">{filter ? 'No friends match.' : tab === 'online' ? 'No friends online right now.' : 'No friends yet. Use Add friend to find somebody.'}</p>
                 : (
                   <ul className="tb-list">
@@ -223,7 +240,7 @@ export function Friends() {
                       >
                         <FriendFace person={person} />
                         <span className="tb-list-main">
-                          <span className="tb-list-title">{personName(person)}</span>
+                          <Link className="tb-list-title p9-friend-link" to={'/users/' + encodeURIComponent(person.id)}>{personName(person)}</Link>
                           <span className="tb-list-sub">{person.statusText || '@' + (person.username || '')}</span>
                         </span>
                         <span className="tb-friend-actions">
@@ -247,7 +264,7 @@ export function Friends() {
         <section>
           <h2 className="tb-friends-count">Waiting</h2>
           <div className="ui-card-body">
-            {pendingCount === 0 ? <p className="tb-muted">Nothing is waiting.</p> : (
+            {friends === null ? (readError ? null : <p className="tb-muted" role="status">Loading friend requests…</p>) : pendingCount === 0 ? <p className="tb-muted">No incoming or outgoing requests.</p> : (
               <ul className="tb-list">
                 {incoming.map((request) => (
                   <li key={request.id} className="tb-list-row">
@@ -292,12 +309,13 @@ export function Friends() {
           </div>
         </section>
       ) : null}
+          </div>
         </div>
       </section>
       <aside className="ui-card tb-friends-active" aria-label="Active now">
         <h2 className="ui-card-title">Active now</h2>
         <div className="ui-card-body">
-          {friends === null ? <p className="tb-muted">Reading presence…</p> : active.length ? <ul className="tb-list">
+          {friends === null ? <p className="tb-muted">{readError ? 'Presence is unavailable.' : 'Reading presence…'}</p> : active.length ? <ul className="tb-list">
             {active.map(person => <li className="tb-list-row" key={person.id}>
               <FriendFace person={person} />
               <span className="tb-list-main"><span className="tb-list-title">{personName(person)}</span>
@@ -318,7 +336,11 @@ export function Friends() {
             { label: 'Message', icon: <Icon name="message" />, onSelect: () => void openConversation(menu.person) },
             {
               label: 'Copy username', icon: <Icon name="copy" />,
-              onSelect: () => { void navigator.clipboard?.writeText(menu.person.username || ''); },
+              onSelect: () => {
+                const copy = navigator.clipboard?.writeText(menu.person.username || '');
+                if (!copy) setError('Clipboard access is unavailable.');
+                else void copy.then(() => setNote('Username copied.')).catch(() => setError('Could not copy the username.'));
+              },
             },
             { separator: true },
             {

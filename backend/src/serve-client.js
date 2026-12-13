@@ -25,7 +25,9 @@ const APP_ROUTE_PREFIXES = new Set([
   'friends', 'notifications', 'discover', 'profile', 'users', 'invite',
   'login', 'register', 'forgot', 'reset-password', 'verify-email', 'two-step',
   'menu', 'legal', 'channel', 'message', 'support',
+  'collections', 'developer', 'extensions', 'federation', 'search', 'you',
 ]);
+const SHARED_PAGE_PREFIXES = new Set(['communities', 'instances', 'status', 'terms', 'privacy']);
 
 // Account entry can carry single-use credentials in its URL. These headers
 // apply to the bundled document regardless of its mount or deployment role.
@@ -771,7 +773,8 @@ function mountSpaFallback(app, opts) {
       // An instance can also serve a marketing site from the same origin. Those clean
       // URLs belong to it, so the app only claims its own prefixes and anything else
       // falls through to the public site's own 404.
-      if (!APP_ROUTE_PREFIXES.has(seg)) return next();
+      const servesSharedPage = (mount || !publicDir) && SHARED_PAGE_PREFIXES.has(seg);
+      if (!APP_ROUTE_PREFIXES.has(seg) && !servesSharedPage) return next();
       // The base is stamped per request because the mount point is a deployment fact,
       // not a build-time constant: the same file is served from the origin root by a
       // self-hoster and from /app by the hosted deployment. Without it the document's

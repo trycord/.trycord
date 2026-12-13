@@ -9,8 +9,8 @@ import { WorkspaceApi, safeWorkspaceLink, visibleInWorkspace, workspaceRoute, ty
 import { Button, Card, Notice } from '../ui/primitives';
 import { Link } from '../ui/Link';
 import { Dialog } from '../ui/overlays';
-import { LoadState, PageLink, useRead } from './PageDirectory';
-import { WorkspaceLayout, useWorkspaceAccess, useWorkspaceAction } from './WorkspaceLayout';
+import { PageLink, useRead } from './PageDirectory';
+import { WorkspaceReadState, WorkspaceLayout, useWorkspaceAccess, useWorkspaceAction } from './WorkspaceLayout';
 
 export function movedReference(items: SpaceItem[], index: number, step: number) {
   const to = index + step;
@@ -62,7 +62,7 @@ function SpaceEditor({ server, space, owner, onDone, onClose }: {
       <label className="tp-field">Description<textarea className="ui-input" value={description} onChange={event => setDescription(event.target.value)} maxLength={1000} /></label>
       <label><input type="checkbox" checked={restricted} onChange={event => { setRestricted(event.target.checked); setAck(false); }} /> Restrict this space to a role</label>
       {restricted ? <>
-        <LoadState waiting={roles.waiting} error={roles.error} retry={roles.retry}
+        <WorkspaceReadState waiting={roles.waiting} error={roles.error} retry={roles.retry}
           empty={roles.data?.length === 0 ? 'You don’t have a role you can use for this space.' : undefined} />
         {roles.data?.length ? <label className="tp-field">Role that can see the space
           <select className="ui-input" value={role} onChange={event => { setRole(event.target.value); setAck(false); }}>
@@ -125,7 +125,7 @@ function ReferenceEditor({ server, space, onDone, onClose }: { server: string; s
           <label className="tp-field">Find a document<input className="ui-input" value={query} onChange={event => setQuery(event.target.value)} maxLength={200} /></label>
           <Button tone="quiet" type="button" onClick={() => { setTarget(''); setSearch(query.trim()); }}>Search documents</Button>
         </div> : null}
-        <LoadState waiting={choices.waiting} error={choices.error} retry={choices.retry}
+        <WorkspaceReadState waiting={choices.waiting} error={choices.error} retry={choices.retry}
           empty={choices.data?.length === 0 ? 'No visible results.' : undefined} />
         {choices.data?.length ? <label className="tp-field">{kindLabel[kind]}
           <select className="ui-input" aria-label={kindLabel[kind]} value={target} onChange={event => setTarget(event.target.value)}>
@@ -157,15 +157,15 @@ export function WorkspaceSpaces({ server, item }: { server: string; item?: strin
       <Button tone="quiet" onClick={() => setForm('space')}>Edit space</Button>
       <Button onClick={() => setForm('reference')}>Add a reference</Button>
     </> : null}>
-    <LoadState waiting={detail.waiting} error={detail.error} retry={detail.retry} />
+    <WorkspaceReadState waiting={detail.waiting} error={detail.error} retry={detail.retry} />
     {space?.isPrivate ? <p className="tp-meta">Restricted to members with the selected role.</p> : null}
     {space && manage && form === 'space' ? <SpaceEditor server={server} space={space} owner={!!overview.data?.is_owner}
       onClose={() => setForm(null)} onDone={() => { setForm(null); detail.retry(); }} /> : null}
     {space && manage && form === 'reference' ? <ReferenceEditor server={server} space={space}
       onClose={() => setForm(null)} onDone={() => { setForm(null); detail.retry(); }} /> : null}
-    {action.feedback}
+    {!confirm ? action.feedback : null}
     {space ? <Card title="Space references">
-      <LoadState empty={space.items.length === 0 ? 'There are no visible references in this space yet.' : undefined} />
+      <WorkspaceReadState empty={space.items.length === 0 ? 'There are no visible references in this space yet.' : undefined} />
       {space.items.length ? <ul className="tp-result-list">
         {space.items.map((row, index) => {
           const label = row.title || kindLabel[row.kind as SpaceItemKind] || row.kind;
@@ -220,7 +220,7 @@ export function WorkspaceSpaces({ server, item }: { server: string; item?: strin
     actions={manage && !form ? <Button onClick={() => setForm('space')}>New space</Button> : null}>
     {manage && form === 'space' ? <SpaceEditor server={server} space={null} owner={!!overview.data?.is_owner}
       onClose={() => setForm(null)} onDone={() => { setForm(null); spaces.retry(); }} /> : null}
-    <LoadState waiting={spaces.waiting} error={spaces.error} retry={spaces.retry}
+    <WorkspaceReadState skeleton="cards" waiting={(spaces.waiting) && 'Loading spaces…'} error={spaces.error} retry={spaces.retry}
       empty={spaces.data?.length === 0 ? 'No spaces are visible to you yet.' : undefined} />
     {spaces.data?.length ? <div className="tp-card-grid">{spaces.data.map(row => <Card key={row.id} title={row.name}
       footer={<PageLink to={workspaceRoute(server, 'spaces', row.id)}>Open space</PageLink>}>

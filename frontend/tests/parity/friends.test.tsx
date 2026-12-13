@@ -59,4 +59,21 @@ describe('the friends screen', () => {
     await waitFor(() => expect(asked).toEqual(['u3']));
     await waitFor(() => expect(view.getByText('Request sent to Edsger.')).toBeTruthy());
   });
+  it('moves through real tabs by keyboard and distinguishes failures from empty results', async () => {
+    Api.friends = async () => { throw new Error('Try again later'); };
+    Api.friendRequests = async () => ({ incoming: [], outgoing: [] });
+    const view = render(<Friends />);
+    await view.findByRole('alert');
+    expect(view.queryByText('Reading your friends…')).toBeNull();
+    const all = view.getByRole('tab', { name: 'All friends' });
+    all.focus();
+    fireEvent.keyDown(all, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(view.getByRole('tab', { name: 'Pending' }));
+    expect(view.getByRole('tabpanel', { name: 'Pending' })).toBeTruthy();
+    expect(view.queryByText('No incoming or outgoing requests.')).toBeNull();
+    Api.friends = async () => [];
+    fireEvent.click(view.getByRole('button', { name: 'Retry friends and requests' }));
+    expect(await view.findByText('No incoming or outgoing requests.')).toBeTruthy();
+  });
+
 });

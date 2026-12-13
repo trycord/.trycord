@@ -8,8 +8,8 @@ import { visibleInWorkspace, WorkspaceApi, workspaceRoute, type WorkspaceArea, t
 import { Icon } from '../ui/Icon';
 import { Link } from '../ui/Link';
 import { Button, Card, Notice } from '../ui/primitives';
-import { DateLabel, LoadState, PageLink, useRead } from './PageDirectory';
-import { WorkspaceLayout, useWorkspaceAccess, useWorkspaceAction } from './WorkspaceLayout';
+import { DateLabel, PageLink, useRead } from './PageDirectory';
+import { WorkspaceReadState, WorkspaceLayout, useWorkspaceAccess, useWorkspaceAction } from './WorkspaceLayout';
 import './workspace-boards.css';
 
 const linkNames: Record<string, string> = { channel: 'Channel', document: 'Document', event: 'Event', message: 'Message', discussion: 'Discussion' };
@@ -86,7 +86,7 @@ export function WorkspaceBoards({ server, item, card, viewerId }: {
   if (item) return <WorkspaceLayout server={server} area={'boards' as WorkspaceArea} title={card ? 'Card details' : board?.name || 'Board'}
     summary={card ? board?.name || 'Workspace board' : board?.description || 'Organize cards into columns and track progress.'}
     actions={<PageLink to={boardsRoute(server, card ? item : undefined)}>{card ? 'Back to board' : 'All boards'}</PageLink>}>
-    <LoadState waiting={detail.waiting || (!!detail.data?.spaceId && spaces.waiting)} error={detail.error || (detail.data?.spaceId ? spaces.error : null)}
+    <WorkspaceReadState waiting={detail.waiting || (!!detail.data?.spaceId && spaces.waiting)} error={detail.error || (detail.data?.spaceId ? spaces.error : null)}
       retry={detail.error ? detail.retry : spaces.retry}
       empty={!board && detail.data?.spaceId ? 'This board belongs to a space you can’t view.' : undefined} />
     {board && (card
@@ -110,7 +110,7 @@ export function WorkspaceBoards({ server, item, card, viewerId }: {
         </select></Field> : null}
       </BoardForm>
     </Card> : null}
-    <LoadState waiting={list.waiting || spaces.waiting} error={list.error || spaces.error}
+    <WorkspaceReadState skeleton="cards" waiting={(list.waiting || spaces.waiting) && 'Loading boards…'} error={list.error || spaces.error}
       retry={list.error ? list.retry : spaces.retry} empty={boards?.length === 0 ? 'No boards are visible to you yet.' : undefined} />
     {boards?.length ? <div className="tp-card-grid">{boards.map((board) => <Card key={board.id}
       footer={<PageLink to={boardsRoute(server, board.id)}>Open board<span className="tboard-sr">: {board.name}</span></PageLink>}>
@@ -220,7 +220,7 @@ function CardFields({ server, initial, submit, save, cancel, reload }: {
         {roster.data?.items.map((member) => <option key={member.id} value={member.id}>{memberName(member)}</option>)}
       </select></Field>
     </div>
-    <LoadState waiting={roster.waiting && 'Loading members…'} error={roster.error} retry={roster.retry}
+    <WorkspaceReadState waiting={roster.waiting && 'Loading members…'} error={roster.error} retry={roster.retry}
       empty={query && roster.data?.items.length === 0 ? 'No members match that search.' : undefined} />
     <Field title={'Due (optional, ' + localZone() + ')'}><input className="ui-input" name="due" type="datetime-local" defaultValue={inputDate(initial?.dueAt)} /></Field>
     <Field title="Labels (comma separated)"><input className="ui-input" name="labels" defaultValue={initial?.labels.join(', ')} maxLength={1400} /></Field>
@@ -239,7 +239,7 @@ function CardDetails({ server, board, cardId, viewerId, manager, spaces }: {
     setMode(null); request.retry(); setMessage(success);
   }
   const item = request.data;
-  if (!item) return <LoadState waiting={request.waiting} error={request.error} retry={() => refresh()} />;
+  if (!item) return <WorkspaceReadState waiting={request.waiting} error={request.error} retry={() => refresh()} />;
   const editable = manager || (viewerId && String(item.createdBy) === String(viewerId));
   const column = board.columns.find((entry) => entry.id === item.columnId);
   const possibleMilestones = board.milestones.filter((entry) => !item.milestones.some((attached) => attached.id === entry.id));
@@ -355,7 +355,7 @@ function CardReferences({ server, board, item, editable, spaces, refresh }: {
       <Field title="Reference kind"><select className="ui-input" value={kind} onChange={(event) => setKind(event.currentTarget.value as LinkKind)}>
         <option value="channel">Channel</option><option value="document">Document</option><option value="event">Event</option>
       </select></Field>
-      <LoadState error={lookup.error} waiting={lookup.waiting} retry={lookup.retry} />
+      <WorkspaceReadState error={lookup.error} waiting={lookup.waiting} retry={lookup.retry} />
       <Field title="Reference to link"><select key={kind} className="ui-input" name="target" defaultValue="" required>
         <option value="" disabled>{available.length ? 'Choose a reference' : 'No available references'}</option>
         {available.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}

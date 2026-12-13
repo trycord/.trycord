@@ -19,6 +19,8 @@ async function fixture(t, built) {
   };
   await write('frontend/index.html', '<html>old source client</html>');
   await write('public/home.html', '<html>public site</html>');
+  await write('public/communities.html', '<html>public communities</html>');
+  await write('public/status.html', '<html>public status</html>');
   await write('public/404.html', '<html>not found</html>');
   await write('public/app/index.html', '<html>old public client</html>');
   await write('public/app/old.js', 'old public bundle');
@@ -61,10 +63,18 @@ test('one reworked app shell owns the mount, assets and reloaded deep links', as
   const shell = await app.text();
   assert.match(shell, /<base href="\/app\/"/);
   assert.match(shell, /<div id="root"/);
-  assert.equal(await (await get('/app/settings/privacy')).text(), shell);
+  for (const route of ['/app/settings/privacy', '/app/search', '/app/you', '/app/collections/collection-id',
+    '/app/developer/applications', '/app/federation/community/remote-id/server-id', '/app/communities', '/app/status']) {
+    const response = await get(route);
+    assert.equal(response.status, 200, route);
+    assert.equal(await response.text(), shell, route);
+  }
   assert.equal(await (await get('/app/assets/client.js')).text(), 'rebuilt app bundle');
   assert.equal((await get('/app/old.js')).status, 404);
+  assert.equal((await get('/app/api/missing')).status, 404);
   assert.match(await (await get('/')).text(), /public site/);
+  assert.match(await (await get('/communities')).text(), /public communities/);
+  assert.match(await (await get('/status')).text(), /public status/);
 });
 
 test('without the rework build, the mount never serves old source or public HTML', async (t) => {

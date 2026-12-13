@@ -4,8 +4,8 @@ import { WorkspaceApi, safeWorkspaceLink, visibleInWorkspace, workspaceRoute, ty
 import { Link } from '../ui/Link';
 import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
-import { DateLabel, LoadState, useRead } from './PageDirectory';
-import { WorkspaceLayout, useWorkspaceAccess, useWorkspaceAction } from './WorkspaceLayout';
+import { DateLabel, useRead } from './PageDirectory';
+import { WorkspaceReadState, WorkspaceLayout, useWorkspaceAccess, useWorkspaceAction } from './WorkspaceLayout';
 
 export function DocumentContent({ blocks }: { blocks: DocBlock[] }) {
   return <div className="tw-doc">
@@ -141,7 +141,7 @@ function DocumentsList({ server }: { server: string }) {
       </form>
     </Card>
     <Card title={filter ? 'Matching documents' : 'Recent documents'}>
-      <LoadState waiting={list.waiting} error={list.error} retry={list.retry}
+      <WorkspaceReadState skeleton="rows" waiting={(list.waiting) && 'Loading documents…'} error={list.error} retry={list.retry}
         empty={list.data?.rows.length === 0 ? 'No visible documents match.' : undefined} />
       {list.data?.rows.length ? <ul className="tp-result-list">{list.data.rows.map((row) => <li className="tp-result" key={row.id}>
         <div className="tp-result-body"><Link className="tb-list-link" to={workspaceRoute(server, 'documents', row.id)}>{row.title}</Link>
@@ -191,7 +191,7 @@ function DocumentDetail({ server, item, viewerId }: { server: string; item: stri
       <Button tone="quiet" onClick={() => setHistory(!history)}>{history ? 'Hide history' : 'Revision history'}</Button>
       {can('MEMORIZE') && !editing ? <Button onClick={() => setEditing(true)}>Edit document</Button> : null}
     </> : null}>
-    <LoadState waiting={current.waiting} error={current.error} retry={current.retry} />
+    <WorkspaceReadState waiting={current.waiting} error={current.error} retry={current.retry} />
     {row ? <Card title={editing ? 'Edit document' : undefined}>
       {editing ? <DocumentEditor initial={row} cancel={() => setEditing(false)} save={async (title, blocks) => {
         await WorkspaceApi.updateDocument(server, item, title, blocks, row.revision);
@@ -200,7 +200,7 @@ function DocumentDetail({ server, item, viewerId }: { server: string; item: stri
       }} /> : row.body.length ? <DocumentContent blocks={row.body} /> : <Notice>This document has no content yet.</Notice>}
     </Card> : null}
     {row && history ? <Card title="Revision history">
-      <LoadState waiting={revisions.waiting} error={revisions.error} retry={revisions.retry} />
+      <WorkspaceReadState waiting={revisions.waiting} error={revisions.error} retry={revisions.retry} />
       {revisionOptions.length > 1 ? <form className="tp-form-row" onSubmit={event => {
         event.preventDefault();
         if (compareFrom && comparisonTo && compareFrom !== comparisonTo)
@@ -219,7 +219,7 @@ function DocumentDetail({ server, item, viewerId }: { server: string; item: stri
         </label>
         <Button type="submit" disabled={!compareFrom || comparisonTo === compareFrom || diff.waiting && !!comparison}>Compare revisions</Button>
       </form> : null}
-      {comparison ? <LoadState waiting={diff.waiting} error={diff.error} retry={diff.retry} /> : null}
+      {comparison ? <WorkspaceReadState waiting={diff.waiting} error={diff.error} retry={diff.retry} /> : null}
       {comparison && diff.data ? <section className="tp-stack" aria-label="Revision comparison">
         <h3>Revision {diff.data.from.revision} compared with {diff.data.to.revision}</h3>
         {diff.data.titleChanged ? <p>Title: {diff.data.from.title} → {diff.data.to.title}</p> : null}
@@ -255,7 +255,7 @@ function DocumentDetail({ server, item, viewerId }: { server: string; item: stri
       </div>
     </Dialog> : null}
     {row ? <Card title="Comments">
-      <LoadState waiting={comments.waiting} error={comments.error} retry={comments.retry}
+      <WorkspaceReadState waiting={comments.waiting} error={comments.error} retry={comments.retry}
         empty={comments.data?.length === 0 ? 'No comments yet.' : undefined} />
       {comments.data?.length ? <ul className="tp-result-list">
         {comments.data.map((entry) => <li className="tp-result" key={entry.id}><div className="tp-result-body">

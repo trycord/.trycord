@@ -52,3 +52,22 @@
   .tb-account-row:not(.tb-collection-choice) { flex-wrap: wrap; }
   .tb-account-actions > .ui-button { min-height: 42px; }
 }
+
+.p9-collection-grid { gap: clamp(12px, 2.2vw, 22px); }
+.p9-collection-grid > * { min-width: 0; }
+.p9-collection-list > h2 { font-size: .92rem; color: var(--text-dim); margin: 0 0 9px; }
+.p9-collection-stage { display: grid; gap: 12px; min-width: 0; }
+.p9-collection-back { color: var(--brand); text-decoration: underline; text-underline-offset: .18em; justify-self: start; padding: 6px 0; }
+.p9-collection-stage .tb-collection-detail { padding: clamp(11px, 2vw, 20px); border: 1px solid var(--edge); background: var(--surface); border-radius: var(--radius-lg); }
+.p9-collection-stage .tb-account-detail-heading > div:first-child { flex: 1 1 10rem; }
+.p9-collection-stage .tb-account-detail-heading > .tb-account-actions { flex: 1 0 100%; padding-top: 6px; border-top: 1px solid var(--edge); }
+.p9-collection-stage .tb-account-detail-heading h2 { overflow-wrap: anywhere; }
+.p9-collection-empty { background: var(--surface-2); border: 1px dashed var(--edge); padding: 15px; border-radius: var(--radius-lg); color: var(--text-dim); }
+.p9-collection-empty > p { margin: .4rem 0 0; }
+@media (max-width: 980px) {
+  .p9-collection-grid--detail .p9-collection-list { display: none; }
+}
+@media (max-width: 600px) {
+  .p9-collection-item-unit { display: none; }
+  .p9-collection-back { min-height: 44px; display: inline-flex; align-items: center; }
+}
