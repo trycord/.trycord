@@ -65,6 +65,7 @@ const NOT_CONFIGURATION = [
   { method: 'GET', path: '/api/servers/:id/export', why: 'the operator\'s copy of the community' },
   { method: 'GET', path: '/api/servers/:id/members/:userId/profile', why: 'member identity is shown in the community profile card' },
   { method: 'PUT', path: '/api/servers/:id/members/:userId/profile', why: 'a member edits their own community identity' },
+  { method: 'GET', path: '/api/servers/:serverId/channels/activity', why: 'unread and mention activity is personal read state' },
   { method: 'GET', path: '/api/servers/:serverId/channels/:channelId/pins', why: 'pins are content' },
   { method: 'POST', path: '/api/servers/:serverId/channels/:channelId/pins', why: 'pins are content' },
   { method: 'DELETE', path: '/api/servers/:serverId/channels/:channelId/pins/:messageId', why: 'pins are content' },
