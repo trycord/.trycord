@@ -66,6 +66,22 @@ describe('the backend address', () => {
     resetStaticConfigForTests();
   });
 
+  it('keeps the hosted selector available without fetching backend.json', async () => {
+    resetStaticConfigForTests();
+    const node = {
+      getAttribute: () => 'application/json',
+      textContent: JSON.stringify({ backendUrl: 'https://primary.test', connectionSelector: true,
+        fallbackUrls: ['https://backup.test', 'http://not-https.test'] }),
+    };
+    vi.stubGlobal('document', { getElementById: () => node });
+    const fetchImpl = vi.fn(async () => { throw new Error('asset unreachable'); });
+    try {
+      expect(await loadStaticConfig(fetchImpl)).toBe('https://primary.test');
+      expect(connectionEndpoints()).toEqual(['https://primary.test', 'https://backup.test']);
+      expect(fetchImpl).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); resetStaticConfigForTests(); }
+  });
+
   it('probes opt-in endpoints in order without credentials and picks the healthy backup', async () => {
     resetStaticConfigForTests();
     try {

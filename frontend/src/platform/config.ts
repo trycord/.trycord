@@ -43,24 +43,44 @@ export function resetBackend(storage: KeyValueStorage = browserStorage()): void 
   try { storage.removeItem(STORAGE_KEY); } catch { /* nothing to clear */ }
 }
 
-// backend.json sits beside index.html, so under an /app mount it resolves
-// against the mount rather than the origin root.
+type StaticConfig = { backendUrl?: unknown; connectionSelector?: unknown; fallbackUrls?: unknown };
+
+function endpointsFrom(config: StaticConfig | null): string[] {
+  const primary = httpsOrigin(config?.backendUrl);
+  if (!primary || config?.connectionSelector !== true || !Array.isArray(config.fallbackUrls)) return [];
+  const backups = [...new Set(config.fallbackUrls.map(httpsOrigin).filter(
+    (url): url is string => url !== null && url !== primary,
+  ))];
+  return backups.length ? [primary, ...backups] : [];
+}
+
+function embeddedHostedEndpoints(): string[] {
+  try {
+    const node = globalThis.document?.getElementById('trycord-hosted-endpoints');
+    if (node?.getAttribute('type') !== 'application/json' || !node.textContent) return [];
+    return endpointsFrom(JSON.parse(node.textContent) as StaticConfig | null);
+  } catch { return []; }
+}
+
+// Hosted builds put their opt-in selector in the app document so a failed
+// asset request cannot hide it. Self-hosters still resolve backend.json or the
+// serving origin, including when app and API live on the same host.
 export async function loadStaticConfig(fetchImpl: typeof fetch | null = typeof fetch === 'function' ? fetch : null): Promise<string | null> {
   if (staticLoaded) return staticBackend;
   staticLoaded = true;
+  configuredEndpoints = embeddedHostedEndpoints();
+  const embeddedPrimary = configuredEndpoints[0];
+  if (embeddedPrimary) {
+    staticBackend = embeddedPrimary;
+    return staticBackend;
+  }
   if (!fetchImpl) return null;
   try {
     const res = await fetchImpl('./backend.json', { cache: 'no-store' });
     if (!res.ok) return null;
-    const json = (await res.json()) as { backendUrl?: unknown; connectionSelector?: unknown; fallbackUrls?: unknown } | null;
+    const json = (await res.json()) as StaticConfig | null;
     staticBackend = plausibleUrl(json?.backendUrl);
-    const primary = httpsOrigin(json?.backendUrl);
-    if (json?.connectionSelector === true && primary && Array.isArray(json.fallbackUrls)) {
-      const backups = [...new Set(json.fallbackUrls.map(httpsOrigin).filter(
-        (url): url is string => url !== null && url !== primary,
-      ))];
-      if (backups.length) configuredEndpoints = [primary, ...backups];
-    }
+    configuredEndpoints = endpointsFrom(json);
     return staticBackend;
   } catch {
     return null;
