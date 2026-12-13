@@ -112,7 +112,7 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [isPublic, setPublic] = useState(publicState?.isPublic ?? false);
-  const [isDiscoverable, setDiscoverable] = useState(publicState?.isDiscoverable ?? false);
+  const [isDiscoverable, setDiscoverable] = useState(!!(publicState?.isPublic && publicState.isDiscoverable));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -135,9 +135,13 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
     <label className="tp-field">Description<textarea className="ui-input" rows={4} value={description}
       onChange={(event) => setDescription(event.currentTarget.value)} maxLength={500} /></label>
     {publicState ? <fieldset className="tp-fieldset"><legend>Visibility</legend>
-      <label><input type="checkbox" checked={isPublic} onChange={(event) => setPublic(event.currentTarget.checked)} /> Public community</label>
+      <label><input type="checkbox" checked={isPublic} onChange={(event) => {
+        const enabled = event.currentTarget.checked;
+        setPublic(enabled);
+        if (!enabled) setDiscoverable(false);
+      }} /> Public community</label>
       <label><input type="checkbox" checked={isDiscoverable && isPublic} disabled={!isPublic}
-        onChange={(event) => setDiscoverable(event.currentTarget.checked)} /> List in Discover</label>
+        onChange={(event) => setDiscoverable(event.currentTarget.checked)} /> Show this community in Trycord Discover</label>
     </fieldset> : null}
     {problem ? <Notice tone="bad">{problem}</Notice> : saved ? <Notice tone="good">Saved.</Notice> : null}
     <div><Button type="submit" disabled={busy || name.trim().length < 2}>{busy ? 'Saving…' : label}</Button></div>
@@ -146,7 +150,7 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
 
 export function NewCommunity() {
   return <Page group="Community" title="Create a community" summary="Start with a name and a description. Your community is private by default.">
-    <Card title="Community details"><CommunityForm label="Create community" submit={async (entry) => {
+    <Card title="Community details"><CommunityForm label="Create community" publicState={{ isPublic: false, isDiscoverable: false }} submit={async (entry) => {
       const row = await PagesApi.createCommunity(entry);
       void loadPlaces(true);
       navigate(communityRoute(row.serverId));
