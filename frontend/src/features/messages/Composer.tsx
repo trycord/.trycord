@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CommunityEmojiPicker, useCommunityEmojis } from '../community/CommunityEmoji';
+import { EmberNotice, type EmberNoticeData } from '../../ui/EmberNotice';
 import { Button } from '../../ui/primitives';
 import { Icon } from '../../ui/Icon';
 import { hasPreviewLink, PreviewOption } from './Embeds';
@@ -12,7 +13,7 @@ export function previewPreference(body: unknown, skip: boolean): unknown {
 }
 
 export function MessageComposer({
-  label, value, onChange, onSend, onFile, busy, editing, onCancel, skipPreview, onSkipPreview, channelBackfill, before, focusRequest, onEditLatest,
+  label, value, onChange, onSend, onFile, busy, editing, onCancel, skipPreview, onSkipPreview, channelBackfill, before, focusRequest, onEditLatest, notice, onDismissNotice,
 }: {
   label: string;
   value: string;
@@ -28,6 +29,8 @@ export function MessageComposer({
   before?: ReactNode;
   focusRequest?: number;
   onEditLatest?: () => void;
+  notice?: EmberNoticeData | null;
+  onDismissNotice?: () => void;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
@@ -44,6 +47,10 @@ export function MessageComposer({
       if (!busy && value.trim()) onSend();
     }}>
       {before}
+      {notice ? <EmberNotice title={notice.title} tone={notice.tone}
+        onDismiss={onDismissNotice ? () => { onDismissNotice(); input.current?.focus(); } : undefined}>
+        {notice.detail}
+      </EmberNotice> : null}
       {editing ? <div className="tb-editing">
         <span><Icon name="edit" size={14} /> Editing message</span>
         <Button tone="quiet" onClick={onCancel} disabled={busy}>Cancel</Button>

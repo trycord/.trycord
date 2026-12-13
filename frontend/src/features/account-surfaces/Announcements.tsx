@@ -1,5 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { ApiError } from '../../platform/api';
+import { EmberNotice } from '../../ui/EmberNotice';
 import { Dialog } from '../../ui/overlays';
 import { Button, Notice, TextField } from '../../ui/primitives';
 import { AnnouncementApi, safeInstancePath, type Announcement, type AnnouncementLevel } from './api';
@@ -124,11 +125,11 @@ export function LiveAnnouncements() {
   return <section className="tb-account-banner-stack" aria-label="Instance announcements">
     {value.map((entry) => {
       const href = safeInstancePath(entry.linkHref);
-      return <article className={'tb-account-banner tb-account-banner--' + entry.level} key={entry.id}>
-        <strong>{LEVEL_LABELS[entry.level] ?? 'Announcement'}</strong>
-        <p className="tb-account-body">{entry.body}</p>
+      return <EmberNotice key={entry.id} title={LEVEL_LABELS[entry.level] ?? 'Announcement'}
+        label="Ember · Instance announcement" tone={entry.level === 'critical' ? 'warning' : 'info'}>
+        <p className="tb-ember-announcement-body">{entry.body}</p>
         {href ? <a href={href}>{entry.linkLabel || 'Open'}</a> : null}
-      </article>;
+      </EmberNotice>;
     })}
   </section>;
 }

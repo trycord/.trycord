@@ -22,6 +22,8 @@ import { GroupInvitations } from '../features/dms/GroupDialogs';
 import { useConversationDraft } from '../features/messages/useConversationDraft';
 import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
 import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
+import { EmberNotice, type EmberNoticeData } from '../ui/EmberNotice';
+import { trackChatWrite } from '../features/messages/WriteNotice';
 import { useReadPosition } from '../features/messages/ReadPosition';
 import { MessageTimeline } from '../features/messages/Timeline';
 import { EncryptionControl } from '../features/messages/EncryptionControl';
@@ -95,6 +97,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const { draft, update: updateDraft, clearIfSent } = useConversationDraft('dm', conversationId);
   const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
+  const [writeIssue, setWriteIssue] = useState<EmberNoticeData | null>(null);
   const [pinsOpen, setPinsOpen] = useState(false);
   const [groupOpen, setGroupOpen] = useState(false);
   const closeGroup = useCallback(() => setGroupOpen(false), []);
@@ -207,20 +210,24 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   async function deliver(payload: unknown): Promise<boolean> {
     if (sending) return false;
     setSending(true);
-    setError(null);
+    setWriteIssue(null);
+    const write = trackChatWrite('message');
     try {
       const sent = await encrypted.send(
         conversationId,
         payload,
-        (body) => Api.sendDm(conversationId, previewPreference(body, skipPreview)),
+        (body) => write.post(() => Api.sendDm(conversationId, previewPreference(body, skipPreview))),
       );
-      if (!sent) return false;
+      if (!sent) {
+        if (write.confirmed) setWriteIssue(write.notice(null));
+        return write.confirmed;
+      }
       const opened = await encrypted.readRow(sent, conversationId);
       setMessages((previous) => receiveMessage(previous, messageRow(opened)));
       return true;
     } catch (e) {
-      setError(message(e));
-      return false;
+      setWriteIssue(write.notice(e));
+      return write.confirmed;
     } finally {
       setSending(false);
     }
@@ -240,18 +247,23 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
     if (!content || sending) return;
     if (editing) {
       setSending(true);
-      setError(null);
+      setWriteIssue(null);
+      const write = trackChatWrite('edit');
       try {
         const sent = await encrypted.send(conversationId, { content },
-          (body) => Api.updateDm(conversationId, editing.id, body));
-        if (!sent) return;
+          (body) => write.post(() => Api.updateDm(conversationId, editing.id, body)));
+        if (!sent) {
+          if (write.confirmed) { setWriteIssue(write.notice(null)); setEditing(null); }
+          return;
+        }
         const updated = messageRow(await encrypted.readRow(sent, conversationId));
         setMessages((previous) => (previous || []).map((row) => (
           row.id === editing.id ? { ...row, ...updated } : row
         )));
         setEditing(null);
       } catch (e) {
-        setError(message(e));
+        setWriteIssue(write.notice(e));
+        if (write.confirmed) setEditing(null);
       } finally {
         setSending(false);
       }
@@ -266,7 +278,8 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   async function sendFile(file: File | undefined): Promise<void> {
     if (!file || sending) return;
     setSending(true);
-    setError(null);
+    setWriteIssue(null);
+    const write = trackChatWrite('attachment');
     try {
       const uploaded = await encrypted.upload(
         conversationId,
@@ -278,13 +291,16 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       const sent = await encrypted.send(
         conversationId,
         { content: '', attachmentIds: [id] },
-        (body) => Api.sendDm(conversationId, body),
+        (body) => write.post(() => Api.sendDm(conversationId, body)),
       );
-      if (!sent) return;
+      if (!sent) {
+        if (write.confirmed) setWriteIssue(write.notice(null));
+        return;
+      }
       const opened = await encrypted.readRow(sent, conversationId);
       setMessages((previous) => receiveMessage(previous, messageRow(opened)));
     } catch (e) {
-      setError(message(e));
+      setWriteIssue(write.notice(e));
     } finally {
       setSending(false);
     }
@@ -340,7 +356,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
 
       <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore} onFollowingChange={onFollowingChange}
         fetchOlder={fetchOlder}>
-        {error ? <Notice tone="bad">{error}</Notice> : null}
+        {error ? <EmberNotice title="Conversation notice" tone="warning" onDismiss={() => setError(null)}>{error}</EmberNotice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
         {messages === null ? (
           <p className="tb-muted" role="status">Reading the conversation…</p>
@@ -384,8 +400,9 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
 
       <MessageComposer label={'Message ' + title} value={editing?.content ?? draft} busy={sending} editing={!!editing} onEditLatest={editLatest}
         skipPreview={skipPreview} onSkipPreview={setSkipPreview}
+        notice={writeIssue} onDismissNotice={() => setWriteIssue(null)}
         onSend={() => void send()} onFile={(file) => void sendFile(file)}
-        onCancel={() => setEditing(null)}
+        onCancel={() => { setEditing(null); setWriteIssue(null); }}
         onChange={(value) => {
           if (editing) { setEditing({ ...editing, content: value }); return; }
           updateDraft(value);

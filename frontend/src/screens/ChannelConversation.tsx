@@ -20,6 +20,8 @@ import { useStore } from '../platform/useStore';
 import { useConversationDraft } from '../features/messages/useConversationDraft';
 import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
 import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
+import { EmberNotice, type EmberNoticeData } from '../ui/EmberNotice';
+import { trackChatWrite } from '../features/messages/WriteNotice';
 import { useReadPosition } from '../features/messages/ReadPosition';
 import { ForumTopics } from '../features/community/ForumTopics';
 import { MessageTimeline } from '../features/messages/Timeline';
@@ -104,6 +106,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   const { draft, update: updateDraft, clearIfSent } = useConversationDraft('channel', channelId);
   const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
+  const [writeIssue, setWriteIssue] = useState<EmberNoticeData | null>(null);
   const [pinsOpen, setPinsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
@@ -237,17 +240,21 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   async function deliver(payload: unknown): Promise<boolean> {
     if (sending) return false;
     setSending(true);
-    setError(null);
+    setWriteIssue(null);
+    const write = trackChatWrite('message');
     try {
-      const sent = await encrypted.send(channelId, payload, (body) => Api.sendChannelMessage(channelId, previewPreference(body, skipPreview)));
-      if (!sent) return false;
+      const sent = await encrypted.send(channelId, payload, (body) => write.post(() => Api.sendChannelMessage(channelId, previewPreference(body, skipPreview))));
+      if (!sent) {
+        if (write.confirmed) setWriteIssue(write.notice(null));
+        return write.confirmed;
+      }
       const opened = await encrypted.readRow(sent, channelId);
       setMessages((previous) => receiveMessage(previous, messageRow(opened)));
       if (isForum) setForumRevision(current => current + 1);
       return true;
     } catch (e) {
-      setError(message(e));
-      return false;
+      setWriteIssue(write.notice(e));
+      return write.confirmed;
     } finally {
       setSending(false);
     }
@@ -267,18 +274,23 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     if (!content || sending) return;
     if (editing) {
       setSending(true);
-      setError(null);
+      setWriteIssue(null);
+      const write = trackChatWrite('edit');
       try {
         const sent = await encrypted.send(channelId, { content },
-          (body) => Api.updateChannelMessage(channelId, editing.id, body));
-        if (!sent) return;
+          (body) => write.post(() => Api.updateChannelMessage(channelId, editing.id, body)));
+        if (!sent) {
+          if (write.confirmed) { setWriteIssue(write.notice(null)); setEditing(null); }
+          return;
+        }
         const updated = await encrypted.readRow(sent, channelId);
         setMessages((previous) => (previous || []).map((row) => (
           row.id === editing.id ? { ...row, ...messageRow(updated) } : row
         )));
         setEditing(null);
       } catch (e) {
-        setError(message(e));
+        setWriteIssue(write.notice(e));
+        if (write.confirmed) setEditing(null);
       } finally {
         setSending(false);
       }
@@ -293,7 +305,8 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   async function sendFile(file: File | undefined): Promise<void> {
     if (!file || sending) return;
     setSending(true);
-    setError(null);
+    setWriteIssue(null);
+    const write = trackChatWrite('attachment');
     try {
       const uploaded = await encrypted.upload(
         channelId,
@@ -305,14 +318,17 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       const sent = await encrypted.send(
         channelId,
         { content: '', attachmentIds: [id] },
-        (body) => Api.sendChannelMessage(channelId, body),
+        (body) => write.post(() => Api.sendChannelMessage(channelId, body)),
       );
-      if (!sent) return;
+      if (!sent) {
+        if (write.confirmed) setWriteIssue(write.notice(null));
+        return;
+      }
       const opened = await encrypted.readRow(sent, channelId);
       setMessages((previous) => receiveMessage(previous, messageRow(opened)));
       if (isForum) setForumRevision(current => current + 1);
     } catch (e) {
-      setError(message(e));
+      setWriteIssue(write.notice(e));
     } finally {
       setSending(false);
     }
@@ -376,7 +392,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
 
       <ConversationHistory rows={showingTopics ? null : messages} setRows={setMessages} initialMayHaveMore={!showingTopics && initialMayHaveMore}
         onFollowingChange={showingTopics ? undefined : onFollowingChange} fetchOlder={isVoice || showingTopics ? undefined : fetchOlder}>
-        {error ? <Notice tone="bad">{error}</Notice> : null}
+        {error ? <EmberNotice title="Conversation notice" tone="warning" onDismiss={() => setError(null)}>{error}</EmberNotice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
         {isVoice ? (
           <VoiceRoom
@@ -435,8 +451,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         {permissionError || (permissions ? 'You can read messages here, but you cannot post.' : 'Checking channel permissions…')}
       </p> : <MessageComposer label={isForum ? 'Start a topic in ' + title : 'Message ' + title} value={editing?.content ?? draft} busy={sending} editing={!!editing} onEditLatest={editLatest}
         skipPreview={skipPreview} onSkipPreview={setSkipPreview} channelBackfill
+        notice={writeIssue} onDismissNotice={() => setWriteIssue(null)}
         onSend={() => void send()} onFile={(file) => void sendFile(file)}
-        onCancel={() => setEditing(null)}
+        onCancel={() => { setEditing(null); setWriteIssue(null); }}
         onChange={(value) => {
           if (editing) { setEditing({ ...editing, content: value }); return; }
           updateDraft(value);

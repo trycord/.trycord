@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { DmMessage, MessageThread } from '../../platform/api';
 import { encrypted, mediaUrl } from '../../platform/legacy';
-import { Button, Notice } from '../../ui/primitives';
+import { EmberNotice, type EmberNoticeData } from '../../ui/EmberNotice';
+import { trackChatWrite } from './WriteNotice';
+import { Button } from '../../ui/primitives';
 import { Icon } from '../../ui/Icon';
 import { Dialog } from '../../ui/overlays';
 import type { MessageReportScope } from '../reports/ReportDialog';
@@ -32,6 +34,7 @@ export function ThreadDialog({
   const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [writeIssue, setWriteIssue] = useState<EmberNoticeData | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -46,22 +49,31 @@ export function ThreadDialog({
   }, [scopeId, messageId, liveVersion, load]);
 
   async function reply() {
-    if (!thread || !post || !draft.trim() || sending) return;
+    const content = draft.trim();
+    if (!thread || !post || !content || sending) return;
     setSending(true);
-    setError('');
+    setWriteIssue(null);
+    const write = trackChatWrite('reply');
+    const clearSent = () => {
+      setDraft(current => current.trim() === content ? '' : current);
+      setSkipPreview(false);
+    };
     try {
-      const sent = await encrypted.send(scopeId, { content: draft.trim(), replyToId: thread.root.id },
-        (body) => post(previewPreference(body, skipPreview)));
+      const sent = await encrypted.send(scopeId, { content, replyToId: thread.root.id },
+        (body) => write.post(() => post(previewPreference(body, skipPreview))));
       if (sent) {
         const row = messageRow(await encrypted.readRow(sent, scopeId));
         setThread((prev) => prev && !prev.replies.some((item) => item.id === row.id)
           ? { ...prev, replies: [...prev.replies, row] } : prev);
-        setDraft('');
-        setSkipPreview(false);
+        clearSent();
         onPosted(row);
+      } else if (write.confirmed) {
+        clearSent();
+        setWriteIssue(write.notice(null));
       }
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'The reply could not be sent.');
+      setWriteIssue(write.notice(failure));
+      if (write.confirmed) clearSent();
     } finally {
       setSending(false);
     }
@@ -80,7 +92,7 @@ export function ThreadDialog({
   const actions = { resolveMedia: mediaUrl, reportScope };
   const flow = (
     <div className="tb-thread-flow">
-      {error ? <Notice tone="bad">{error}</Notice> : null}
+      {error ? <EmberNotice title="Thread unavailable" tone="warning">{error}</EmberNotice> : null}
       {!thread && !error ? <p role="status" className="tb-muted">Reading the thread…</p> : null}
       {threadRows[0] ? <>
         <section className="tb-thread-root" aria-label="Original message">
@@ -97,6 +109,7 @@ export function ThreadDialog({
   );
   const composer = thread ? (post
     ? <MessageComposer label="Reply in thread" value={draft} busy={sending} onChange={setDraft}
+        notice={writeIssue} onDismissNotice={() => setWriteIssue(null)}
         onSend={() => void reply()} skipPreview={skipPreview} onSkipPreview={setSkipPreview}
         channelBackfill={channelBackfill} focusRequest={focusRequest} />
     : <p className="tb-thread-note tb-muted">You cannot reply in this channel.</p>) : null;

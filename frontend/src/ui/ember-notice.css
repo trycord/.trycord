@@ -1,0 +1,46 @@
+.tb-ember-notice {
+  --ember-mark: var(--brand);
+  box-sizing: border-box;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .55rem;
+  padding: .5rem .65rem;
+  border: 1px solid var(--edge);
+  border-inline-start: 2px solid var(--ember-mark);
+  border-radius: .55rem;
+  background: color-mix(in srgb, var(--ember-mark) 5%, var(--surface));
+  color: var(--text);
+}
+.tb-ember-notice--warning { --ember-mark: var(--bad); }
+.tb-ember-notice-mark {
+  inline-size: 30px;
+  block-size: 30px;
+  display: grid;
+  place-items: center;
+  color: var(--ember-mark);
+  border: 1px solid color-mix(in srgb, var(--ember-mark) 32%, var(--edge));
+  border-radius: 6px;
+  background: var(--surface);
+}
+.tb-ember-notice-copy { display: grid; gap: .12rem; overflow-wrap: anywhere; min-width: 0; }
+.tb-ember-notice-label { color: var(--text-dim); font-size: .68rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.tb-ember-notice-copy > strong { font-size: .86rem; }
+.tb-ember-notice-detail { font-size: .8rem; color: var(--text-dim); }
+.tb-ember-notice-dismiss {
+  min-inline-size: 32px;
+  min-block-size: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  border-radius: .35rem;
+  cursor: pointer;
+}
+.tb-ember-notice-dismiss:hover { color: var(--text); border-color: var(--edge); }
+.tb-ember-notice-dismiss:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tb-message-composer > .tb-ember-notice { width: min(calc(100% - 1.35rem), 56rem); margin: .35rem auto; }
+@media (pointer: coarse) { .tb-ember-notice-dismiss { min-inline-size: 44px; min-block-size: 44px; } }
+.tb-ember-announcement-body { margin: 0 0 .25rem; white-space: pre-wrap; }
