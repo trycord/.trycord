@@ -7,7 +7,7 @@ export type AccountAction =
   | { actionType: 'ACCOUNT_BAN'; reason: string; confirm: true };
 export type AdminRecord = { id: string; [key: string]: unknown };
 export type AdminSection = 'overview' | 'users' | 'communities' | 'reports' | 'cases' | 'appeals' | 'audit'
-  | 'approvals' | 'gdpr' | 'roles' | 'settings' | 'database' | 'mail' | 'voice' | 'incidents' | 'pages' | 'announcements';
+  | 'approvals' | 'gdpr' | 'federation' | 'roles' | 'settings' | 'database' | 'mail' | 'voice' | 'incidents' | 'pages' | 'announcements';
 export type ListSection = Extract<AdminSection, 'users' | 'communities' | 'reports' | 'cases' | 'appeals' | 'audit' | 'gdpr'>;
 export type DetailSection = Extract<ListSection, 'users' | 'communities' | 'reports' | 'cases' | 'appeals'>;
 type ListFilters = { q?: string; state?: string; status?: string; action?: string; offset?: number; limit: number };

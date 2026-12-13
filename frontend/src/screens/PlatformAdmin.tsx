@@ -12,6 +12,7 @@ import { AdminPublicPages } from './AdminPublicPages';
 import { AdminConfiguration } from './AdminConfiguration';
 import { AdminAccountEnforcement } from './AdminAccountEnforcement';
 import { AdminCredentials } from './AdminCredentials';
+import { AdminFederation } from './AdminFederation';
 import { AdminMailSettings } from './AdminMailSettings';
 import { AdminVoiceSettings } from './AdminVoiceSettings';
 import { IncidentConsole } from './IncidentConsole';
@@ -33,6 +34,7 @@ const sections = [
   { id: 'roles', name: 'Platform roles', icon: 'shield', permission: 'platform.admin', group: 'Access', summary: 'See who holds instance privileges and what each role can do.' },
   { id: 'credentials', name: 'Service credentials', icon: 'lock', permission: 'platform.admin', group: 'Access', summary: 'Add or rotate saved credentials for mail, storage, and voice without revealing them.' },
   { id: 'settings', name: 'Configuration Centre', icon: 'settings', permission: 'platform.admin', group: 'Operations', summary: 'Edit instance settings, see what the host controls, and check what needs a restart.' },
+  { id: 'federation', name: 'Instance federation', icon: 'globe', permission: 'platform.admin', group: 'Operations', summary: 'Link Trycord peers and manage how signed events are exchanged.' },
   { id: 'database', name: 'Database', icon: 'database', permission: 'platform.admin', group: 'Operations', summary: 'Check the active database connection and available host backups.' },
   { id: 'mail', name: 'Mail', icon: 'mail', permission: 'platform.admin', group: 'Operations', summary: 'Inspect the instance’s mail configuration and validation.' },
   { id: 'voice', name: 'Voice infrastructure', icon: 'mic', permission: 'platform.admin', group: 'Operations', summary: 'Review the configuration used for voice services.' },
@@ -202,6 +204,7 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
 }
 
 function AdminBody({ identity, section, item, lists }: { identity: PlatformIdentity; section: ConsoleSection; item?: string; lists: AdminListMemory }) {
+  if (section === 'federation') return <AdminFederation />;
   if (section === 'support') return <StaffSupportDesk canWrite={allowed(identity, 'platform.support.manage')} />;
   if (section === 'credentials') return <AdminCredentials item={item} />;
   if (section === 'pages') return <AdminPublicPages route={item} />;
