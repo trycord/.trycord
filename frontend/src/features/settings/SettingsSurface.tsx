@@ -82,9 +82,9 @@ export function SettingsSurface({ path, children }: { path?: string; children: R
   </div>;
 }
 
-export function SettingsPage({ title, summary, actions, links, children, showMode = true }: {
+export function SettingsPage({ title, summary, actions, links, children }: {
   title: string; summary: string; actions?: ReactNode; children: ReactNode;
-  links?: readonly { id: string; name: string }[]; showMode?: boolean;
+  links?: readonly { id: string; name: string }[];
 }) {
   const page = useRef<HTMLElement>(null);
   const mode = useSettingsPresentation();
@@ -107,7 +107,7 @@ export function SettingsPage({ title, summary, actions, links, children, showMod
   return <section ref={page} className="tb-page ts-settings-page">
     <header className="tb-page-head ts-settings-heading">
       <div><h1 className="tb-title">{title}</h1><p className="tb-lede">{summary}</p></div>
-      {actions || showMode ? <div className="ts-settings-heading-actions">{actions}{showMode ? <SettingsModeControl /> : null}</div> : null}
+      {actions ? <div className="ts-settings-heading-actions">{actions}</div> : null}
     </header>
     {links?.length && mode === 'advanced' ? <nav className="ts-settings-jump" aria-label={'On this page: ' + title}>
       {links.map(({ id, name }) => <button key={id} type="button" className="ui-button ui-button--quiet"

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
 
+import { setSettingsPresentation, SETTINGS_PRESENTATION_KEY } from '../../src/features/settings/presentation';
 import { SettingsIndex } from '../../src/screens/SettingsIndex';
 
 afterEach(() => {
@@ -12,8 +13,8 @@ afterEach(() => {
 
 describe('the settings index', () => {
   it('links only the sections whose screens exist', () => {
+    setSettingsPresentation('advanced');
     const view = render(<SettingsIndex />);
-    fireEvent.click(view.getByRole('button', { name: 'Advanced' }));
     const destinations = within(view.getByRole('list')).getAllByRole('link')
       .map(link => link.getAttribute('href'));
     expect(destinations).toHaveLength(11);
@@ -25,8 +26,8 @@ describe('the settings index', () => {
   });
 
   it('makes the Extensions title, description and trailing area one link', () => {
+    setSettingsPresentation('advanced');
     const view = render(<SettingsIndex />);
-    fireEvent.click(view.getByRole('button', { name: 'Advanced' }));
     const description = view.getByText('Review packages, permissions and workflow runs.');
     const tile = view.getByRole('link', { name: /Extensions.*Review packages/ });
     expect(description.closest('a')).toBe(tile);
@@ -40,10 +41,10 @@ describe('the settings index', () => {
   it('defaults to six everyday sections but searches across Advanced without switching mode', () => {
     const view = render(<SettingsIndex />);
     expect(within(view.getByRole('list')).getAllByRole('link')).toHaveLength(6);
-    expect(view.getByRole('button', { name: 'Basic' }).getAttribute('aria-pressed')).toBe('true');
+    expect(view.queryByRole('group', { name: 'Settings view' })).toBeNull();
     fireEvent.change(view.getByRole('searchbox'), { target: { value: 'encrypted key recovery' } });
     expect(view.getByRole('link', { name: /Encryption/ }).getAttribute('href')).toBe('/settings/encryption');
-    expect(view.getByRole('button', { name: 'Basic' }).getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem(SETTINGS_PRESENTATION_KEY)).toBeNull();
   });
 
 });

@@ -8,7 +8,10 @@ import {RootParamList} from '../navigation/types';
 import {useSession} from '../session/SessionProvider';
 import {useTheme} from '../theme';
 import {fullTimestamp} from '../util/format';
-import {AdvancedSettings, SettingsModeControl} from '../settings/SettingsPresentation';
+import {
+  AdvancedSettings,
+  SettingsAppearanceControl,
+} from '../settings/SettingsPresentation';
 import {useSettingsPresentation} from '../settings/presentation';
 
 /**
@@ -56,7 +59,6 @@ export function SettingsScreen(): React.JSX.Element {
           ) : null}
         </View>
 
-        <SettingsModeControl />
         <Section title="Account">
           <ListRow
             title={mode === 'basic' ? 'Profile and email' : 'Account'}
@@ -82,6 +84,10 @@ export function SettingsScreen(): React.JSX.Element {
             onPress={() => navigation.navigate('PrivacySettings')}
             accessibilityHint="Who can reach you, and what they can see"
           />
+        </Section>
+
+        <Section title="Appearance">
+          <SettingsAppearanceControl />
         </Section>
 
         <AdvancedSettings title="Connection and account details">

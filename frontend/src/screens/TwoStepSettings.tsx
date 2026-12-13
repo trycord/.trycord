@@ -147,7 +147,7 @@ export function TwoStepSettings({ required = false }: { required?: boolean }) {
 }
 
 export function RequiredTwoStepSettings() {
-  return <SettingsPage showMode={false} title="Secure your Trycord account" summary="This instance requires two-step sign-in. Connect an authenticator app to continue.">
+  return <SettingsPage title="Secure your Trycord account" summary="This instance requires two-step sign-in. Connect an authenticator app to continue.">
     <TwoStepSettings required />
   </SettingsPage>;
 }

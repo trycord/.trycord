@@ -1,6 +1,6 @@
 import React from 'react';
 import {Pressable, View} from 'react-native';
-import {ListRow, TextField} from '../../components';
+import {ListRow, Section, SwitchRow, TextField} from '../../components';
 import {SettingsScreen} from '../../screens/SettingsScreen';
 import {SecuritySettingsScreen} from '../../screens/SecuritySettingsScreen';
 import {asyncStorageStore} from '../../storage/asyncStorage';
@@ -75,7 +75,19 @@ test('native Settings toggles the persisted view without changing canonical rout
     screen.root
       .findAllByType(TextField)
       .find((node: any) => node.props.testID === 'security-current-password');
-  expect(button('Basic settings').props.accessibilityState.selected).toBe(true);
+  const appearance = screen.root
+    .findAllByType(Section)
+    .find((node: any) => node.props.title === 'Appearance');
+  const modeSwitch = appearance.findByType(SwitchRow);
+  expect(modeSwitch.props.title).toBe('Advanced settings');
+  expect(modeSwitch.props.value).toBe(false);
+  expect(
+    screen.root
+      .findAllByType(SwitchRow)
+      .filter((node: any) => node.props.title === 'Advanced settings'),
+  ).toHaveLength(1);
+  expect(button('Basic settings')).toBeUndefined();
+  expect(button('Advanced settings')).toBeUndefined();
   expect(button('Connection and account details').props.accessibilityState.expanded).toBe(
     false,
   );
@@ -95,7 +107,7 @@ test('native Settings toggles the persisted view without changing canonical rout
   act(() => button('Password options').props.onPress());
   expect(button('Password options').props.accessibilityState.expanded).toBe(true);
   act(() => control().props.onChangeText('pending-local-draft'));
-  await act(async () => button('Advanced settings').props.onPress());
+  await act(async () => modeSwitch.props.onValueChange(true));
   expect(await asyncStorageStore.get(SETTINGS_PRESENTATION_KEY)).toBe('advanced');
   expect(button('Password options')).toBeUndefined();
   expect(control().props.value).toBe('pending-local-draft');
@@ -105,5 +117,8 @@ test('native Settings toggles the persisted view without changing canonical rout
   act(() => account.props.onPress());
   expect(mockNavigate).toHaveBeenCalledWith('AccountSettings');
   expect(mockSignOut).not.toHaveBeenCalled();
+  await act(async () => modeSwitch.props.onValueChange(false));
+  expect(await asyncStorageStore.get(SETTINGS_PRESENTATION_KEY)).toBe('basic');
+  expect(control().props.value).toBe('pending-local-draft');
   await act(async () => screen.unmount());
 });

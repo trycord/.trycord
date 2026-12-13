@@ -3,7 +3,6 @@ import { adminRoute, allowed, platformAdminApi as api, type AdminRecord, type Ad
   type ListSection, type PlatformAssignment, type PlatformIdentity } from '../platform/platformAdminApi';
 import { Icon } from '../ui/Icon';
 import { useSettingsPresentation, type SettingsPresentation } from '../features/settings/presentation';
-import { SettingsModeControl } from '../features/settings/SettingsSurface';
 import { AdminAnnouncements } from '../features/account-surfaces/Announcements';
 import mark from '../../assets/trycord-assets/app/favicon.svg';
 import { Link } from '../ui/Link';
@@ -197,10 +196,6 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
             <p className="ta-lede">{selected?.summary || 'Manage this Trycord instance.'}</p>
           </div>
         </header>
-        {ready && area.id === 'instance' ? <div className="ta-presentation">
-          <SettingsModeControl />
-          <p>{presentation === 'basic' ? 'Common controls and status. Advanced shows every section.' : 'All administration sections and detailed controls.'}</p>
-        </div> : null}
         <div className="ta-content">
           <LoadState waiting={access.waiting ? 'Checking platform access…' : false} error={access.error} retry={access.retry} />
           {access.data && selected && !ready ? <Notice tone="bad">{selected.id === 'credentials' && allowed(access.data, 'platform.admin')
@@ -328,7 +323,9 @@ function InstanceOverview({ identity, presentation }: { identity: PlatformIdenti
           <Icon name="chevron-right" size={16} />
         </Link>)}
     </div>
-    {presentation === 'basic' ? <p className="ta-body-copy">Switch to Advanced for federation, publication, and platform access tools.</p> : null}
+    <p className="ta-body-copy">{presentation === 'basic' ? 'Advanced shows federation, publication, and platform access tools. ' : null}
+      <PageLink to="/settings/appearance#setting-settings-view">Change settings view in Appearance</PageLink>
+    </p>
   </section>
   {presentation === 'advanced' ? <div className="ta-workspace-home">
     {(['Operations', 'Access', 'Publishing'] as const).map(group => {

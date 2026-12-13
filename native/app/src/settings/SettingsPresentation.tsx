@@ -2,41 +2,30 @@ import React, {useState} from 'react';
 import {Pressable, StyleSheet, View} from 'react-native';
 import {AppText} from '../components/AppText';
 import {Icon} from '../components/Icon';
+import {SwitchRow} from '../components/SwitchRow';
 import {useTheme} from '../theme';
 import {setSettingsPresentation, useSettingsPresentation} from './presentation';
 
-export function SettingsModeControl() {
+export function SettingsAppearanceControl() {
   const mode = useSettingsPresentation();
-  const theme = useTheme();
   const [problem, setProblem] = useState(false);
   return (
     <View style={styles.group}>
-      <AppText variant="meta" tone="muted">
-        Settings view
-      </AppText>
-      <View style={[styles.options, {borderColor: theme.semantic.line}]}>
-        {(['basic', 'advanced'] as const).map(value => (
-          <Pressable
-            key={value}
-            accessibilityRole="button"
-            accessibilityState={{selected: mode === value}}
-            accessibilityLabel={
-              value === 'basic' ? 'Basic settings' : 'Advanced settings'
-            }
-            onPress={() => {
-              setProblem(false);
-              void setSettingsPresentation(value).catch(() => setProblem(true));
-            }}
-            style={[
-              styles.option,
-              {backgroundColor: mode === value ? theme.semantic.panel2 : 'transparent'},
-            ]}>
-            <AppText variant="body" style={{fontWeight: mode === value ? '600' : '400'}}>
-              {value === 'basic' ? 'Basic' : 'Advanced'}
-            </AppText>
-          </Pressable>
-        ))}
-      </View>
+      <SwitchRow
+        title="Advanced settings"
+        subtitle={
+          mode === 'advanced'
+            ? 'Advanced · Show the full settings layout'
+            : 'Basic · Keep less-used options collapsed'
+        }
+        value={mode === 'advanced'}
+        onValueChange={enabled => {
+          setProblem(false);
+          void setSettingsPresentation(enabled ? 'advanced' : 'basic').catch(() =>
+            setProblem(true),
+          );
+        }}
+      />
       {problem ? (
         <AppText variant="meta" tone="danger" accessibilityRole="alert">
           Couldn’t save this view for the next launch.
@@ -91,21 +80,6 @@ export function AdvancedSettings({
 
 const styles = StyleSheet.create({
   group: {gap: 8},
-  options: {
-    flexDirection: 'row',
-    gap: 4,
-    padding: 3,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 10,
-  },
-  option: {
-    flex: 1,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 8,
-    paddingHorizontal: 4,
-  },
   disclosure: {
     flexDirection: 'row',
     alignItems: 'center',

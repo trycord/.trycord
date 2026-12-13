@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PlatformAdmin } from '../../src/screens/PlatformAdmin';
-import { SETTINGS_PRESENTATION_KEY } from '../../src/features/settings/presentation';
+import { setSettingsPresentation, SETTINGS_PRESENTATION_KEY } from '../../src/features/settings/presentation';
 import { platformAdminApi as api } from '../../src/platform/platformAdminApi';
 
 const identity = (permissions: string[]) => ({ userId: 'staff', role: 'TEST', roleLabel: 'Staff role', permissions });
@@ -37,7 +37,9 @@ describe('platform administration', () => {
     const { rerender } = render(<PlatformAdmin />);
     expect(await screen.findByRole('heading', { name: 'Instance status' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Operations' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.queryByRole('group', { name: 'Settings view' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Change settings view in Appearance' }).getAttribute('href')).toContain('/settings/appearance');
+    act(() => setSettingsPresentation('advanced'));
     expect(await screen.findByRole('heading', { name: 'Operations' })).toBeTruthy();
     expect(localStorage.getItem(SETTINGS_PRESENTATION_KEY)).toBe('advanced');
     expect(screen.queryByRole('link', { name: 'Reports' })).toBeNull();
@@ -59,7 +61,7 @@ describe('platform administration', () => {
     expect(await screen.findByText('1 change needs a restart')).toBeTruthy();
     expect(screen.getByText('Connected')).toBeTruthy();
     expect(screen.getByText('Delivery off')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Basic' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('group', { name: 'Settings view' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
     await waitFor(() => expect(configuration).toHaveBeenCalledTimes(2));
     expect(mutation).not.toHaveBeenCalled();
@@ -85,7 +87,7 @@ describe('platform administration', () => {
   it('does not advertise a dead credential link on an older backend', async () => {
     vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
     const { rerender } = render(<PlatformAdmin />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Advanced' }));
+    act(() => setSettingsPresentation('advanced'));
     expect(await screen.findByRole('link', { name: 'Platform roles' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Service credentials' })).toBeNull();
     rerender(<PlatformAdmin section="credentials" />);

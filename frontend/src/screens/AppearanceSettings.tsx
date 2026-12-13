@@ -1,4 +1,4 @@
-import { AdvancedSettings, SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
+import { AdvancedSettings, SettingsModeControl, SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 import { useState } from 'react';
 import { useSettingsPresentation } from '../features/settings/presentation';
 import { Link } from '../ui/Link';
@@ -87,7 +87,10 @@ export function AppearanceSettings() {
 
 
   return (
-    <SettingsPage title="Appearance" summary="Choose the look and spacing of this browser. Changes apply immediately.">
+    <SettingsPage title="Appearance" summary="Choose how Trycord looks and how much detail it shows. Changes apply immediately.">
+      <SettingsPanel id="settings-view" title="Settings view" description="Basic shows common settings first. Advanced shows all sections and controls. Switching views does not change your settings.">
+        <SettingsModeControl />
+      </SettingsPanel>
 
       <SettingsPanel id="colour" title="Colour mode">
         {mode === 'basic' ? <label className="ui-field">
