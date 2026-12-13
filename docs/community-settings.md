@@ -73,8 +73,9 @@ Discover lists free, deliberately published layouts on the current instance.
 A template is not a community backup: it does not contain conversations,
 members, invites, webhook settings, or credentials. The owner reviews the
 layout before publishing it. Publishing a template does not list the original
-community in Discover. Downloading produces a JSON layout; using a listing
-creates a fresh private community instead of modifying the original.
+community in Discover. Download a JSON layout and import it on another
+Trycord instance, or use the listing directly. Both paths create a fresh
+private, unlisted community instead of modifying the original.
 
 ## The federation flag
 
