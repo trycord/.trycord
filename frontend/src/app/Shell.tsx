@@ -23,6 +23,7 @@ import { keyboardContext, type ContextAnchor } from '../ui/contextTrigger';
 import { Icon } from '../ui/Icon';
 import { StageToolbarTarget } from './StageToolbar';
 import { ChannelOccupants, observeChannelOccupants } from '../features/voice/ChannelOccupants';
+import { isVoiceRoomDoubleClick, joinVoiceRoom } from '../features/voice/roomEntry';
 import { SettingsNavigation } from '../features/settings/SettingsSurface';
 import { useSettingsPresentation } from '../features/settings/presentation';
 import { FederatedColumn, FederatedRail, useOpenFederatedPlace } from '../features/federation/FederatedNavigation';
@@ -429,6 +430,8 @@ function CommunityColumn({ serverId, pathname, visible }: { serverId: string; pa
 
   const channelPath = (id: string) => '/server/' + serverId + '/channel/' + id;
   const channelRow = (channel: ChannelRow) => {
+    // Stage entry stays explicit until its listen-only policy can be enforced.
+    const quickJoin = channel.type === 'voice';
     const isMuted = muted.has(String(channel.id));
     const signal = isMuted ? undefined : activity.get(channel.id);
     const count = signal?.mentions || 0;
@@ -446,6 +449,15 @@ function CommunityColumn({ serverId, pathname, visible }: { serverId: string; pa
         aria-describedby={status ? statusId : undefined}
         to={channelPath(channel.id)}
         title={channel.name}
+        onClick={quickJoin ? event => {
+          // The first click opens the room. The second must not add another history entry.
+          if (event.detail > 1 && isVoiceRoomDoubleClick(event)) event.preventDefault();
+        } : undefined}
+        onDoubleClick={quickJoin ? event => {
+          if (!isVoiceRoomDoubleClick(event)) return;
+          event.preventDefault();
+          void joinVoiceRoom({ id: channel.id, name: channel.name, serverId, type: 'voice' }, viewerId);
+        } : undefined}
         onKeyDown={(event) => keyboardContext(event, (anchor) => setMenu({ ...anchor, channel }))}
         onContextMenu={(event) => {
           event.preventDefault();

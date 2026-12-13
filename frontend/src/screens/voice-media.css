@@ -101,3 +101,13 @@
   font-size: .73rem;
   font-weight: 700;
 }
+
+.tb-voice-join {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  white-space: nowrap;
+}
+@media (pointer: coarse), (max-width: 900px) {
+  .tb-voice-join { min-height: 44px; min-width: 44px; }
+}

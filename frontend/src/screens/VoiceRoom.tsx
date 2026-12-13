@@ -6,18 +6,22 @@ import { Api, type VoiceParticipant } from '../platform/api';
 import { mediaUrl, voiceSession, voiceStates, type VoiceSeat } from '../platform/legacy';
 import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
+import { Icon } from '../ui/Icon';
+import { joinVoiceRoom, useVoiceEntry, useVoiceSeat } from '../features/voice/roomEntry';
 import { VoiceDevices, SharedScreen } from './VoiceMedia';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
 }
 
-// The session's state object is mutated in place and announced through its
-// subscribers; a version counter turns those announcements into renders.
-function useSeat(): VoiceSeat {
-  const [, bump] = useReducer((version: number) => version + 1, 0);
-  useEffect(() => voiceSession.subscribe(bump), []);
-  return voiceSession.current();
+export function VoiceRoomJoin({ room, meId }: { room: Parameters<typeof joinVoiceRoom>[0]; meId?: string }) {
+  const seat = useVoiceSeat();
+  const entry = useVoiceEntry();
+  if (seat.joined && !entry.pending) return null;
+  return <Button className="tb-voice-join" tone="quiet" aria-label={'Join ' + room.name}
+    disabled={entry.pending !== null} onClick={() => void joinVoiceRoom(room, meId)}>
+    <Icon name="headphones" size={16} /> {entry.pending === room.id ? 'Joining…' : 'Join'}
+  </Button>;
 }
 
 function personName(person: VoiceParticipant): string {
@@ -52,7 +56,7 @@ function VoiceAvatar({ person }: { person: VoiceParticipant }) {
   </span>;
 }
 
-export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnect = false, canStream = false }: {
+export function VoiceRoom({ channelId, meId, canDisconnect = false, canStream = false }: {
   serverId: string;
   channelId: string;
   channelName: string;
@@ -60,7 +64,8 @@ export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnec
   canDisconnect?: boolean;
   canStream?: boolean;
 }) {
-  const seat = useSeat();
+  const seat = useVoiceSeat();
+  const entry = useVoiceEntry();
   const [people, setPeople] = useState<VoiceParticipant[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -122,19 +127,6 @@ export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnec
     refreshRoster();
   }
 
-  async function join(): Promise<void> {
-    setBusy(true);
-    setError(null);
-    try {
-      if (meId) voiceSession.setLocalUserId(meId);
-      await voiceSession.join({ id: channelId, name: channelName, serverId, type: 'voice' });
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function leave(): Promise<void> {
     setBusy(true);
     setError(null);
@@ -170,10 +162,13 @@ export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnec
 
   return (
     <div className="tb-stack tb-voice-room">
-      <Card title="Your voice session">
+      {entry.error?.id === channelId ? <Notice tone="bad">{entry.error.message}</Notice> : null}
+      {!seat.joined && !entry.error && seat.note ? <Notice tone="info">{seat.note}</Notice> : null}
+      {entry.pending === channelId ? <span className="tb-muted" role="status">Joining voice…</span> : null}
+      {seat.joined && !entry.pending ? <Card title="Your voice session">
         {error ? <Notice tone="bad">{error}</Notice> : null}
         <p className="tb-muted" role="status">
-          {inRoom ? connectionWord : inAnotherRoom ? 'Connected to ' + (seat.channel?.name || 'another room') : 'Not in the room'}
+          {inRoom ? connectionWord : inAnotherRoom ? 'Connected to ' + (seat.channel?.name || 'another room') : ''}
           {inRoom && seat.listenOnly ? ' · listening only' : ''}
         </p>
         {seat.note ? <Notice tone="info">{seat.note}</Notice> : null}
@@ -194,13 +189,9 @@ export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnec
             </>
           ) : inAnotherRoom ? (
             <Button tone="quiet" disabled={busy} onClick={() => void leave()}>Disconnect from other room</Button>
-          ) : (
-            <Button disabled={busy} onClick={() => void join()}>
-              {busy ? 'Joining…' : 'Join the room'}
-            </Button>
-          )}
+          ) : null}
         </div>
-      </Card>
+      </Card> : null}
       <Card title="Call stage">
         {screens.length ? <ul role="list" aria-label="Shared screens" className={'tb-call-screen-grid' + (expanded ? ' has-focus' : '')}>
           {(expanded ? [expanded] : screens).map(screen => <li key={screen.id} className="tb-call-screen-tile">
@@ -249,7 +240,7 @@ export function VoiceRoom({ serverId, channelId, channelName, meId, canDisconnec
             onClick={() => void disconnectTarget()}>{moderating ? 'Disconnecting…' : 'Disconnect participant'}</Button>
         </div>
       </Dialog> : null}
-      {inRoom ? <>
+      {inRoom && !entry.pending ? <>
         <VoiceDevices seat={seat} run={work => void runMedia(work)} pending={busy || mediaPending} />
       </> : null}
     </div>

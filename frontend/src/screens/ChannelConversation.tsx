@@ -28,7 +28,8 @@ import { Music } from '../features/music/Music';
 import { StageToolbar } from '../app/StageToolbar';
 import { Icon } from '../ui/Icon';
 import { Button, ContextAction, Notice } from '../ui/primitives';
-import { VoiceRoom } from './VoiceRoom';
+import { VoiceRoom, VoiceRoomJoin } from './VoiceRoom';
+import { voiceRoomType } from '../features/voice/roomEntry';
 import { Dialog } from '../ui/overlays';
 
 function message(error: unknown): string {
@@ -368,7 +369,8 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     } catch (failure) { setError(message(failure)); setDeleting(null); }
     finally { setDeletePending(false); }
   }
-  const isVoice = !!channel && ['voice', 'stage'].includes(String(channel.type || 'text'));
+  const roomType = voiceRoomType(channel?.type);
+  const isVoice = roomType !== null;
 
   const last = messages?.at(-1);
   const onFollowingChange = useReadPosition(last?.id ?? null,
@@ -385,10 +387,12 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
           <span className="tb-convo-mark"><Icon name={isVoice ? 'volume' : isForum ? 'thread' : 'hash'} size={18} /></span>
           <div className="tb-convo-identity">
             <h1 className="tb-convo-title">{channel?.name || 'Channel'}</h1>
-            <p className="tb-convo-sub">{server ? server.name : 'Community'} <span aria-hidden="true">·</span> {isVoice ? 'Voice room' : isForum ? 'Forum' : 'Channel'}</p>
+            <p className="tb-convo-sub">{server ? server.name : 'Community'} <span aria-hidden="true">·</span> {roomType === 'stage' ? 'Stage' : isVoice ? 'Voice room' : isForum ? 'Forum' : 'Channel'}</p>
           </div>
         </div>
         <div className="tb-convo-actions">
+          {roomType && channel ? <VoiceRoomJoin room={{ id: channelId, name: channel.name, serverId, type: roomType }}
+            meId={sessionState.user?.id} /> : null}
           {channel ? <Music key={channelId} scope="channel" owner={channelId} compact manage /> : null}
           {isForum ? <ContextAction icon={forumHistory ? 'thread' : 'list'} label={forumHistory ? 'Topics' : 'Message history'}
             aria-pressed={forumHistory} onClick={() => setForumHistory(current => !current)} /> : null}
