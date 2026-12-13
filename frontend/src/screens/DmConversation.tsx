@@ -330,7 +330,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const title = titleOf(dm);
   const people = (dm?.people || []).map((person) => personName(person)).join(', ');
 
-  const last = messages?.at(-1);
+  const last = messages?.length ? messages[messages.length - 1] : undefined;
   const onFollowingChange = useReadPosition(last?.id ?? null, !searchOpen && !pinsOpen && !thread,
     async () => { await Api.dmRead(conversationId); notifyInboxChanged(); });
 

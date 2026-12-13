@@ -10,7 +10,7 @@ vi.mock('../../src/platform/session', () => ({ session: {
 vi.mock('../../src/platform/api', () => ({ request: f.request }));
 
 import { backToDmInbox, dmPreviewTime, mobileDmInboxPosition, openMobileDm, saveDmPreferences,
-  supportsDmPreferences, takeMobileDmReturnTarget } from '../../src/features/dms/mobileInbox';
+  supportsDmPreferences, takeMobileDmReturnTarget, watchMobileDmWidth } from '../../src/features/dms/mobileInbox';
 
 afterEach(() => {
   vi.restoreAllMocks(); f.navigate.mockReset(); f.request.mockReset();
@@ -53,4 +53,23 @@ it('uses real summary capabilities and only accepts a confirmed preference chang
   await expect(saveDmPreferences('chat', { muted: true })).rejects.toThrow('confirm');
   expect(dmPreviewTime('not-a-date')).toBeNull();
   expect(dmPreviewTime('2026-12-13T21:00:00Z')?.dateTime).toBe('2026-12-13T21:00:00.000Z');
+});
+
+it('tracks and cleans up DM layout changes on both modern and older WebKit media queries', () => {
+  for (const legacy of [false, true]) {
+    const add = vi.fn();
+    const remove = vi.fn();
+    const update = vi.fn();
+    const media = { matches: false, ...(legacy
+      ? { addListener: add, removeListener: remove }
+      : { addEventListener: add, removeEventListener: remove }) };
+    const cleanup = watchMobileDmWidth(media as unknown as MediaQueryList, update);
+    const callback = add.mock.calls[0]?.[legacy ? 0 : 1];
+    if (!legacy) expect(add).toHaveBeenCalledWith('change', callback);
+    media.matches = true;
+    callback();
+    expect(update).toHaveBeenCalledWith(true);
+    cleanup();
+    expect(remove).toHaveBeenCalledWith(...(legacy ? [callback] : ['change', callback]));
+  }
 });

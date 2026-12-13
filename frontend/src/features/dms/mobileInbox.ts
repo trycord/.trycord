@@ -62,3 +62,14 @@ export async function saveDmPreferences(id: string, change: Partial<DmPreference
   if (typeof saved?.pinned !== 'boolean' || typeof saved?.muted !== 'boolean') throw new Error('Trycord couldn’t confirm the change.');
   return saved;
 }
+
+// Older WebKit MediaQueryList exposes only addListener/removeListener.
+export function watchMobileDmWidth(media: MediaQueryList, update: (matches: boolean) => void): () => void {
+  const change = () => update(media.matches);
+  if (typeof media.addEventListener === 'function') {
+    media.addEventListener('change', change);
+    return () => media.removeEventListener('change', change);
+  }
+  media.addListener?.(change);
+  return () => media.removeListener?.(change);
+}

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 
-import { dmPreviewTime, mobileDmInboxPosition, openMobileDm, saveDmPreferences, supportsDmPreferences, takeMobileDmReturnTarget, type DmPreferences, type MobileDmSummary } from '../features/dms/mobileInbox';
+import { dmPreviewTime, mobileDmInboxPosition, openMobileDm, saveDmPreferences, supportsDmPreferences, takeMobileDmReturnTarget, watchMobileDmWidth, type DmPreferences, type MobileDmSummary } from '../features/dms/mobileInbox';
 import '../features/dms/mobile-inbox.css';
 import { conversationName } from '../features/dms/preview';
 import { onInboxChanged } from '../features/dms/changeSignal';
@@ -34,9 +34,8 @@ export function DirectMessages() {
   useEffect(() => {
     const media = window.matchMedia?.('(max-width: 900px)');
     if (!media) return;
-    const update = () => setMobile(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
+    setMobile(media.matches);
+    return watchMobileDmWidth(media, setMobile);
   }, []);
   const [newGroup, setNewGroup] = useState(false);
   const [dms, setDms] = useState<MobileDmSummary[] | null>(null);
