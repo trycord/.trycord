@@ -112,7 +112,7 @@ function Editor({ setting, value, disabled, update, reset, pendingRestart, crede
   </div>;
 }
 
-export function AdminVoiceSettings({ credentialsAvailable = false }: { credentialsAvailable?: boolean } = {}) {
+export function AdminVoiceSettings({ basic = false, credentialsAvailable = false }: { basic?: boolean; credentialsAvailable?: boolean } = {}) {
   const resource = useRead(read, []);
   const [draft, setDraft] = useState<Record<string, Draft>>({});
   const [tab, setTab] = useState<Provider | null>(null);
@@ -122,13 +122,14 @@ export function AdminVoiceSettings({ credentialsAvailable = false }: { credentia
   const [feedback, setFeedback] = useState('');
   const rows = resource.data?.owner === 'admin.voice' && Array.isArray(resource.data.settings)
     ? resource.data.settings.filter(setting => typeof setting?.key === 'string' && setting.key.startsWith('voice.')) : [];
-  const changed = rows.filter(setting => editable(setting) && Object.hasOwn(draft, setting.key)
+  const basicVoice = new Set(['voice.enabled', 'voice.screenSharing', 'voice.stageChannels']);
+  const changed = rows.filter(setting => (!basic || basicVoice.has(setting.key)) && editable(setting) && Object.hasOwn(draft, setting.key)
     && draft[setting.key] !== initial(setting));
   const activeSetting = rows.find(row => row.key === 'voice.provider');
   const currentProvider = String(activeSetting?.value || '');
   const picked = String(draft['voice.provider'] ?? currentProvider);
   const shown = tab ?? (Object.hasOwn(providers, picked) ? picked as Provider : 'mesh');
-  const sharedRows = rows.filter(setting => shared.has(setting.key));
+  const sharedRows = rows.filter(setting => shared.has(setting.key) && (!basic || basicVoice.has(setting.key)));
   const providerRows = rows.filter(setting => setting.key.startsWith('voice.' + shown + '.'));
   const legacyRows = rows.filter(setting => !shared.has(setting.key) && !Object.keys(providers)
     .some(provider => setting.key.startsWith('voice.' + provider + '.')));
@@ -196,16 +197,17 @@ export function AdminVoiceSettings({ credentialsAvailable = false }: { credentia
         <p className="tp-description">Configured provider: <strong>{currentProvider ? providerName(currentProvider) : 'Not reported'}</strong>.
           Saved configuration does not verify connectivity or restart the relay.</p>
         {editors(sharedRows)}
+        {basic ? <p className="tp-meta">Use Advanced to change the provider, relay limits or connection details.</p> : null}
       </Card>
-      <Card title="Media providers">
+      {!basic ? <Card title="Media providers">
         <div className="av-tabs" role="group" aria-label="Provider configuration">
           {Object.entries(providers).map(([id, label]) => <Button key={id} tone="quiet" disabled={busy}
             aria-pressed={id === shown} onClick={() => setTab(id as Provider)}>{label}</Button>)}
         </div>
         <p className="tp-meta">Viewing these settings does not change the configured provider.</p>
         {providerRows.length ? editors(providerRows) : <p className="tp-meta">No settings reported for this provider.</p>}
-      </Card>
-      {legacyRows.length ? <Card title="Earlier configuration">
+      </Card> : null}
+      {!basic && legacyRows.length ? <Card title="Earlier configuration">
         <details><summary>Show superseded settings</summary>{legacyRows.map(row => <Editor key={row.key} setting={{ ...row, locked: true }}
           value={initial(row)} disabled update={() => {}} reset={() => {}} pendingRestart={!!row.pendingRestart} />)}</details>
       </Card> : null}

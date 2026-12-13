@@ -1,5 +1,7 @@
-import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
+import { AdvancedSettings, SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 import { useState } from 'react';
+import { useSettingsPresentation } from '../features/settings/presentation';
+import { Link } from '../ui/Link';
 
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 import { applyTheme, storedTheme, type ThemeChoice } from '../platform/theme';
@@ -63,6 +65,7 @@ function VisualSettings() {
 export function AppearanceSettings() {
   const [theme, setTheme] = useState<ThemeChoice>(storedTheme);
   const [density, setDensity] = useState<Density>(storedDensity);
+  const mode = useSettingsPresentation();
 
   const prefersLight = typeof window !== 'undefined'
     && typeof window.matchMedia === 'function'
@@ -73,7 +76,14 @@ export function AppearanceSettings() {
     <SettingsPage title="Appearance" summary="Choose the look and spacing of this browser. Changes apply immediately.">
 
       <SettingsPanel id="colour" title="Colour mode">
-        <div className="ts-settings-choice-rows">
+        {mode === 'basic' ? <label className="ui-field">
+          <span className="ui-field-label">Choose colour mode</span>
+          <select className="ui-input" value={theme} onChange={event => {
+            const next = event.target.value as ThemeChoice;
+            setTheme(next);
+            applyTheme(next, document.documentElement, prefersLight);
+          }}>{THEMES.map(([value, name]) => <option value={value} key={value}>{name}</option>)}</select>
+        </label> : <div className="ts-settings-choice-rows">
           {THEMES.map(([value, label, text]) => (
             <div key={value} className="tb-inline">
               <span className="tb-list-main">
@@ -93,12 +103,15 @@ export function AppearanceSettings() {
               </Button>
             </div>
           ))}
-        </div>
+        </div>}
       </SettingsPanel>
-
-      <VisualSettings />
       <SettingsPanel id="density" title="Spacing">
-        <div className="ts-settings-choice-rows">
+        {mode === 'basic' ? <label className="ui-field">
+          <span className="ui-field-label">Choose spacing</span>
+          <select className="ui-input" value={density} onChange={event => setDensity(applyDensity(event.target.value as Density))}>
+            {DENSITIES.map(value => <option value={value} key={value}>{value.charAt(0).toUpperCase() + value.slice(1)}</option>)}
+          </select>
+        </label> : <div className="ts-settings-choice-rows">
           {DENSITIES.map((value) => (
             <div key={value} className="tb-inline">
               <span className="tb-list-main">
@@ -119,8 +132,12 @@ export function AppearanceSettings() {
               </Button>
             </div>
           ))}
-        </div>
+        </div>}
       </SettingsPanel>
+      <AdvancedSettings title="Surfaces, accent and accessibility">
+        <VisualSettings />
+        <p><Link to="/settings/themes">Open theme tools to build or import a full palette</Link></p>
+      </AdvancedSettings>
     </SettingsPage>
   );
 }

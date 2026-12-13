@@ -130,3 +130,23 @@
   .ts-settings-directory-link { min-height: 64px; }
   .ts-settings-heading-actions { width: 100%; }
 }
+
+.ts-settings-modes {
+  display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--edge);
+  border-radius: var(--radius-md); background: var(--surface);
+}
+.ts-settings-modes .ui-button { padding-inline: 10px; min-height: 34px; border-color: transparent; color: var(--text-dim); }
+.ts-settings-modes .ui-button[aria-pressed="true"] { color: var(--text); background: var(--surface-2); border-color: var(--edge); }
+.ts-settings-nav-extra > summary, .ts-settings-disclosure > summary {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px;
+  min-height: 42px; cursor: pointer; color: var(--text); font-weight: 650;
+}
+.ts-settings-nav-extra > summary { display: list-item; padding-inline: 8px; color: var(--text-dim); font-size: .85rem; }
+.ts-settings-disclosure > summary::-webkit-details-marker { display: none; }
+.ts-settings-disclosure { min-width: 0; border: 1px solid var(--edge); border-radius: var(--radius-lg); }
+.ts-settings-disclosure[open] > summary { border-bottom: 1px solid var(--edge); }
+.ts-settings-disclosure[open] > summary > .ui-icon { transform: rotate(180deg); }
+.ts-settings-disclosure > div { display: grid; gap: 10px; padding: 10px; min-width: 0; }
+.ts-settings-disclosure[data-mode="advanced"] { border: 0; }
+.ts-settings-disclosure[data-mode="advanced"] > summary { display: none; }
+.ts-settings-disclosure[data-mode="advanced"] > div { padding: 0; gap: var(--stack-gap, 12px); }

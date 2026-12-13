@@ -25,6 +25,12 @@ const safeKeys = new Set([
   'server.port', 'server.hostType', 'dashboard.mode',
   'voice.enabled', 'voice.provider', 'voice.screenSharing', 'voice.stageChannels',
 ]);
+const basicKeys = new Set([
+  'instance.name', 'instance.description', 'instance.publicUrl', 'instance.supportUrl', 'instance.discoverable',
+  'registration.enabled', 'registration.approval', 'registration.emailVerification',
+  'security.require2fa', 'content.discovery', 'features.uploads', 'features.bots',
+  'storage.provider', 'mail.mode', 'voice.enabled', 'voice.provider',
+]);
 const sensitiveAction = new Set([
   'content.discovery', 'instance.discoverable', 'instance.backendRole', 'instance.publicUrl', 'mail.mode',
   'server.port', 'server.hostType', 'continuum.enabled', 'limits.rateMax',
@@ -103,7 +109,7 @@ function SettingMetadata({ setting, deploymentOnly }: { setting: Setting; deploy
   </div>;
 }
 
-function ReadOnlySetting({ setting, deploymentOnly }: { setting: Setting; deploymentOnly: boolean }) {
+function ReadOnlySetting({ setting, deploymentOnly, hideOwnerLink = false }: { setting: Setting; deploymentOnly: boolean; hideOwnerLink?: boolean }) {
   const value = showValue(setting);
   const state = setting.type === 'secret' ? (setting.set ? 'Configured (hidden)' : 'Not configured')
     : typeof value === 'boolean' ? (value ? 'On' : 'Off')
@@ -116,7 +122,7 @@ function ReadOnlySetting({ setting, deploymentOnly }: { setting: Setting; deploy
     <div className="ta-config-row-head"><strong>{setting.label}</strong><span className="ta-config-value">{state}</span></div>
     {setting.description ? <p className="ta-config-copy">{setting.description}</p> : null}
     <SettingMetadata setting={setting} deploymentOnly={deploymentOnly} />
-    {owner ? <p className="ta-config-copy">{ownerLink
+    {owner && !hideOwnerLink ? <p className="ta-config-copy">{ownerLink
       ? <Link to={ownerLink}>{owner === 'admin.voice' ? 'Manage in Voice and video' : 'Manage in Mail'}</Link>
       : 'Managed in ' + (setting.canonicalLabel || 'another administration screen') + '.'}</p> : null}
     {deploymentOnly || setting.locked ? <p className="ta-config-copy">
@@ -181,7 +187,7 @@ function SettingEditor({ setting, value, submit, busy }: { setting: Setting; val
   </form>;
 }
 
-export function AdminConfiguration({ credentialsAvailable = false }: { credentialsAvailable?: boolean } = {}) {
+export function AdminConfiguration({ basic = false, credentialsAvailable = false }: { basic?: boolean; credentialsAvailable?: boolean } = {}) {
   const resource = useRead(api.settings, []);
   const [updated, setUpdated] = useState<FinalConfig | null>(null);
   const [selected, setSelected] = useState(() => new URLSearchParams(globalThis.location?.search || '').get('area') || '');
@@ -192,12 +198,15 @@ export function AdminConfiguration({ credentialsAvailable = false }: { credentia
   const [feedback, setFeedback] = useState<{ key: string; ok: boolean; message: string } | null>(null);
   const data = resource.data;
   const current = updated || data;
-  const categories = current?.categories || [];
+  const sourceCategories = current?.categories || [];
+  const categories = basic ? sourceCategories.map(category => ({
+    ...category, settings: category.settings.filter(setting => basicKeys.has(setting.key)),
+  })).filter(category => category.settings.length) : sourceCategories;
   const needle = query.trim().toLocaleLowerCase();
   const explicitlySelected = categories.some(category => category.id === selected) ? selected : '';
   const defaultArea = categories.find(category => category.id === 'general')?.id || categories[0]?.id || '';
   const visibleArea = explicitlySelected || (needle || selected === '__all' ? '' : defaultArea);
-  const values = new Map(categories.flatMap(category => category.settings.map(setting => [setting.key, setting.value] as const)));
+  const values = new Map(sourceCategories.flatMap(category => category.settings.map(setting => [setting.key, setting.value] as const)));
   const visible = categories.filter(category => !visibleArea || category.id === visibleArea).map(category => ({
     ...category,
     settings: category.settings.filter(setting => (!setting.showIf || values.get(setting.showIf.key) === setting.showIf.value)
@@ -250,21 +259,45 @@ export function AdminConfiguration({ credentialsAvailable = false }: { credentia
           <input id="ta-config-query" type="search" className="ui-input" value={query} onChange={event => setQuery(event.currentTarget.value)} />
         </div>
       </div></Card>
+      {basic ? <p className="ta-config-copy">Basic lists common settings. Choose Advanced above for all settings and deployment details.</p> : null}
       {visible.length === 0 ? <LoadState empty="No settings match this filter." /> : null}
-      {visible.map(category => <Card title={category.label} key={category.id}>
-        {category.id === 'storage' && credentialsAvailable ? <p className="ta-config-copy"><Link to="/admin/credentials/storage">Manage storage credentials</Link></p> : null}
-        <ul className="ta-config-list">{category.settings.map(setting => {
+      {visible.map(category => {
+        const owners = new Map<string, Setting[]>();
+        const local: Setting[] = [];
+        for (const setting of category.settings) {
+          const owner = canonicalOwner(setting);
+          if (basic && (owner === 'admin.mail' || owner === 'admin.voice')) owners.set(owner, [...(owners.get(owner) || []), setting]);
+          else local.push(setting);
+        }
+        const editableHere = (setting: Setting) => !(setting.key === 'dashboard.mode' || data?.deploymentOnly?.includes(setting.key))
+          && !setting.locked && !canonicalOwner(setting) && showValue(setting) !== undefined;
+        const editable = local.filter(editableHere);
+        const infoOnly = local.filter(setting => !editableHere(setting));
+        const rows = (items: Setting[], showOwner = true) => <ul className="ta-config-list">{items.map(setting => {
           const locked = setting.key === 'dashboard.mode' || !!data?.deploymentOnly?.includes(setting.key);
           const value = showValue(setting);
-          const editable = !locked && !setting.locked && !canonicalOwner(setting) && value !== undefined;
           return <li key={setting.key} className="ta-config-row">
-            {editable ? <SettingEditor key={JSON.stringify([value, setting.source])} setting={setting}
+            {editableHere(setting) && value !== undefined ? <SettingEditor key={JSON.stringify([value, setting.source])} setting={setting}
               value={value} submit={submit} busy={working || pending !== null} />
-              : <ReadOnlySetting setting={setting} deploymentOnly={locked} />}
+              : <ReadOnlySetting setting={setting} deploymentOnly={locked} hideOwnerLink={!showOwner} />}
             {feedback?.key === setting.key ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
           </li>;
-        })}</ul>
-      </Card>)}
+        })}</ul>;
+        return <Card title={category.label} key={category.id}>
+          {category.id === 'storage' && credentialsAvailable ? <p className="ta-config-copy"><Link to="/admin/credentials/storage">Manage storage credentials</Link></p> : null}
+          {[...owners].map(([owner, settings]) => {
+            const voice = owner === 'admin.voice';
+            return <div className="ta-config-delegated" key={owner}>
+              <Link to={voice ? '/admin/voice' : '/admin/mail'}>{voice ? 'Manage in Voice and video' : 'Manage in Mail'}</Link>
+              <details open={needle ? true : undefined}><summary>Reported settings ({settings.length})</summary>{rows(settings, false)}</details>
+            </div>;
+          })}
+          {!basic ? rows(local) : editable.length ? rows(editable) : null}
+          {basic && infoOnly.length ? <details className="ta-config-delegated" open={needle ? true : undefined}>
+            <summary>Host-managed and read-only settings ({infoOnly.length})</summary>{rows(infoOnly)}
+          </details> : null}
+        </Card>;
+      })}
       <Dialog open={pending !== null} title={pending?.kind === 'reset' ? 'Reset setting?' : 'Save this change?'}
         description={pending?.kind === 'reset'
           ? 'Remove the saved override for ' + pending.setting.label + '. The instance will fall back to its configured default.'

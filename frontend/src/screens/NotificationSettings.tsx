@@ -1,4 +1,4 @@
-import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
+import { AdvancedSettings, SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 // Muted channels are stored by ID; display names come from channel-tree data.
 
 import { useEffect, useRef, useState } from 'react';
@@ -334,8 +334,7 @@ export function NotificationSettings() {
   return (
     <SettingsPage title="Notifications" summary="Choose what reaches you and when you want quiet." links={[{ id: 'quiet', name: 'Quiet hours' }, { id: 'communities', name: 'Communities' }, { id: 'muted', name: 'Muted channels' }]}>
       <PeaceCard />
-      <CommunityCard />
-      <MutesCard />
+      <AdvancedSettings title="Community notifications and muted channels"><CommunityCard /><MutesCard /></AdvancedSettings>
     </SettingsPage>
   );
 }

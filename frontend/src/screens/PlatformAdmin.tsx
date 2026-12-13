@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { adminRoute, allowed, platformAdminApi as api, type AdminRecord, type AdminSection, type DetailSection,
   type ListSection, type PlatformAssignment, type PlatformIdentity } from '../platform/platformAdminApi';
 import { Icon } from '../ui/Icon';
+import { useSettingsPresentation, type SettingsPresentation } from '../features/settings/presentation';
+import { SettingsModeControl } from '../features/settings/SettingsSurface';
 import { AdminAnnouncements } from '../features/account-surfaces/Announcements';
 import mark from '../../assets/trycord-assets/app/favicon.svg';
 import { Link } from '../ui/Link';
@@ -96,10 +98,16 @@ function list(row: unknown, key: string): AdminRecord[] {
 function words(value: string) { return value.replaceAll('_', ' ').toLowerCase().replace(/^./, c => c.toUpperCase()); }
 function itemTitle(section: ListSection, row: AdminRecord) { return str(row, ...titles[section]) || row.id; }
 
-function AdminNav({ identity, current, area }: { identity: PlatformIdentity; current?: ConsoleSection; area: AdminWorkspace }) {
+const basicDestinations = new Set<ConsoleSection>(['overview', 'settings', 'mail', 'voice', 'database', 'credentials']);
+
+function AdminNav({ identity, current, area, presentation }: {
+  identity: PlatformIdentity; current?: ConsoleSection; area: AdminWorkspace; presentation: SettingsPresentation;
+}) {
+  const concise = area.id === 'instance' && presentation === 'basic';
   return <nav className="ta-nav" aria-label="Administration sections">
     {area.groups.map(group => {
-      const shown = sections.filter(entry => entry.group === group && canOpen(identity, entry));
+      const shown = sections.filter(entry => entry.group === group && canOpen(identity, entry)
+        && (!concise || basicDestinations.has(entry.id) || current === entry.id));
       if (!shown.length) return null;
       return <div key={group} className="ta-nav-group"><span>{group}</span>
         {shown.map(entry => <Link key={entry.id} to={consoleRoute(entry.id)}
@@ -134,6 +142,7 @@ function AdminMasthead({ identity, area }: { identity: PlatformIdentity | null; 
 
 export function PlatformAdmin({ section, item }: { section?: string; item?: string }) {
   const access = useRead(api.identity, []);
+  const presentation = useSettingsPresentation();
   const storedLists = useRef<{ owner: string; views: AdminListMemory } | null>(null);
   const route = (section || 'overview') + '/' + (item || '');
   const previous = useRef(route);
@@ -176,7 +185,7 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
         </div>
         <details className="ta-mobile-nav" key={wide ? 'desktop' : route} open={wide || undefined}>
           <summary><Icon name="layers" size={16} /><span>Sections</span><strong>{selected?.name || 'Administration'}</strong></summary>
-          <AdminNav identity={access.data} current={selected?.id} area={area} />
+          <AdminNav identity={access.data} current={selected?.id} area={area} presentation={presentation} />
         </details>
       </aside> : null}
       <main ref={main} className="ta-main" id="admin-main" tabIndex={-1} aria-labelledby="admin-title" data-section={selected?.id}>
@@ -188,6 +197,10 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
             <p className="ta-lede">{selected?.summary || 'Manage this Trycord instance.'}</p>
           </div>
         </header>
+        {ready && area.id === 'instance' ? <div className="ta-presentation">
+          <SettingsModeControl />
+          <p>{presentation === 'basic' ? 'Common controls and status. Advanced shows every section.' : 'All administration sections and detailed controls.'}</p>
+        </div> : null}
         <div className="ta-content">
           <LoadState waiting={access.waiting ? 'Checking platform access…' : false} error={access.error} retry={access.retry} />
           {access.data && selected && !ready ? <Notice tone="bad">{selected.id === 'credentials' && allowed(access.data, 'platform.admin')
@@ -196,14 +209,16 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
           {access.data && !selected ? <Notice tone="bad">This administration address does not exist in this client.</Notice> : null}
           {ready && access.data && selected && storedLists.current ? <AdminBody
             key={access.data.userId + '/' + selected.id + '/' + (item || '')}
-            identity={access.data} section={selected.id} item={item} lists={storedLists.current.views} /> : null}
+            identity={access.data} section={selected.id} item={item} presentation={presentation} lists={storedLists.current.views} /> : null}
         </div>
       </main>
     </div>
   </div>;
 }
 
-function AdminBody({ identity, section, item, lists }: { identity: PlatformIdentity; section: ConsoleSection; item?: string; lists: AdminListMemory }) {
+function AdminBody({ identity, section, item, lists, presentation }: {
+  identity: PlatformIdentity; section: ConsoleSection; item?: string; lists: AdminListMemory; presentation: SettingsPresentation;
+}) {
   if (section === 'federation') return <AdminFederation />;
   if (section === 'support') return <StaffSupportDesk canWrite={allowed(identity, 'platform.support.manage')} />;
   if (section === 'credentials') return <AdminCredentials item={item} />;
@@ -214,13 +229,13 @@ function AdminBody({ identity, section, item, lists }: { identity: PlatformIdent
     return <AdminDetail identity={identity} section={section as DetailSection} id={item} />;
   }
   if (listSections.includes(section as ListSection)) return <AdminList identity={identity} section={section as ListSection} memory={lists} />;
-  if (section === 'overview') return <InstanceOverview identity={identity} />;
+  if (section === 'overview') return <InstanceOverview identity={identity} presentation={presentation} />;
   if (section === 'trust') return <TrustOverview identity={identity} />;
   if (section === 'announcements') return <AdminAnnouncements embedded />;
-  if (section === 'settings') return <AdminConfiguration credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
+  if (section === 'settings') return <AdminConfiguration basic={presentation === 'basic'} credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
   if (section === 'database') return <DatabaseView />;
-  if (section === 'mail') return <AdminMailSettings />;
-  if (section === 'voice') return <AdminVoiceSettings credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
+  if (section === 'mail') return <AdminMailSettings credentialsAvailable={presentation === 'basic' && identity.capabilities?.serviceCredentials === true} />;
+  if (section === 'voice') return <AdminVoiceSettings basic={presentation === 'basic'} credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
   if (section === 'approvals') return <Approvals />;
   return <PlatformRoles identity={identity} />;
 }
@@ -274,17 +289,55 @@ function WorkspaceLinks({ entries }: { entries: readonly AdminDestination[] }) {
     </Link>)}</div>;
 }
 
-function InstanceOverview({ identity }: { identity: PlatformIdentity }) {
-  const operationGroups = ['Operations', 'Access', 'Publishing'] as const;
-  return <div className="ta-workspace-home">
-    {operationGroups.map(group => {
+function InstanceOverview({ identity, presentation }: { identity: PlatformIdentity; presentation: SettingsPresentation }) {
+  const snapshot = useRead(async signal => {
+    const [config, database, mail] = await Promise.allSettled([api.settings(signal), api.database(signal), api.mail(signal)]);
+    return {
+      config: config.status === 'fulfilled' ? config.value : null,
+      database: database.status === 'fulfilled' ? database.value : null,
+      mail: mail.status === 'fulfilled' ? mail.value : null,
+      checkedAt: new Date().toISOString(),
+    };
+  }, []);
+  const data = snapshot.data;
+  const pending = data?.config?.status.pendingRestart?.length;
+  const connected = data?.database?.runtime?.connected;
+  const mail = data?.mail;
+  const operations = [
+    { section: 'settings', title: 'Configuration', value: pending == null ? 'Not reported' : pending > 0
+      ? pending + (pending === 1 ? ' change needs a restart' : ' changes need a restart') : 'No restart pending',
+    detail: data?.config?.status.lastSavedAt ? <>Last saved <DateLabel value={data.config.status.lastSavedAt} /></> : 'Live settings and deployment overrides' },
+    { section: 'database', title: 'Database', value: connected == null ? 'Not reported' : connected ? 'Connected' : 'Not connected',
+      detail: data?.database?.dialect || 'Runtime and host backups' },
+    { section: 'mail', title: 'Mail', value: !mail ? 'Not reported' : mail.current === 'disabled' ? 'Delivery off'
+      : (mail.validation?.ok ?? mail.status.ready) ? 'Configuration valid' : 'Needs attention',
+      detail: !mail || mail.current === 'disabled' ? 'Account verification and recovery email' : 'Delivery has not been tested here' },
+  ] as const;
+  return <><section className="ta-overview-area" aria-labelledby="admin-runtime">
+    <div className="ta-overview-heading ta-instance-snapshot-head">
+      <div><h2 id="admin-runtime">Instance status</h2>
+      {data ? <small>Checked <time dateTime={data.checkedAt}>{new Date(data.checkedAt).toLocaleString()}</time></small> : null}</div>
+      <Button tone="quiet" type="button" disabled={snapshot.waiting} onClick={snapshot.retry}>Refresh status</Button>
+    </div>
+    <LoadState waiting={snapshot.waiting && 'Reading instance status…'} error={snapshot.error} retry={snapshot.retry} />
+    {data && !data.config && !data.database && !data.mail ? <Notice tone="bad">No status was reported. Use the individual tools to investigate.</Notice> : null}
+    <div className="ta-instance-snapshot">
+      {operations.filter(({ section }) => canOpen(identity, sections.find(entry => entry.id === section)!))
+        .map(row => <Link className="ta-workspace-link ta-instance-fact" to={adminRoute(row.section)} key={row.section}>
+          <div><strong>{row.title}</strong><span>{snapshot.waiting ? 'Checking…' : row.value}</span><small>{row.detail}</small></div>
+          <Icon name="chevron-right" size={16} />
+        </Link>)}
+    </div>
+    {presentation === 'basic' ? <p className="ta-body-copy">Switch to Advanced for federation, publication, and platform access tools.</p> : null}
+  </section>
+  {presentation === 'advanced' ? <div className="ta-workspace-home">
+    {(['Operations', 'Access', 'Publishing'] as const).map(group => {
       const entries = sections.filter(entry => entry.group === group && canOpen(identity, entry));
       return entries.length ? <section key={group} className="ta-overview-area" aria-label={group}>
-        <div className="ta-overview-heading"><h2>{group}</h2></div>
-        <WorkspaceLinks entries={entries} />
+        <div className="ta-overview-heading"><h2>{group}</h2></div><WorkspaceLinks entries={entries} />
       </section> : null;
     })}
-  </div>;
+  </div> : null}</>;
 }
 
 function TrustOverview({ identity }: { identity: PlatformIdentity }) {

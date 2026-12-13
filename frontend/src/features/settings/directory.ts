@@ -18,6 +18,12 @@ export const SETTINGS_GROUPS = [
   ] },
 ] as const;
 
+export const BASIC_SETTINGS_PATHS: ReadonlySet<string> = new Set([
+  '/settings/profile', '/settings/security', '/settings/privacy',
+  '/settings/notifications', '/settings/appearance', '/settings/backend',
+]);
+export const isBasicSettingsPath = (path: string) => BASIC_SETTINGS_PATHS.has(path);
+
 export const SETTINGS_OVERVIEW = { to: '/settings', title: 'All settings', icon: 'settings' } as const;
 
 export const SETTINGS_ENTRIES = SETTINGS_GROUPS.flatMap(group => [...group.entries]);

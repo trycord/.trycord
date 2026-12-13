@@ -2,11 +2,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PlatformAdmin } from '../../src/screens/PlatformAdmin';
+import { SETTINGS_PRESENTATION_KEY } from '../../src/features/settings/presentation';
 import { platformAdminApi as api } from '../../src/platform/platformAdminApi';
 
 const identity = (permissions: string[]) => ({ userId: 'staff', role: 'TEST', roleLabel: 'Staff role', permissions });
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); localStorage.removeItem(SETTINGS_PRESENTATION_KEY); vi.restoreAllMocks(); });
 describe('platform administration', () => {
   it('does not request protected data without a platform identity', async () => {
     vi.spyOn(api, 'identity').mockRejectedValue(new Error('Forbidden'));
@@ -34,7 +35,11 @@ describe('platform administration', () => {
       users: 12, servers: 2, openReports: 5, openCases: 2, openAppeals: 0, enforcedUsers: 1, activeRestrictions: 1,
     });
     const { rerender } = render(<PlatformAdmin />);
+    expect(await screen.findByRole('heading', { name: 'Instance status' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Operations' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
     expect(await screen.findByRole('heading', { name: 'Operations' })).toBeTruthy();
+    expect(localStorage.getItem(SETTINGS_PRESENTATION_KEY)).toBe('advanced');
     expect(screen.queryByRole('link', { name: 'Reports' })).toBeNull();
     expect(overview).not.toHaveBeenCalled();
     rerender(<PlatformAdmin section="trust" />);
@@ -42,6 +47,22 @@ describe('platform administration', () => {
     expect((await screen.findByRole('link', { name: /Open reports/ })).getAttribute('href')).toBe('/admin/reports');
     expect(screen.getByRole('link', { name: 'Audit log' }).getAttribute('href')).toBe('/admin/audit');
     expect(screen.queryByRole('link', { name: 'Configuration Centre' })).toBeNull();
+  });
+
+  it('shows real service readings on the default overview without mutating configuration', async () => {
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
+    const configuration = vi.spyOn(api, 'settings').mockResolvedValue({ categories: [], status: { pendingRestart: ['one'] } });
+    vi.spyOn(api, 'database').mockResolvedValue({ dialect: 'sqlite', runtime: { connected: true } });
+    vi.spyOn(api, 'mail').mockResolvedValue({ current: 'disabled', status: { ready: false } });
+    const mutation = vi.spyOn(api, 'saveSetting');
+    render(<PlatformAdmin />);
+    expect(await screen.findByText('1 change needs a restart')).toBeTruthy();
+    expect(screen.getByText('Connected')).toBeTruthy();
+    expect(screen.getByText('Delivery off')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Basic' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
+    await waitFor(() => expect(configuration).toHaveBeenCalledTimes(2));
+    expect(mutation).not.toHaveBeenCalled();
   });
 
   it('opens the Trust & Safety desk by default for a moderation-only role', async () => {
@@ -64,6 +85,7 @@ describe('platform administration', () => {
   it('does not advertise a dead credential link on an older backend', async () => {
     vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
     const { rerender } = render(<PlatformAdmin />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Advanced' }));
     expect(await screen.findByRole('link', { name: 'Platform roles' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Service credentials' })).toBeNull();
     rerender(<PlatformAdmin section="credentials" />);
@@ -129,7 +151,8 @@ describe('platform administration', () => {
     expect(screen.queryByRole('button', { name: 'Ban' })).toBeNull();
   });
 
-  it('does not display secret or arbitrary setting values', async () => {
+  it('does not display secret or arbitrary setting values in Advanced', async () => {
+    localStorage.setItem(SETTINGS_PRESENTATION_KEY, 'advanced');
     vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
     vi.spyOn(api, 'settings').mockResolvedValue({
       categories: [{ id: 'x', label: 'Instance configuration', settings: [

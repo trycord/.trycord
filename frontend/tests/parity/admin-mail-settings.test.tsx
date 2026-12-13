@@ -130,3 +130,17 @@ describe('mail administration', () => {
   });
 
 });
+
+describe('Basic mail presentation', () => {
+  it('uses the single credential editor without removing the existing Advanced mail form', async () => {
+    const { call, rerender } = mount('resend');
+    await screen.findByLabelText('Resend API key');
+    rerender(<AdminMailSettings credentialsAvailable />);
+    expect(screen.queryByLabelText('Resend API key')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Replace credential in Service credentials' }).getAttribute('href'))
+      .toBe('/admin/credentials/mail?edit=mail.resendApiKey');
+    expect(call.mock.calls.every(([method]) => method === 'GET')).toBe(true);
+    rerender(<AdminMailSettings />);
+    expect((await screen.findByLabelText('Resend API key') as HTMLInputElement).type).toBe('password');
+  });
+});

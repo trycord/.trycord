@@ -1,25 +1,49 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Icon } from '../../ui/Icon';
 import { Link } from '../../ui/Link';
-import { SETTINGS_GROUPS, SETTINGS_OVERVIEW, settingsEntry } from './directory';
+import { SETTINGS_ENTRIES, SETTINGS_GROUPS, SETTINGS_OVERVIEW, isBasicSettingsPath, settingsEntry } from './directory';
+import { setSettingsPresentation, useSettingsPresentation } from './presentation';
 import './settings-surface.css';
 
+export function SettingsModeControl() {
+  const mode = useSettingsPresentation();
+  return <div className="ts-settings-modes" role="group" aria-label="Settings view">
+    {(['basic', 'advanced'] as const).map(value => <button key={value} type="button" className="ui-button ui-button--quiet"
+      aria-pressed={mode === value} onClick={() => setSettingsPresentation(value)}>
+      {value === 'basic' ? 'Basic' : 'Advanced'}
+    </button>)}
+  </div>;
+}
+
+export function AdvancedSettings({ title, children }: { title: string; children: ReactNode }) {
+  const mode = useSettingsPresentation();
+  // Keep the same mounted controls when the presentation changes, including
+  // unsaved input or asynchronous feedback in an editor.
+  return <details className="ts-settings-disclosure" open={mode === 'advanced' || undefined} data-mode={mode}>
+    <summary>{title}<Icon name="chevron-down" size={14} /></summary>
+    <div>{children}</div>
+  </details>;
+}
+
 export function SettingsNavigation({ pathname }: { pathname: string }) {
-  const overview = {
-    ...SETTINGS_OVERVIEW,
-    current: pathname === SETTINGS_OVERVIEW.to,
-  };
+  const mode = useSettingsPresentation();
+  const extra = SETTINGS_ENTRIES.filter(entry => !isBasicSettingsPath(entry.to));
+  const link = (entry: { to: string; title: string; icon: string }) => <Link key={entry.to} to={entry.to}
+    className="ts-settings-nav-link" aria-current={pathname === entry.to ? 'page' : undefined}>
+    <Icon name={entry.icon} size={16} /><span>{entry.title}</span>
+  </Link>;
   return <nav className="ts-settings-navigation" aria-label="Settings sections">
-    <Link to={overview.to} className="ts-settings-nav-link ts-settings-nav-overview" aria-current={overview.current ? 'page' : undefined}>
-      <Icon name={overview.icon} size={16} /><span>{overview.title}</span>
+    <Link to={SETTINGS_OVERVIEW.to} className="ts-settings-nav-link ts-settings-nav-overview"
+      aria-current={pathname === SETTINGS_OVERVIEW.to ? 'page' : undefined}>
+      <Icon name={SETTINGS_OVERVIEW.icon} size={16} /><span>{SETTINGS_OVERVIEW.title}</span>
     </Link>
     {SETTINGS_GROUPS.map(group => <section key={group.label}>
       <p className="ts-settings-nav-label">{group.label}</p>
-      {group.entries.map(entry => <Link key={entry.to} to={entry.to} className="ts-settings-nav-link"
-        aria-current={pathname === entry.to ? 'page' : undefined}>
-        <Icon name={entry.icon} size={16} /><span>{entry.title}</span>
-      </Link>)}
+      {group.entries.filter(entry => mode === 'advanced' || isBasicSettingsPath(entry.to)).map(link)}
     </section>)}
+    {mode === 'basic' ? <details className="ts-settings-nav-extra" open={extra.some(entry => entry.to === pathname) || undefined}>
+      <summary>More settings</summary>{extra.map(link)}
+    </details> : null}
   </nav>;
 }
 
@@ -58,23 +82,36 @@ export function SettingsSurface({ path, children }: { path?: string; children: R
   </div>;
 }
 
-export function SettingsPage({ title, summary, actions, links, children }: {
+export function SettingsPage({ title, summary, actions, links, children, showMode = true }: {
   title: string; summary: string; actions?: ReactNode; children: ReactNode;
-  links?: readonly { id: string; name: string }[];
+  links?: readonly { id: string; name: string }[]; showMode?: boolean;
 }) {
   const page = useRef<HTMLElement>(null);
+  const mode = useSettingsPresentation();
+  function openSection(id: string) {
+    const heading = page.current?.querySelector<HTMLElement>('#setting-' + id);
+    const disclosure = heading?.closest<HTMLDetailsElement>('details.ts-settings-disclosure');
+    if (disclosure) disclosure.open = true;
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView?.({ block: 'start' });
+  }
+  useEffect(() => {
+    const hash = () => {
+      const match = /^#setting-([a-z0-9-]+)$/.exec(window.location.hash);
+      if (match?.[1]) openSection(match[1]);
+    };
+    hash();
+    window.addEventListener('hashchange', hash);
+    return () => window.removeEventListener('hashchange', hash);
+  }, []);
   return <section ref={page} className="tb-page ts-settings-page">
     <header className="tb-page-head ts-settings-heading">
       <div><h1 className="tb-title">{title}</h1><p className="tb-lede">{summary}</p></div>
-      {actions ? <div className="ts-settings-heading-actions">{actions}</div> : null}
+      {actions || showMode ? <div className="ts-settings-heading-actions">{actions}{showMode ? <SettingsModeControl /> : null}</div> : null}
     </header>
-    {links?.length ? <nav className="ts-settings-jump" aria-label={'On this page: ' + title}>
+    {links?.length && mode === 'advanced' ? <nav className="ts-settings-jump" aria-label={'On this page: ' + title}>
       {links.map(({ id, name }) => <button key={id} type="button" className="ui-button ui-button--quiet"
-        onClick={() => {
-          const heading = page.current?.querySelector<HTMLElement>('#setting-' + id);
-          heading?.focus({ preventScroll: true });
-          heading?.scrollIntoView?.({ block: 'start' });
-        }}>{name}</button>)}
+        onClick={() => openSection(id)}>{name}</button>)}
     </nav> : null}
     {children}
   </section>;

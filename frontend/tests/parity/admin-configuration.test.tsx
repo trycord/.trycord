@@ -127,3 +127,22 @@ describe('Configuration centre editing', () => {
       ['text/plain', 'image/png', 'application/pdf'], false));
   });
 });
+
+describe('Basic Configuration Centre', () => {
+  it('shows a single specialist link and does not lose detailed fields in Advanced', async () => {
+    const data = fixture();
+    data.categories.find(row => row.id === 'voice')?.settings.push({
+      key: 'voice.provider', label: 'Provider', type: 'string', value: 'mesh', canonical: 'admin.voice',
+    });
+    backend.settings.mockResolvedValue(data);
+    history.replaceState(null, '', '/admin/settings?area=voice');
+    const view = render(<AdminConfiguration basic />);
+    await view.findByRole('link', { name: 'Manage in Voice and video' });
+    expect(view.getAllByRole('link', { name: 'Manage in Voice and video' })).toHaveLength(1);
+    expect(view.queryByRole('option', { name: 'Messaging' })).toBeNull();
+    view.rerender(<AdminConfiguration />);
+    const area = view.getByRole('combobox', { name: 'Configuration area' });
+    fireEvent.change(area, { target: { value: 'messaging' } });
+    expect(await view.findByRole('spinbutton', { name: 'Heartbeat' })).toBeTruthy();
+  });
+});

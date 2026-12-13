@@ -1,4 +1,4 @@
-import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
+import { AdvancedSettings, SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 // Password changes revoke other sessions through the server.
 
 import { useEffect, useState } from 'react';
@@ -274,8 +274,10 @@ export function SecuritySettings() {
     <SettingsPage title="Security" summary="Protect your sign-in and manage the devices that can access your account." links={[{ id: 'recovery-email', name: 'Recovery email' }, { id: 'two-step', name: 'Two-step sign-in' }, { id: 'sessions', name: 'Signed-in devices' }, { id: 'password', name: 'Password' }]}>
       <RecoveryEmailCard />
       <TwoStepSettings />
-      <SessionsCard key={sessionRevision} />
-      <PasswordCard onChanged={() => setSessionRevision(value => value + 1)} />
+      <AdvancedSettings title="Password and signed-in devices">
+        <PasswordCard onChanged={() => setSessionRevision(value => value + 1)} />
+        <SessionsCard key={sessionRevision} />
+      </AdvancedSettings>
     </SettingsPage>
   );
 }

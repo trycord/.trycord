@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { ApiError, request } from '../platform/api';
 import type { AdminSettings, Setting } from '../platform/platformAdminApi';
 import { Dialog } from '../ui/overlays';
+import { Link } from '../ui/Link';
 import { Button, Card, Notice } from '../ui/primitives';
 import { LoadState, useRead } from './PageDirectory';
 import './admin-mail-settings.css';
@@ -53,15 +54,15 @@ function errorText(error: unknown, hidden: string[] = []) {
     .reduce((message, item) => message.split(item).join('[credential hidden]'), error.message);
 }
 
-export function AdminMailSettings() {
+export function AdminMailSettings({ credentialsAvailable = false }: { credentialsAvailable?: boolean } = {}) {
   const resource = useRead(load, []);
   return <div className="tam-view">
     <LoadState waiting={resource.waiting && 'Reading mail settings…'} error={resource.error} retry={resource.retry} />
-    {resource.data ? <Editor initial={resource.data} /> : null}
+    {resource.data ? <Editor initial={resource.data} credentialsAvailable={credentialsAvailable} /> : null}
   </div>;
 }
 
-function Editor({ initial }: { initial: Resource }) {
+function Editor({ initial, credentialsAvailable }: { initial: Resource; credentialsAvailable: boolean }) {
   const [resource, setResource] = useState(initial);
   const [chosen, setChosen] = useState(initial.mail.current);
   const [values, setValues] = useState<Draft>({});
@@ -92,6 +93,7 @@ function Editor({ initial }: { initial: Resource }) {
     if (setting.locked) continue;
     const value = values[field.key];
     if (selected && secret(field, selected)) {
+      if (credentialsAvailable) continue;
       const replacement = replacements[field.key];
       if (replacement && replacement.trim() && credentialState(field.key).source !== 'environment') changes[field.key] = replacement;
     } else if (value !== undefined && String(value) !== String(initialValue(setting))) {
@@ -206,6 +208,15 @@ function Editor({ initial }: { initial: Resource }) {
     if (selected && secret(field, selected)) {
       const state = credentialState(field.key);
       const locked = setting.locked || state.source === 'environment';
+      if (credentialsAvailable) return <div key={field.key} className="tam-field">
+        <strong>{field.label}</strong>
+        <p>{locked ? 'Managed on the deployment host.' : state.set
+          ? state.readable === false ? 'Stored credential is unreadable.' : 'Credential is set.'
+          : 'No credential is set for this provider.'}</p>
+        {!locked ? <Link to={'/admin/credentials/mail?edit=' + encodeURIComponent(field.key)}>
+          {state.set ? 'Replace credential in Service credentials' : 'Add credential in Service credentials'}
+        </Link> : null}
+      </div>;
       const status = locked ? 'Managed by the deployment. It cannot be changed here.'
         : state.set && state.readable === false ? 'The stored credential cannot be read. Enter a replacement to restore access.'
         : state.set ? 'A credential is saved. Leave this blank to keep it.' : 'No credential is saved. It will never be shown after save.';
@@ -234,6 +245,7 @@ function Editor({ initial }: { initial: Resource }) {
     <div className="tam-grid">
       <Card title="Delivery provider">
         <p className="tam-muted">Choose how this instance sends account verification, recovery and other transactional email. Selecting a provider doesn’t change the active one until you save.</p>
+        {credentialsAvailable ? <p className="tam-muted">Add a required credential in <Link to="/admin/credentials/mail">Service credentials</Link> before switching to a new provider.</p> : null}
         <form className="tam-form" onSubmit={save} autoComplete="off">
           <fieldset disabled={phase !== null || needsReload || !!pending}>
             <legend>Mail provider</legend>

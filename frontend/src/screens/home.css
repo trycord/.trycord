@@ -1,0 +1,10 @@
+.thome .tb-lede { margin-inline: 0; }
+.thome-doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.thome-door { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; min-height: 64px; padding: .75rem; border: 1px solid var(--edge); border-radius: 12px; color: inherit; text-decoration: none; }
+.thome-door-mark { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--edge); border-radius: 10px; }
+.thome-door strong, .thome-door small { display: block; overflow-wrap: anywhere; }
+.thome-door small { margin-top: .15rem; color: var(--muted); line-height: 1.35; }
+.thome-community { color: inherit; min-height: 52px; text-decoration: none; border-radius: 5px; }
+.thome-door:hover, .thome-community:hover, .thome-door:focus-visible, .thome-community:focus-visible { background: var(--ui-hover, color-mix(in srgb, currentColor 7%, transparent)); }
+.thome-communities .tb-list-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 590px) { .thome-doors { grid-template-columns: 1fr; } }

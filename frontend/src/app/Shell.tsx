@@ -2,7 +2,7 @@
 // destinations. The column below it is local to the current page.
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 
-import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
+import { applyDensity, DENSITIES, storedDensity } from '../platform/appearance';
 
 import { Api, type ChannelRow, type ChannelTree, type DmSummary, type ServerSummary } from '../platform/api';
 import { loadChannels } from '../platform/channels';
@@ -24,6 +24,7 @@ import { Icon } from '../ui/Icon';
 import { StageToolbarTarget } from './StageToolbar';
 import { ChannelOccupants, observeChannelOccupants } from '../features/voice/ChannelOccupants';
 import { SettingsNavigation } from '../features/settings/SettingsSurface';
+import { useSettingsPresentation } from '../features/settings/presentation';
 import { FederatedColumn, FederatedRail, useOpenFederatedPlace } from '../features/federation/FederatedNavigation';
 import { refreshFederatedPlaces, useFederatedPlaces } from '../platform/federatedPlaces';
 import { federatedLocation } from '../platform/federatedRoutes';
@@ -85,7 +86,7 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggl
       <div className="tb-bar-tools">
         <Link className="tb-command-action" to="/search" aria-label="Search" title="Search"
           aria-current={pathname === '/search' ? 'page' : undefined}><Icon name="search" size={17} /><span className="tb-global-search-label">Search Trycord</span></Link>
-        <Link className="tb-command-action" to="/notifications" aria-label="Inbox" title="Inbox"
+        <Link className="tb-command-action" to="/notifications" aria-label="Notifications" title="Notifications"
           aria-current={pathname === '/notifications' ? 'page' : undefined}><Icon name="bell" size={18} /></Link>
         <Link className="tb-command-action" to="/settings" aria-label="Settings" title="Settings"
           aria-current={isSettings ? 'location' : undefined}><Icon name="settings" size={18} /></Link>
@@ -189,7 +190,7 @@ const HOME_LINKS = [
   { to: '/communities', title: 'Communities', icon: 'layers', aliases: ['/menu'] },
   { to: '/discover', title: 'Discover', icon: 'compass' },
   { to: '/search', title: 'Search', icon: 'search' },
-  { to: '/notifications', title: 'Inbox', icon: 'bell' },
+  { to: '/notifications', title: 'Notifications', icon: 'bell' },
   { to: '/collections', title: 'Collections', icon: 'bookmark' },
   { to: '/you', title: 'You', icon: 'users' },
   { to: '/settings', title: 'Settings', icon: 'settings' },
@@ -659,7 +660,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
     return () => wide.removeEventListener('change', dismiss);
   }, []);
   const [leaving, setLeaving] = useState(false);
-  const [density, setDensity] = useState<Density>(storedDensity);
+  const advancedSettings = useSettingsPresentation() === 'advanced';
   const [accountMenu, setAccountMenu] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => { void loadPlaces(); }, []);
@@ -748,12 +749,14 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
               label="Your account"
               items={[
                 { label: 'Appearance settings', onSelect: () => navigate('/settings/appearance') },
-                { separator: true },
-                ...DENSITIES.map((name) => ({
-                  label: name.charAt(0).toUpperCase() + name.slice(1) + ' density',
-                  checked: density === name,
-                  onSelect: () => setDensity(applyDensity(name)),
-                })),
+                ...(advancedSettings ? [
+                  { separator: true },
+                  ...DENSITIES.map((name) => ({
+                    label: name.charAt(0).toUpperCase() + name.slice(1) + ' density',
+                    checked: storedDensity() === name,
+                    onSelect: () => { applyDensity(name); },
+                  })),
+                ] : []),
                 { separator: true },
                 {
                   label: leaving ? 'Signing out…' : 'Sign out',
@@ -775,13 +778,13 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
           <Icon name="message" size={19} /><span>Messages</span>
         </Link>
         <Link to="/notifications" aria-current={pathname === '/notifications' ? 'page' : undefined}>
-          <Icon name="bell" size={19} /><span>Inbox</span>
+          <Icon name="bell" size={19} /><span>Alerts</span>
         </Link>
         <button type="button" className="tb-atlas-launch" aria-haspopup="dialog" aria-expanded={drawerOpen}
-          aria-label="Open Atlas navigation" style={{ '--atlas-lift': -atlasLift.offset + 'px' } as CSSProperties}
+          aria-label="Browse Trycord" style={{ '--atlas-lift': -atlasLift.offset + 'px' } as CSSProperties}
           onClick={openAtlas} {...atlasLift.handlers}>
           <span className="tb-atlas-grip" aria-hidden="true" />
-          <Icon name="compass" size={20} /><span>Atlas</span>
+          <Icon name="compass" size={20} /><span>Browse</span>
         </button>
         <Link to="/search" aria-current={pathname === '/search' ? 'page' : undefined}>
           <Icon name="search" size={19} /><span>Search</span>
@@ -790,8 +793,8 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
           <Icon name="settings" size={19} /><span>Settings</span>
         </Link>
       </nav> : null}
-      {!desktop && drawerOpen ? <Dialog open navigation title="Atlas" onClose={closeAtlas}
-        handle={<button type="button" className="tb-atlas-dismiss" aria-label="Close Atlas navigation"
+      {!desktop && drawerOpen ? <Dialog open navigation title="Browse Trycord" onClose={closeAtlas}
+        handle={<button type="button" className="tb-atlas-dismiss" aria-label="Close navigation"
           onClick={closeAtlas} {...atlasLower.handlers}><span className="tb-atlas-grip"
             style={{ '--atlas-lift': Math.min(20, atlasLower.offset / 3) + 'px' } as CSSProperties} aria-hidden="true" /></button>}>
         <div className="tb-mobile-navigation" onClick={event => {
@@ -799,7 +802,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
           const link = (event.target as Element).closest('a[href]');
           if (link?.getAttribute('href') === routeHref(pathname)) closeAtlas();
         }}>
-          <p className="tb-atlas-intro">{/^\/(settings|account)(\/|$)/.test(scope) ? 'Choose a settings section or switch to a community.' : 'Pick a community to see its channels before you switch.'}</p>
+          <p className="tb-atlas-intro">{/^\/(settings|account)(\/|$)/.test(scope) ? 'Choose a settings section or switch to a community.' : 'Open a community, find somewhere new, or switch sections.'}</p>
           <PlaceRail pathname={scope} embedded onPreview={path => {
             const currentCommunity = matchRoute(['/server/:id'], pathname);
             setAtlasPath(currentCommunity && path === '/server/' + currentCommunity.params.id ? null : path);

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
-import { SettingsNavigation, SettingsPage, SettingsPanel, SettingsSurface } from '../../src/features/settings/SettingsSurface';
+import { AdvancedSettings, SettingsNavigation, SettingsPage, SettingsPanel, SettingsSurface } from '../../src/features/settings/SettingsSurface';
 import { SettingsIndex } from '../../src/screens/SettingsIndex';
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   history.replaceState(null, '', '/');
 });
 
@@ -34,6 +35,7 @@ describe('personal settings navigation', () => {
     const view = render(<SettingsPage title="Privacy" summary="Settings" links={[{ id: 'data', name: 'Account data' }]}>
       <SettingsPanel id="data" title="Your data">Export options</SettingsPanel>
     </SettingsPage>);
+    fireEvent.click(view.getByRole('button', { name: 'Advanced' }));
     fireEvent.click(view.getByRole('button', { name: 'Account data' }));
     expect(document.activeElement).toBe(view.getByRole('heading', { name: 'Your data' }));
     expect(location.pathname).toBe('/settings/privacy');
@@ -46,4 +48,21 @@ describe('personal settings navigation', () => {
     expect(view.getAllByRole('link')).toHaveLength(1);
     expect(view.getByRole('link').getAttribute('href')).toBe('/settings/security');
   });
+  it('opens a direct section fragment in Basic and retains the same editor between modes', () => {
+    history.replaceState(null, '', '/settings/privacy#setting-data');
+    const page = <SettingsPage title="Privacy" summary="Settings"><AdvancedSettings title="Account data">
+      <SettingsPanel id="data" title="Your data"><input aria-label="Draft reason" /></SettingsPanel>
+    </AdvancedSettings></SettingsPage>;
+    const view = render(page);
+    const field = view.getByLabelText('Draft reason');
+    expect(field.closest('details')?.open).toBe(true);
+    fireEvent.change(field, { target: { value: 'Keep my draft' } });
+    fireEvent.click(view.getByRole('button', { name: 'Advanced' }));
+    expect(view.getByLabelText('Draft reason')).toBe(field);
+    expect((field as HTMLInputElement).value).toBe('Keep my draft');
+    view.unmount();
+    const next = render(page);
+    expect(next.getByRole('button', { name: 'Advanced' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
 });

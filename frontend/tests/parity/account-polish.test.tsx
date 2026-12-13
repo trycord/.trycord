@@ -19,7 +19,7 @@ import { SettingsIndex } from '../../src/screens/SettingsIndex';
 import { SignIn } from '../../src/screens/SignIn';
 
 afterEach(() => {
-  cleanup(); vi.clearAllMocks(); history.replaceState(null, '', '/');
+  cleanup(); vi.clearAllMocks(); localStorage.removeItem('trycord.settings.presentation.v1'); history.replaceState(null, '', '/');
 });
 
 describe('account polish', () => {
@@ -31,6 +31,8 @@ describe('account polish', () => {
     fireEvent.change(view.getByRole('searchbox'), { target: { value: 'unfindable' } });
     expect(view.getByRole('status').textContent).toBe('No matching settings.');
     fireEvent.click(view.getByRole('button', { name: 'Clear search' }));
+    expect(view.getAllByRole('link')).toHaveLength(6);
+    fireEvent.click(view.getByRole('button', { name: 'Advanced' }));
     expect(view.getAllByRole('link')).toHaveLength(11);
   });
 

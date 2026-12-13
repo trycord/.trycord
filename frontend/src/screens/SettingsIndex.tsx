@@ -2,21 +2,23 @@ import { useState } from 'react';
 import { Icon } from '../ui/Icon';
 import { Link } from '../ui/Link';
 import { Button, TextField } from '../ui/primitives';
-import { SETTINGS_GROUPS } from '../features/settings/directory';
+import { SETTINGS_GROUPS, isBasicSettingsPath } from '../features/settings/directory';
 import { SettingsPage } from '../features/settings/SettingsSurface';
+import { useSettingsPresentation } from '../features/settings/presentation';
 
 export function SettingsIndex() {
   const [query, setQuery] = useState('');
+  const mode = useSettingsPresentation();
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const groups = SETTINGS_GROUPS.map(group => ({
     ...group,
     entries: group.entries.filter(entry => {
       const index = [entry.title, entry.description, entry.keywords, group.label].join(' ').toLowerCase();
-      return words.every(word => index.includes(word));
+      return !words.length ? (mode === 'advanced' || isBasicSettingsPath(entry.to)) : words.every(word => index.includes(word));
     }),
   })).filter(group => group.entries.length);
   const count = groups.reduce((total, group) => total + group.entries.length, 0);
-  return <SettingsPage title="Settings" summary="Manage your account, personalise Trycord and choose how it connects.">
+  return <SettingsPage title="Settings" summary={mode === 'basic' ? 'The settings most people need. Switch to Advanced to see everything.' : 'All settings for your account, app and instance.'}>
     <div className="ts-settings-search">
       <TextField label="Find a setting" id="settings-filter" type="search" value={query} maxLength={100}
         placeholder="Search password, notifications, themes…" onChange={event => setQuery(event.currentTarget.value)} />

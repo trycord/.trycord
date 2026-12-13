@@ -1,4 +1,4 @@
-import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
+import { AdvancedSettings, SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 import { useEffect, useState } from 'react';
 
 import { Api, type HealthSummary, type InstanceSummary } from '../platform/api';
@@ -52,7 +52,7 @@ export function ConnectionSettings() {
         </ul>
       </SettingsPanel>
 
-      <SettingsPanel id="health" title="Instance health">
+      <AdvancedSettings title="Connection diagnostics"><SettingsPanel id="health" title="Instance health">
         {instance === null && !error ? (
           <p className="tb-muted" role="status">Asking the instance…</p>
         ) : (
@@ -74,7 +74,7 @@ export function ConnectionSettings() {
             </li>
           </ul>
         )}
-      </SettingsPanel>
+      </SettingsPanel></AdvancedSettings>
     </SettingsPage>
   );
 }

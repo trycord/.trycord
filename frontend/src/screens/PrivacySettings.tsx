@@ -1,4 +1,4 @@
-import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
+import { AdvancedSettings, SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 // Cards load independently so an error in one section does not hide the rest.
 
 import { useEffect, useState } from 'react';
@@ -361,9 +361,8 @@ export function PrivacySettings() {
     <SettingsPage title="Privacy" summary="Manage who can see or reach you, and control your account data." links={[{ id: 'visibility', name: 'Visibility' }, { id: 'blocked', name: 'Blocked accounts' }, { id: 'reports', name: 'Reports' }, { id: 'appeals', name: 'Appeals' }, { id: 'data', name: 'Account data' }]}>
       <ReachCard />
       <BlocksCard />
-      <ReportsCard />
-      <AppealsCard />
-      <AccountDataSettings />
+      <AdvancedSettings title="Reports and appeals"><ReportsCard /><AppealsCard /></AdvancedSettings>
+      <AdvancedSettings title="Export or delete account data"><AccountDataSettings /></AdvancedSettings>
     </SettingsPage>
   );
 }

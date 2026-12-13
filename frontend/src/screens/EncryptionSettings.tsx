@@ -1,4 +1,4 @@
-import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
+import { AdvancedSettings, SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { backendUrl } from '../platform/config';
 import { encryptionSettings as keys, type EncryptionDevice } from '../platform/legacy';
@@ -141,6 +141,7 @@ function DeviceSettings({ viewerId }: { viewerId: string }) {
         </div>}
       {feedbackFor('register')}
     </SettingsPanel>
+    <AdvancedSettings title="Devices, verification and key recovery">
     <SettingsPanel id="devices" title="Registered encryption devices" description="Use a device fingerprint to tell registered devices apart. If you lose a device, revoke it here; removing a sign-in session is a separate action.">
       {snapshot?.devices.length ? <ul className="tb-list">
         {snapshot.devices.map(device => <li className="tb-list-row tb-group-member-row" key={device.id}>
@@ -207,6 +208,7 @@ function DeviceSettings({ viewerId }: { viewerId: string }) {
         </form>}
       {feedbackFor('recover')}
     </SettingsPanel>
+    </AdvancedSettings>
     {keyDialog ? <Dialog open title="Your recovery key" onClose={closeKey} description="Only reveal this key in private. Anyone with the key and your encrypted backup can open that backup. Do not send it to support or share it in chat.">
       <div className="tb-stack">
         {secret ? <code className="tb-key-value tc-encryption-secret">{secret}</code> : <p>The key is hidden.</p>}

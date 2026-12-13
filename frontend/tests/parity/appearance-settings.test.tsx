@@ -17,16 +17,14 @@ afterEach(() => {
 describe('the appearance screen', () => {
   it('applies a theme to the root and remembers it', () => {
     const view = render(<AppearanceSettings />);
-    const row = view.getByText('Light').closest('.tb-inline') as HTMLElement;
-    fireEvent.click(row.querySelector('button') as HTMLButtonElement);
+    fireEvent.change(view.getByRole('combobox', { name: 'Choose colour mode' }), { target: { value: 'light' } });
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(localStorage.getItem('trycord.appearance.theme')).toBe('light');
   });
 
   it('applies a density to the root and remembers it', () => {
     const view = render(<AppearanceSettings />);
-    const row = view.getByText('Compact').closest('.tb-inline') as HTMLElement;
-    fireEvent.click(row.querySelector('button') as HTMLButtonElement);
+    fireEvent.change(view.getByRole('combobox', { name: 'Choose spacing' }), { target: { value: 'compact' } });
     expect(document.documentElement.dataset.density).toBe('compact');
     expect(localStorage.getItem('trycord.density')).toBe('compact');
   });
@@ -71,4 +69,15 @@ describe('the appearance screen', () => {
     expect(document.documentElement.dataset.visualAccent).toBe('ember');
     expect(document.documentElement.dataset.visualMotion).toBe('system');
   });
+  it('uses the same saved appearance in Basic and Advanced, with one control for each setting per presentation', () => {
+    const view = render(<AppearanceSettings />);
+    fireEvent.change(view.getByRole('combobox', { name: 'Choose colour mode' }), { target: { value: 'light' } });
+    fireEvent.click(view.getByRole('button', { name: 'Advanced' }));
+    expect(view.queryByRole('combobox', { name: 'Choose colour mode' })).toBeNull();
+    expect(view.getByRole('button', { name: 'Light colour mode' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(view.getByRole('button', { name: 'Dark colour mode' }));
+    fireEvent.click(view.getByRole('button', { name: 'Basic' }));
+    expect((view.getByRole('combobox', { name: 'Choose colour mode' }) as HTMLSelectElement).value).toBe('dark');
+  });
+
 });

@@ -1,4 +1,4 @@
-import { SettingsPage, SettingsPanel } from '../features/settings/SettingsSurface';
+import { AdvancedSettings, SettingsPage, SettingsPanel } from '../features/settings/SettingsSurface';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ProfileBadges, ProfileBadgeEditor } from '../features/profiles/ProfileBadges';
 import { Music } from '../features/music/Music';
@@ -159,7 +159,6 @@ function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () =>
         <div><Button type="submit" disabled={busy || !name.trim()}>{busy ? 'Saving…' : 'Save profile'}</Button></div>
       </form>
     </SettingsPanel>
-    <ProfileBadgeEditor initial={initial.profileBadges} />
     <SettingsPanel id="presence" title="Presence">
       <form className="tp-stack" onSubmit={(event) => {
         event.preventDefault();
@@ -188,6 +187,7 @@ function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () =>
       {fileActions('avatar', initial.avatarUrl)}
       {fileActions('banner', initial.bannerUrl)}
     </SettingsPanel>
+    <AdvancedSettings title="Interest badges"><ProfileBadgeEditor initial={initial.profileBadges} /></AdvancedSettings>
     {feedback ? <Notice tone={feedback.good ? 'good' : 'bad'}>{feedback.text}</Notice> : null}
   </div>;
 }
@@ -199,7 +199,7 @@ export function ProfileSettings() {
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
     {result.data ? <>
       <EditProfile initial={result.data} refresh={result.retry} />
-      <Music key={result.data.id} scope="profile" owner={result.data.id} manage />
+      <AdvancedSettings title="Profile music"><Music key={result.data.id} scope="profile" owner={result.data.id} manage /></AdvancedSettings>
     </> : null}
   </SettingsPage>;
 }

@@ -33,3 +33,7 @@
 .ta-config-switch input:checked + .ta-config-switch-track::before { justify-self: end; background: var(--brand-ink); }
 .ta-config-switch input:focus-visible + .ta-config-switch-track { outline: 2px solid var(--focus); outline-offset: 3px; }
 .ta-config-switch input:disabled + .ta-config-switch-track { opacity: .65; }
+
+.ta-config-delegated { padding: .8rem 0; }
+.ta-config-delegated > a { display: inline-flex; min-height: 36px; align-items: center; }
+.ta-config-delegated summary { cursor: pointer; color: var(--text-dim); padding: .35rem 0; }
