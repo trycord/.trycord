@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { FileMemberReport } from '../features/community/FileMemberReport';
 import { MemberManagement, ModerationRecords, canModerate, memberControls } from '../features/community/MemberManagement';
 import { OverrideEditor } from '../features/community/OverrideEditor';
 import { RoleEditor, canManageRole, hasGrant, movedIds } from '../features/community/RoleEditor';
@@ -42,6 +43,7 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
   const [offset, setOffset] = useState(0);
   const [managing, setManaging] = useState<ServerMember | null>(null);
   const [moderating, setModerating] = useState(false);
+  const [reporting, setReporting] = useState<ServerMember | null>(null);
   const { user } = useStore(session);
   const info = useRead((signal) => PagesApi.community(serverId, signal), [serverId]);
   const roles = useRead((signal) => PagesApi.roles(serverId, signal), [serverId]);
@@ -52,7 +54,9 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
     <CommunityLinks serverId={serverId} selected="/members" showManage={hasGrant(info.data, 'MANAGE_SERVER')} />
     {currentMember && info.data ? <MemberManagement key={currentMember.id} server={serverId} member={currentMember} info={info.data}
       roles={roles.data} myId={user?.id} done={() => { roster.retry(); roles.retry(); }} close={() => setManaging(null)} /> : null}
-    {moderating ? <ModerationRecords server={serverId} onClose={() => setModerating(false)} canBan={hasGrant(info.data, 'BAN_MEMBERS')} /> : null}
+    {reporting ? <FileMemberReport server={serverId} member={reporting} close={() => setReporting(null)} /> : null}
+    {moderating ? <ModerationRecords server={serverId} onClose={() => setModerating(false)} canBan={hasGrant(info.data, 'BAN_MEMBERS')} canQueue={['MANAGE_REPORTS', 'BAN_MEMBERS', 'KICK_MEMBERS', 'MANAGE_SERVER']
+        .some(grant => hasGrant(info.data, grant))} /> : null}
     <Card>
       <form className="tp-form-row" onSubmit={(event) => {
         event.preventDefault();
@@ -79,8 +83,12 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
               <Link className="tb-list-link" to={'/users/' + encodeURIComponent(row.id)}>{label}</Link>
               <p className="tp-meta">{[row.username ? '@' + row.username : '', (row.isOwner || row.is_owner) ? 'Owner' : '', summary].filter(Boolean).join(' · ')}</p>
             </div>
-            {Object.values(controls).some(Boolean) ? <Button tone="quiet" onClick={() => setManaging(row)}
-              aria-label={'Manage ' + label}>Manage</Button> : null}
+            <div className="tp-actions">
+              {Object.values(controls).some(Boolean) ? <Button tone="quiet" onClick={() => setManaging(row)}
+                aria-label={'Manage ' + label}>Manage</Button> : null}
+              {user && user.id !== row.id ? <Button tone="quiet" onClick={() => setReporting(row)}
+                aria-label={'Report ' + label}>Report</Button> : null}
+            </div>
           </li>;
         })}
       </ul> : null}

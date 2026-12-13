@@ -5,6 +5,7 @@ import type { CommunityDetails, RoleRow } from '../../platform/pagesApi';
 import { Button, Notice } from '../../ui/primitives';
 import { Dialog } from '../../ui/overlays';
 import { DateLabel, LoadState, readable, useRead } from '../../screens/PageDirectory';
+import { CaseQueue } from './CaseQueue';
 import { hasGrant, permissionName } from './RoleEditor';
 
 const modGrants = ['MANAGE_REPORTS', 'KICK_MEMBERS', 'BAN_MEMBERS', 'MANAGE_MESSAGES', 'MANAGE_SERVER'];
@@ -126,14 +127,15 @@ export function MemberManagement({ server, member, info, roles, myId, done, clos
   </Dialog>;
 }
 
-export function ModerationRecords({ server, onClose, canBan }: { server: string; onClose: () => void; canBan: boolean }) {
-  const [section, setSection] = useState<'audit' | 'warnings' | 'bans'>('audit');
+export function ModerationRecords({ server, onClose, canBan, canQueue }: { server: string; onClose: () => void; canBan: boolean; canQueue: boolean }) {
+  const [section, setSection] = useState<'audit' | 'warnings' | 'bans' | 'cases' | 'reports' | 'appeals'>('audit');
   const [pending, setPending] = useState<{ id: string; name: string; section: 'bans' | 'warnings' } | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const closeRecords = useCallback(() => { if (!busy) onClose(); }, [busy, onClose]);
   const [notice, setNotice] = useState<{ ok: boolean; label: string } | null>(null);
   const result = useRead(async (signal): Promise<Array<{ id: string; label: string; note?: string; date?: string }>> => {
+    if (section === 'reports' || section === 'cases' || section === 'appeals') return [];
     if (section === 'bans') return (await CommunityAdminApi.bans(server, signal)).map(row => ({
       id: row.userId, label: row.displayName || row.username || 'Member', note: row.reason, date: row.createdAt,
     }));
@@ -163,6 +165,8 @@ export function ModerationRecords({ server, onClose, canBan }: { server: string;
       }}>
         <option value="audit">Audit log</option><option value="warnings">Active warnings</option>
         {canBan ? <option value="bans">Active bans</option> : null}
+        {canQueue ? <><option value="reports">Reports</option><option value="cases">Cases</option></> : null}
+        <option value="appeals">Appeals</option>
       </select></label>
       {pending ? <form className="tp-stack" onSubmit={(event) => void lift(event)}>
         <strong>Lift {pending.section === 'bans' ? 'ban' : 'warning'} for {pending.name}</strong>
@@ -172,6 +176,7 @@ export function ModerationRecords({ server, onClose, canBan }: { server: string;
           <Button type="submit" disabled={busy || !reason.trim()}>Confirm lift</Button></div>
       </form> : null}
       {notice ? <Notice tone={notice.ok ? 'good' : 'bad'}>{notice.label}</Notice> : null}
+      {section === 'reports' || section === 'cases' || section === 'appeals' ? <CaseQueue key={section} server={server} queue={section} /> : <>
       <LoadState waiting={result.waiting} error={result.error} retry={result.retry}
         empty={result.data?.length === 0 ? 'No records in this view.' : undefined} />
       {result.data?.length ? <ul className="tp-result-list">
@@ -180,7 +185,7 @@ export function ModerationRecords({ server, onClose, canBan }: { server: string;
         </div>{section !== 'audit' ? <Button tone="quiet" disabled={busy} onClick={() => {
           setPending({ id: row.id, name: row.label, section }); setReason(''); setNotice(null);
         }}>Lift</Button> : null}</li>)}
-      </ul> : null}
+      </ul> : null}</>}
     </div>
   </Dialog>;
 }
