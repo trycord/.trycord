@@ -266,11 +266,22 @@ export function normalizeConversation(raw: unknown): Conversation | null {
     const message = normalizeMessage(entry);
     if (message) messages.push(message);
   }
+  const rawLastMessage = pick(source, 'lastMessage', 'last_message');
+  const lastMessage = normalizeMessage(rawLastMessage) ?? messages[messages.length - 1] ?? null;
   return {
     id,
     peer: normalizeUser(source.peer),
-    lastMessageAt: asString(pick(source, 'lastMessageAt', 'last_message_at')),
-    unreadCount: asNumber(pick(source, 'unreadCount', 'unread_count')) || 0,
+    name: asString(pick(source, 'displayName', 'display_name', 'name')),
+    avatarUrl: asString(pick(source, 'avatarUrl', 'avatar_url')),
+    isGroup: asBoolean(pick(source, 'isGroup', 'is_group')),
+    lastMessage,
+    lastMessageEncrypted: asBoolean(asRecord(rawLastMessage).encrypted),
+    lastMessageAt: lastMessage?.createdAt ??
+      asString(pick(source, 'lastMessageAt', 'last_message_at', 'updatedAt', 'updated_at')),
+    unreadCount: Math.max(0, Math.floor(asNumber(pick(source, 'unreadCount', 'unread_count')) || 0)),
+    preferences: typeof source.pinned === 'boolean' && typeof source.muted === 'boolean'
+      ? {pinned: source.pinned, muted: source.muted}
+      : undefined,
     messages,
   };
 }

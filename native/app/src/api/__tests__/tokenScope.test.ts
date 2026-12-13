@@ -76,19 +76,21 @@ describe('token scoping', () => {
     });
 
     await manager.signIn('https://one.example', 'ada', 'secret');
+    await manager.api.get('/api/users/me');
     await manager.signIn('https://two.example', 'grace', 'secret');
+    await manager.api.get('/api/users/me');
 
     const toTwo = calls.filter(call => call.url.startsWith('https://two.example'));
     const toOne = calls.filter(call => call.url.startsWith('https://one.example'));
 
-    expect(toOne.length).toBeGreaterThan(0);
-    expect(toOne.every(call => call.authorization === 'Bearer token-for-ada')).toBe(
-      true,
-    );
-    expect(toTwo.length).toBeGreaterThan(0);
-    expect(toTwo.every(call => call.authorization === 'Bearer token-for-grace')).toBe(
-      true,
-    );
+    for (const [requests, token] of [[toOne, 'token-for-ada'], [toTwo, 'token-for-grace']] as const) {
+      const login = requests.find(call => call.url.endsWith('/api/auth/login'));
+      const profile = requests.find(call => call.url.endsWith('/api/users/me'));
+      expect(login).toBeDefined();
+      expect(login?.authorization).toBeUndefined();
+      expect(profile?.authorization).toBe('Bearer ' + token);
+      expect(requests.every(call => !call.authorization || call.authorization === 'Bearer ' + token)).toBe(true);
+    }
   });
 
   it('forgets the session of the instance being left', async () => {

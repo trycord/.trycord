@@ -16,7 +16,8 @@ export {
   withLegalVersions,
   type LegalVersions,
 } from './legal';
-export * as endpoints from './endpoints';
+import * as endpoints from './endpoints';
+export {endpoints};
 export type {
   Credentials,
   MessagePageOptions,

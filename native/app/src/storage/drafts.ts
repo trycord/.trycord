@@ -81,8 +81,18 @@ export function createDraftStore(
     await store.set(indexKey, JSON.stringify(index));
   }
 
+  // The index is shared by every conversation in this instance. Two
+  // drafts saved during a screen transition must not overwrite each other.
+  let mutations = Promise.resolve();
+  function serial<T>(work: () => Promise<T>): Promise<T> {
+    const next = mutations.then(work);
+    mutations = next.then(() => undefined, () => undefined);
+    return next;
+  }
+
   return {
     async read(scope: DraftScope, targetId: string): Promise<Draft | null> {
+      await mutations;
       const index = await readIndex();
       const found = index[keyFor(scope, targetId)];
       return found ? {...found} : null;
@@ -97,21 +107,26 @@ export function createDraftStore(
         replyToId: draft.replyToId ?? null,
         updatedAt: clock(),
       };
-      const index = await readIndex();
-      index[keyFor(stored.scope, stored.targetId)] = stored;
-      await writeIndex(index);
-      return {...stored};
+      return serial(async () => {
+        const index = await readIndex();
+        index[keyFor(stored.scope, stored.targetId)] = stored;
+        await writeIndex(index);
+        return {...stored};
+      });
     },
 
     async remove(scope: DraftScope, targetId: string): Promise<void> {
       const key = keyFor(scope, targetId);
-      const index = await readIndex();
-      if (!(key in index)) return;
-      delete index[key];
-      await writeIndex(index);
+      return serial(async () => {
+        const index = await readIndex();
+        if (!(key in index)) return;
+        delete index[key];
+        await writeIndex(index);
+      });
     },
 
     async list(): Promise<Draft[]> {
+      await mutations;
       const index = await readIndex();
       return Object.keys(index)
         .sort()
@@ -119,7 +134,7 @@ export function createDraftStore(
     },
 
     async clear(): Promise<void> {
-      await store.remove(indexKey);
+      await serial(() => store.remove(indexKey));
     },
   };
 }

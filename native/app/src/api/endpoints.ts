@@ -11,10 +11,12 @@
  */
 
 import {ApiClient, QueryParams} from './client';
+import {ApiError} from './errors';
 import {
   ChannelTree,
   Community,
   Conversation,
+  ConversationPreferences,
   DeviceSession,
   InstanceInfo,
   InstanceListing,
@@ -64,7 +66,7 @@ export async function discoverInstances(
     '/api/discovery/instances',
     {auth: false},
   );
-  const entries = Array.isArray(raw && raw.instances) ? raw.instances : [];
+  const entries = Array.isArray(raw?.instances) ? raw.instances : [];
   const out: InstanceListing[] = [];
   for (const entry of entries) {
     const record = (entry ?? {}) as Record<string, unknown>;
@@ -402,6 +404,21 @@ export async function conversation(
 ): Promise<Conversation | null> {
   const raw = await client.get<unknown>(`/api/dms/${encodeURIComponent(conversationId)}`);
   return normalizeConversation(raw);
+}
+
+export async function changeConversationPreferences(
+  client: ApiClient,
+  conversationId: string,
+  update: Partial<ConversationPreferences>,
+): Promise<ConversationPreferences> {
+  const raw = await client.patch<Partial<ConversationPreferences> | null>(
+    `/api/dms/${encodeURIComponent(conversationId)}/preferences`,
+    update,
+  );
+  if (typeof raw?.pinned !== 'boolean' || typeof raw?.muted !== 'boolean') {
+    throw new ApiError('INVALID_RESPONSE', 'The instance did not confirm these conversation preferences.', 502);
+  }
+  return {pinned: raw.pinned, muted: raw.muted};
 }
 
 export async function directMessages(

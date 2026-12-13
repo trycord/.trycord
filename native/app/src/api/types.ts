@@ -149,11 +149,22 @@ export interface MessageEmbed {
   description: string | null;
 }
 
+export interface ConversationPreferences {
+  pinned: boolean;
+  muted: boolean;
+}
+
 export interface Conversation {
   id: Id;
   peer: User | null;
+  name: string | null;
+  avatarUrl: string | null;
+  isGroup: boolean;
+  lastMessage: Message | null;
+  lastMessageEncrypted: boolean;
   lastMessageAt: string | null;
   unreadCount: number;
+  preferences?: ConversationPreferences;
   messages: Message[];
 }
 

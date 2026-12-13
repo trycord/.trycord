@@ -105,4 +105,22 @@ describe('the draft store', () => {
       'trycord.draft.https://one.example.dm.c1',
     );
   });
+  it('does not lose drafts in different conversations during overlapping writes and reopen', async () => {
+    const drafts = createDraftStore(createMemoryStore());
+    const first = drafts.write(draft('dm', 'one', 'A draft in one'));
+    const second = drafts.write(draft('dm', 'two', 'A different draft'));
+    const reopen = drafts.read('dm', 'one');
+    await Promise.all([first, second]);
+    await expect(reopen).resolves.toMatchObject({body: 'A draft in one'});
+    await expect(drafts.read('dm', 'two')).resolves.toMatchObject({body: 'A different draft'});
+  });
+
+  it('does not resurrect a cleared draft after an earlier write finishes', async () => {
+    const drafts = createDraftStore(createMemoryStore());
+    const typing = drafts.write(draft('dm', 'one', 'Already sent'));
+    const cleared = drafts.remove('dm', 'one');
+    await Promise.all([typing, cleared]);
+    await expect(drafts.read('dm', 'one')).resolves.toBeNull();
+  });
+
 });

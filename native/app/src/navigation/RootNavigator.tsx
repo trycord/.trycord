@@ -111,7 +111,7 @@ export function AppNavigator(): React.JSX.Element {
       screenOptions={{
         headerStyle: {backgroundColor: theme.semantic.panel},
         headerTintColor: theme.semantic.text1,
-        headerTitleStyle: {fontWeight: theme.fontWeights.strong},
+        headerTitleStyle: {fontWeight: '600'},
         headerShadowVisible: false,
         contentStyle: {backgroundColor: theme.semantic.appBg},
       }}>
@@ -123,7 +123,12 @@ export function AppNavigator(): React.JSX.Element {
       <AppStack.Screen
         name="Conversation"
         component={ConversationScreen}
-        options={({route}) => ({title: route.params.title})}
+        getId={({params}) => params.kind + ':' + params.targetId}
+        options={({route}) => ({
+          title: route.params.title,
+          gestureEnabled: true,
+          headerBackButtonDisplayMode: 'minimal',
+        })}
       />
       <AppStack.Screen
         name="CommunityChannels"

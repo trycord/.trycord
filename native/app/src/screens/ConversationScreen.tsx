@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -59,9 +60,11 @@ export function ConversationScreen({route}: Props): React.JSX.Element {
   const scrolledTo = useRef<string | null>(null);
   const drafts = useMemo(
     () => draftStoreFor(instance?.origin ?? 'no-instance'),
-    [instance],
+    [instance?.origin],
   );
   const saveTimer = useRef<TimerHandle | null>(null);
+  const pendingDraft = useRef<string | null>(null);
+  const draftRevision = useRef(0);
 
   const scope = kind === 'dm' ? 'dm' : 'channel';
 
@@ -107,21 +110,47 @@ export function ConversationScreen({route}: Props): React.JSX.Element {
   // without a connection is still there.
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
-      const stored = await drafts.read(scope, targetId);
-      if (cancelled || !stored) return;
-      setDraft(stored.body);
-    })();
+    const revision = draftRevision.current;
+    void drafts.read(scope, targetId).then(stored => {
+      if (!cancelled && stored && draftRevision.current === revision) setDraft(stored.body);
+    }).catch(() => {
+      if (!cancelled) setNote('This device could not read the draft.');
+    });
     return () => {
       cancelled = true;
     };
   }, [drafts, scope, targetId]);
 
+  const flushDraft = useCallback((announce: boolean) => {
+    if (saveTimer.current) cancelTimer(saveTimer.current);
+    saveTimer.current = null;
+    const value = pendingDraft.current;
+    pendingDraft.current = null;
+    if (value === null) return;
+    const revision = draftRevision.current;
+    const operation = value.trim() ? drafts.write({
+      scope, targetId, serverId: serverId ?? null, body: value, replyToId: null, updatedAt: 0,
+    }) : drafts.remove(scope, targetId);
+    void operation.then(() => {
+      if (announce && revision === draftRevision.current) setNote(value.trim() ? 'Draft saved on this device' : null);
+    }).catch(() => {
+      if (announce && revision === draftRevision.current) {
+        pendingDraft.current = value;
+        setNote('This device could not save the draft.');
+      }
+    });
+  }, [drafts, scope, serverId, targetId]);
+
   useEffect(() => {
+    const listener = AppState.addEventListener('change', state => {
+      if (state !== 'active') flushDraft(false);
+    });
     return () => {
-      if (saveTimer.current) cancelTimer(saveTimer.current);
+      listener.remove();
+      // Back/swipe can close the screen before the typing delay has elapsed.
+      flushDraft(false);
     };
-  }, []);
+  }, [flushDraft]);
 
   const upsert = useCallback((message: Message) => {
     setMessages(current => {
@@ -214,7 +243,7 @@ export function ConversationScreen({route}: Props): React.JSX.Element {
                     reactions: normalizeMessage({
                       ...row,
                       reactions: frame.reactions,
-                    }).reactions,
+                    })?.reactions ?? row.reactions,
                   }
                 : row,
             ),
@@ -278,31 +307,16 @@ export function ConversationScreen({route}: Props): React.JSX.Element {
 
   function onDraftChange(value: string): void {
     setDraft(value);
+    ++draftRevision.current;
+    pendingDraft.current = value;
     if (saveTimer.current) cancelTimer(saveTimer.current);
-    saveTimer.current = scheduleTimer(() => {
-      saveTimer.current = null;
-      void (async () => {
-        if (!value.trim()) {
-          await drafts.remove(scope, targetId);
-          setNote(null);
-          return;
-        }
-        await drafts.write({
-          scope,
-          targetId,
-          serverId: serverId ?? null,
-          body: value,
-          replyToId: null,
-          updatedAt: 0,
-        });
-        setNote('Draft saved on this device');
-      })();
-    }, 600);
+    saveTimer.current = scheduleTimer(() => flushDraft(true), 600);
   }
 
   async function send(): Promise<void> {
     const body = draft.trim();
-    if (!body) return;
+    if (!body || sending) return;
+    const revision = draftRevision.current;
     setSending(true);
     setError(null);
     try {
@@ -311,9 +325,15 @@ export function ConversationScreen({route}: Props): React.JSX.Element {
           ? await endpoints.sendDirectMessage(api, targetId, {content: body})
           : await endpoints.sendChannelMessage(api, targetId, {content: body});
       if (sent) upsert(sent);
-      setDraft('');
-      await drafts.remove(scope, targetId);
-      setNote(null);
+      if (draftRevision.current === revision) {
+        ++draftRevision.current;
+        if (saveTimer.current) cancelTimer(saveTimer.current);
+        saveTimer.current = null;
+        pendingDraft.current = null;
+        setDraft('');
+        setNote(null);
+        await drafts.remove(scope, targetId).catch(() => setNote('This device could not clear the sent draft.'));
+      }
     } catch (caught) {
       // The draft stays where it is, so the message is not lost.
       setError(describeError(caught));
