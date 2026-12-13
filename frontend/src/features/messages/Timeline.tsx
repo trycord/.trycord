@@ -276,7 +276,7 @@ function MessageGroup({ messages, meId, actions }: {
   const mine = (message: DmMessage) => !!meId && String(message.authorId) === String(meId);
 
   return (
-    <article className={'tb-msg' + (messages.some((entry) => entry.pending) ? ' is-pending' : '') + (mine(first) ? ' is-self' : '')}>
+    <article className={'tb-msg' + (messages.some((entry) => entry.pending) ? ' is-pending' : '')}>
       <span className="tb-msg-face" aria-hidden="true">
         {avatar
           ? <img className="tb-msg-avatar" src={avatar} alt="" width="34" height="34" />

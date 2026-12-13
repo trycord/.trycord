@@ -1,5 +1,5 @@
 export const VISUAL_OPTIONS = {
-  accent: ['ember', 'teal', 'violet'],
+  accent: ['neutral', 'ember', 'teal', 'violet'],
   font: ['trycord', 'system', 'mono'],
   text: ['normal', 'large', 'largest'],
   motion: ['system', 'reduced'],
@@ -10,10 +10,11 @@ export const VISUAL_OPTIONS = {
 
 export type VisualPreferences = { [K in keyof typeof VISUAL_OPTIONS]: (typeof VISUAL_OPTIONS)[K][number] };
 export const DEFAULT_VISUAL: VisualPreferences = {
-  accent: 'ember', font: 'trycord', text: 'normal', motion: 'system',
+  accent: 'neutral', font: 'trycord', text: 'normal', motion: 'system',
   contrast: 'standard', panels: 'solid', icons: 'standard',
 };
-const STORAGE_KEY = 'trycord.appearance.visual.v1';
+const STORAGE_KEY = 'trycord.appearance.visual.v2';
+const LEGACY_KEY = 'trycord.appearance.visual.v1';
 
 function choice<K extends keyof VisualPreferences>(key: K, value: unknown): VisualPreferences[K] {
   return typeof value === 'string' && (VISUAL_OPTIONS[key] as readonly string[]).includes(value)
@@ -23,8 +24,12 @@ function choice<K extends keyof VisualPreferences>(key: K, value: unknown): Visu
 export function storedVisualPreferences(): VisualPreferences {
   let stored: Record<string, unknown> = {};
   try {
-    const value: unknown = JSON.parse(globalThis.localStorage?.getItem(STORAGE_KEY) || '{}');
+    const current = globalThis.localStorage?.getItem(STORAGE_KEY);
+    const value: unknown = JSON.parse(current ?? globalThis.localStorage?.getItem(LEGACY_KEY) ?? '{}');
     if (value && typeof value === 'object' && !Array.isArray(value)) stored = value as Record<string, unknown>;
+    // Earlier clients saved Ember at first boot, even without a user choice.
+    // Move that legacy default to neutral; an explicit choice here persists.
+    if (!current && stored.accent === 'ember') stored.accent = 'neutral';
   } catch { /* malformed or unavailable storage falls back to default */ }
   return {
     accent: choice('accent', stored.accent), font: choice('font', stored.font),

@@ -12,13 +12,13 @@ import { applyVisualPreferences, DEFAULT_VISUAL, storedVisualPreferences, type V
 import { Button, Card } from '../ui/primitives';
 
 const THEMES: ReadonlyArray<readonly [ThemeChoice, string, string]> = [
-  ['dark', 'Dark', 'Charcoal foundation, the ember accent.'],
+  ['dark', 'Dark', 'Charcoal background. Accent color can be set separately.'],
   ['light', 'Light', 'The same identity on a light ground.'],
   ['system', 'System', 'Follow what this device asks for.'],
 ];
 
 const preferences = {
-  accent: ['Accent colour', { ember: 'Ember orange', teal: 'Sea glass', violet: 'Iris violet' }],
+  accent: ['Accent colour', { neutral: 'Neutral', ember: 'Ember orange', teal: 'Sea glass', violet: 'Iris violet' }],
   font: ['Interface font', { trycord: 'Trycord', system: 'Device default', mono: 'Monospace' }],
   text: ['Message text size', { normal: 'Normal', large: 'Large', largest: 'Extra large' }],
   contrast: ['Interface contrast', { standard: 'Standard', high: 'High contrast' }],

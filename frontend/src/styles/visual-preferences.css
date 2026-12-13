@@ -1,4 +1,11 @@
-/* User-selected visual preferences. Defaults keep the canonical Ember tokens. */
+/* Neutral is the default. Explicit accent choices still use their own colors. */
+:root[data-visual-accent="neutral"] {
+  --brand: var(--text);
+  --brand-hover: color-mix(in srgb, var(--text) 88%, var(--surface));
+  --brand-strong: color-mix(in srgb, var(--text) 92%, var(--surface));
+  --brand-ink: var(--canvas-deep);
+  --focus: var(--text);
+}
 :root[data-visual-accent="teal"] {
   --brand: #5ee4d0; --brand-hover: #91f1e2; --brand-strong: #38baa7;
   --brand-ink: #0c2622; --focus: #8df2e2;
