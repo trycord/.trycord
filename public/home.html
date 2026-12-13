@@ -129,31 +129,30 @@
     <section class="workbench-lead wrap" aria-labelledby="ember-title">
       <p class="workbench-label">Open-source community chat</p>
       <h1 id="ember-title">A home for your community.</h1>
-      <p>Chat, share files, and plan together. Join a Trycord instance you trust, or run one under your own domain.</p>
+      <p class="workbench-intro">Chat, share files, and plan together. Join a Trycord instance you trust, or run one under your own domain.</p>
       <div class="workbench-paths" role="group" aria-label="Start with Trycord">
         <a class="ember-door" href="/app/" data-app-link><span>Try Trycord <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
         <a class="ember-door" href="/install"><span>Self-host Trycord <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
       </div>
-      <nav class="workbench-jumps" aria-label="On this page">
-        <a href="#demos">Watch real app demos</a>
-        <a href="#privacy-title">Privacy and self-hosting</a>
-      </nav>
     </section>
     <div class="wrap workbench-stage-wrap">
       <div class="workbench-stage">
         <figure class="workbench-screen">
           <picture class="workbench-image">
             <source media="(max-width: 570px)" srcset="/media/ember-mobile-preview.webp" width="390" height="844">
-            <img src="/media/ember-workspace-preview.png" width="1440" height="900" alt="The After Hours community in Trycord, with a sample rehearsal conversation">
+            <img src="/media/ember-workspace-preview.png" width="1440" height="900" fetchpriority="high" alt="The After Hours community in Trycord, with a sample rehearsal conversation">
           </picture>
           <figcaption>The Trycord web app with sample messages.</figcaption>
         </figure>
       </div>
-      <div class="workbench-stage-caption"><span>Trycord on the web</span><a href="#demos">Watch the demos <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+      <nav class="workbench-stage-caption" aria-label="More about Trycord">
+        <a href="#demos">Watch the demos <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <a href="#privacy-title">Privacy and self-hosting</a>
+      </nav>
     </div>
 
     <section class="wrap workbench-demos" id="demos" aria-labelledby="demos-title">
-      <header><h2 id="demos-title">See Trycord in action.</h2><p>Short, silent clips from a self-hosted Trycord instance with sample accounts. Each one has a written walkthrough.</p></header>
+      <header><p class="workbench-label">The product</p><h2 id="demos-title">See Trycord in action.</h2><p>Short, silent clips from a self-hosted Trycord instance with sample accounts. Each one has a written walkthrough.</p></header>
       <div class="workbench-demo-list">
           <article class="workbench-demo" data-live-demo data-video-src="/media/demos/threads.mp4" aria-labelledby="demo-threads-title">
             <div class="workbench-demo-media">
@@ -204,7 +203,7 @@
     </section>
 
     <section class="wrap workbench-section" aria-labelledby="privacy-title">
-      <header><h2 id="privacy-title">Know where your data lives.</h2><p>The operator sets the rules for storage, access, and retention. That could be a host you trust, or it could be you.</p></header>
+      <header><p class="workbench-label">Privacy and hosting</p><h2 id="privacy-title">Know where your data lives.</h2><p>The operator sets the rules for storage, access, and retention. That could be a host you trust, or it could be you.</p></header>
       <dl class="workbench-list">
         <div><dt>Choose your operator</dt><dd>Review an instance’s policies before signing up. An account on one independent instance does not automatically sign you into another. <a href="/docs#getting-started">How joining works</a>.</dd></div>
         <div><dt>Verify your own instance</dt><dd>The default Docker Compose setup uses SQLite and keeps uploads in a separate volume. Check API and database readiness after starting, then practise restoring your backups. <div class="workbench-proof-links"><a href="/install#start">Start and verify</a> <a href="/install#maintenance">Back up and restore</a></div></dd></div>
@@ -213,6 +212,7 @@
     </section>
     <section class="workbench-close" aria-labelledby="start-title">
       <div class="wrap">
+        <p class="workbench-label">Choose your starting point</p>
         <h2 id="start-title">Get started</h2>
         <div class="workbench-entries">
           <a href="/docs#getting-started"><span><strong>Join a conversation</strong><small>Accounts, invites, and communities.</small></span><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
