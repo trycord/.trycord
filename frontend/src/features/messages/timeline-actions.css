@@ -1,0 +1,22 @@
+/* Keep the controls within their own message, not protruding over the
+   previous line. The reserved gutter also keeps links/text out of the hit area.
+   Atlas already reserves a separate 44px touch target on narrow screens. */
+@media (min-width: 901px) and (hover: hover) and (pointer: fine) {
+  .tb-msg-line.has-tools {
+    min-block-size: 30px;
+    padding-inline-end: 35px;
+  }
+  .tb-msg-line.has-tools:has(> .tb-msg-tools .tb-reaction-shortcut) {
+    padding-inline-end: 63px;
+  }
+  .tb-msg-line.has-tools > .tb-msg-tools {
+    inset: 0 0 auto auto;
+    inset-inline: auto 0;
+    z-index: 1;
+    padding: 1px;
+  }
+}
+.tb-msg-line.has-tools > .tb-msg-tools > .tb-tool:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}

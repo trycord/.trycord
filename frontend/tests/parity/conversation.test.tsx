@@ -87,6 +87,25 @@ describe('the message timeline', () => {
     ))).toEqual([['a'], ['b'], ['c'], ['d'], ['e', 'f'], ['g'], ['h']]);
   });
 
+  it('opens the message keyboard context without replacing a link’s native context', () => {
+    const view = render(<MessageTimeline messages={[
+      row({ id: 'key', content: 'https://example.test/trycord' }),
+    ]} actions={{ onThread: () => {} }} />);
+    const link = view.getByRole('link');
+    fireEvent.keyDown(link, { key: 'F10', shiftKey: true });
+    expect(view.queryByRole('menu')).toBeNull();
+
+    const trigger = view.getByRole('button', { name: 'More actions for this message' });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'F10', shiftKey: true });
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const menu = view.getByRole('menu', { name: 'Message actions' });
+    expect(menu.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('offers only the actions it was handed', () => {
     const pinned: string[] = [];
     const view = render(

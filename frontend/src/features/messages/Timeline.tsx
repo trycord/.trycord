@@ -21,6 +21,7 @@ import { CommunityEmojiPicker, EmojiText, useCommunityEmojis } from '../communit
 import { ReportDialog, type MessageReportScope } from '../reports/ReportDialog';
 import { MessageEmbeds } from './Embeds';
 import { MessageText } from './MessageText';
+import './timeline-actions.css';
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 const QUICK_REACTIONS = ['👍', '❤️', '🔥', '🎉', '👀'];
@@ -212,7 +213,10 @@ function MessageLine({ message, mine, continuation, actions }: {
       {...hold.handlers}
       tabIndex={-1}
       onKeyDown={(event) => {
-        if (hasActions) keyboardContext(event, ({ origin, x, y }) => setMenuAt({ x, y, origin, kind: 'actions' }));
+        const tools = event.target instanceof Element && event.target.closest('.tb-msg-tools');
+        if (hasActions && (!hasNativeContext(event.target) || tools) && window.getSelection()?.isCollapsed !== false) {
+          keyboardContext(event, ({ origin, x, y }) => setMenuAt({ x, y, origin, kind: 'actions' }));
+        }
       }}
       onContextMenu={(event) => {
         if (hasNativeContext(event.target) || window.getSelection()?.isCollapsed === false || !hasActions) return;
@@ -272,13 +276,15 @@ function MessageLine({ message, mine, continuation, actions }: {
         {actions.onReact ? (
           <button
             type="button" className="tb-tool tb-reaction-shortcut" aria-label="React to this message"
-            aria-haspopup="menu" onClick={(event) => openMenu(event.currentTarget, 'reactions')}
+            aria-haspopup="menu" aria-expanded={menuAt?.kind === 'reactions'}
+            onClick={(event) => openMenu(event.currentTarget, 'reactions')}
           ><Icon name="smile" size={15} /></button>
         ) : null}
         {items.length || actions.onReact ? (
           <button
             type="button" className="tb-tool" aria-label="More actions for this message"
-            aria-haspopup="menu" onClick={(event) => openMenu(event.currentTarget, 'actions')}
+            aria-haspopup="menu" aria-expanded={menuAt?.kind === 'actions'}
+            onClick={(event) => openMenu(event.currentTarget, 'actions')}
           ><Icon name="more" size={15} /></button>
         ) : null}
       </div>
