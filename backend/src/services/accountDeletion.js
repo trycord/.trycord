@@ -218,6 +218,9 @@ async function eraseAccount({ userId, actorId }) {
   await db.run('DELETE FROM dm_members WHERE user_id = ?', [userId]);
   await db.run('DELETE FROM reactions WHERE user_id = ?', [userId]);
   await db.run('DELETE FROM profile_media WHERE user_id = ?', [userId]);
+  // User rows are anonymised rather than deleted, so the profile audio
+  // foreign key is not enough to perform erasure.
+  await db.run('DELETE FROM profile_music WHERE owner_id = ?', [userId]);
   await db.run('DELETE FROM password_resets WHERE user_id = ?', [userId]);
   await db.run('DELETE FROM email_verifications WHERE user_id = ?', [userId]);
   // The devices this instance was told to reach the reader on. A registration

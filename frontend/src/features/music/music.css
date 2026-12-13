@@ -1,0 +1,20 @@
+.tb-music-compact { position: relative; }
+.tb-music-panel {
+  display: grid; justify-items: start; gap: .55rem;
+  color: var(--text); overflow-wrap: anywhere;
+}
+.tb-music-panel[hidden] { display: none; }
+.tb-music-popover {
+  position: fixed; z-index: 60;
+  width: min(304px, calc(100vw - 24px)); max-height: min(60vh, 30rem); overflow: auto;
+  box-sizing: border-box; padding: .8rem; border: 1px solid var(--edge);
+  border-radius: .65rem; background: var(--surface);
+}
+.tb-music-section { border: 1px solid var(--edge); border-radius: .65rem; padding: .8rem; }
+.tb-music-section > h2 { font-size: 1rem; margin: 0 0 .45rem; }
+.tb-music-panel > strong, .tb-music-manage { min-width: 0; max-width: 100%; }
+.tb-music-panel p { margin: 0; font-size: .85rem; color: var(--text-dim); }
+.tb-music-panel audio { width: 100%; min-width: 0; }
+.tb-music-controls { display: flex; flex-wrap: wrap; gap: .35rem; }
+.tb-music-manage, .tb-music-manage label { display: grid; gap: .35rem; width: 100%; }
+.tb-music-manage input { width: 100%; min-width: 0; }

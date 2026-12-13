@@ -419,6 +419,7 @@ async function boot(options = {}) {
   app.use('/api/auth', require('./routes/auth'));
   app.use('/api/users', require('./routes/users'));
   app.use('/api/servers/:serverId/template', require('./routes/communityTemplates').ownerRoutes);
+  app.use('/api/music', require('./routes/music'));
   app.use('/api/servers/:serverId/channels', require('./routes/channels'));
   app.use('/api/servers/:serverId/categories', require('./routes/categories'));
   app.use('/api/servers/:serverId/roles', require('./routes/roles'));

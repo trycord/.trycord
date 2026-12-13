@@ -428,6 +428,23 @@ const MIGRATIONS = [
     },
   },
   {
+    version: 12,
+    name: '6.0.0 opt-in channel and profile music',
+    transactional: false,
+    async up(conn) {
+      const engine = conn.dialect === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
+      for (const ddl of require('./tables/music')(engine)) await conn.exec(ddl);
+    },
+    async verify(conn) {
+      for (const table of ['profile_music', 'channel_music']) {
+        const columns = await actualColumns(conn, table);
+        if (!['owner_id', 'revision', 'filename', 'content_type', 'size_bytes', 'content'].every(name => columns.includes(name))) {
+          throw new Error(table + ' is incomplete');
+        }
+      }
+    },
+  },
+  {
     version: 13,
     name: '6.0.0 profile interest badges',
     transactional: false,

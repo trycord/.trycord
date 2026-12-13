@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ProfileBadges, ProfileBadgeEditor } from '../features/profiles/ProfileBadges';
+import { Music } from '../features/music/Music';
 import { ReportDialog } from '../features/reports/ReportDialog';
 import { Api } from '../platform/api';
 import { mediaUrl, syncLegacyAccount } from '../platform/legacy';
@@ -63,6 +64,7 @@ export function Profile({ userId, viewerId }: { userId: string; viewerId: string
       <p className="tp-description">{user.bio || 'No bio yet.'}</p>
       {user.createdAt ? <p className="tp-meta">Joined <DateLabel value={user.createdAt} /></p> : null}
     </Card> : null}
+    {user ? <Music key={user.id} scope="profile" owner={user.id} /> : null}
     {user && !own ? <div className="tb-form-actions">
       <Button tone="quiet" onClick={() => setBlocking(true)} disabled={busy}>Block this person</Button>
       <Button tone="quiet" onClick={() => setReporting(true)} disabled={busy}>Report this person</Button>
@@ -181,6 +183,9 @@ export function ProfileSettings() {
   return <Page group="Settings" title="Profile" summary="Change your name, status, bio, interest badges and profile images."
     actions={result.data ? <PageLink to={'/users/' + encodeURIComponent(result.data.id)}>View profile</PageLink> : null}>
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
-    {result.data ? <EditProfile initial={result.data} refresh={result.retry} /> : null}
+    {result.data ? <>
+      <EditProfile initial={result.data} refresh={result.retry} />
+      <Music key={result.data.id} scope="profile" owner={result.data.id} manage />
+    </> : null}
   </Page>;
 }

@@ -105,6 +105,7 @@ function securityHeaders({ inst } = {}) {
       "style-src 'self' 'unsafe-inline'",
       `img-src ${[...new Set(cspImg)].join(' ')}`,
       "font-src 'self' data:",
+      "media-src 'self' blob:",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

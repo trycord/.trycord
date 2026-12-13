@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ProfileBadges } from '../profiles/ProfileBadges';
+import { Music } from '../music/Music';
 import { type ServerMember } from '../../platform/api';
 import { CommunityProfilesApi, type CommunityProfile } from '../../platform/communityProfiles';
 import { mediaUrl } from '../../platform/legacy';
@@ -121,6 +122,7 @@ export function CommunityMemberProfile({ serverId, member, viewerId, editingAtSt
           {member.roles.filter(role => role.name).map((role, index) =>
             <span key={role.id || index}>{role.name}</span>)}
         </div> : null}
+        {profile.global ? <Music key={member.id} scope="profile" owner={member.id} /> : null}
         <div className="tc-member-profile-actions">
           {own ? <Button onClick={beginEdit}>Edit community profile</Button> : null}
           {!own && onMessage ? <Button disabled={busy} onClick={() => void message()}>{busy ? 'Opening…' : 'Message'}</Button> : null}

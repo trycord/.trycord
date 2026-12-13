@@ -22,6 +22,7 @@ import { MessageComposer, previewPreference } from '../features/messages/Compose
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
 import { ThreadDialog, threadVersion } from '../features/messages/ThreadDialog';
 import { useThreadDock } from '../features/messages/useThreadDock';
+import { Music } from '../features/music/Music';
 import { StageToolbar } from '../app/StageToolbar';
 import { Icon } from '../ui/Icon';
 import { Button, ContextAction, Notice } from '../ui/primitives';
@@ -372,6 +373,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
           </div>
         </div>
         <div className="tb-convo-actions">
+          {channel ? <Music key={channelId} scope="channel" owner={channelId} compact manage /> : null}
           {isForum ? <ContextAction icon={forumHistory ? 'thread' : 'list'} label={forumHistory ? 'Topics' : 'Message history'}
             aria-pressed={forumHistory} onClick={() => setForumHistory(current => !current)} /> : null}
           {onToggleMembers ? <ContextAction icon="users" label={membersOpen ? 'Hide members' : 'Members'}
