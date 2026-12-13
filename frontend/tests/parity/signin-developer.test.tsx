@@ -28,6 +28,15 @@ describe('signing in from the public bot portal', () => {
       .toBe('/support/tickets#appeal=' + id);
   });
 
+  it('keeps the local invitation on the create-account link, but drops absolute destinations', () => {
+    history.replaceState(null, '', '/invite/hello-qa');
+    const view = render(<SignIn />);
+    expect(view.getByRole('link', { name: 'Create account' }).getAttribute('href')).toBe('/register?next=%2Finvite%2Fhello-qa');
+    history.replaceState(null, '', '/login?next=https%3A%2F%2Foutside.example%2Finvite%2Fhello-qa');
+    view.rerender(<SignIn />);
+    expect(view.getByRole('link', { name: 'Create account' }).getAttribute('href')).toBe('/register');
+  });
+
   it.each([
     ['/app/home/developer/applications', '/app/home/developer/applications'],
     ['/app/home/developer/webhooks', '/app/home/developer/webhooks'],

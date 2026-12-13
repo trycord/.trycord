@@ -157,7 +157,7 @@ export function App() {
       <AccountAccess key={mode + ':' + (token || '')} mode={mode} token={token} />
     </Suspense>;
   }
-  if (!signedIn) return <SignIn />;
+  if (!signedIn) return <SignIn sessionIssue={state.error || undefined} />;
   if (path === '/login') return <Shell><Home user={state.user} /></Shell>;
   const settingsScreen = (screen: ReactNode, settingsPath = path || canonical) => (
     <Shell><SettingsSurface path={settingsPath}>

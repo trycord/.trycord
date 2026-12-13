@@ -1,13 +1,20 @@
-.tc-endpoint-field label {
-  display: grid;
-  gap: .4rem;
-}
-
+.tc-endpoint-field label { display: grid; gap: .4rem; }
 .tc-endpoint-field select {
-  min-width: 0;
-  width: 100%;
-  padding: .5rem .7rem;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  min-width: 0; width: 100%; min-height: 44px; padding: .5rem .7rem;
+  border: 1px solid var(--auth-rim, var(--edge)); border-radius: var(--radius-sm);
+  color: var(--auth-ink, var(--text)); background: var(--auth-input, var(--surface));
 }
+.tc-instance-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: .7rem; width: 100%;
+  min-height: 44px; padding: .4rem .7rem; cursor: pointer; border: 1px solid var(--auth-rim, var(--edge));
+  border-radius: 9px; background: transparent; color: var(--auth-muted, var(--text)); font: inherit; text-align: start;
+  list-style: none;
+}
+.tc-instance-trigger::-webkit-details-marker { display: none; }
+.tc-instance-trigger:hover { color: var(--auth-ink, var(--text)); border-color: var(--auth-accent-text, var(--edge)); }
+.tc-instance-trigger span { color: var(--auth-accent-text, var(--brand)); }
+.tc-instance-switch[open] .tc-instance-trigger span { transform: rotate(90deg); }
+.tc-auth-switch { display: grid; gap: .45rem; padding: .65rem .15rem 0; }
+.tc-auth-switch p { margin: 0; color: var(--auth-muted, var(--text-dim)); font-size: .79rem; }
+.tc-auth-switch label { font-weight: 650; }
+.tc-auth-switch a { min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }

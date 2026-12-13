@@ -1,19 +1,18 @@
 import { Link } from '../ui/Link';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { Api, ApiError, type MfaChallenge, type SessionAnswer } from '../platform/api';
-import { backendUrl } from '../platform/config';
 import { currentPath, loginReturnPath, navigate } from '../platform/router';
 import { federatedLocation } from '../platform/federatedRoutes';
 import { signIn } from '../platform/session';
 import { appealTicketPath } from '../platform/supportLinks';
 import { Button, Notice, TextField } from '../ui/primitives';
-import { requestNativeInstancePicker, runningInNativeShell } from '../features/native/instanceBridge';
 import { ConnectionSelector } from '../features/connection/ConnectionSelector';
 import { AuthFrame } from './AuthFrame';
 import { AuthPasswordField } from './AuthPasswordField';
 import { AuthChallenge } from './AuthChallenge';
+import { inviteAuthLink, inviteReturn } from './auth-continuation';
 
 function describeError(error: unknown): string {
   if (error instanceof ApiError) {
@@ -37,23 +36,32 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
 }
 
-export function SignIn() {
+export function SignIn({ sessionIssue }: { sessionIssue?: string } = {}) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [appealLink, setAppealLink] = useState<string | null>(null);
+  const returnFocus = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!challenge && returnFocus.current) {
+      returnFocus.current = false;
+      form.current?.querySelector<HTMLInputElement>('[autocomplete="username"]')?.focus();
+    }
+  }, [challenge]);
 
+  const invitation = inviteReturn();
   function finish(answer: SessionAnswer): void {
     signIn(answer);
     const current = currentPath();
     // Old public sign-in links may name an in-app destination, never an origin.
     const requested = current === '/login' ? loginReturnPath(new URLSearchParams(location.search).get('next') || '') : null;
-    const resume = /^\/invite\/[A-Za-z0-9-]{3,24}$/.test(current)
-      || current === '/federation' || !!federatedLocation(current)
+    const safeRequested = requested === '/invite' || requested?.startsWith('/invite/') ? invitation : requested;
+    const resume = current === '/federation' || !!federatedLocation(current)
       || /^\/developer(?:\/(?:keys|applications|webhooks))?$/.test(current);
-    navigate(requested || (resume ? current : '/'), { replace: true });
+    navigate(invitation || safeRequested || (resume ? current : '/'), { replace: true });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -76,16 +84,15 @@ export function SignIn() {
     }
   }
 
-  if (challenge) return <AuthFrame title="Two-step sign-in"
-    summary="Confirm it’s you to finish signing in.">
-    <AuthChallenge challenge={challenge} onSuccess={finish} onBack={() => { setChallenge(null); setError(null); }} />
-  </AuthFrame>;
-
-  return <AuthFrame title="Sign in" summary="Use your account on this Trycord instance."
-    foot={<><p>New to this instance?</p><Link to="/register">Create account</Link></>}>
-    <form className="tc-auth-form" onSubmit={(event) => void submit(event)} aria-busy={busy}>
-      {runningInNativeShell() ? <p className="tb-muted">Signing in to {backendUrl()}</p> : null}
-      <ConnectionSelector disabled={busy} />
+  return <AuthFrame title={challenge ? 'Two-step sign-in' : 'Sign in'}
+    summary={challenge ? 'Confirm it’s you to finish signing in.' : 'Use your account on this instance.'}
+    phase={challenge ? 'challenge' : 'login'}
+    tools={!challenge ? <ConnectionSelector disabled={busy} /> : undefined}
+    foot={!challenge ? <><p>New to this instance?</p><Link to={inviteAuthLink('/register', invitation)}>Create account</Link></> : undefined}>
+    {challenge ? <AuthChallenge challenge={challenge} onSuccess={finish} onBack={() => {
+      returnFocus.current = true; setChallenge(null); setError(null);
+    }} /> : <form className="tc-auth-form" ref={form} onSubmit={(event) => void submit(event)} aria-busy={busy}>
+      {!error && sessionIssue ? <Notice>{sessionIssue}</Notice> : null}
       {error ? <Notice tone="bad">{error}{appealLink ? <> <Link to={appealLink}>Think we got it wrong? Submit an appeal ticket.</Link></> : null}</Notice> : null}
       <TextField label="Username or email" value={username}
         onChange={(event) => setUsername(event.target.value)} autoComplete="username"
@@ -94,11 +101,10 @@ export function SignIn() {
         onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
       <div className="tc-auth-form-actions">
         <Link to="/forgot">Forgot password?</Link>
-        {runningInNativeShell() ? <Button tone="quiet" onClick={requestNativeInstancePicker}>Switch instance</Button> : null}
       </div>
       <Button className="tc-auth-submit" type="submit" disabled={busy || !username.trim() || !password}>
         {busy ? 'Signing in…' : 'Sign in'}
       </Button>
-    </form>
+    </form>}
   </AuthFrame>;
 }

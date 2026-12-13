@@ -9,6 +9,17 @@ import { browserStorage, type KeyValueStorage } from './storage';
 
 const TOKEN_PREFIX = 'trycord.token.';
 
+let onSessionRejected: (() => void) | null = null;
+
+export function observeSessionRejection(handler: () => void): void {
+  onSessionRejected = handler;
+}
+
+export function rejectCurrentSession(token: string, backend: string): void {
+  if (tokenKey(backend) === tokenKey(backendUrl()) && readToken(backend) === token) onSessionRejected?.();
+}
+
+
 export function originOf(url: string): string {
   try { return new URL(url).origin; } catch { return String(url || ''); }
 }

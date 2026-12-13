@@ -8,6 +8,7 @@ import { Link } from '../ui/Link';
 import { AuthFrame } from './AuthFrame';
 import { AuthPasswordField } from './AuthPasswordField';
 import { AuthChallenge } from './AuthChallenge';
+import { inviteAuthLink, inviteReturn } from './auth-continuation';
 import { LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
 
 type Legal = { termsVersion: string; privacyVersion: string; updated?: string };
@@ -65,7 +66,8 @@ export function AccountAccess({ mode, token }: { mode: 'register' | 'forgot' | '
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [done, setDone] = useState(false);
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
-  function finish(answer: SessionAnswer) { signIn(answer); navigate('/', { replace: true }); }
+  const invitation = mode === 'register' ? inviteReturn() : null;
+  function finish(answer: SessionAnswer) { signIn(answer); navigate(invitation || '/', { replace: true }); }
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || done) return;
@@ -111,16 +113,15 @@ export function AccountAccess({ mode, token }: { mode: 'register' | 'forgot' | '
   const forgot = mode === 'forgot';
   const missingToken = (reset || verify) && !token;
   const title = register ? 'Create an account' : reset ? 'Reset password' : verify ? 'Verify email' : 'Forgot password';
-  if (challenge) return <AuthFrame title="Two-step sign-in"
-    summary="Your password has been changed. Complete your second factor to sign in.">
-    <AuthChallenge challenge={challenge} onSuccess={finish} onBack={() => navigate('/login', { replace: true })} />
-  </AuthFrame>;
-
-  return <AuthFrame title={title} summary={register ? 'Join this Trycord instance.'
-    : forgot ? 'Enter the email address linked to your account.'
-    : verify ? 'Confirm the email address linked to your account.'
-    : 'Choose a new password for this Trycord instance.'}
-    foot={<Link to="/login">Back to sign in</Link>}>
+  return <AuthFrame title={challenge ? 'Two-step sign-in' : title}
+    phase={challenge ? 'challenge' : mode}
+    summary={challenge ? 'Your password has been changed. Complete your second factor to sign in.'
+      : register ? 'Join this Trycord instance.'
+      : forgot ? 'Enter the email address linked to your account.'
+      : verify ? 'Confirm the email address linked to your account.'
+      : 'Choose a new password for this Trycord instance.'}
+    foot={!challenge ? <Link to={inviteAuthLink('/login', invitation)}>Back to sign in</Link> : undefined}>
+    {challenge ? <AuthChallenge challenge={challenge} onSuccess={finish} onBack={() => navigate('/login', { replace: true })} /> : <>
     {missingToken ? <Notice tone="bad">{reset ? 'This password reset link is incomplete.' : 'This verification link is incomplete.'}</Notice> : null}
     {message && done ? <Notice tone="good">{message.text}</Notice> : null}
     {!done && !missingToken ? <form className="tc-auth-form" onSubmit={(event) => void submit(event)} aria-busy={busy}>
@@ -153,5 +154,6 @@ export function AccountAccess({ mode, token }: { mode: 'register' | 'forgot' | '
         {busy ? 'Working…' : register ? 'Create account' : reset ? 'Reset password' : verify ? 'Verify email' : 'Send reset link'}
       </Button>
     </form> : null}
+    </>}
   </AuthFrame>;
 }

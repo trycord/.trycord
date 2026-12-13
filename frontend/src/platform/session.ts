@@ -8,7 +8,7 @@
 import { Api, ApiError, type SessionAnswer, type SessionUser } from './api';
 import { syncLegacyAccount } from './legacy';
 import { createStore } from './store';
-import { readToken, writeToken } from './token';
+import { observeSessionRejection, readToken, writeToken } from './token';
 
 export interface SessionState {
   status: 'loading' | 'signed-out' | 'signed-in' | 'two-step-required';
@@ -17,6 +17,19 @@ export interface SessionState {
 }
 
 export const session = createStore<SessionState>({ status: 'loading', user: null, error: null });
+
+const expiredSession = 'Your session ended. Sign in again to continue.';
+
+function expireSession(): void {
+  writeToken(null);
+  syncLegacyAccount(null);
+  session.set({ status: 'signed-out', user: null, error: expiredSession });
+}
+
+observeSessionRejection(() => {
+  if (session.get().status === 'signed-in') expireSession();
+});
+
 
 export async function bootSession(): Promise<void> {
   if (!readToken()) {
@@ -34,10 +47,9 @@ export async function bootSession(): Promise<void> {
       session.set({ status: 'two-step-required', user: null, error: null });
       return;
     }
-    if (error instanceof ApiError && error.status === 401) {
-      writeToken(null);
-      syncLegacyAccount(null);
-      session.set({ status: 'signed-out', user: null, error: null });
+    if (error instanceof ApiError && error.status === 401 &&
+      (error.code === 'AUTH_REQUIRED' || error.code === 'SESSION_REVOKED')) {
+      expireSession();
       return;
     }
     // The instance may be unreachable; the token is not the problem, so it

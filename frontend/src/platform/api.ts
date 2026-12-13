@@ -2,7 +2,7 @@
 
 import { runningInNativeShell } from '../features/native/instanceBridge';
 import { backendUrl } from './config';
-import { readToken } from './token';
+import { readToken, rejectCurrentSession } from './token';
 
 const REQUEST_TIMEOUT_MS = 25_000;
 
@@ -70,12 +70,11 @@ export async function request<T = unknown>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const url = backendUrl().replace(/\/+$/, '') + path;
+  const backend = backendUrl();
+  const url = backend.replace(/\/+$/, '') + path;
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (options.auth !== false) {
-    const token = readToken();
-    if (token) headers.Authorization = 'Bearer ' + token;
-  }
+  const token = options.auth === false ? null : readToken(backend);
+  if (token) headers.Authorization = 'Bearer ' + token;
 
   let body: BodyInit | undefined;
   if (options.body instanceof FormData) {
@@ -102,7 +101,13 @@ export async function request<T = unknown>(
       // address through a redirect. Web deployments retain their behavior.
       ...(runningInNativeShell() ? { redirect: 'error' as const } : {}),
     });
-    if (!res.ok) throw await readError(res);
+    if (!res.ok) {
+      const error = await readError(res);
+      if (token && error.status === 401 && (error.code === 'AUTH_REQUIRED' || error.code === 'SESSION_REVOKED')) {
+        rejectCurrentSession(token, backend);
+      }
+      throw error;
+    }
     if (res.status === 204) return undefined as T;
     const text = await res.text();
     if (!text) return undefined as T;
