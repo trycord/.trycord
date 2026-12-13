@@ -1277,3 +1277,10 @@ button.tb-column-link {
   margin-inline-start: auto; flex: none; padding: 0 .28rem; border-radius: 5px;
   background: var(--surface-2); color: var(--text); font-size: .67rem;
 }
+.tb-community-emoji { display: inline-block; vertical-align: -.25em; object-fit: contain; }
+.tb-emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: .35rem; }
+.tb-emoji-tile { width: 44px; height: 44px; overflow: hidden; }
+.tb-emoji-tile .tb-community-emoji { width: 28px; height: 28px; }
+.tb-reaction .tb-community-emoji { width: 17px; height: 17px; vertical-align: -.12em; }
+
+.tb-onboarding-question { min-width: 0; border: 1px solid var(--edge); border-radius: var(--radius-md); padding: .8rem; }

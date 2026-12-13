@@ -15,6 +15,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { DmAttachment, DmMessage } from '../../platform/api';
 import { Icon } from '../../ui/Icon';
 import { Menu, type MenuItem } from '../../ui/overlays';
+import { CommunityEmojiPicker, EmojiText, useCommunityEmojis } from '../community/CommunityEmoji';
 import { MessageEmbeds } from './Embeds';
 import { MessageText } from './MessageText';
 
@@ -141,6 +142,8 @@ function MessageLine({ message, mine, continuation, actions }: {
   continuation: boolean;
   actions: TimelineActions;
 }) {
+  const custom = useCommunityEmojis();
+  const [emojiPicker, setEmojiPicker] = useState(false);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; kind: 'actions' | 'reactions' } | null>(null);
   function openMenu(anchor: HTMLButtonElement, kind: 'actions' | 'reactions') {
     const rect = anchor.getBoundingClientRect();
@@ -173,6 +176,14 @@ function MessageLine({ message, mine, continuation, actions }: {
     if (canDelete) items.push({ label: 'Delete message', icon: <Icon name="trash" />, danger: true, onSelect: () => actions.onDelete?.(message) });
   }
 
+  const react = (emoji: string) => actions.onReact?.(message, emoji,
+    message.reactions?.some(reaction => reaction.emoji === emoji && (reaction.me ?? reaction.mine) === true) ?? false);
+  const reactionItems: MenuItem[] = QUICK_REACTIONS.map(emoji => ({
+    label: emoji,
+    checked: message.reactions?.some(reaction => reaction.emoji === emoji && (reaction.me ?? reaction.mine) === true) ?? false,
+    onSelect: () => react(emoji),
+  }));
+  if (custom.length) reactionItems.push({ separator: true }, { label: 'Community emojis', onSelect: () => setEmojiPicker(true) });
   const files = message.attachments || [];
   const attachments = files.map((attachment, index) => (
     <Attachment key={(attachment.id || 'file') + index} attachment={attachment} resolveMedia={actions.resolveMedia} />
@@ -220,7 +231,7 @@ function MessageLine({ message, mine, continuation, actions }: {
                 aria-pressed={active}
                 onClick={() => actions.onReact?.(message, reaction.emoji || '', active)}
               >
-                {reaction.emoji} {reaction.count || (reaction.users || []).length || 1}
+                <EmojiText text={reaction.emoji || ''} /> {reaction.count || (reaction.users || []).length || 1}
               </button>
             );
           })}
@@ -256,16 +267,13 @@ function MessageLine({ message, mine, continuation, actions }: {
           y={menuAt.y}
           onClose={() => setMenuAt(null)}
           label={menuAt.kind === 'reactions' ? 'React' : 'Message actions'}
-          items={menuAt.kind === 'reactions'
-            ? QUICK_REACTIONS.map((emoji) => ({
-              label: emoji,
-              checked: message.reactions?.some((reaction) => reaction.emoji === emoji && (reaction.me ?? reaction.mine) === true) ?? false,
-              onSelect: () => actions.onReact?.(message, emoji,
-                message.reactions?.some((reaction) => reaction.emoji === emoji && (reaction.me ?? reaction.mine) === true) ?? false),
-            }))
-            : items}
+          items={menuAt.kind === 'reactions' ? reactionItems : items}
         />
       ) : null}
+      {emojiPicker ? <CommunityEmojiPicker reaction onClose={() => setEmojiPicker(false)} onPick={token => {
+        setEmojiPicker(false);
+        react(token);
+      }} /> : null}
     </div>
   );
 }

@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CommunityEmojiPicker, useCommunityEmojis } from '../community/CommunityEmoji';
 import { Button } from '../../ui/primitives';
 import { Icon } from '../../ui/Icon';
 import { hasPreviewLink, PreviewOption } from './Embeds';
@@ -30,6 +31,9 @@ export function MessageComposer({
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
+  const emojis = useCommunityEmojis();
+  const [picker, setPicker] = useState(false);
+  const caret = useRef<[number, number] | null>(null);
 
   useEffect(() => { if (editing || focusRequest) input.current?.focus(); }, [editing, focusRequest]);
   const placeholder = editing ? 'Edit message' : label;
@@ -76,10 +80,25 @@ export function MessageComposer({
             }
           }}
           placeholder={placeholder} aria-label={placeholder} />
+        {emojis.length ? <Button tone="quiet" className="tb-composer-attach"
+          aria-label="Community emojis" title="Community emojis" aria-haspopup="dialog" disabled={busy}
+          onClick={() => {
+            caret.current = input.current ? [input.current.selectionStart, input.current.selectionEnd] : null;
+            setPicker(true);
+          }}><Icon name="smile" size={16} /></Button> : null}
         <Button type="submit" className="tb-composer-submit" disabled={!value.trim() || busy}>
           {editing ? (busy ? 'Saving…' : 'Save') : busy ? 'Sending…' : reply ? 'Reply' : 'Send'}
         </Button>
       </div>
+      {picker ? <CommunityEmojiPicker onClose={() => setPicker(false)} onPick={token => {
+        const [start, end] = caret.current || [value.length, value.length];
+        const left = value.slice(0, start);
+        const right = value.slice(end);
+        const addition = (left && !/\s$/.test(left) ? ' ' : '') + token + ' ';
+        onChange(left + addition + right);
+        setPicker(false);
+        requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(start + addition.length, start + addition.length); });
+      }} /> : null}
     </form>
   );
 }

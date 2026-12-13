@@ -18,6 +18,8 @@ import { DateLabel, LoadState, Page, readable, useRead } from './PageDirectory';
 
 export const communitySections = [
   { path: '/members', label: 'Members' },
+  { path: '/emojis', label: 'Emojis' },
+  { path: '/onboarding', label: 'Getting started' },
   { path: '/channels', label: 'Channels' },
   { path: '/roles', label: 'Roles' },
   { path: '/categories', label: 'Categories' },
@@ -156,14 +158,19 @@ export function CommunitySettings({ serverId }: { serverId: string }) {
   return <Page group="Community" title="Community settings" summary="Update the community’s identity and how it can be found.">
     <CommunityLinks serverId={serverId} selected="/settings" showManage={!!permitted} />
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
-    {result.data ? permitted ? <Card title={result.data.name}>
+    {result.data ? permitted ? <><div className="tp-actions">
+      <Link to={communityRoute(serverId) + '/settings/branding'} className="ui-button ui-button--quiet tp-link">Icon and banner</Link>
+      <Link to={communityRoute(serverId) + '/emojis'} className="ui-button ui-button--quiet tp-link">Manage emojis</Link>
+      <Link to={communityRoute(serverId) + '/settings/onboarding'} className="ui-button ui-button--quiet tp-link">Onboarding settings</Link>
+      <Link to={communityRoute(serverId) + '/settings/blocked-terms'} className="ui-button ui-button--quiet tp-link">Blocked terms</Link>
+    </div><Card title={result.data.name}>
       <CommunityForm key={result.data.id} initialName={result.data.name} initialDescription={result.data.description || ''}
         publicState={{ isPublic: !!result.data.is_public, isDiscoverable: !!result.data.is_discoverable }} label="Save changes"
         submit={async (entry) => {
           await PagesApi.updateCommunity(serverId, entry);
           void loadPlaces(true);
         }} />
-    </Card> : <Notice>Only people who can manage this community can change its settings.</Notice> : null}
+    </Card></> : <Notice>Only people who can manage this community can change its settings.</Notice> : null}
   </Page>;
 }
 

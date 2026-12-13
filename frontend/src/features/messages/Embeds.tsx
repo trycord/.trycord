@@ -30,15 +30,15 @@ function tokens(text: string) {
 
 export function hasPreviewLink(text: string) { return tokens(text).length > 0; }
 
-export function LinkedText({ text }: { text: string }) {
+export function LinkedText({ text, renderPlain }: { text: string; renderPlain?: (segment: string) => ReactNode }) {
   const nodes: ReactNode[] = [];
   let end = 0;
   for (const { at, label, address } of tokens(text)) {
-    if (at > end) nodes.push(text.slice(end, at));
+    if (at > end) nodes.push(<span key={'text-' + end}>{renderPlain ? renderPlain(text.slice(end, at)) : text.slice(end, at)}</span>);
     nodes.push(<a key={at} className="tb-message-link" href={address.href} target="_blank" rel="noopener noreferrer">{label}</a>);
     end = at + label.length;
   }
-  if (end < text.length) nodes.push(text.slice(end));
+  if (end < text.length) nodes.push(<span key={'text-' + end}>{renderPlain ? renderPlain(text.slice(end)) : text.slice(end)}</span>);
   return <>{nodes}</>;
 }
 
