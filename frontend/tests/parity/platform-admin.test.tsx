@@ -36,11 +36,12 @@ describe('platform administration', () => {
     });
     const { rerender } = render(<PlatformAdmin />);
     expect(await screen.findByRole('heading', { name: 'Instance status' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Operations' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Operator tools' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Publishing' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Settings view' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Change settings view in Appearance' }).getAttribute('href')).toContain('/settings/appearance');
     act(() => setSettingsPresentation('advanced'));
-    expect(await screen.findByRole('heading', { name: 'Operations' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Publishing' })).toBeTruthy();
     expect(localStorage.getItem(SETTINGS_PRESENTATION_KEY)).toBe('advanced');
     expect(screen.queryByRole('link', { name: 'Reports' })).toBeNull();
     expect(overview).not.toHaveBeenCalled();
@@ -96,6 +97,7 @@ describe('platform administration', () => {
     render(<PlatformAdmin />);
     expect(await screen.findByRole('heading', { name: 'Trust & Safety overview' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Audit log' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Support tickets' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Service credentials' })).toBeNull();
     expect(overview).not.toHaveBeenCalled();
   });
@@ -111,10 +113,49 @@ describe('platform administration', () => {
     vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
     const { rerender } = render(<PlatformAdmin />);
     act(() => setSettingsPresentation('advanced'));
-    expect(await screen.findByRole('link', { name: 'Platform roles' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: /^Platform roles/ })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Service credentials' })).toBeNull();
     rerender(<PlatformAdmin section="credentials" />);
     expect(await screen.findByText('Update the Trycord backend to enable Service credentials.')).toBeTruthy();
+  });
+
+  it('saves evidence to the linked report and does not offer a write for view-only staff', async () => {
+    const read = ['platform.reports.view', 'platform.cases.view'];
+    const staff = vi.spyOn(api, 'identity').mockResolvedValue(identity([...read, 'platform.cases.manage']));
+    vi.spyOn(api, 'detail').mockResolvedValue({ id: 'report-a', reason: 'Target', caseId: 'case-a',
+      case: { evidence: [{ id: 'existing', kind: 'NOTE', content: 'Prior snapshot' }] } });
+    const add = vi.spyOn(api, 'addEvidence').mockResolvedValue({});
+    const first = render(<PlatformAdmin section="reports" item="report-a" />);
+    expect(await screen.findByText('Prior snapshot')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Evidence text'), { target: { value: '  Staff snapshot  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save evidence' }));
+    expect(await screen.findByText('Evidence added.')).toBeTruthy();
+    expect(add).toHaveBeenCalledWith('reports', 'report-a', 'Staff snapshot');
+    first.unmount();
+    staff.mockResolvedValue(identity(read));
+    render(<PlatformAdmin section="reports" item="report-a" />);
+    expect(await screen.findByText('Prior snapshot')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save evidence' })).toBeNull();
+  });
+
+  it('lifts just the selected feature after an explicit reason and keeps restriction labels readable', async () => {
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['platform.users.view', 'platform.users.lift']));
+    const detail = vi.spyOn(api, 'detail').mockResolvedValueOnce({ id: 'user-a', user: { username: 'Target' },
+      activeRestrictions: [{ id: 'first', kind: 'VOICE', reason: 'First' }, { id: 'second', kind: 'UPLOAD', reason: 'Second' }] })
+      .mockResolvedValue({ id: 'user-a', user: { username: 'Target' }, activeRestrictions: [{ id: 'second', kind: 'UPLOAD', reason: 'Second' }] });
+    const lift = vi.spyOn(api, 'liftRestriction').mockResolvedValue({});
+    render(<PlatformAdmin section="users" item="user-a" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Lift voice' }));
+    expect(lift).not.toHaveBeenCalled();
+    const confirm = screen.getByRole('button', { name: 'Confirm lift' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Reason for lifting'), { target: { value: 'Review complete' } });
+    fireEvent.click(confirm);
+    expect(await screen.findByText('Feature restriction lifted.')).toBeTruthy();
+    expect(lift).toHaveBeenCalledWith('user-a', 'first', 'Review complete');
+    await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('button', { name: 'Lift upload' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Lift voice' })).toBeNull();
   });
 
   it('only stages an available database password after explicit confirmation', async () => {

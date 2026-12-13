@@ -62,6 +62,10 @@ export const platformAdminApi = {
     request('POST', root + '/users/' + encodeURIComponent(id) + '/enforce', { body: action }),
   liftUser: (id: string, reason: string) =>
     request('POST', root + '/users/' + encodeURIComponent(id) + '/lift', { body: { reason } }),
+  liftRestriction: (id: string, restriction: string, reason: string) =>
+    request('POST', root + '/users/' + encodeURIComponent(id) + '/restrictions/' + encodeURIComponent(restriction) + '/lift', { body: { reason } }),
+  addEvidence: (section: 'reports' | 'cases', id: string, content: string) =>
+    request('POST', root + listPaths[section] + '/' + encodeURIComponent(id) + '/evidence', { body: { kind: 'NOTE', content } }),
   approveAccount: (id: string) =>
     request('POST', root + '/users/' + encodeURIComponent(id) + '/approve'),
   addNote: (section: 'reports' | 'cases' | 'appeals' | 'users', id: string, body: string) =>
