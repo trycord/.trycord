@@ -3,7 +3,7 @@
   place-items: center;
   min-block-size: 100dvh;
   padding: clamp(1rem, 5vw, 2.5rem);
-  background: var(--canvas-deep);
+  background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--brand) 10%, transparent), transparent 34rem), var(--canvas-deep);
   color: var(--text);
 }
 .tc-native-launch-panel {
@@ -14,6 +14,7 @@
   border: 1px solid var(--edge);
   border-radius: var(--radius-xl);
   background: var(--surface);
+  box-shadow: 0 1.25rem 4rem #0005;
 }
 .tc-native-launch-brand { display: flex; align-items: center; gap: .75rem; font-weight: 720; font-size: 1.15rem; }
 .tc-native-launch-brand img { display: block; }
@@ -23,19 +24,32 @@
 .tc-native-launch-actions button { min-block-size: 44px; }
 .tc-native-launch-track {
   overflow: hidden;
-  block-size: 5px;
+  block-size: 7px;
   border-radius: 999px;
   background: var(--surface-2);
 }
-.tc-native-launch-track span { display: block; inline-size: 36%; block-size: 100%; background: var(--brand); border-radius: inherit; }
+.tc-native-launch-track span { display: block; block-size: 100%; background: var(--brand); border-radius: inherit; }
+.tc-native-launch-track[data-progress='indeterminate'] span { inline-size: 36%; }
+.tc-native-launch-amount {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  margin-block-start: .55rem;
+  color: var(--text-dim);
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+.tc-native-launch-amount strong { color: var(--text); }
 @media (prefers-reduced-motion: no-preference) {
   .tc-native-launch-panel { animation: tc-native-launch-enter 300ms ease-out both; }
   .tc-native-launch-panel[data-phase='ready'] { animation: tc-native-launch-exit 400ms 250ms ease-in both; }
-  .tc-native-launch-track span { animation: tc-native-launch-sweep 1.3s ease-in-out infinite; }
+  .tc-native-launch-track[data-progress='determinate'] span { transition: inline-size 140ms linear; }
+  .tc-native-launch-track[data-progress='indeterminate'] span { animation: tc-native-launch-sweep 1.3s ease-in-out infinite; }
 }
 @keyframes tc-native-launch-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes tc-native-launch-exit { from { opacity: 1; } to { opacity: 0; } }
 @keyframes tc-native-launch-sweep { from { transform: translateX(-100%); } to { transform: translateX(280%); } }
 @media (prefers-reduced-motion: reduce) {
-  .tc-native-launch-track span { inline-size: 100%; opacity: .46; }
+  .tc-native-launch-track[data-progress='indeterminate'] span { inline-size: 100%; opacity: .46; }
 }

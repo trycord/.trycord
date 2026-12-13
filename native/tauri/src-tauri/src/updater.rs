@@ -9,6 +9,19 @@ pub struct UpdateState {
     automatic: bool,
 }
 
+#[derive(Serialize)]
+#[serde(tag = "stage", rename_all = "camelCase")]
+pub enum UpdateProgress {
+    Preparing,
+    #[serde(rename_all = "camelCase")]
+    Downloading {
+        downloaded_bytes: u64,
+        total_bytes: Option<u64>,
+    },
+    Verifying,
+    Handoff,
+}
+
 #[cfg(desktop)]
 fn automatic_updates() -> bool {
     cfg!(target_os = "windows") && option_env!("TRYCORD_AUTOMATIC_UPDATES") == Some("1")
@@ -29,7 +42,9 @@ async fn checked_update(
         .map_err(|_| "The native updater could not start.")?
         .check()
         .await
-        .map_err(|_| "Could not check the signed release feed. You can try again or open Trycord.".to_owned())
+        .map_err(|_| {
+            "Could not check the signed release feed. You can try again or open Trycord.".to_owned()
+        })
 }
 
 #[cfg(desktop)]
@@ -93,10 +108,11 @@ pub async fn native_update_check(app: tauri::AppHandle) -> Result<UpdateState, S
 pub async fn native_update_install(
     app: tauri::AppHandle,
     expected_version: String,
+    progress: tauri::ipc::Channel<UpdateProgress>,
 ) -> Result<(), String> {
     #[cfg(mobile)]
     {
-        let _ = (app, expected_version);
+        let _ = (app, expected_version, progress);
         Err("Updates for this device are installed by the app store.".into())
     }
     #[cfg(desktop)]
@@ -113,14 +129,62 @@ pub async fn native_update_install(
             return Err("An update is already being applied.".into());
         }
         let _guard = InstallGuard;
-        let update = checked_update(&app)
+        let _ = progress.send(UpdateProgress::Preparing);
+        let mut update = checked_update(&app)
             .await?
             .ok_or("The update is no longer available.")?;
         if expected_version != update.version {
             return Err("The available release changed. Check for updates again first.".into());
         }
-        update.download_and_install(|_, _| {}, || {}).await
-            .map_err(|_| "The update could not be verified or installed. Your current build was not replaced.")?;
+        // The metadata check has a short timeout; the full installer needs longer.
+        use std::sync::Mutex;
+        use std::time::{Duration, Instant};
+        update.timeout = Some(Duration::from_secs(300));
+        let received = Mutex::new((0u64, None));
+        let mut last_sent: Option<Instant> = None;
+        let send_bytes = || {
+            let (downloaded_bytes, total_bytes) = *received.lock().expect("update progress lock");
+            let _ = progress.send(UpdateProgress::Downloading {
+                downloaded_bytes,
+                total_bytes,
+            });
+        };
+        let bytes = update
+            .download(
+                |chunk_length, total_bytes| {
+                    {
+                        let mut count = received.lock().expect("update progress lock");
+                        let downloaded_bytes = count.0.saturating_add(chunk_length as u64);
+                        *count = (
+                            downloaded_bytes,
+                            total_bytes.filter(|&total| total >= downloaded_bytes && total > 0),
+                        );
+                    }
+                    let now = Instant::now();
+                    if last_sent
+                        .is_none_or(|last| now.duration_since(last) >= Duration::from_millis(150))
+                    {
+                        last_sent = Some(now);
+                        send_bytes();
+                    }
+                },
+                || {
+                    // Flush the actual byte count at EOF before Tauri checks the signature.
+                    send_bytes();
+                    let _ = progress.send(UpdateProgress::Verifying);
+                },
+            )
+            .await
+            .map_err(|_| {
+                "Could not download or verify the update. The installer was not started."
+            })?;
+
+        // Windows exits this process after spawning the installer; the installer owns
+        // the next steps and relaunch. Other platforms restart after install returns.
+        let _ = progress.send(UpdateProgress::Handoff);
+        update
+            .install(bytes)
+            .map_err(|_| "The verified update installer could not be started.")?;
         app.restart();
     }
 }

@@ -4,7 +4,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeLaunch } from '../../src/features/native/NativeLaunch';
 
-beforeEach(() => vi.stubGlobal('matchMedia', () => ({ matches: true })));
+class MockChannel {
+  onmessage: (event: unknown) => void = () => {};
+}
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  vi.stubGlobal('__TAURI__', { core: { Channel: MockChannel } });
+});
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function deferred<T>() {
@@ -54,10 +61,10 @@ describe('native launch updater', () => {
     expect(invoke.mock.calls).toEqual([['native_update_check']]);
     expect(onReady).not.toHaveBeenCalled();
     fireEvent.click(install);
-    expect(screen.getByRole('progressbar', { name: 'Update installation in progress' })).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Preparing update' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Continue without updating' })).toBeNull();
     expect(onReady).not.toHaveBeenCalled();
-    expect(invoke.mock.calls[1]).toEqual(['native_update_install', { expectedVersion: '2.5.0-rc.3' }]);
+    expect(invoke.mock.calls[1]).toEqual(['native_update_install', { expectedVersion: '2.5.0-rc.3', progress: expect.any(MockChannel) }]);
     await act(async () => update.complete(undefined));
     await screen.findByRole('heading', { name: 'Update applied' });
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
@@ -69,14 +76,63 @@ describe('native launch updater', () => {
       .mockImplementationOnce(() => update.promise);
     const onReady = vi.fn();
     render(<StrictMode><NativeLaunch invoke={invoke} onReady={onReady} /></StrictMode>);
-    await screen.findByRole('heading', { name: 'Installing Trycord 1.0.0-rc3' });
+    await screen.findByRole('heading', { name: 'Preparing Trycord 1.0.0-rc3' });
     expect(invoke.mock.calls).toEqual([
-      ['native_update_check'], ['native_update_install', { expectedVersion: '1.0.0-rc3' }],
+      ['native_update_check'], ['native_update_install', { expectedVersion: '1.0.0-rc3', progress: expect.any(MockChannel) }],
     ]);
     expect(screen.queryByRole('button', { name: 'Install update' })).toBeNull();
     expect(onReady).not.toHaveBeenCalled();
     await act(async () => update.complete(undefined));
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+  });
+
+  it('uses streamed byte counts and never treats 100% as a verified install', async () => {
+    const update = deferred<void>();
+    const invoke = vi.fn().mockResolvedValueOnce({ status: 'available', version: '1.2.4', automatic: true })
+      .mockImplementationOnce(() => update.promise);
+    render(<NativeLaunch invoke={invoke} onReady={vi.fn()} />);
+    await screen.findByRole('heading', { name: 'Preparing Trycord 1.2.4' });
+    const channel: MockChannel = invoke.mock.calls[1]![1]!.progress;
+    act(() => channel.onmessage({ stage: 'downloading', downloadedBytes: 512, totalBytes: null }));
+    let progress = screen.getByRole('progressbar', { name: 'Update download progress' });
+    expect(progress.hasAttribute('aria-valuenow')).toBe(false);
+    expect(screen.getByText('512 B downloaded')).toBeTruthy();
+
+    act(() => channel.onmessage({ stage: 'downloading', downloadedBytes: 1024, totalBytes: 4096 }));
+    progress = screen.getByRole('progressbar', { name: 'Update download progress' });
+    expect(progress.getAttribute('aria-valuenow')).toBe('25');
+    expect(progress.getAttribute('aria-valuetext')).toBe('1.0 KiB of 4.0 KiB');
+    expect(screen.getByText('25%')).toBeTruthy();
+    act(() => channel.onmessage({ stage: 'downloading', downloadedBytes: 1024, totalBytes: 1024 }));
+    expect(progress.getAttribute('aria-valuenow')).toBe('25');
+
+    act(() => channel.onmessage({ stage: 'downloading', downloadedBytes: 4096, totalBytes: 4096 }));
+    expect(progress.getAttribute('aria-valuenow')).toBe('100');
+    expect(screen.queryByText('The update is verified.', { exact: false })).toBeNull();
+
+    act(() => channel.onmessage({ stage: 'verifying' }));
+    expect(screen.getByRole('progressbar', { name: 'Verifying update signature' }).hasAttribute('aria-valuenow')).toBe(false);
+    act(() => channel.onmessage({ stage: 'downloading', downloadedBytes: 4100, totalBytes: 4096 }));
+    expect(screen.getByRole('heading', { name: 'Verifying the update' })).toBeTruthy();
+
+    act(() => channel.onmessage({ stage: 'handoff' }));
+    expect(screen.getByRole('heading', { name: 'Starting the installer' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Continue without updating' })).toBeNull();
+    await act(async () => update.fail(new Error('installer could not start')));
+    expect(screen.getByRole('heading', { name: 'Could not install the update' })).toBeTruthy();
+    act(() => channel.onmessage({ stage: 'handoff' }));
+    expect(screen.getByRole('heading', { name: 'Could not install the update' })).toBeTruthy();
+  });
+
+  it('does not start an install without the native channel transport', async () => {
+    vi.stubGlobal('__TAURI__', undefined);
+    const invoke = vi.fn().mockResolvedValueOnce({ status: 'available', version: '1.2.4', automatic: true });
+    const onReady = vi.fn();
+    render(<NativeLaunch invoke={invoke} onReady={onReady} />);
+    await screen.findByRole('heading', { name: 'Could not install the update' });
+    expect(invoke.mock.calls).toEqual([['native_update_check']]);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue without updating' }));
+    expect(onReady).toHaveBeenCalledTimes(1);
   });
 
   it('offers the installed version if an automatic update fails verification', async () => {
@@ -115,7 +171,7 @@ describe('native launch updater', () => {
     await screen.findByText('Trycord 1.2.4 is ready to install.');
     expect(onReady).not.toHaveBeenCalled();
     expect(invoke.mock.calls).toEqual([
-      ['native_update_check'], ['native_update_install', { expectedVersion: '1.2.3' }], ['native_update_check'],
+      ['native_update_check'], ['native_update_install', { expectedVersion: '1.2.3', progress: expect.any(MockChannel) }], ['native_update_check'],
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Continue without updating' }));
     expect(onReady).toHaveBeenCalledTimes(1);

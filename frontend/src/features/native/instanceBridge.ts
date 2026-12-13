@@ -1,8 +1,24 @@
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
+export type NativeProgressChannel = { onmessage: (event: unknown) => void };
+
+function core() {
+  const view = globalThis as typeof globalThis & {
+    __TAURI__?: { core?: { invoke?: Invoke; Channel?: new () => NativeProgressChannel } };
+  };
+  return view.__TAURI__?.core;
+}
+
 function bridge(): Invoke | undefined {
-  const view = globalThis as typeof globalThis & { __TAURI__?: { core?: { invoke?: Invoke } } };
-  return view.__TAURI__?.core?.invoke;
+  return core()?.invoke;
+}
+
+export function nativeProgressChannel(onmessage: NativeProgressChannel['onmessage']): NativeProgressChannel {
+  const Channel = core()?.Channel;
+  if (!Channel) throw new Error('Trycord’s native update channel is not connected.');
+  const channel = new Channel();
+  channel.onmessage = onmessage;
+  return channel;
 }
 
 export function runningInNativeShell() {
