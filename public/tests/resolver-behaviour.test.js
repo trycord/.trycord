@@ -142,7 +142,7 @@ test('without the page\'s answer, the instance\'s own file is used', async () =>
   assert.equal(await TrycordApi.appBase(), 'https://site.example/app');
   assert.equal(await TrycordApi.appHref(''), 'https://site.example/app/');
   assert.equal(await TrycordApi.appHref('support/appeals'), 'https://site.example/app/support/appeals');
-  assert.deepEqual(calls.map((c) => c.url), ['./backend.json']);
+  assert.deepEqual(calls.map((c) => c.url), ['/backend.json']);
 });
 
 test('with nothing configured, the application is looked for', async () => {

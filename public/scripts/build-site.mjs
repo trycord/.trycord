@@ -169,7 +169,7 @@ const FOOTER = `<footer class="site-footer">
       </nav>
       <nav class="footer-col" aria-label="Developers">
         <h2 class="footer-heading">Developers</h2>
-        <a href="/developers">Developer guide</a>
+        <a href="/developers/">Developer portal</a>
         <a href="/developers#the-api-reference">API reference</a>
         <a href="/developers#the-sdk-trycord-botjs">SDK</a>
         <a href="https://github.com/trycord/.trycord" rel="noopener">Source code</a>
@@ -237,6 +237,18 @@ for (const name of pages) {
     continue;
   }
   fs.writeFileSync(file, next);
+}
+
+// Directory alias for file-only hosts. Keep developers.html as the canonical
+// source for the stock backend; never edit the generated copy by hand.
+const portalSource = fs.readFileSync(path.join(PUBLIC, 'developers.html'), 'utf8');
+const portalAlias = path.join(PUBLIC, 'developers', 'index.html');
+if (!fs.existsSync(portalAlias) || fs.readFileSync(portalAlias, 'utf8') !== portalSource) {
+  if (CHECK) stale.push('developers/index.html');
+  else {
+    fs.mkdirSync(path.dirname(portalAlias), { recursive: true });
+    fs.writeFileSync(portalAlias, portalSource);
+  }
 }
 
 if (CHECK) {

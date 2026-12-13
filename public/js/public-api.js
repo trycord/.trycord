@@ -86,7 +86,7 @@
     }
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
     var timer = controller ? setTimeout(function () { controller.abort(); }, 6000) : null;
-    configPromise = fetch('./backend.json', { cache: 'no-store', signal: controller && controller.signal })
+    configPromise = fetch('/backend.json', { cache: 'no-store', signal: controller && controller.signal })
       .then(function (res) { return res.ok ? res.json() : null; })
       .catch(function () { return null; })
       .then(function (json) {

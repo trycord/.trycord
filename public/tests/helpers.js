@@ -35,6 +35,8 @@ const SERVER_ONLY_ROUTES = new Set([
   '/robots.txt',
   '/sitemap.xml',
   '/backend.json',
+  '/api/v1/openapi.json', // versioned developer contract
+  '/api/v1/scopes',      // public credential scope catalogue
   '/favicon.ico',
 ]);
 
