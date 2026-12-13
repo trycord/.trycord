@@ -6,7 +6,7 @@ import { StaffSupportDesk, SupportDesk } from '../../src/features/support/Suppor
 const { request, readToken } = vi.hoisted(() => ({ request: vi.fn(), readToken: vi.fn() }));
 vi.mock('../../src/platform/api', () => ({ request, ApiError: class extends Error {} }));
 vi.mock('../../src/platform/token', () => ({ readToken }));
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); vi.resetAllMocks(); history.replaceState(null, '', '/'); });
 const ticket = { id: 'real-id', category: 'safety', subject: 'A safety concern', status: 'OPEN', revision: 1,
   updatedAt: '2026-01-01T10:00:00Z' };
 const detail = { ...ticket, entries: [{ revision: 1, author: 'requester', body: 'Private description', createdAt: ticket.updatedAt }] };
@@ -24,6 +24,21 @@ describe('instance support desk', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit appeal' }));
     expect(await screen.findByText(/Appeal submitted for review/)).toBeTruthy();
     expect(request.mock.calls).toEqual([['POST', '/api/appeals', { auth: false, body: { actionId: 'action-id', reason: 'Please reconsider.' } }]]);
+  });
+
+  it('prefills a private emailed action ID and removes the fragment before submitting', async () => {
+    const id = 'a0b1c2d3-1234-4321-89ab-cd1234567890';
+    history.replaceState(null, '', '/support/tickets#appeal=' + id);
+    readToken.mockReturnValue(null);
+    request.mockResolvedValue({});
+    render(<SupportDesk />);
+    expect((screen.getByLabelText('Action ID') as HTMLInputElement).value).toBe(id);
+    expect(location.hash).toBe('');
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Why should the decision be reconsidered?'), { target: { value: 'Please reconsider.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit appeal' }));
+    await screen.findByText(/Appeal submitted for review/);
+    expect(request).toHaveBeenCalledWith('POST', '/api/appeals', { auth: false, body: { actionId: id, reason: 'Please reconsider.' } });
   });
 
   it('submits a private ticket and displays the saved ticket details from the backend', async () => {

@@ -1,4 +1,5 @@
 import { request, type ServerSummary, type SessionUser } from './api';
+import { appealActionId, appealTicketPath, SUPPORT_TICKETS_PATH } from './supportLinks';
 
 const id = encodeURIComponent;
 const query = (fields: Record<string, string>) => '?' + new URLSearchParams(fields).toString();
@@ -128,5 +129,8 @@ export function notificationRoute(row: NotificationRow) {
   if (row.type === 'dm' && row.referenceId) return '/dms/' + id(row.referenceId);
   if (row.type === 'community_invite' && row.referenceId) return '/invite/' + id(row.referenceId);
   if (row.type === 'friend_request' || row.type === 'friend_accept') return '/friends';
+  if (row.type === 'moderation_action' || row.type === 'moderation_warning')
+    return appealActionId(row.referenceId) ? appealTicketPath(row.referenceId) : SUPPORT_TICKETS_PATH;
+  if (row.type === 'appeal_update') return SUPPORT_TICKETS_PATH;
   return null;
 }

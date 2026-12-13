@@ -6,6 +6,7 @@ import { Api, ApiError, type MfaChallenge, type SessionAnswer } from '../platfor
 import { backendUrl } from '../platform/config';
 import { currentPath, loginReturnPath, navigate } from '../platform/router';
 import { signIn } from '../platform/session';
+import { appealTicketPath } from '../platform/supportLinks';
 import { Button, Notice, TextField } from '../ui/primitives';
 import { requestNativeInstancePicker, runningInNativeShell } from '../features/native/instanceBridge';
 import { ConnectionSelector } from '../features/connection/ConnectionSelector';
@@ -41,6 +42,7 @@ export function SignIn() {
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [appealLink, setAppealLink] = useState<string | null>(null);
 
   function finish(answer: SessionAnswer): void {
     signIn(answer);
@@ -57,12 +59,16 @@ export function SignIn() {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setAppealLink(null);
     try {
       const answer = await Api.login({ username: username.trim(), password });
       if ('mfaRequired' in answer) { setPassword(''); setChallenge(answer); }
       else finish(answer);
     } catch (e) {
       setError(describeError(e));
+      if (e instanceof ApiError && e.code === 'ACCOUNT_ENFORCED') {
+        setAppealLink(appealTicketPath((e.details as { actionId?: unknown } | null)?.actionId));
+      }
     } finally {
       setBusy(false);
     }
@@ -78,7 +84,7 @@ export function SignIn() {
     <form className="tc-auth-form" onSubmit={(event) => void submit(event)} aria-busy={busy}>
       {runningInNativeShell() ? <p className="tb-muted">Signing in to {backendUrl()}</p> : null}
       <ConnectionSelector disabled={busy} />
-      {error ? <Notice tone="bad">{error}</Notice> : null}
+      {error ? <Notice tone="bad">{error}{appealLink ? <> <Link to={appealLink}>Think we got it wrong? Submit an appeal ticket.</Link></> : null}</Notice> : null}
       <TextField label="Username or email" value={username}
         onChange={(event) => setUsername(event.target.value)} autoComplete="username"
         autoCapitalize="off" autoCorrect="off" spellCheck={false} disabled={busy} required />

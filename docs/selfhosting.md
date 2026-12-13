@@ -784,6 +784,17 @@ each of the three says so in its own access log.
 
 ---
 
+## Account moderation email
+
+Account warnings, suspensions, and bans queue a transactional email when mail is
+enabled and the account has a verified address. The email omits internal
+moderation reasons and carries a private appeal link. Set `CLIENT_URL` (or
+`PUBLIC_URL`/`TRYCORD_PUBLIC_URL`) to the HTTPS web client so the link reaches
+that instance. Run the jobs worker as usual. To disable only these emails, use
+**Instance Admin → Mail → Email account moderation notices** or set
+`MAIL_MODERATION_NOTICES=false`. Accounts without a verified email can still
+use in-app notices or the appeal link on the sign-in refusal.
+
 ## Storing files off the local disk
 
 By default, avatars, community icons and message attachments are written under

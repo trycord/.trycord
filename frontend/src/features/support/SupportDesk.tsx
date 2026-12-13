@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, request } from '../../platform/api';
 import { readToken } from '../../platform/token';
+import { actionInAppealFragment } from '../../platform/supportLinks';
 import { Link } from '../../ui/Link';
 import { Button, Card, Notice } from '../../ui/primitives';
 import './support-desk.css';
@@ -21,14 +22,20 @@ const words = (value: string) => value.toLowerCase().replaceAll('_', ' ');
 const errorLabel = (error: unknown) => error instanceof ApiError ? error.message : 'Something went wrong. Try again.';
 
 export function SupportDesk() {
+  const [prefill] = useState(() => actionInAppealFragment(globalThis.location?.hash || ''));
+  useEffect(() => {
+    if (prefill && actionInAppealFragment(location.hash) === prefill) {
+      history.replaceState(history.state, '', location.pathname + location.search);
+    }
+  }, [prefill]);
   const [access, setAccess] = useState<'session' | 'guest'>(() => readToken() ? 'session' : 'guest');
   return <section className="tc-support-desk" aria-label="Instance support">
     {access === 'session'
-      ? <><Tickets onAccessLost={() => setAccess('guest')} /><Appeals signedIn /></>
+      ? <><Tickets onAccessLost={() => setAccess('guest')} /><Appeals signedIn prefill={prefill} /></>
       : <><Card title="Private support tickets">
         <p>Sign in on this instance to create a ticket, read replies, or check its status.</p>
         <Link to="/login?next=%2Fsupport%2Ftickets">Sign in to Trycord</Link>
-      </Card><Appeals signedIn={false} /></>}
+      </Card><Appeals signedIn={false} prefill={prefill} /></>}
   </section>;
 }
 
@@ -165,10 +172,10 @@ function Tickets({ staff = false, canWrite = true, onAccessLost }: {
   </>;
 }
 
-function Appeals({ signedIn }: { signedIn: boolean }) {
+function Appeals({ signedIn, prefill }: { signedIn: boolean; prefill: string }) {
   const [eligible, setEligible] = useState<Eligible[] | null>(null);
   const [mine, setMine] = useState<Appeal[]>([]);
-  const [actionId, setActionId] = useState('');
+  const [actionId, setActionId] = useState(prefill);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -187,9 +194,11 @@ function Appeals({ signedIn }: { signedIn: boolean }) {
     return () => controller.abort();
   }, [signedIn, reload]);
 
+  const actionOptions = (eligible ?? []).filter(action => !action.appeal || action.appeal.status === 'DENIED');
+  const validAction = actionId.trim() && (!signedIn || actionOptions.some(action => action.actionId === actionId));
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy.current) return;
+    if (busy.current || !validAction || !reason.trim()) return;
     busy.current = true; setPending(true); setError(''); setSuccess('');
     try {
       await request('POST', signedIn ? '/api/appeals/mine' : '/api/appeals', {
@@ -202,7 +211,6 @@ function Appeals({ signedIn }: { signedIn: boolean }) {
       setError(signedIn ? errorLabel(error) : 'The appeal could not be submitted. Check the action ID from your sign-in notice and try again later.');
     } finally { busy.current = false; setPending(false); }
   }
-  const actionOptions = (eligible ?? []).filter(action => !action.appeal || action.appeal.status === 'DENIED');
   return <Card title="Moderation appeals">
     <p>{signedIn ? 'Request a review of a decision affecting your account or a community you own.' :
       'If a moderation action prevents you from signing in, use the action ID shown in your sign-in notice. This form only submits an appeal; it cannot look up decisions or private tickets.'}</p>
@@ -210,6 +218,8 @@ function Appeals({ signedIn }: { signedIn: boolean }) {
     {success ? <p role="status">{success}</p> : null}
     {signedIn && !eligible && !error ? <p role="status">Loading appeals…</p> : null}
     {signedIn && eligible && !actionOptions.length ? <p>No decisions are currently available to appeal.</p> : null}
+    {signedIn && !!eligible && !!prefill && !!actionId && !validAction
+      ? <Notice>This decision isn’t available to appeal from the signed-in account. If it belongs to another account, switch accounts or use the locked-account form.</Notice> : null}
     {!signedIn || actionOptions.length ? <form onSubmit={event => void submit(event)}>
       {signedIn ? <label>Decision<select required value={actionId} onChange={event => setActionId(event.target.value)}>
         <option value="">Choose a decision</option>{actionOptions.map(action => <option key={action.actionId} value={action.actionId}>
@@ -217,7 +227,7 @@ function Appeals({ signedIn }: { signedIn: boolean }) {
         </option>)}
       </select></label> : <label>Action ID<input required maxLength={64} value={actionId} onChange={event => setActionId(event.target.value)} /></label>}
       <label>Why should the decision be reconsidered?<textarea required maxLength={4000} value={reason} onChange={event => setReason(event.target.value)} /></label>
-      <Button type="submit" disabled={pending || !actionId.trim() || !reason.trim()}>Submit appeal</Button>
+      <Button type="submit" disabled={pending || !validAction || !reason.trim()}>Submit appeal</Button>
     </form> : null}
     {mine.length ? <ul className="tc-support-items">{mine.map(appeal => <li key={appeal.id}>
       <strong>{words(appeal.actionType)}{appeal.serverName ? ' · ' + appeal.serverName : ''}</strong>

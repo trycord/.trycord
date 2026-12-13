@@ -10,6 +10,7 @@ const { now, uuid } = require('../util');
 const cases = require('./cases');
 const auditTrail = require('./audit');
 const notifications = require('./notifications');
+const moderationMail = require('./moderation-mail');
 const platformRoles = require('./platformRoles');
 
 const USER_ACTIONS = new Set(['WARNING', 'SUSPENSION', 'ACCOUNT_BAN', 'RESTRICTION']);
@@ -106,7 +107,7 @@ async function applyUserAction(actorId, targetUserId, input) {
   if (String(actorId) === String(targetUserId)) bad('you cannot moderate your own account');
   if (type === 'ACCOUNT_BAN' && !input.confirm) bad('account bans require explicit confirmation');
 
-  const target = await db.get('SELECT id, username, enforcement_state FROM users WHERE id = ?', [targetUserId]);
+  const target = await db.get('SELECT id, username, enforcement_state, email, email_verified_at FROM users WHERE id = ?', [targetUserId]);
   if (!target) { const e = new Error('user not found'); e.code = 'NOT_FOUND'; throw e; }
 
   const ts = now();
@@ -210,6 +211,12 @@ async function applyUserAction(actorId, targetUserId, input) {
   await notifyTarget(targetUserId,
     type === 'WARNING' ? 'moderation_warning' : 'moderation_action',
     actorId, actionId, detail, 'moderation:' + actionId);
+  try {
+    await moderationMail.enqueue(actionId, actionType, target);
+  } catch {
+    // An already-applied action must not fail because the mail queue is down.
+    console.warn('[moderation-mail] could not queue a decision notice');
+  }
 
   return {
     id: actionId,

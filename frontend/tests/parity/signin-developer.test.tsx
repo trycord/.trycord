@@ -15,11 +15,25 @@ afterEach(() => {
 });
 
 describe('signing in from the public bot portal', () => {
+  it('links refused sign-in to the matching private appeal', async () => {
+    const id = 'a0b1c2d3-1234-4321-89ab-cd1234567890';
+    backend.login.mockRejectedValue(Object.assign(new Error('Account suspended.'), {
+      code: 'ACCOUNT_ENFORCED', details: { actionId: id },
+    }));
+    const view = render(<SignIn />);
+    fireEvent.change(view.getByLabelText('Username or email'), { target: { value: 'sample' } });
+    fireEvent.change(view.getByLabelText('Password'), { target: { value: 'test-only' } });
+    fireEvent.click(view.getByRole('button', { name: 'Sign in' }));
+    expect((await view.findByRole('link', { name: /submit an appeal ticket/i })).getAttribute('href'))
+      .toBe('/support/tickets#appeal=' + id);
+  });
+
   it.each([
     ['/app/home/developer/applications', '/app/home/developer/applications'],
     ['/app/home/developer/webhooks', '/app/home/developer/webhooks'],
     ['/app/invite/test-123', '/app/invite/test-123'],
     ['/app/login?next=https://example.com', '/app/'],
+    ['/app/login?next=%2Fsupport%2Ftickets', '/app/home/support/tickets'],
     ['/app/home/developer/not-a-section', '/app/'],
   ])('continues %s only if it is a supported internal screen', async (entry, expected) => {
     const base = document.createElement('base');

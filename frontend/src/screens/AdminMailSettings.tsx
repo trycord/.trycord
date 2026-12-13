@@ -19,13 +19,14 @@ type Resource = { mail: Mail; schema: Map<string, Setting & Secret> };
 type Phase = 'save' | 'check' | 'reload' | 'test' | null;
 const labels: Record<string, string> = { disabled: 'Off', smtp: 'SMTP', deomail: 'DeoMail', resend: 'Resend', api: 'Custom HTTP API' };
 const order = ['disabled', 'smtp', 'deomail', 'resend', 'api'];
-const basic = new Set(['mail.from', 'mail.smtpHost', 'mail.smtpPort', 'mail.smtpUser', 'mail.apiEndpoint']);
+const basic = new Set(['mail.from', 'mail.moderationNotices', 'mail.smtpHost', 'mail.smtpPort', 'mail.smtpUser', 'mail.apiEndpoint']);
 const sender = { key: 'mail.from', label: 'From address', placeholder: 'Trycord <mail@example.com>' };
+const moderationNotices = { key: 'mail.moderationNotices', label: 'Email account moderation notices' };
 
 function name(provider: Provider) { return labels[provider.mode] || provider.label; }
 function secret(field: ProviderField, provider: Provider) { return field.secret || provider.secrets.includes(field.key); }
 function fields(provider: Provider) {
-  return provider.mode === 'disabled' ? [] : [sender, ...provider.settings.filter(field => field.key !== sender.key)];
+  return provider.mode === 'disabled' ? [] : [sender, moderationNotices, ...provider.settings.filter(field => field.key !== sender.key)];
 }
 function initialValue(setting: Setting): Value {
   return typeof setting.value === 'boolean' || typeof setting.value === 'number' || typeof setting.value === 'string'

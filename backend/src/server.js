@@ -820,6 +820,8 @@ async function boot(options = {}) {
   // on every test file is a host running a dozen processes to prove that a
   // request handler works.
   if (options.jobs !== false) {
+    const moderationMail = require('./services/moderation-mail');
+    jobs.register(moderationMail.KIND, moderationMail.deliver, { concurrency: 2 });
     jobs.register('continuum_deliver', continuum.deliverEvent, {
       concurrency: 4,
       maxAttempts: 5,

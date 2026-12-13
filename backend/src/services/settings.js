@@ -458,6 +458,12 @@ const SCHEMA = [
     live: true,
   },
   {
+    key: 'mail.moderationNotices', env: 'MAIL_MODERATION_NOTICES', type: 'boolean', default: true,
+    category: 'mail', label: 'Email account moderation notices',
+    description: 'Notify verified addresses when this instance warns, suspends, or bans an account. Disabling email does not change appeal access.',
+    live: true,
+  },
+  {
     key: 'mail.smtpHost', env: 'SMTP_HOST', type: 'string', default: '',
     category: 'mail', label: 'SMTP host',
     description: 'The relay that delivers mail in smtp mode.',
