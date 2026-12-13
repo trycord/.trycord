@@ -5,7 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { Api, ApiError, type MfaChallenge, type SessionAnswer } from '../platform/api';
 import { backendUrl } from '../platform/config';
 import { currentPath, loginReturnPath, navigate } from '../platform/router';
-import { federatedLocation } from '../platform/federatedPlaces';
+import { federatedLocation } from '../platform/federatedRoutes';
 import { signIn } from '../platform/session';
 import { appealTicketPath } from '../platform/supportLinks';
 import { Button, Notice, TextField } from '../ui/primitives';

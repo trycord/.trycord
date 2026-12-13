@@ -1,5 +1,6 @@
 import type { FederatedPlace } from '../../platform/developerApi';
-import { federatedChannel, federatedLocation, federatedRoute, refreshFederatedPlaces, sameFederatedPlace, useFederatedPlaces } from '../../platform/federatedPlaces';
+import { refreshFederatedPlaces, useFederatedPlaces } from '../../platform/federatedPlaces';
+import { federatedChannel, federatedLocation, federatedRoute, sameFederatedPlace } from '../../platform/federatedRoutes';
 import { Icon } from '../../ui/Icon';
 import { Link } from '../../ui/Link';
 import './federated-workspace.css';

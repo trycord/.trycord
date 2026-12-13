@@ -3,7 +3,8 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { FederatedRail } from '../../src/features/federation/FederatedNavigation';
 import { ContinuumApi, type FederatedPlace } from '../../src/platform/developerApi';
-import { federatedLocation, federatedRoute, forgetFederatedMembership, refreshFederatedPlaces } from '../../src/platform/federatedPlaces';
+import { forgetFederatedMembership, refreshFederatedPlaces } from '../../src/platform/federatedPlaces';
+import { federatedLocation, federatedRoute } from '../../src/platform/federatedRoutes';
 import { routeHref, logicalPath } from '../../src/platform/router';
 import { session } from '../../src/platform/session';
 

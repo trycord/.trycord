@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ContinuumApi as Continuum, type FederatedPlace } from '../platform/developerApi';
 import { Button, Card, Notice, TextField } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
-import { federatedRoute, forgetFederatedMembership, refreshFederatedPlaces, useFederatedPlaces } from '../platform/federatedPlaces';
+import { forgetFederatedMembership, refreshFederatedPlaces, useFederatedPlaces } from '../platform/federatedPlaces';
+import { federatedRoute } from '../platform/federatedRoutes';
 import { navigate } from '../platform/router';
 import { LoadState, Page, PageLink, readable } from './PageDirectory';
 import './developer-console.css';
 
 export function ContinuumDirectory() {
   const result = useFederatedPlaces();
+  useEffect(() => { void refreshFederatedPlaces(); }, [result.scope]);
   const [query, setQuery] = useState('');
   const [confirm, setConfirm] = useState<FederatedPlace | null>(null);
   const [busy, setBusy] = useState(false);

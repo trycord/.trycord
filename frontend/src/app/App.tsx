@@ -1,4 +1,4 @@
-import { FEDERATED_ROUTES } from '../platform/federatedPlaces';
+import { FEDERATED_ROUTES } from '../platform/federatedRoutes';
 import { SettingsSurface } from '../features/settings/SettingsSurface';
 // Exact child routes prevent unsupported addresses from falling through to a parent screen.
 

@@ -3,6 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../src/platform/api';
 import { ContinuumApi as Continuum, DeveloperApi as Dev } from '../../src/platform/developerApi';
+import { session } from '../../src/platform/session';
+import { federatedLocation } from '../../src/platform/federatedRoutes';
+import { usePathname } from '../../src/platform/router';
+import { FederatedWorkspace } from '../../src/screens/FederatedWorkspace';
 import { places } from '../../src/platform/places';
 import { DeveloperConsole } from '../../src/screens/DeveloperConsole';
 import { ContinuumDirectory } from '../../src/screens/ContinuumDirectory';
@@ -81,13 +85,26 @@ describe('Developer console', () => {
   });
 });
 
+function ContinuumReaderRoute() {
+  const match = federatedLocation(usePathname());
+  return match ? <FederatedWorkspace instance={match.instance || ''} community={match.community || ''} channel={match.channel} />
+    : <ContinuumDirectory />;
+}
+
 describe('Continuum reader', () => {
+  afterEach(() => {
+    cleanup();
+    session.set({ status: 'signed-out', user: null, error: null });
+    window.history.replaceState(null, '', '/');
+  });
   it('filters a local directory, requests joining after confirmation and reads server-gated relayed content', async () => {
     vi.spyOn(Continuum, 'communities').mockResolvedValueOnce([remote]).mockResolvedValue([{...remote, relationship: 'joined'}]);
     const membership = vi.spyOn(Continuum, 'membership').mockResolvedValue({});
     vi.spyOn(Continuum, 'outgoing').mockResolvedValue([]);
     const history = vi.spyOn(Continuum, 'messages').mockResolvedValue([{id: 'row', author_display_name: 'Member', origin_channel_id: 'general', content: 'Relayed text'}]);
-    render(<ContinuumDirectory />);
+    session.set({ status: 'signed-in', user: { id: 'reader', username: 'reader', displayName: 'Reader' }, error: null });
+    window.history.replaceState(null, '', '/federation');
+    render(<ContinuumReaderRoute />);
     expect(await screen.findByText('Remote Studio')).toBeTruthy();
     fireEvent.change(screen.getByRole('searchbox'), {target: {value: 'unmatched'}});
     expect(screen.queryByText('Remote Studio')).toBeNull();
@@ -96,7 +113,10 @@ describe('Continuum reader', () => {
     expect(membership).not.toHaveBeenCalled();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Join'}));
     expect(await screen.findByText('Relayed text')).toBeTruthy();
+    expect(window.location.pathname).toBe('/federation/community/peer/studio');
+    expect(screen.queryByRole('searchbox')).toBeNull();
     expect(membership).toHaveBeenCalledWith(remote, true);
     expect(history.mock.calls[0]?.[0]).toMatchObject({id: remote.id, relationship: 'joined'});
+    expect(history.mock.calls[0]?.[2]).toBe('general');
   });
 });

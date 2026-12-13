@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { FederatedConversation } from '../features/federation/FederatedConversation';
-import { federatedChannel, federatedRoute, refreshFederatedPlaces, sameFederatedPlace, useFederatedPlaces } from '../platform/federatedPlaces';
+import { refreshFederatedPlaces, useFederatedPlaces } from '../platform/federatedPlaces';
+import { federatedChannel, federatedRoute, sameFederatedPlace } from '../platform/federatedRoutes';
 import { LoadState, Page, PageLink } from './PageDirectory';
 
 export function FederatedWorkspace({ instance, community, channel }: { instance: string; community: string; channel?: string }) {
