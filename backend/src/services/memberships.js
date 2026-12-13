@@ -83,8 +83,9 @@ async function get(serverId, userId, conn = db) {
 // fetched separately and merged in rather than being subject to the page
 // window - otherwise an owner on a large community could scroll off their
 // own roster.
-async function list(serverId, { limit = null, offset = 0, search = '' } = {}) {
+async function list(serverId, { limit = null, offset = 0, search = '', userId = '' } = {}) {
   // Member rows and their roles are independent queries — run together.
+  const target = typeof userId === 'string' ? userId.trim() : '';
   const q = String(search || '').trim();
   const like = '%' + q + '%';
   const cap = limit === null || limit === undefined
@@ -95,8 +96,8 @@ async function list(serverId, { limit = null, offset = 0, search = '' } = {}) {
   // Without a cap this returned the entire roster for any member, and the
   // role query returned every role assignment in the community regardless of
   // which page was asked for. Both are unbounded on a large community.
-  const where = q ? 'AND (u.username LIKE ? OR u.display_name LIKE ? OR m.nickname LIKE ?)' : '';
-  const args = q ? [serverId, like, like, like] : [serverId];
+  const where = target ? 'AND m.user_id = ?' : q ? 'AND (u.username LIKE ? OR u.display_name LIKE ? OR m.nickname LIKE ?)' : '';
+  const args = target ? [serverId, target] : q ? [serverId, like, like, like] : [serverId];
 
   const [members, roleRows] = await Promise.all([
     cap === null
@@ -167,8 +168,8 @@ async function list(serverId, { limit = null, offset = 0, search = '' } = {}) {
   // a filtered roster reports the filtered total.
   const totalRow = await db.get(
     `SELECT COUNT(*) AS n FROM server_members m JOIN users u ON u.id = m.user_id
-     WHERE m.server_id = ? ${q ? 'AND (u.username LIKE ? OR u.display_name LIKE ? OR m.nickname LIKE ?)' : ''}`,
-    q ? [serverId, like, like, like] : [serverId]
+     WHERE m.server_id = ? ${where}`,
+    args
   );
   const total = totalRow ? parseInt(totalRow.n, 10) : members.length;
 

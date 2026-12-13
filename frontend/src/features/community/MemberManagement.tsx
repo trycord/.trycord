@@ -40,7 +40,9 @@ export function memberControls(info: CommunityDetails | null, roles: RoleRow[] |
   };
 }
 
-export function MemberManagement({ server, member, info, roles, myId, done, close }: {
+export function MemberManagement({ server, member, info, roles, myId, done, close, rolesOnly = false, onRoleChange }: {
+  rolesOnly?: boolean;
+  onRoleChange?: (role: RoleRow, enabled: boolean) => void;
   server: string; member: ServerMember; info: CommunityDetails; roles: RoleRow[] | null; myId?: string;
   done: () => void; close: () => void;
 }) {
@@ -81,6 +83,26 @@ export function MemberManagement({ server, member, info, roles, myId, done, clos
       userId: member.id, reason: reason.trim(), ...(minutes !== undefined ? { minutes } : {}),
     }), 'Moderation action saved.', action === 'ban' || action === 'kick');
   }
+  if (rolesOnly) return <Dialog open title={'Roles for ' + memberLabel(member)} onClose={closeDialog}>
+    <div className="tp-stack">
+      <fieldset disabled={busy} className="tp-fieldset">
+        <legend>Community roles</legend>
+        {assignable.length ? assignable.map(role => {
+          const checked = assigned.has(role.id);
+          return <label key={role.id} className="tb-inline-field">
+            <input type="checkbox" checked={checked} onChange={(event) => {
+              const enabled = event.currentTarget.checked;
+              void run(async () => {
+                await CommunityAdminApi.assignRole(server, role.id, member.id, enabled);
+                onRoleChange?.(role, enabled);
+              }, enabled ? 'Role assigned.' : 'Role removed.');
+            }} /> {role.name}
+          </label>;
+        }) : <p>No roles below yours can be managed.</p>}
+      </fieldset>
+      {feedback ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
+    </div>
+  </Dialog>;
   return <Dialog open wide title={'Manage ' + memberLabel(member)} onClose={closeDialog}>
     <div className="tp-stack">
       {member.timeout_expires_at && clearable ? <Notice>Timed out until <DateLabel value={member.timeout_expires_at} />.</Notice> : null}

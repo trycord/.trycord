@@ -195,6 +195,19 @@ test('a community and the things in it', async (t) => {
     assert.ok(items.every((m) => /memb/i.test(m.username)));
   });
 
+  await t.test('a context menu can resolve exactly one community member by ID', async () => {
+    const path = '/api/servers/' + communityId + '/members?userId=';
+    const result = await owner.get(path + encodeURIComponent(member.user.id) + '&q=not-their-name');
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.data.items.map(row => row.id), [member.user.id]);
+    assert.equal(result.data.total, 1);
+    assert.equal(result.data.hasMore, false);
+    const missing = await owner.get(path + encodeURIComponent(stranger.user.id));
+    assert.deepEqual(missing.data.items, []);
+    assert.equal(missing.data.total, 0);
+    assert.equal((await stranger.get(path + encodeURIComponent(member.user.id))).status, 403);
+  });
+
   await t.test('a role is created and given to a member', async () => {
     const role = await owner.post('/api/servers/' + communityId + '/roles', {
       name: 'Moderator',

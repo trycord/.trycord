@@ -32,3 +32,24 @@
 .tb-channel-occupant-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .tb-channel-occupant-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-channel-occupant [role="img"] { display: inline-flex; margin-inline-start: auto; }
+
+.tb-channel-occupant-actions {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  width: 100%;
+  min-width: 0;
+  min-height: inherit;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.tb-channel-occupant-actions:hover,
+.tb-channel-occupant-actions[aria-expanded="true"] { background: var(--surface); color: var(--text); }
+.tb-channel-occupant-actions:focus-visible { outline: 1px solid var(--brand); }
+@media (pointer: coarse) { .tb-channel-occupant-actions { min-height: 36px; } }

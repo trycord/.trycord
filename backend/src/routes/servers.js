@@ -314,11 +314,12 @@ router.get('/:id/members', resolveServer, requireMember, async (req, res, next) 
     // without downloading the whole roster to count it. The default page is
     // generous because the desktop client still derives some role membership
     // from what it holds, but it is a page, not the whole roster.
-    const hasPaging = req.query.limit !== undefined || req.query.offset !== undefined || req.query.q !== undefined;
+    const hasPaging = req.query.limit !== undefined || req.query.offset !== undefined || req.query.q !== undefined || req.query.userId !== undefined;
     res.json(await memberships.list(req.server.id, {
       limit: hasPaging ? (req.query.limit === undefined ? 50 : req.query.limit) : 200,
       offset: req.query.offset,
       search: req.query.q,
+      userId: req.query.userId,
     }));
   } catch (e) { next(e); }
 });

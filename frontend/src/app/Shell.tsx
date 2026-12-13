@@ -366,6 +366,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
   const [muteBusy, setMuteBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const state = useStore(places);
+  const viewerId = useStore(session).user?.id;
   const server = state.servers.find((entry) => String(entry.id) === String(serverId))
     || (serverInfo?.address === serverId ? serverInfo.details : undefined);
   const communityPath = '/server/' + encodeURIComponent(serverId);
@@ -490,7 +491,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
         }}>
         <Icon name="more" size={15} />
       </button>
-      <ChannelOccupants channel={channel} />
+      <ChannelOccupants channel={channel} actions={{ serverId, viewerId, owner: server?.is_owner, permissions: server?.permissions }} />
     </div>
   );
 

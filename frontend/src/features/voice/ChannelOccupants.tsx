@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ApiError, type ChannelRow, type ChannelTree, type ChannelVoiceOccupant } from '../../platform/api';
 import { loadChannels } from '../../platform/channels';
 import { mediaUrl, voiceSession } from '../../platform/legacy';
 import { Icon } from '../../ui/Icon';
+import { Menu } from '../../ui/overlays';
+import { keyboardContext, useContextHold, type ContextAnchor } from '../../ui/contextTrigger';
+import { navigate } from '../../platform/router';
+import type { MemberActionMode } from '../members/ContextMemberManagement';
+
+const MemberContextDialog = lazy(() => import('../members/ContextMemberManagement')
+  .then(m => ({ default: m.ContextMemberManagement })));
+type MemberActions = { serverId: string; viewerId?: string; owner?: boolean; permissions?: string[] };
 import './channel-occupants.css';
 
 const REFRESH_MS = 10_000;
@@ -44,10 +52,14 @@ export function observeChannelOccupants(serverId: string, render: (tree: Channel
   };
 }
 
-function Occupant({ person }: { person: ChannelVoiceOccupant }) {
+function Occupant({ person, actions }: { person: ChannelVoiceOccupant; actions?: MemberActions }) {
   const name = person.displayName || person.username || 'Member';
   const [avatar, setAvatar] = useState<{ path: string; url: string } | null>(null);
+  const [menu, setMenu] = useState<ContextAnchor | null>(null);
+  const [manage, setManage] = useState<MemberActionMode | null>(null);
+  const hold = useContextHold(setMenu);
   const path = person.avatarUrl;
+  const grant = (permission: string) => !!(actions?.owner || actions?.permissions?.includes('*') || actions?.permissions?.includes(permission));
   useEffect(() => {
     if (!path) return;
     let active = true;
@@ -56,7 +68,7 @@ function Occupant({ person }: { person: ChannelVoiceOccupant }) {
     }).catch(() => {});
     return () => { active = false; };
   }, [path]);
-  return <li className="tb-channel-occupant">
+  const face = <>
     <span className="tb-channel-occupant-avatar" aria-hidden="true">
       {avatar && avatar.path === path
         ? <img src={avatar.url} alt="" width="20" height="20" loading="lazy" onError={() => setAvatar(null)} />
@@ -65,14 +77,40 @@ function Occupant({ person }: { person: ChannelVoiceOccupant }) {
     <span className="tb-channel-occupant-name" title={name}>{name}</span>
     {person.deafened ? <span role="img" aria-label="Deafened" title="Deafened"><Icon name="headphones-off" size={13} /></span>
       : person.muted ? <span role="img" aria-label="Muted" title="Muted"><Icon name="mic-off" size={13} /></span> : null}
+  </>;
+  return <li className="tb-channel-occupant">
+    {actions ? <button type="button" className="tb-channel-occupant-actions"
+      aria-label={'Actions for ' + name} aria-haspopup="menu" aria-expanded={!!menu} {...hold.handlers}
+      onKeyDown={event => keyboardContext(event, setMenu)}
+      onContextMenu={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!hold.triggered()) setMenu({ origin: event.currentTarget, x: event.clientX, y: event.clientY });
+      }}
+      onClick={event => {
+        if (hold.triggered() && event.detail !== 0) { hold.reset(); return; }
+        const rect = event.currentTarget.getBoundingClientRect();
+        setMenu({ origin: event.currentTarget, x: rect.left, y: rect.bottom });
+      }}>{face}</button> : face}
+    {menu && actions ? <Menu label={'Actions for ' + name} x={menu.x} y={menu.y} returnFocus={menu.origin}
+      onClose={() => setMenu(null)} items={[
+        { label: 'View profile', icon: <Icon name="user" />, onSelect: () => navigate('/users/' + encodeURIComponent(person.userId)) },
+        ...(grant('MANAGE_ROLES') ? [{ label: 'Roles…', icon: <Icon name="shield" />, onSelect: () => setManage('roles') }] : []),
+        ...(person.userId !== actions.viewerId && ['KICK_MEMBERS', 'BAN_MEMBERS', 'MANAGE_REPORTS', 'MANAGE_ROLES'].some(grant)
+          ? [{ label: 'Manage member…', icon: <Icon name="settings" />, onSelect: () => setManage('manage') }] : []),
+      ]} /> : null}
+    {manage && actions ? <Suspense fallback={<span className="tb-muted" role="status">Opening member actions…</span>}>
+      <MemberContextDialog serverId={actions.serverId} mode={manage} onClose={() => setManage(null)}
+        target={{ id: person.userId, username: person.username, label: name }} />
+    </Suspense> : null}
   </li>;
 }
 
-export function ChannelOccupants({ channel }: { channel: ChannelRow }) {
+export function ChannelOccupants({ channel, actions }: { channel: ChannelRow; actions?: MemberActions }) {
   if (channel.type !== 'voice' && channel.type !== 'stage') return null;
   const people = channel.participants;
   if (!Array.isArray(people) || !people.length) return null;
   return <ul className="tb-channel-occupants" role="list" aria-label={'People in ' + channel.name}>
-    {people.map(person => <Occupant key={person.userId} person={person} />)}
+    {people.map(person => <Occupant key={person.userId} person={person} actions={actions} />)}
   </ul>;
 }

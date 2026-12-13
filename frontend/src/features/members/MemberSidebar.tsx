@@ -5,7 +5,7 @@
 // in the browser. Presence is written as a dot AND a word in the title: a
 // colour is not a sentence for a reader who cannot see it.
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
 import { Api, type ChannelRow, type ServerMember, type ServerMemberPage } from '../../platform/api';
 import { mediaUrl, presenceEvent, realtime } from '../../platform/legacy';
@@ -21,6 +21,9 @@ import { keyboardContext, useContextHold } from '../../ui/contextTrigger';
 import { Dialog, Menu, type MenuItem } from '../../ui/overlays';
 import { Button, Notice } from '../../ui/primitives';
 import './member-roster.css';
+
+const MemberContextDialog = lazy(() => import('./ContextMemberManagement')
+  .then(m => ({ default: m.ContextMemberManagement })));
 
 const PRESENCE_WORD: Record<string, string> = {
   online: 'Online',
@@ -195,6 +198,7 @@ function CommunityRoster({ serverId, channelId }: { serverId: string; channelId:
   const viewer = useStore(session).user;
   const server = useStore(places).servers.find((entry) => entry.id === serverId);
   const [moderation, setModeration] = useState<{ member: ServerMember; action: ModerationAction } | null>(null);
+  const [roleTarget, setRoleTarget] = useState<ServerMember | null>(null);
   const [person, setPerson] = useState<{ member: ServerMember; edit?: boolean } | null>(null);
   const [report, setReport] = useState<ServerMember | null>(null);
   const [presenceResult, setPresence] = useState<{ page: ServerMemberPage; values: Record<string, string | null> } | null>(null);
@@ -278,6 +282,7 @@ function CommunityRoster({ serverId, channelId }: { serverId: string; channelId:
     const actions: ModerationAction[] = [];
     if (can('KICK_MEMBERS')) actions.push('kick');
     if (can('BAN_MEMBERS')) actions.push('timeout', 'ban');
+    if (can('MANAGE_ROLES')) common.push({ label: 'Roles…', icon: <Icon name="shield" />, onSelect: () => setRoleTarget(member) });
     return common.concat(actions.map((action) => ({
       label: ACTION_WORD[action], icon: <Icon name={action === 'ban' ? 'ban' : action === 'timeout' ? 'clock' : 'user-minus'} />, danger: true, onSelect: () => setModeration({ member, action }),
     })));
@@ -354,6 +359,10 @@ function CommunityRoster({ serverId, channelId }: { serverId: string; channelId:
         member={person.member} viewerId={viewer?.id} editingAtStart={person.edit}
         onClose={() => setPerson(null)} onSaved={() => setRefresh(value => value + 1)}
         onMessage={viewer && viewer.id !== person.member.id ? () => dm(person.member) : undefined} /> : null}
+      {roleTarget ? <Suspense fallback={<p role="status">Opening roles…</p>}>
+        <MemberContextDialog serverId={serverId} target={{ id: roleTarget.id, username: roleTarget.username, label: memberName(roleTarget) }}
+          mode="roles" onClose={() => setRoleTarget(null)} onChange={() => setRefresh(value => value + 1)} />
+      </Suspense> : null}
       {report ? <ReportDialog target={{ targetType: 'user', targetId: report.id }}
         title={'Report ' + memberName(report)} close={() => setReport(null)} /> : null}
       {moderation ? <ModerationDialog serverId={serverId} member={moderation.member} action={moderation.action}

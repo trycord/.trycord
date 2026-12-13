@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, within } from '@testing-library/react';
 
 const calls = vi.hoisted(() => ({ load: vi.fn(), subscribe: vi.fn(), current: vi.fn(), media: vi.fn() }));
 vi.mock('../../src/platform/channels', () => ({ loadChannels: calls.load }));
@@ -33,6 +33,19 @@ describe('voice channel occupants', () => {
     expect(view.queryByRole('list')).toBeNull();
     view.rerender(<ChannelOccupants channel={{ ...voice, type: 'text' }} />);
     expect(view.queryByRole('list')).toBeNull();
+  });
+
+  it('puts role and management actions in staff menus, not ordinary menus', () => {
+    const view = render(<ChannelOccupants channel={voice} actions={{ serverId: 's', viewerId: 'owner', owner: true }} />);
+    fireEvent.contextMenu(view.getByRole('button', { name: 'Actions for Ana' }));
+    expect(view.getByRole('menuitem', { name: 'Roles…' })).toBeTruthy();
+    expect(view.getByRole('menuitem', { name: 'Manage member…' })).toBeTruthy();
+    fireEvent.keyDown(view.getByRole('menuitem', { name: 'View profile' }), { key: 'Escape' });
+    view.rerender(<ChannelOccupants channel={voice} actions={{ serverId: 's', viewerId: 'regular' }} />);
+    fireEvent.click(view.getByRole('button', { name: 'Actions for Ana' }));
+    expect(view.getByRole('menuitem', { name: 'View profile' })).toBeTruthy();
+    expect(view.queryByRole('menuitem', { name: 'Roles…' })).toBeNull();
+    expect(view.queryByRole('menuitem', { name: 'Manage member…' })).toBeNull();
   });
 
   it('refreshes one community at a time, skips hidden documents, and reacts to a local join', async () => {

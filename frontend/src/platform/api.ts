@@ -482,14 +482,15 @@ export const Api = {
   moderateMember: (serverId: string, action: 'kick' | 'ban' | 'timeout', body: {
     userId: string; reason?: string; minutes?: number;
   }) => request<unknown>('POST', '/api/servers/' + encodeURIComponent(serverId) + '/' + action, { body }),
-  serverMembers: (id: string, options?: { limit?: number; offset?: number; q?: string }) => {
+  serverMembers: (id: string, options?: { limit?: number; offset?: number; q?: string; userId?: string; signal?: AbortSignal }) => {
     const params = new URLSearchParams();
     if (options?.limit !== undefined) params.set('limit', String(options.limit));
     if (options?.offset) params.set('offset', String(options.offset));
     if (options?.q) params.set('q', options.q);
+    if (options?.userId) params.set('userId', options.userId);
     const query = params.toString();
     return request<ServerMemberPage>('GET', '/api/servers/' + encodeURIComponent(id)
-      + '/members' + (query ? '?' + query : ''));
+      + '/members' + (query ? '?' + query : ''), { signal: options?.signal });
   },
 
   memberPresence: (ids: string[]) =>
