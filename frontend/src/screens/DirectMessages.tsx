@@ -1,11 +1,3 @@
-// Direct messages, rebuilt from zero on the real contracts.
-//
-// GET /api/dms is the conversation list and GET /api/dms/invites the group
-// invitations waiting for this account; accepting or declining answers the
-// invitation the server sent. A conversation row opens its address - the
-// conversation itself is the next screen to port, and until it is, the
-// address says so honestly.
-
 import { useEffect, useRef, useState } from 'react';
 
 import { conversationName } from '../features/dms/preview';

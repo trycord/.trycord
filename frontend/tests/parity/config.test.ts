@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DEFAULT_BACKEND_URL, loadStaticConfig, plausibleUrl, readStored,
+  backendUrl, chooseHealthyBackend, connectionEndpoints, DEFAULT_BACKEND_URL, loadStaticConfig, plausibleUrl, readStored,
   resetStaticConfigForTests, resolveBackend, setApiUrl,
 } from '../../src/platform/config';
 import type { KeyValueStorage } from '../../src/platform/storage';
@@ -64,5 +64,67 @@ describe('the backend address', () => {
     resetStaticConfigForTests();
     expect(await loadStaticConfig(async () => new Response('{}', { status: 500 }))).toBeNull();
     resetStaticConfigForTests();
+  });
+
+  it('probes opt-in endpoints in order without credentials and picks the healthy backup', async () => {
+    resetStaticConfigForTests();
+    try {
+      await loadStaticConfig(async () => Response.json({
+        backendUrl: 'https://primary.test', connectionSelector: true,
+        fallbackUrls: ['https://backup.test/', 'https://primary.test/', 'http://insecure.test',
+          'https://user:password@other.test', 'https://other.test/path'],
+      }));
+      expect(connectionEndpoints()).toEqual(['https://primary.test', 'https://backup.test']);
+      const visited: string[] = [];
+      await chooseHealthyBackend(async (request, init) => {
+        expect(init?.credentials).toBe('omit');
+        expect(init?.redirect).toBe('error');
+        visited.push(String(request));
+        return visited.length === 1 ? new Response(null, { status: 503 }) : Response.json({ ok: true, db: 'ok' });
+      });
+      expect(visited).toEqual(['https://primary.test/api/health', 'https://backup.test/api/health']);
+      expect(backendUrl()).toBe('https://backup.test');
+      expect(readStored()).toBeNull();
+    } finally { resetStaticConfigForTests(); }
+  });
+
+  it('takes the primary when healthy and respects explicit pins without probing', async () => {
+    resetStaticConfigForTests();
+    try {
+      await loadStaticConfig(async () => Response.json({
+        backendUrl: 'https://primary.test', connectionSelector: true,
+        fallbackUrls: ['https://backup.test'],
+      }));
+      const visited: string[] = [];
+      await chooseHealthyBackend(async (request) => {
+        visited.push(String(request));
+        return Response.json({ ok: true, db: 'ok' });
+      });
+      expect(visited).toEqual(['https://primary.test/api/health']);
+      setApiUrl('https://backup.test');
+      await chooseHealthyBackend(async (request) => {
+        visited.push(String(request));
+        return Response.json({ ok: true, db: 'ok' });
+      });
+      expect(visited).toHaveLength(1);
+      expect(backendUrl()).toBe('https://backup.test');
+    } finally { setApiUrl(null); resetStaticConfigForTests(); }
+  });
+
+  it('keeps existing self-hosted and packaged defaults without the opt-in flag', async () => {
+    resetStaticConfigForTests();
+    try {
+      await loadStaticConfig(async () => Response.json({
+        backendUrl: 'https://operator.test', fallbackUrls: ['https://backup.test'],
+      }));
+      const visited: string[] = [];
+      await chooseHealthyBackend(async (request) => {
+        visited.push(String(request));
+        return Response.json({ ok: true, db: 'ok' });
+      });
+      expect(connectionEndpoints()).toEqual([]);
+      expect(visited).toEqual([]);
+      expect(backendUrl()).toBe('https://operator.test');
+    } finally { resetStaticConfigForTests(); }
   });
 });

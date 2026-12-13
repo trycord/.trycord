@@ -1,9 +1,3 @@
-// The rebuild's state primitive.
-//
-// Deliberately small: a value, a set of listeners and a way to change it.
-// React reads it through useStore (useSyncExternalStore), so the store is not
-// tied to React and can be tested on its own.
-
 export interface Store<T> {
   get(): T;
   set(next: T): void;

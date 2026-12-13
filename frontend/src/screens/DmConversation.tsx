@@ -1,11 +1,4 @@
-// One direct conversation, rebuilt from zero.
-//
-// History, the composer and the pins are the real routes; the E2EE surface is
-// the established client's unchanged adapter (platform/legacy), so an
-// encrypted row is opened on this device and a message is sent as the envelope
-// the protocol makes - the rebuild never puts plaintext into an encrypted
-// conversation. Realtime, editing and threads are the next stages and are not
-// claimed here.
+// Encrypted messages are opened on-device and sent using the shared E2EE adapter.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 

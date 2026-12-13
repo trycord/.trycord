@@ -1,9 +1,3 @@
-// Settings, as an index of what the rebuild answers and what it does not.
-//
-// A section is listed as a link only when its screen is ported. The rest are
-// named so a reader knows where they still are (the current client) instead
-// of meeting a dead entry.
-
 import { Icon } from '../ui/Icon';
 import { Link } from '../ui/Link';
 import { Card } from '../ui/primitives';

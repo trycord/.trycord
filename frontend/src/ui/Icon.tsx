@@ -1,9 +1,4 @@
-// The established icon set, mounted into React.
-//
-// The old catalogue draws its SVG with DOM calls. This wrapper gives it a
-// host element and lets it draw, so there is exactly one icon set in the
-// product and the rebuild cannot drift from it. An unknown name falls back
-// the same way it always has.
+// Render the shared SVG catalogue through a React ref.
 
 import { useEffect, useRef } from 'react';
 

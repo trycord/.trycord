@@ -1,9 +1,4 @@
-// Which backend the rebuild talks to, and how that answer is reached.
-//
-// The order is the product's, not this file's invention: the address the
-// reader chose in this browser, then the build's own backend.json, then the
-// origin that served the page, then the hosted default. An operator's pin
-// must never be silently overridden by a hardcoded origin.
+// Browser choices take precedence over deployment and same-origin defaults.
 
 import { browserStorage, type KeyValueStorage } from './storage';
 
@@ -13,6 +8,17 @@ const STORAGE_KEY = 'trycord.backendUrl';
 
 let staticBackend: string | null = null;
 let staticLoaded = false;
+let configuredEndpoints: string[] = [];
+let automaticBackend: string | null = null;
+
+function httpsOrigin(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' && !url.username && !url.password &&
+      url.pathname === '/' && !url.search && !url.hash ? url.origin : null;
+  } catch { return null; }
+}
 
 export function plausibleUrl(value: unknown): string | null {
   if (!value) return null;
@@ -46,11 +52,40 @@ export async function loadStaticConfig(fetchImpl: typeof fetch | null = typeof f
   try {
     const res = await fetchImpl('./backend.json', { cache: 'no-store' });
     if (!res.ok) return null;
-    const json = (await res.json()) as { backendUrl?: unknown } | null;
+    const json = (await res.json()) as { backendUrl?: unknown; connectionSelector?: unknown; fallbackUrls?: unknown } | null;
     staticBackend = plausibleUrl(json?.backendUrl);
+    const primary = httpsOrigin(json?.backendUrl);
+    if (json?.connectionSelector === true && primary && Array.isArray(json.fallbackUrls)) {
+      const backups = [...new Set(json.fallbackUrls.map(httpsOrigin).filter(
+        (url): url is string => url !== null && url !== primary,
+      ))];
+      if (backups.length) configuredEndpoints = [primary, ...backups];
+    }
     return staticBackend;
   } catch {
     return null;
+  }
+}
+
+export function connectionEndpoints(): readonly string[] {
+  return configuredEndpoints.slice();
+}
+
+export async function chooseHealthyBackend(fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (readStored() || !configuredEndpoints.length) return;
+  for (const origin of configuredEndpoints) {
+    try {
+      const answer = await fetchImpl(origin + '/api/health', {
+        cache: 'no-store', credentials: 'omit', redirect: 'error',
+        signal: AbortSignal.timeout(2500),
+      });
+      if (!answer.ok) continue;
+      const status = (await answer.json()) as { ok?: unknown; db?: unknown } | null;
+      if (status?.ok === true && status.db === 'ok') {
+        automaticBackend = origin;
+        return;
+      }
+    } catch { /* An unreachable endpoint is not a reason to block sign-in. */ }
   }
 }
 
@@ -71,7 +106,7 @@ export interface BackendResolution {
 export function resolveBackend(answers: BackendAnswers = {}): BackendResolution {
   const stored = answers.stored !== undefined ? answers.stored : readStored();
   if (stored) return { url: stored, source: 'stored' };
-  const fromStatic = answers.staticBackend !== undefined ? answers.staticBackend : staticBackend;
+  const fromStatic = answers.staticBackend !== undefined ? answers.staticBackend : automaticBackend || staticBackend;
   if (fromStatic) return { url: fromStatic, source: 'static' };
   const origin = answers.servingOrigin !== undefined ? answers.servingOrigin : servingOrigin();
   if (origin) return { url: origin, source: 'origin' };
@@ -100,4 +135,6 @@ export function backendSource(): BackendSource {
 export function resetStaticConfigForTests(): void {
   staticBackend = null;
   staticLoaded = false;
+  configuredEndpoints = [];
+  automaticBackend = null;
 }

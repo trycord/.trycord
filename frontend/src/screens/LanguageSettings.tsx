@@ -1,9 +1,3 @@
-// Language, rebuilt from zero on the real localisation routes.
-//
-// The instance answers which locales it serves and which one this account
-// chose; choosing writes the preference. A locale the server does not list is
-// never offered, and the current one is marked rather than guessed.
-
 import { useEffect, useState } from 'react';
 
 import { Api, type LocalisationLocale } from '../platform/api';

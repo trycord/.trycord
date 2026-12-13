@@ -1,11 +1,4 @@
-// One community text channel, rebuilt from zero.
-//
-// The same engine as the direct conversation - history, the E2EE adapter, the
-// shared timeline, the composer - over the channel routes, plus the community
-// facts a channel needs: its name and topic from the shared channel tree, and
-// the server-computed permissions that decide whether a pin control is
-// offered. The server still decides; the client only stops drawing a control
-// it knows will be refused.
+// The server enforces channel permissions; the UI uses them to show available actions.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 

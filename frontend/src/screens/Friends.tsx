@@ -1,10 +1,3 @@
-// Friends, rebuilt from zero on the real contracts.
-//
-// The list and the requests are two reads; every action is the route that
-// changes them and then a fresh read. Starting a conversation is the real
-// DM route, and the conversation screen is ported, so the row leads somewhere
-// that works.
-
 import { useEffect, useState, type FormEvent } from 'react';
 
 import {

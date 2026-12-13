@@ -37,7 +37,7 @@ The current design system follows intentional principles:
 - [x] Glass kept for floating UI elements only
 - [x] Card hover effects disabled (content, not controls)
 - [x] Consistent spacing using design tokens
-- [x] No generic AI-style decorative elements
+- [x] Decoration follows the shared design tokens
 - [x] Intentional visual hierarchy
 - [x] Responsive layouts
 - [x] Accessible focus states

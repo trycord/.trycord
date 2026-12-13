@@ -1,9 +1,4 @@
-// The HTTP surface of the rebuild.
-//
-// One request() and everything goes through it, so authorization, the error
-// shape, timeouts and the base address are decided in one place. Failures
-// arrive as an ApiError carrying { code, message, status, retryAfter, details }
-// - what screens switch on instead of parsing message strings.
+// Normalize HTTP failures into ApiError so screens can use error codes.
 
 import { runningInNativeShell } from '../features/native/instanceBridge';
 import { backendUrl } from './config';

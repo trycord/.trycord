@@ -24,8 +24,6 @@ import { StageToolbarTarget } from './StageToolbar';
 import './server-header.css';
 import mark from '../../assets/trycord-assets/app/favicon.svg';
 
-// The product's settings hierarchy, with only the sections whose screens
-// exist in the rebuild. A section appears when its page does.
 const SETTINGS_GROUPS: ReadonlyArray<{
   label: string;
   sections: ReadonlyArray<{ to: string; title: string; icon: string }>;

@@ -1,8 +1,3 @@
-// The rebuild's first design-system layer: the pieces every ported screen
-// shares. Small on purpose - each one is the accessible element it looks
-// like, with the states (disabled, invalid, busy) built in rather than
-// re-decided per screen.
-
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
 
 import { Icon } from './Icon';

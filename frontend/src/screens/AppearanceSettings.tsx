@@ -1,9 +1,3 @@
-// Appearance, rebuilt from zero on the real preference engines.
-//
-// Theme and density are not labels that change themselves: each choice is
-// applied to the root element and remembered, and the stylesheet answers the
-// root attribute. A preference whose engine does not exist is not offered.
-
 import { useState } from 'react';
 
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';

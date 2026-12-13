@@ -1,10 +1,4 @@
-// Security, rebuilt from zero on the real session routes.
-//
-// The sessions are the server's list, and every button is the route that
-// changes it: end one, end the others, end them all. Signing out everywhere
-// means the local session ends too, so it leaves for the sign-in screen.
-// The password is changed through the route that also ends the other
-// sessions - that is the server's contract, not this screen's choice.
+// Password changes revoke other sessions through the server.
 
 import { useEffect, useState } from 'react';
 

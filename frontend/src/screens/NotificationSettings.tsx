@@ -1,9 +1,4 @@
-// Notifications, rebuilt from zero on the real contracts.
-//
-// Peace (do not disturb + quiet hours), the per-community overrides, and the
-// channels the reader muted. Each card owns its read and its failure. A mute
-// is stored as a channel id, so its name is resolved from the channel trees
-// the server already serves - never invented.
+// Muted channels are stored by ID; display names come from channel-tree data.
 
 import { useEffect, useRef, useState } from 'react';
 

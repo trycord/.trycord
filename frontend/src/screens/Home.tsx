@@ -1,10 +1,3 @@
-// Home, rebuilt from zero: the communities this account is a member of.
-//
-// GET /api/servers is the same authoritative list the current client reads.
-// Nothing here is invented - a field the rebuild has not verified is not
-// shown, and a screen it has not ported yet is said so rather than linked to
-// as a dead end.
-
 import { useEffect, useState } from 'react';
 
 import { Api, type ServerSummary, type SessionUser } from '../platform/api';

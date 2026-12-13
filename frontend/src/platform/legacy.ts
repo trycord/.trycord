@@ -1,17 +1,4 @@
-// The migration bridge to the established platform modules.
-//
-// The rebuild replaces the interface, not the protocols. E2EE, and the store
-// the E2EE surface reads its account from, are the existing client's modules,
-// imported unchanged: reimplementing the encryption glue in a rebuild would
-// be exactly the kind of E2EE change the project forbids, and a subtle mistake
-// there is the worst bug this product could ship.
-//
-// Both clients keep the same browser state under the same keys
-// (`trycord.token.<origin>`, `trycord.backendUrl`), so the bridged modules
-// read the session the rebuild signed in. The bridge is removed when the
-// interface no longer needs the old store - not before.
-//
-// This module is intentionally the only place that reaches into the old tree.
+// Bridge the shared realtime, media, and encryption modules without changing their protocols.
 
 // @ts-ignore -- the established modules are plain JavaScript without declarations.
 import { State as legacyState } from '../../packages/store.js';
@@ -30,6 +17,8 @@ export const validateClassicTheme = validateThemePackage as (raw: unknown) => {
 
 // @ts-ignore -- the legacy nav helper is a JavaScript module.
 import { setBase as legacySetBase } from '../../packages/nav.js';
+// @ts-ignore -- shared JavaScript module.
+export { setSessionBackend as setSharedBackend } from '../../packages/config.js';
 import { clientMount } from './router';
 
 legacySetBase(clientMount());

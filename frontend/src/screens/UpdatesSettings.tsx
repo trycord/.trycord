@@ -1,6 +1,4 @@
-// This build, rebuilt from zero. It says what is running and where updates
-// come from; it offers no update button, because a self-hosted instance is
-// updated by whoever runs it.
+// Self-hosted updates are installed by the instance operator.
 
 import { useEffect, useState } from 'react';
 

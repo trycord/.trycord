@@ -1,10 +1,4 @@
-// A voice channel, rebuilt from zero on the established voice session.
-//
-// The roster is the server's (GET /api/voice/channels/:id/participants); the
-// seat is the product's own mesh session, bridged unchanged. Join, mute,
-// deafen and leave are the real calls - if the instance cannot reach its
-// relay, the session's own note says so rather than this screen pretending a
-// call is live.
+// The shared voice session reports the actual relay and call state.
 
 import { useEffect, useReducer, useState } from 'react';
 

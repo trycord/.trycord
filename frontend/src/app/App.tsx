@@ -1,12 +1,9 @@
-// The rebuild's root: boot once, then the gate and the route table.
-//
-// Keep the existing addresses for native screens. A partial route match is
-// not enough to render a page: an unsupported child must not fall through
-// to the corresponding chat, community, or settings index.
+// Exact child routes prevent unsupported addresses from falling through to a parent screen.
 
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 
-import { loadStaticConfig } from '../platform/config';
+import { backendUrl, chooseHealthyBackend, loadStaticConfig } from '../platform/config';
+import { setSharedBackend } from '../platform/legacy';
 import { matchRoute, usePathname } from '../platform/router';
 import { bootSession, session } from '../platform/session';
 import { useStore } from '../platform/useStore';
@@ -65,6 +62,8 @@ function boot(): Promise<void> {
   if (!bootPromise) {
     bootPromise = (async () => {
       await loadStaticConfig();
+      await chooseHealthyBackend();
+      setSharedBackend(backendUrl());
       await bootSession();
     })();
   }

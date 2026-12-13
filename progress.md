@@ -1,7 +1,7 @@
 # Trycord progress
 
 **Last updated:** 2026-11-09
-**Status:** §3.7 admin community enforcement implemented and verified (P0 closed). §3.8 complete and verified (console refreshment, real demo instance, homepage de-AI). §3.9 community overhaul slice 1 done and verified: report function in the context menus (message, user, community) plus the humanized copy and button diet the operator asked for. This file is the continuation record.
+**Status:** §3.7 admin community enforcement implemented and verified (P0 closed). §3.8 complete and verified (console refreshment, real demo instance, homepage cleanup). §3.9 community overhaul slice 1 done and verified: report function in the context menus (message, user, community) plus the humanized copy and button diet the operator asked for. This file is the continuation record.
 
 ---
 
@@ -302,18 +302,18 @@ findings invented in advance.
 - Existing architecture, API and self-hosting docs remain authoritative for their
   subjects and should be updated only when the implementation changes.
 
-### 3.5 Public site visual de-AI pass (homepage hero, buttons, masthead)
+### 3.5 Public site visual cleanup (homepage hero, buttons, masthead)
 
 **Status:** Implemented — partially verified
 
-**Objective:** Remove AI-generated design patterns and redundant effects from the
+**Objective:** Simplify the interaction design and reduce redundant effects from the
 public static pages, using targeted improvements rather than a redesign, while
 keeping the product's own brand identity (ember `#FF4D24`, charcoal, Manrope, light
 and dark).
 
 **What changed**
 
-- `public/home.html` — the hero's AI demo presentation was removed and replaced
+- `public/home.html` — the hero presentation was simplified and replaced
   with a clean product preview:
   - Removed the `.marks` dots carousel and the `.stack` / `.stack__frame` glass
     mount and the overlapping `.stack__card--back` / `--front` tilt.
@@ -455,7 +455,7 @@ rebuilt on the people page's established patterns:
 - The wider product audit (section 3.3) is untouched by this workstream and remains
   the next body of work.
 
-### 3.8 Console refreshment, demo instance, homepage de-AI
+### 3.8 Console refreshment, demo instance, homepage cleanup
 
 **Status:** Implemented — Verified (all three workstreams; see each for scope)
 
@@ -518,7 +518,7 @@ The demo is the real thing end to end:
   page, with honest copy — and the comment says it is a picture of the product,
   not a claim to be running it. `sample-data.js`/`demo.js` no longer load on the
   homepage.
-- **De-AI pass on the homepage and site CSS**: the "cinematic band" was flattened
+- **Homepage and site CSS cleanup**: the "cinematic band" was flattened
   (the horizon background picture, its gradient scrim, the light-theme override
   and the staggered "floating" card margins are gone — one flat row of cards on
   the sunken surface); the closing statement's two blurred `.streak` glow blobs
@@ -1851,7 +1851,7 @@ unverified items unchanged.
 (cross-instance flaky standalone-green); `community-private-reason` new;
 `moderation-flow` re-run; `check-names`; `check-contract`.
 
-### 3.25 BIG slices checkpoint - DM invitations + pinning; compaction safety
+### 3.25 DM invitation and pinning checkpoint
 
 **Objective:** Finish previously verified implementable work before any Part 2
 frontend remake; make real verified slices; preserve all API/data/E2EE/Continuum/
@@ -1971,12 +1971,6 @@ requires separate `backwards-compatibility` + `configuration-ownership` checks.
 No concrete blocker/full parity/migration/rollback/approval currently supplied.
 **`make BIG slices` alone does not authorize unconditional rebuild.**
 
-**Compaction resume:** read `AGENTS.md`, `progress.md`, `docs/architecture.md`,
-`docs/audit/RECONSTRUCTION_RECOMMENDATION.md`, `docs/audit/FEATURE_INVENTORY.md`,
-`docs/audit/API_ROUTE_CATALOGUE.md`, `docs/verification-matrix.md`, `git status`,
-`git diff`, last progress records; inspect actual implementation + tests; recover
-repo state not conversation. Current files listed above. Current request =
-finish verified previous work + BIG slices + compaction safety; Part 2 conditional.
 Checkpoint commit `ae0865a42c1b1e255f9d6135428a2122ab9519fe` pushed to
 `origin/main`; **remote `origin/main` verified at `ae0865a`, not local `HEAD`.**
 Checkpoint-formatting commit `200f2e0` + corrections are **committed locally,
@@ -2030,7 +2024,7 @@ a working product mid-rebuild.
 **Copy research applied ("research human speech"):** short sentences (~15 words),
 active voice, "you"/"we", specific labels, technical states in human words, calm
 in errors, one term per thing. Recorded in `frontend/rebuild/README.md` under
-`## Voice` so it survives compaction.
+`## Voice` for future reference.
 
 **Docker (kept running and updated for development, per direction):**
 - `.dockerignore`: excludes `frontend/rebuild/node_modules/` and
@@ -2504,3 +2498,15 @@ build; headless Chrome renders the app.
 - Restored contextual chat find and existing read-state behavior; forum topic views, channel/category/role and member administration; and permission-scoped platform operation screens. Added account authenticator setup, mandatory enrollment and recovery flows, privacy/account actions and local appearance preferences.
 - Wired developer and Continuum routes, browser voice device controls, role-scoped workspace spaces, revisions, and poll management. Integration is frontend-only. Preserve the existing backend and require route-level verification rather than counting a successful build as complete parity.
 - Open work includes encryption/device management, real outgoing screen/video and multi-party relay validation, remaining legacy admin/community/settings controls, complete federation publishing and work beyond responsive web. No live deployment was changed.
+
+### Hosted endpoint selection and source cleanup
+
+- Removed process notes from the React and public sources. Design and CSS reviews
+  remain in `docs/audit/` and no longer ship with the public site.
+- The web app exposes Automatic and manual endpoint selection only when the
+  deployment opts in. Automatic checks health before loading the session.
+  A choice applies to both the React client and its shared realtime modules.
+  Session tokens stay scoped to their issuing origin.
+- Verification: frontend build, 175 frontend tests, 14 route/auth tests, and a
+  local Chromium check with a simulated primary outage and manual pinning.
+  Live API health and Cloudflare rollout were not verified.

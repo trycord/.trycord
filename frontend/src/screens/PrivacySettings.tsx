@@ -1,9 +1,4 @@
-// Privacy, rebuilt from zero on the real contracts.
-//
-// Five independent cards: reach, blocked people, the reports you filed, the
-// appeals you can send, and a copy of your data. Each one owns its own read,
-// its own failure and its own reload - one card failing never blanks another.
-// The server is the authority; the buttons only call it.
+// Cards load independently so an error in one section does not hide the rest.
 
 import { useEffect, useState } from 'react';
 

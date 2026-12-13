@@ -1,10 +1,4 @@
-// The rebuild's router.
-//
-// The matching rules are the product's established ones, so a rebuild of a
-// page answers the same addresses the current client does: history URLs (no
-// hash), the longest matching prefix, and matches only on segment boundaries -
-// /dms must never answer /dmsx. The matcher is pure and tested; the hook is
-// the small part that reads the address bar.
+// Match history routes by longest prefix on a path segment boundary.
 
 import { useEffect, useState } from 'react';
 

@@ -1,10 +1,4 @@
 import { Link } from '../ui/Link';
-// The sign-in screen, rebuilt from zero on the real contract.
-//
-// POST /api/auth/login answers either a session ({ token, user }) or a second
-// factor challenge ({ mfaRequired, challengeToken, expiresInSeconds });
-// POST /api/auth/2fa/verify turns the challenge plus a code into the session.
-// The rebuild never mints a session itself - it stores what the server issued.
 
 import { useState, type FormEvent } from 'react';
 
@@ -14,6 +8,7 @@ import { currentPath, loginReturnPath, navigate } from '../platform/router';
 import { signIn } from '../platform/session';
 import { Button, Notice, TextField } from '../ui/primitives';
 import { requestNativeInstancePicker, runningInNativeShell } from '../features/native/instanceBridge';
+import { ConnectionSelector } from '../features/connection/ConnectionSelector';
 import { AuthFrame } from './AuthFrame';
 import { AuthChallenge } from './AuthChallenge';
 
@@ -81,6 +76,7 @@ export function SignIn() {
     foot={<><p>New to this instance?</p><Link to="/register">Create account</Link></>}>
     <form className="tc-auth-form" onSubmit={(event) => void submit(event)} aria-busy={busy}>
       {runningInNativeShell() ? <p className="tb-muted">Signing in to {backendUrl()}</p> : null}
+      <ConnectionSelector disabled={busy} />
       {error ? <Notice tone="bad">{error}</Notice> : null}
       <TextField label="Username or email" value={username}
         onChange={(event) => setUsername(event.target.value)} autoComplete="username"

@@ -20,8 +20,7 @@ const papers: Record<string, { label: string; path: string }> = {
 };
 
 export function publicDocument(path: string) {
-  // Same public document routes as the existing client. The public site can
-  // be configured separately from this rebuild, without transferring auth.
+  // The separately configured public site receives no auth state.
   const source = import.meta.env.VITE_TRYCORD_PUBLIC_SITE || backendUrl();
   try {
     const url = new URL(source);
