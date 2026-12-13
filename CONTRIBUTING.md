@@ -182,7 +182,7 @@ matter most, and what each is for:
 | `docs/extensions.md` | The extension model, the capability grants, and what the sandbox does and does not do |
 | `docs/api/` | The developer platform: the versioned surface, the scopes, the events |
 | `docs/audit/` | The security, licensing and performance reviews, each finding marked verified or read |
-| `progress.md` | The current operational record: what is done, what is verified, what is outstanding |
+| `docs/verification-matrix.md` | Test coverage, verified workflows, and remaining gaps |
 
 ## Deployment
 

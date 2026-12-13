@@ -33,7 +33,7 @@ No `native/package.json` in Phase 0 scan; native app under `native/app`;
 licence references `SEE LICENSE IN ../../LICENSE`. Static check ok. 
 
 ### Root
-`kilo.jsonc`, `ecosystem.config.js`, `Dockerfile`, `docker-compose*`. No
+`ecosystem.config.js`, `Dockerfile`, `docker-compose*`. No
 mandatory hosted services. `docs` no deps. 
 
 ## Vulnerabilities (`npm audit`, executed; read-only `fix --dry-run` tested)

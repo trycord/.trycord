@@ -27,12 +27,7 @@ trycord-desktop/ Electron wrapper (+electron-updater); check-desktop ok; not pac
 sdk/trycord-botjs/  TypeScript SDK `@trycord` botjs? name trycord-botjs 0.2.0; build+24 tests;
                     emits ESM+CJS; types; contract-checked against server routes
 docs/             architecture/ selfhosting/ verification-matrix/ voice/ continuum/ api/ audit/
-                  production-readiness.md; screenshots/; decisions may live in progress.md
-GITIGNORETHIS-REQUIREMENTS.md  tracked extra directive (duplicates AGENTS.md)  [flagged]
-AGENTS.md         project engineering constitution
-INSTRUCTIONS.MD   local session instructions (gitignored per file header; present on disk)
-progress.md       operational progress record (required by AGENTS.md; append-only history)
-kilo.jsonc        Kilo agent config (duplicate keys removed)
+                  production-readiness.md; screenshots/
 ecosystem.config.js  PM2 process definitions
 Dockerfile / docker-compose.yml / .env.docker.example / .dockerignore   container
 Dockerfile.monitor? no; docker-compose.monitor.yml   monitoring compose
@@ -88,7 +83,7 @@ identity; backup/restore; retention; `docs/migrations`. `db:import`;
 
 ## Configuration
 
-`.env.example` (backend), `.env.docker.example`, `kilo.jsonc`, `backend.json`
+`.env.example` (backend), `.env.docker.example`, `backend.json`
 (served), `ecosystem.config.js`, `Dockerfile`, `docker-compose*.yml`.
 Environment-variable scan vs docs exists in testing (`environment-template`
 test). Secrets required `JWT_SECRET`, `SERVER_HOST_TYPE`, DB profile; never

@@ -92,6 +92,5 @@ generate command; no Kubernetes; SQLite default; `docker compose up -d`;
 3. **SMTP** + object storage verify. 
 4. **Backups** verify uploads + DB + `.env` + secrets + retention. 
 5. **Docker secrets** must come from `.env`/deployment, not committed. 
-6. `GITIGNORETHIS-REQUIREMENTS.md` tracked duplicate flagged. 
 7. `docs` references to removed historical changelogs cleaned; verify
    `build-site` + links. 

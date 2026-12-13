@@ -87,20 +87,5 @@ candidates)*
   nothing noisy). 
 
 **D — Housekeeping**
-- Remove `GITIGNORETHIS-REQUIREMENTS.md` duplicate if unneeded. 
-- Clean `progress.md` old append-only version noise only if you want to break
-  append-only convention. 
-- Keep `docs/`, `SECURITY`, `CONTRIBUTING`, Docker accurate; restore any
-  removed changelog items only if wanted. 
-
-## Phase 1 asks
-
-1. **Confirm replacement strategy** for my replaced remote `main`** vs.
-   restore `backup-remote-main` / merge.** 
-2. Confirm reconstruction scope = A/B/C/D tracks vs. anything truly requiring
-   full rewrite. 
-3. Confirm hard requirements beyond repo (deployment scale, DB, offline,
-   mobile packaging, voice, E2EE, federation, compliance, licensing, visual
-   brand). 
-
-**Stop. Await explicit approval.**
+- Keep architecture, security, and deployment documentation aligned with the product.
+- Preserve established routes, feature coverage, and a rollback path before a migration.

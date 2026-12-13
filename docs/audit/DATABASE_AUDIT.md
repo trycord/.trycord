@@ -95,7 +95,6 @@ removed). **~130 tables.**
   transaction. 
 - Append-only audit chain `audit_logs` + `audit.verify`; case events; event
   sourcing in `continuum`. 
-- Stale comments in `progress.md` (historical version numbers) flagged.
 - `reports.md`/`CHANGES`/`docs/release` historical changelogs removed per
   instruction. 
 - DB rows themselves not inspected in this sandbox; no production data read.

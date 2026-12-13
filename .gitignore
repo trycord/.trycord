@@ -118,3 +118,21 @@ backend/shots/
 # belong in a public repository, so they stay out of every commit.
 /INSTRUCTIONS.MD
 /instructions.md
+
+
+# Local coding-tool settings and instruction files.
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+kilo.jsonc
+opencode.json*
+.cursor
+.cursorrules
+.claude
+.codex
+.agents
+.kilo
+.kilocode
+.windsurf
+.windsurfrules
+.github/copilot-instructions.md

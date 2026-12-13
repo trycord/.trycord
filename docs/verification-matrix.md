@@ -141,3 +141,13 @@ recorded. These are verified by their own suites.
   cross-origin defects in the public site were found by reading the code and
   are fixed with tests; the deployed behaviour after the fix was verified over
   HTTP, not by loading the page.
+
+## December 2026 web release checks
+
+The updated web client was tested at its canonical `/app/` mount, including
+direct sign-in and deep-link reloads. The hosted wrapper’s endpoint picker
+passed a simulated primary outage and manual pinning in Chromium. The public
+site was checked on desktop and phone widths, including all three recordings.
+See `frontend/tests/parity/`, `backend/tests/integration/web-client-mount.test.js`,
+and `public/tests/` to repeat the checks. The production rollout and full
+native device coverage are still separate verification steps.

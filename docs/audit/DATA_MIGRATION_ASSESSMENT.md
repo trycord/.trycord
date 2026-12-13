@@ -72,7 +72,4 @@ migration.**
    `schema_fingerprint`; legacy status normalization (`INVESTIGATING`→
    `UNDER_REVIEW`); `community_memory_revisions` + other migration-added
    tables. 
-4. Removed repo changelogs don't affect app data; **append-only `progress.md`
-   history retained**. 
-5. User said remove historical changelogs + preserve data; these don't
-   conflict.
+4. Repository documentation edits do not affect runtime data or backups.

@@ -56,11 +56,6 @@ Read-only. Concrete findings reference actual files. Full per-route table:
 - **Data integrity risks (findings, not modifications):**
   - historical `removeMembership` + ban restore on unban; roles not restored
     automatically (documented);
-  - `progress.md` contains contradictory version numbers from append-only
-    history (7.2.0-rc1 vs 1.0.0-rc1); **doc slop**, append-only retained;
-  - `docs/verification-matrix` may retain references to removed items in
-    append-only sections; key stale refs corrected earlier;
-  - `GITIGNORETHIS-REQUIREMENTS.md` tracked duplicate; flagged.
   - **orphan/duplicate check** not exhaustive in Phase 0; earlier removals
     applied. 
 

@@ -14,9 +14,9 @@ beyond prior verified cleanups. Severity marked.
 - Removed orphan `conversation-browser` + rule. 
 - Public a11y + mobile + overflow + copy + stale `seed`/`demo` + version +
   headings + `sr-only`. 
-- Version sync `trycord-desktop`; SDK lock license; kilo.jsonc duplicates. 
+- Synchronized the desktop version and SDK license metadata.
 - **Removed historical changelogs** (`CHANGES`,`reports`,`docs/release`,
-  `V10-AUDIT-REPORT`); kept `progress.md`, public `/changelog`. 
+  `V10-AUDIT-REPORT`); kept the public changelog.
 - **Added** community moderation queue + community memory (desktop + mobile);
   mobile parity. 
 
@@ -25,8 +25,7 @@ beyond prior verified cleanups. Severity marked.
 ### High value / low risk
 1. **Backend dep `npm audit` fixes** (6 fixable; re-test). 
 2. **Sync `docs/` vs reality** spot-checks; `docs/verification-matrix` /
-   `docs/architecture` references; my Phase 0 found some stale; append-only
-   `progress.md` history retained. 
+   `docs/architecture` references may be stale.
 3. **Prune orphan CSS + `Api.*`** — accurate scan shows **70 unused `Api.*`
    wrappers**; verify which are truly backend-only vs reserved public API vs
    missed calls before removing (my earlier claim "no unused" was too broad). 
@@ -35,16 +34,12 @@ beyond prior verified cleanups. Severity marked.
    invites; DM pin? session revoke-others/all; per-community notifications;
    admin case + DB-admin + announcement + voice + page-block + revision
    ops; `mailValidate`; `exportTheme`, etc. 
-5. **`GITIGNORETHIS-REQUIREMENTS.md`** tracked duplicate + `.gitignore` it
-   or remove after confirming no consumers. 
-6. **`docs/release/3.0` removal impact** on external links verify. 
+5. Check external links to the former `docs/release/3.0` pages.
 
 ### Architecture debt
 - **Custom frameworkless app** — coherent + deliberate, but Phase 0 noted
   directive suggests React/Vite/TS; **not justified to rebuild**; verify
   pain points. 
-- `progress.md` **append-only + contradictory old version numbers**; required
-  record, not trivial to clean; don't rewrite shared history. 
 - Voice subsystem environmental + complexity; test robustness re: port
   races. 
 - E2EE **cryptographic review** not done; don't invent; verify vendored
@@ -64,7 +59,6 @@ beyond prior verified cleanups. Severity marked.
 
 ## Explicitly NOT debt / not removing
 - Features because design differs. 
-- Historical `progress.md`. 
 - Public `/changelog`. 
 - Established API routes. 
 - E2EE + federation opt-in features. 
