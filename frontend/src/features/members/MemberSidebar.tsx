@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { Api, type ChannelRow, type ServerMember, type ServerMemberPage } from '../../platform/api';
 import { mediaUrl, presenceEvent, realtime } from '../../platform/legacy';
-import { PagesApi, type ProfileRow } from '../../platform/pagesApi';
+import { CommunityMemberProfile } from './CommunityMemberProfile';
 import { ReportDialog } from '../reports/ReportDialog';
 import { channelById, loadChannels } from '../../platform/channels';
 import { navigate } from '../../platform/router';
@@ -114,50 +114,6 @@ function MemberRow({ member, presence, actions, openProfile }: {
   </li>;
 }
 
-function MemberCard({ member, presence, close, canMessage, onMessage }: {
-  member: ServerMember; presence?: string | null; close: () => void; canMessage: boolean; onMessage: () => Promise<void>;
-}) {
-  const [profile, setProfile] = useState<ProfileRow | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState('');
-  const banner = useMemberMedia(profile?.bannerUrl);
-  const name = memberName(member);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    PagesApi.profile(member.id, ctrl.signal).then((data) => {
-      if (!ctrl.signal.aborted) setProfile(data);
-    }).catch(() => { if (!ctrl.signal.aborted) setFailed(true); });
-    return () => ctrl.abort();
-  }, [member.id]);
-
-  return <Dialog open title={name} onClose={close}>
-    <div className="tb-person-card">
-      <div className="tb-person-banner" aria-hidden="true">{banner ? <img src={banner} alt="" /> : null}</div>
-      <div className="tb-person-card-content">
-        <div className="tb-person-identity">
-          <MemberFace member={member} source={profile?.avatarUrl} presence={presence} />
-          {profile?.statusText ? <span className="tb-person-status">{profile.statusText}</span> : null}
-        </div>
-        <strong className="tb-person-card-name" style={{ color: roleColor(member) }}>{name}</strong>
-        <span className="tb-muted">@{profile?.username || member.username}</span>
-        {profile?.bio ? <p className="tb-person-bio">{profile.bio}</p> : null}
-        {profile && !!profile.mutualFriendCount ? <p className="tb-side-note">{profile.mutualFriendCount} mutual {profile.mutualFriendCount === 1 ? 'friend' : 'friends'}</p> : null}
-        {!profile ? <p className="tb-side-note" role="status">{failed ? 'Profile details unavailable.' : 'Loading profile…'}</p> : null}
-        {sendError ? <Notice tone="bad">{sendError}</Notice> : null}
-        <div className="tb-form-actions">
-          {canMessage && !profile?.blockedByViewer ? <Button disabled={sending} onClick={() => {
-            setSending(true);
-            setSendError('');
-            void onMessage().catch((error: unknown) => setSendError(message(error))).finally(() => setSending(false));
-          }}>{sending ? 'Opening…' : 'Message'}</Button> : null}
-          {profile ? <Button tone="quiet" onClick={() => navigate('/users/' + encodeURIComponent(member.id))}>View full profile</Button> : null}
-        </div>
-      </div>
-    </div>
-  </Dialog>;
-}
-
 function About({ serverId, channelId }: { serverId: string; channelId: string }) {
   const [channel, setChannel] = useState<ChannelRow | null>(() => channelById(serverId, channelId));
   const [error, setError] = useState<string | null>(null);
@@ -235,7 +191,7 @@ export function MemberSidebar({ serverId, channelId }: {
   const viewer = useStore(session).user;
   const server = useStore(places).servers.find((entry) => entry.id === serverId);
   const [moderation, setModeration] = useState<{ member: ServerMember; action: ModerationAction } | null>(null);
-  const [person, setPerson] = useState<ServerMember | null>(null);
+  const [person, setPerson] = useState<{ member: ServerMember; edit?: boolean } | null>(null);
   const [report, setReport] = useState<ServerMember | null>(null);
   const [presence, setPresence] = useState<Record<string, string | null>>({});
   const [notice, setNotice] = useState('');
@@ -296,7 +252,8 @@ export function MemberSidebar({ serverId, channelId }: {
   function controls(member: ServerMember): MenuItem[] {
     const other = viewer && viewer.id !== member.id;
     const common: MenuItem[] = [
-      { label: 'View profile', icon: <Icon name="user" />, onSelect: () => setPerson(member) },
+      { label: 'View profile', icon: <Icon name="user" />, onSelect: () => setPerson({ member }) },
+      ...(viewer?.id === member.id ? [{ label: 'Edit community profile', icon: <Icon name="edit" />, onSelect: () => setPerson({ member, edit: true }) }] : []),
       ...(other ? [{ label: 'Message', icon: <Icon name="message" />, onSelect: () => {
         void dm(member).catch((error: unknown) => setActionError(message(error)));
       } }] : []),
@@ -364,7 +321,7 @@ export function MemberSidebar({ serverId, channelId }: {
                       <h3 className="tb-side-note">{title} · {rows.length}</h3>
                       <ul className="tb-list">{rows.map((member) => <MemberRow member={member}
                         presence={presence[member.id]} key={member.id} actions={controls(member)}
-                        openProfile={() => setPerson(member)} />)}</ul>
+                        openProfile={() => setPerson({ member })} />)}</ul>
                     </section> : null)}
                   {page.hasMore
                     ? <p className="tb-side-note">More members are not shown. Narrow the search.</p>
@@ -373,11 +330,10 @@ export function MemberSidebar({ serverId, channelId }: {
               )}
         </>
       )}
-      {person ? <MemberCard key={person.id} member={person} presence={presence[person.id]}
-        close={() => setPerson(null)} canMessage={!!viewer && viewer.id !== person.id} onMessage={async () => {
-          await dm(person);
-          setPerson(null);
-        }} /> : null}
+      {person ? <CommunityMemberProfile key={serverId + ':' + person.member.id} serverId={serverId}
+        member={person.member} viewerId={viewer?.id} editingAtStart={person.edit}
+        onClose={() => setPerson(null)} onSaved={() => setRefresh(value => value + 1)}
+        onMessage={viewer && viewer.id !== person.member.id ? () => dm(person.member) : undefined} /> : null}
       {report ? <ReportDialog target={{ targetType: 'user', targetId: report.id }}
         title={'Report ' + memberName(report)} close={() => setReport(null)} /> : null}
       {moderation ? <ModerationDialog serverId={serverId} member={moderation.member} action={moderation.action}

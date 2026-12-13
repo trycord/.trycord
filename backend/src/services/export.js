@@ -139,7 +139,7 @@ async function collect(userId) {
   };
 
   S.communities = () => db.all(
-    `SELECT sm.server_id, sm.nickname, sm.joined_at, sm.timeout_expires_at
+    `SELECT sm.server_id, sm.nickname, sm.community_bio, sm.joined_at, sm.timeout_expires_at
      FROM server_members sm WHERE sm.user_id = ?`, [userId]
   );
 

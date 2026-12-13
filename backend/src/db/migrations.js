@@ -400,6 +400,21 @@ const MIGRATIONS = [
       }
     },
   },
+  {
+    version: 10,
+    name: '6.0.0 community member profiles',
+    transactional: false,
+    async up(conn) {
+      if (!(await actualColumns(conn, 'server_members')).includes('community_bio')) {
+        await conn.exec('ALTER TABLE server_members ADD COLUMN community_bio TEXT NULL');
+      }
+    },
+    async verify(conn) {
+      if (!(await actualColumns(conn, 'server_members')).includes('community_bio')) {
+        throw new Error('community profile bio column is missing');
+      }
+    },
+  },
 ];
 
 // The version this build knows about.

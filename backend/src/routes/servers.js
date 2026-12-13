@@ -8,6 +8,7 @@ const { resolveServer, requireMember, requireOwner, requirePerm, requireAnyPerm 
 const { fail, serviceError } = require('../errors');
 const servers = require('../services/servers');
 const memberships = require('../services/memberships');
+const communityProfiles = require('../services/communityProfiles');
 const events = require('../services/events');
 const permissions = require('../services/permissions');
 const uploads = require('../services/uploads');
@@ -396,6 +397,30 @@ router.patch('/:id/members/:userId/nickname', resolveServer, auth.requireVerifie
     res.json(out);
   } catch (e) { serviceError(res, e); }
 });
+
+// A community profile is scoped to the roster, not the public account.
+router.get('/:id/members/:userId/profile', resolveServer, requireMember, async (req, res) => {
+  try {
+    const profile = await communityProfiles.read(req.server.id, req.user.id, req.params.userId);
+    res.set('Cache-Control', 'private, no-store').json(profile);
+  } catch (e) { serviceError(res, e); }
+});
+
+router.put('/:id/members/:userId/profile', resolveServer, auth.requireVerified, requireMember,
+  rateLimit({ windowMs: 60000, max: 30 }), async (req, res) => {
+    try {
+      if (String(req.params.userId) !== String(req.user.id)) {
+        return fail(res, 'PERMISSION_DENIED', 'you can only edit your own community profile');
+      }
+      const body = req.body || {};
+      if (!Object.hasOwn(body, 'nickname') || !Object.hasOwn(body, 'bio')) {
+        return fail(res, 'VALIDATION_ERROR', 'nickname and bio are required; send null to clear a field');
+      }
+      const profile = await communityProfiles.update(req.server.id, req.user.id, body);
+      events.emit(req.server.id, 'member_updated', { userId: String(req.user.id) });
+      res.set('Cache-Control', 'private, no-store').json(profile);
+    } catch (e) { serviceError(res, e); }
+  });
 
 // GET /api/servers/:id/export - community portability manifest (admin only)
 router.get('/:id/export', resolveServer, auth.requireVerified, requirePerm('MANAGE_SERVER'), async (req, res, next) => {

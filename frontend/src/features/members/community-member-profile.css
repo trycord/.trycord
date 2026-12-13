@@ -1,0 +1,31 @@
+.tc-member-profile {
+  display: grid; overflow: hidden; min-width: 0;
+  border: 1px solid var(--glass-edge, var(--edge));
+  border-radius: var(--radius-lg, 16px);
+  background: var(--glass-film, none) var(--glass-fill, var(--surface));
+}
+.tc-member-profile-banner {
+  height: clamp(68px, 16vw, 112px);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--brand) 24%, var(--surface)), var(--surface-2));
+}
+.tc-member-profile-banner img, .tc-member-profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.tc-member-profile-content { display: grid; gap: .75rem; min-width: 0; padding: 0 .9rem .9rem; }
+.tc-member-profile-identity { display: flex; align-items: flex-end; gap: .7rem; margin-block-start: -22px; min-width: 0; }
+.tc-member-profile-identity > div { min-width: 0; padding-top: 24px; overflow-wrap: anywhere; }
+.tc-member-profile-identity h3 { margin: 0; font-size: 1.15rem; line-height: 1.18; }
+.tc-member-profile-avatar {
+  flex: none; width: 66px; height: 66px; display: grid; place-items: center; overflow: hidden;
+  border: 3px solid var(--surface); border-radius: 20px; background: var(--surface-2);
+  color: var(--brand); font-weight: 720; font-size: 1.35rem;
+}
+.tc-member-profile-status, .tc-member-profile-about p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tc-member-profile-status { color: var(--text-dim); }
+.tc-member-profile-about { display: grid; gap: .25rem; padding: .65rem 0 0; border-top: 1px solid var(--edge); }
+.tc-member-profile-about h4 { margin: 0; }
+.tc-member-profile-scope { color: var(--text-dim); font-size: .73rem; }
+.tc-member-profile-roles, .tc-member-profile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.tc-member-profile-roles span { font-size: .75rem; padding: .1rem .42rem; border: 1px solid var(--edge); border-radius: 999px; overflow-wrap: anywhere; }
+.tc-member-profile-actions a { padding-block: .34rem; }
+.tc-member-profile-edit textarea { resize: vertical; }
+
+.tc-member-roster-link { border: 0; padding: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; text-align: start; }

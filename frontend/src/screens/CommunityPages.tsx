@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { CommunityMemberProfile } from '../features/members/CommunityMemberProfile';
 import { CommunityProfilePreview, type CommunityPreviewDraft } from '../features/community/CommunitySettingsLayout';
 import { FileMemberReport } from '../features/community/FileMemberReport';
 import { MemberManagement, ModerationRecords, canModerate, memberControls } from '../features/community/MemberManagement';
@@ -45,6 +46,7 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   const [offset, setOffset] = useState(0);
+  const [profile, setProfile] = useState<{ member: ServerMember; edit?: boolean } | null>(null);
   const [managing, setManaging] = useState<ServerMember | null>(null);
   const [moderating, setModerating] = useState(false);
   const [reporting, setReporting] = useState<ServerMember | null>(null);
@@ -54,7 +56,18 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
   const roster = useRead(() => Api.serverMembers(serverId, { limit: 30, offset, q: query }), [serverId, offset, query]);
   const currentMember = roster.data?.items.find(row => row.id === managing?.id) || managing;
   return <Page group="Community" title="Members" summary="Browse and find people in this community."
-    actions={canModerate(info.data) ? <Button tone="quiet" onClick={() => setModerating(true)}>Moderation records</Button> : null}>
+    actions={<>
+      {user && roster.data ? <Button tone="quiet" onClick={() => setProfile({ member: roster.data?.items.find(row => row.id === user.id) || { id: user.id }, edit: true })}>
+        Edit my community profile
+      </Button> : null}
+      {canModerate(info.data) ? <Button tone="quiet" onClick={() => setModerating(true)}>Moderation records</Button> : null}
+    </>}>
+    {profile ? <CommunityMemberProfile key={profile.member.id} serverId={serverId} member={profile.member}
+      viewerId={user?.id} editingAtStart={profile.edit} onClose={() => setProfile(null)} onSaved={roster.retry}
+      onMessage={user && user.id !== profile.member.id ? async () => {
+        const conversation = await Api.createDm(profile.member.id);
+        navigate('/dms/' + encodeURIComponent(conversation.id));
+      } : undefined} /> : null}
     <CommunityLinks serverId={serverId} selected="/members" showManage={hasGrant(info.data, 'MANAGE_SERVER')} />
     {currentMember && info.data ? <MemberManagement key={currentMember.id} server={serverId} member={currentMember} info={info.data}
       roles={roles.data} myId={user?.id} done={() => { roster.retry(); roles.retry(); }} close={() => setManaging(null)} /> : null}
@@ -84,7 +97,7 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
           return <li className="tp-result" key={row.id}>
             <span className="tp-letter" aria-hidden="true">{label.slice(0, 1)}</span>
             <div className="tp-result-body">
-              <Link className="tb-list-link" to={'/users/' + encodeURIComponent(row.id)}>{label}</Link>
+              <button type="button" className="tb-list-link tc-member-roster-link" onClick={() => setProfile({ member: row })}>{label}</button>
               <p className="tp-meta">{[row.username ? '@' + row.username : '', (row.isOwner || row.is_owner) ? 'Owner' : '', summary].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="tp-actions">

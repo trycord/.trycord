@@ -56,6 +56,7 @@ module.exports = (engine) => [
       user_id   VARCHAR(64) NOT NULL,
       server_id VARCHAR(64) NOT NULL,
       nickname  TEXT,
+      community_bio TEXT,
       joined_at VARCHAR(64) NOT NULL,
       timeout_expires_at VARCHAR(64),
       UNIQUE (user_id, server_id),
