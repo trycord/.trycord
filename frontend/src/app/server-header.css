@@ -9,3 +9,9 @@
 }
 .tb-server-header:hover, .tb-server-header[aria-expanded="true"] { background: var(--surface-2); }
 .tb-server-header:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+.tb-community-column { display: flex; flex: 1 0 auto; flex-direction: column; min-width: 0; gap: 2px; }
+.tb-channel-create-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tb-channel-create-trigger { flex: none; }
+@media (min-width: 901px) { .tb-community-column { min-height: 100%; } }
+@media (pointer: coarse) { .tb-channel-create-trigger { min-width: 44px; min-height: 44px; } }

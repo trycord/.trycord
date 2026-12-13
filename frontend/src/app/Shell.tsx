@@ -6,6 +6,8 @@ import { applyDensity, DENSITIES, storedDensity, type Density } from '../platfor
 
 import { Api, type ChannelRow, type ChannelTree, type DmSummary, type ServerSummary } from '../platform/api';
 import { loadChannels } from '../platform/channels';
+import { SidebarCreateDialog, type SidebarCreation } from '../features/community/SidebarCreateDialog';
+import type { CategoryRow } from '../platform/pagesApi';
 import { conversationName } from '../features/dms/preview';
 import { onInboxChanged } from '../features/dms/changeSignal';
 import { dmEvents, mediaUrl, realtime, voiceSession } from '../platform/legacy';
@@ -15,8 +17,8 @@ import { session, signOut } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { useDirectionalSwipe } from '../ui/useDirectionalSwipe';
 import { Link } from '../ui/Link';
-import { Dialog, Menu } from '../ui/overlays';
-import { keyboardContext } from '../ui/contextTrigger';
+import { Dialog, Menu, type MenuItem } from '../ui/overlays';
+import { keyboardContext, type ContextAnchor } from '../ui/contextTrigger';
 import { Icon } from '../ui/Icon';
 import { StageToolbarTarget } from './StageToolbar';
 import './server-header.css';
@@ -354,6 +356,10 @@ function channelIcon(type?: string): string {
 // A category collapses; the state is this visit's, not a stored preference.
 function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: string }) {
   const [serverMenu, setServerMenu] = useState<{ x: number; y: number; origin: HTMLElement } | null>(null);
+  const [createMenu, setCreateMenu] = useState<(ContextAnchor & { category?: CategoryRow }) | null>(null);
+  const [creation, setCreation] = useState<SidebarCreation | null>(null);
+  const [createNotice, setCreateNotice] = useState('');
+  const createTrigger = useRef<HTMLButtonElement>(null);
   const [serverCopy, setServerCopy] = useState('');
   const [serverInfo, setServerInfo] = useState<{ address: string; details: ServerSummary } | null>(null);
   const [branding, setBranding] = useState<{ id: string; url: string } | null>(null);
@@ -369,6 +375,27 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
     || (serverInfo?.address === serverId ? serverInfo.details : undefined);
   const communityPath = '/server/' + encodeURIComponent(serverId);
   const grants = (permission: string) => !!(server?.is_owner || server?.permissions?.includes('*') || server?.permissions?.includes(permission));
+  const canCreate = grants('MANAGE_CHANNELS');
+  function openCreationMenu(anchor: ContextAnchor, category?: CategoryRow) {
+    setMenu(null); setServerMenu(null);
+    setCreateMenu({ ...anchor, category });
+  }
+  function creationActions(category?: CategoryRow): MenuItem[] {
+    return [
+      { label: 'Create channel', icon: <Icon name="plus" />, onSelect: () => { setCreateNotice(''); setCreation({ kind: 'channel', category }); } },
+      { label: 'Create category', icon: <Icon name="folder" />, onSelect: () => { setCreateNotice(''); setCreation({ kind: 'category' }); } },
+    ];
+  }
+  function created(categoryId?: string) {
+    setCreateNotice(creation?.kind === 'category' ? 'Category created.' : 'Channel created.');
+    setCreation(null);
+    if (categoryId) setCollapsed((previous) => {
+      const next = new Set(previous);
+      next.delete(categoryId);
+      return next;
+    });
+    void loadChannels(serverId, true).then(setTree).catch(() => setCreateNotice('Created, but the sidebar could not refresh. Reload to see it.'));
+  }
   useEffect(() => {
     let live = true;
     async function readBanner() {
@@ -381,7 +408,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
     void readBanner().catch(() => { if (live) setBranding(null); });
     return () => { live = false; };
   }, [serverId, server?.banner_url]);
-  useEffect(() => { setServerMenu(null); setServerCopy(''); }, [pathname]);
+  useEffect(() => { setServerMenu(null); setServerCopy(''); setCreateMenu(null); setCreation(null); setCreateNotice(''); }, [pathname]);
 
 
   useEffect(() => {
@@ -426,7 +453,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
     return next;
   });
 
-  const categories = (tree?.categories || []) as Array<{ id: string; name: string; position?: number }>;
+  const categories = (tree?.categories || []) as CategoryRow[];
   const channels = (tree?.channels || []).slice()
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
   const inCategory = (categoryId: string | null) => channels.filter(
@@ -466,7 +493,14 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
   );
 
   return (
-    <>
+    <div className="tb-community-column" onContextMenu={(event) => {
+      if (!canCreate || event.defaultPrevented || !(event.target instanceof Element) ||
+        event.target.closest('a, button, input, select, textarea, [role="menu"], [role="dialog"]')) return;
+      const origin = createTrigger.current;
+      if (!origin) return;
+      event.preventDefault();
+      openCreationMenu({ x: event.clientX, y: event.clientY, origin });
+    }}>
       <button type="button" className={'tb-column-place tb-community-banner tb-server-header' + (branding?.id === serverId ? ' has-banner' : '')}
         aria-label={(server?.name || 'Community') + ' menu'} aria-haspopup="menu" aria-expanded={!!serverMenu}
         onKeyDown={(event) => keyboardContext(event, (anchor) => {
@@ -500,6 +534,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
           ...(grants('MANAGE_INVITES') ? [
             { label: 'Manage invites', icon: <Icon name="link" />, onSelect: () => navigate(communityPath + '/settings/invites') },
           ] : []),
+          ...(canCreate ? [{ separator: true }, ...creationActions()] : []),
           { separator: true },
           { label: 'Copy community link', icon: <Icon name="link" />, onSelect: () => {
             setActionError(null);
@@ -517,10 +552,31 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
         to={'/server/' + serverId + '/memory'}>
         <Icon name="bookmark" size={15} /><span>Memory</span>
       </Link>
+      {canCreate ? <div className="tb-channel-create-bar">
+        <span className="tb-column-title">Channels</span>
+        <button ref={createTrigger} type="button" className="tb-tool tb-channel-create-trigger"
+          aria-label="Channel list actions" aria-haspopup="menu" aria-expanded={!!createMenu && !createMenu.category}
+          onClick={(event) => {
+            const origin = event.currentTarget;
+            const box = origin.getBoundingClientRect();
+            openCreationMenu({ x: box.left, y: box.bottom, origin });
+          }}
+          onKeyDown={(event) => keyboardContext(event, openCreationMenu)}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            openCreationMenu({ x: event.clientX, y: event.clientY, origin: event.currentTarget });
+          }}><Icon name="plus" size={15} /></button>
+      </div> : null}
+      {createNotice ? <p className="tb-column-note" role="status">{createNotice}</p> : null}
+      {canCreate && createMenu ? <Menu x={createMenu.x} y={createMenu.y} returnFocus={createMenu.origin}
+        label={createMenu.category ? createMenu.category.name + ' actions' : 'Channel list actions'}
+        onClose={() => setCreateMenu(null)} items={creationActions(createMenu.category)} /> : null}
+      {canCreate && creation ? <SidebarCreateDialog request={creation} categories={categories}
+        serverId={serverId} close={() => setCreation(null)} saved={created} /> : null}
       {actionError ? <p className="tb-column-note" role="alert">{actionError}</p> : null}
       {error ? <p className="tb-column-note">{error}</p>
         : tree === null ? <p className="tb-column-note" role="status">Reading the channels…</p>
-          : channels.length === 0 ? <p className="tb-column-note">No channels yet.</p>
+          : channels.length === 0 && categories.length === 0 ? <p className="tb-column-note">No channels yet.</p>
             : (
               <div className="tb-channel-list">
                 {inCategory(null).map(channelRow)}
@@ -530,6 +586,12 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
                       type="button"
                       className="tb-category"
                       aria-expanded={!collapsed.has(category.id)}
+                      onKeyDown={(event) => { if (canCreate) keyboardContext(event, (anchor) => openCreationMenu(anchor, category)); }}
+                      onContextMenu={(event) => {
+                        if (!canCreate) return;
+                        event.preventDefault();
+                        openCreationMenu({ x: event.clientX, y: event.clientY, origin: event.currentTarget }, category);
+                      }}
                       onClick={() => toggle(category.id)}
                     >
                       <Icon name={collapsed.has(category.id) ? 'chevron-right' : 'chevron-down'} size={12} />
@@ -570,13 +632,13 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
           ]}
         />
       ) : null}
-    </>
+    </div>
   );
 }
 
 function Column({ pathname }: { pathname: string }) {
   const community = matchRoute(['/server/:id'], pathname);
-  if (community) return <CommunityColumn serverId={community.params.id || ''} pathname={pathname} />;
+  if (community) return <CommunityColumn key={community.params.id} serverId={community.params.id || ''} pathname={pathname} />;
   const canonical = pathname === '/account' || pathname.startsWith('/account/')
     ? '/settings' + pathname.slice('/account'.length) : pathname;
   if (canonical === '/settings' || canonical.startsWith('/settings/')) return <SettingsColumn pathname={canonical} />;
