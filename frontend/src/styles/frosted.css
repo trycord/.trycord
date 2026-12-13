@@ -25,6 +25,35 @@
   background: radial-gradient(ellipse at 2% 2%, var(--glass-ambient), transparent 44%), var(--canvas);
 }
 
+/* Dark Frosted Glass: one smoked material, then a denser variant for
+   floating content over text. Other visual modes retain their own palette. */
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) {
+  --glass-material: color-mix(in srgb, var(--canvas-deep) 82%, var(--surface));
+  --glass-fill: var(--glass-material);
+  --glass-popover: var(--glass-material);
+  --glass-sheen: color-mix(in srgb, var(--text) 4%, transparent);
+  --glass-depth: 0 12px 32px color-mix(in srgb, var(--canvas-deep) 55%, transparent);
+  --glass-edge: color-mix(in srgb, var(--edge) 87%, transparent);
+  --glass-inset: color-mix(in srgb, var(--canvas-deep) 66%, transparent);
+  --glass-ambient: color-mix(in srgb, var(--brand) 13%, var(--canvas-deep));
+  --glass-reflected: color-mix(in srgb, var(--text) 5%, var(--canvas-deep));
+  --glass-tile: color-mix(in srgb, var(--canvas-deep) 51%, transparent);
+  --glass-tile-hover: color-mix(in srgb, var(--surface-2) 28%, var(--glass-tile));
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) {
+    --glass-fill: color-mix(in srgb, var(--glass-material) 72%, transparent);
+    --glass-popover: color-mix(in srgb, var(--glass-material) 88%, transparent);
+    --glass-blur: blur(14px) saturate(112%);
+  }
+}
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) body {
+  background:
+    radial-gradient(ellipse at 86% 6%, var(--glass-ambient), transparent 49%),
+    radial-gradient(ellipse at 8% 82%, var(--glass-reflected), transparent 43%),
+    var(--canvas-deep);
+}
+
 /* Both floating and docked panes share the same fill, rim, sheen and blur.
    Without backdrop-filter the same sheen sits on a readable solid base.
    Keep the timeline itself out of this selector. */
@@ -88,4 +117,39 @@
 :root[data-visual-panels="soft"]:not([data-visual-contrast="high"])
 :is(.ui-button--primary, .tb-rail .tb-rail-link.is-current, .tb-command-action[aria-current]):hover:not(:disabled) {
   background: var(--glass-accent-hover);
+}
+
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.ui-dialog, .ui-menu) {
+  background: var(--glass-film) var(--glass-popover);
+}
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(
+  .tb-stage .tb-conversation, .tb-stage .tb-convo-head, .tb-stage .tb-composer
+) {
+  /* Let the main glass pane show through. Message rows themselves stay plain. */
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+.tb-conversation > .tb-message-composer > .tb-composer {
+  background: var(--glass-tile);
+  border-color: var(--glass-edge);
+}
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+.tb-conversation > .tb-message-composer > .tb-composer .tb-composer-input {
+  background: var(--glass-inset);
+  border-color: var(--glass-edge);
+}
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:is(.tb-find-dm, .tb-command-action:has(.tb-global-search-label), .tb-rail .tb-rail-link:not(.is-current):not(.tb-rail-add)) {
+  background: var(--glass-tile);
+  border-color: var(--glass-edge);
+}
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"])
+:is(.tb-rail .tb-rail-link:not(.is-current):not(.tb-rail-add), .tb-column-link, .tb-category, .ui-menu-item):is(:hover, :focus-visible) {
+  background: var(--glass-tile-hover);
+}
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) .tb-column-link.is-current {
+  background: var(--glass-tile-hover);
 }

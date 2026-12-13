@@ -15,7 +15,7 @@
   .tb-workspace > .tb-command { top: auto; border: 1px solid var(--edge); border-radius: 14px; }
   .tb-command-brand { min-height: 44px; }
   .tb-command .tb-bar-tools > a { display: none; }
-  .tb-workspace > .tb-stage { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .tb-workspace > .tb-stage { border-radius: 14px; min-height: 0; overflow: auto; overscroll-behavior: contain; }
   .tb-stage .tb-conversation {
     height: 100%; min-height: 0;
     border: 1px solid var(--edge); border-radius: 14px; overflow: hidden;
