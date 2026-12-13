@@ -108,8 +108,7 @@ ${group('Developers', [
 ], false)}
 
 ${group('Community', [
-  ['/communities', 'Communities', 'Browse public communities.'],
-  ['/instances', 'Instances', 'Find an instance to join.'],
+  ['/communities', 'Communities', 'Browse communities listed in Discover.'],
   ['https://discord.gg/dSF7eqsJuP', 'Discord', 'Join the community chat.'],
   ['/trust-and-safety', 'Trust and safety', 'Rules, reporting, and appeals.'],
 ], true)}
@@ -177,7 +176,6 @@ const FOOTER = `<footer class="site-footer">
       <nav class="footer-col" aria-label="Community">
         <h2 class="footer-heading">Community</h2>
         <a href="/communities">Communities</a>
-        <a href="/instances">Instances</a>
         <a href="https://discord.gg/dSF7eqsJuP" rel="noopener">Discord</a>
         <a href="/trust-and-safety">Trust and safety</a>
       </nav>

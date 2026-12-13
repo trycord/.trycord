@@ -85,7 +85,7 @@ function runDirectory(options) {
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     fetch(url, init) {
-      calls.push({ url: String(url), method: (init && init.method) || 'GET' });
+      calls.push({ url: String(url), method: (init && init.method) || 'GET', cache: init && init.cache });
       return options.fetch(String(url), (init && init.method) || 'GET');
     },
   };
@@ -150,10 +150,10 @@ test('the link into the application is addressed by the instance', async () => {
     origin: 'https://site.example',
     apiMeta: 'https://api.example.test',
     fetch: (url) => {
-      if (url.includes('/api/discover/servers')) return json(LISTING);
       if (url.includes('/api/discover/servers/one')) {
         return json({ id: 'one', name: 'A community', description: 'A description.', channels: [] });
       }
+      if (url.includes('/api/discover/servers?')) return json(LISTING);
       return json({});
     },
   });
@@ -173,4 +173,66 @@ test('the link into the application is addressed by the instance', async () => {
     assert.ok(String(href).startsWith('https://site.example/app'),
       'a link into the application was addressed by hand: ' + href);
   }
+});
+
+test('only Discover results appear; an explicit opt-out is never rendered', async () => {
+  const { calls, parts } = runDirectory({
+    apiMeta: 'https://api.example.test',
+    fetch: url => url.includes('/api/discover/servers?') ? json({
+      ...LISTING, items: [
+        LISTING.items[0],
+        { id: 'public-hidden', name: 'Public but not Discover', is_public: 1, is_discoverable: 0 },
+        { id: 'private', name: 'Private', isPublic: false, isDiscoverable: true },
+        { id: 'ambiguous', name: 'Unknown', isDiscoverable: null },
+        { id: 'also-listed', name: 'Discover on', is_public: 1, is_discoverable: 1 },
+      ],
+    }) : json({}),
+  });
+  await settle();
+  assert.deepEqual(findAll(parts['[data-dir-results]'], 'H3').map(node => node.textContent), ['A community', 'Discover on']);
+  assert.ok(calls.some(({ url, cache }) => url.includes('/api/discover/servers?') && cache === 'no-store'));
+  assert.ok(!calls.some(({ url }) => /\/api\/servers(?:[/?]|$)/.test(url)));
+});
+
+test('a late preview cannot replace the newer selected community', async () => {
+  let completeFirst;
+  const { parts, calls } = runDirectory({
+    apiMeta: 'https://api.example.test',
+    fetch: url => {
+      if (url.includes('/api/discover/servers?')) return json({
+        ...LISTING, items: [LISTING.items[0], { id: 'two', name: 'Second community' }],
+      });
+      if (url.endsWith('/api/discover/servers/one')) return new Promise(resolve => { completeFirst = resolve; });
+      if (url.endsWith('/api/discover/servers/two')) return json({ id: 'two', name: 'Second community', channels: [] });
+      return json({});
+    },
+  });
+  await settle();
+  const [first, second] = findAll(parts['[data-dir-results]'], 'BUTTON');
+  first.click(); second.click();
+  await settle();
+  completeFirst(await json({ id: 'one', name: 'Old private preview', channels: [] }));
+  await settle();
+  assert.deepEqual(findAll(parts['[data-dir-preview]'], 'H2').map(node => node.textContent), ['Second community']);
+  assert.ok(calls.some(({ url, cache }) => url.endsWith('/api/discover/servers/two') && cache === 'no-store'));
+});
+
+test('a community removed from Discover cannot remain in the card list after preview', async () => {
+  const { parts } = runDirectory({
+    apiMeta: 'https://api.example.test',
+    fetch: url => {
+      if (url.endsWith('/api/discover/servers/one')) return Promise.resolve({
+        ok: false, status: 404,
+        text: () => Promise.resolve(JSON.stringify({ error: { code: 'SERVER_NOT_FOUND', message: 'server not found' } })),
+      });
+      if (url.includes('/api/discover/servers?')) return json(LISTING);
+      return json({});
+    },
+  });
+  await settle();
+  const card = findAll(parts['[data-dir-results]'], 'BUTTON')[0];
+  assert.ok(card); card.click();
+  await settle();
+  assert.equal(findAll(parts['[data-dir-results]'], 'H3').length, 0);
+  assert.equal(findAll(parts['[data-dir-preview]'], 'H2').length, 0);
 });
