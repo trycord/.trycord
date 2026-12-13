@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from '../ui/Link';
-import mark from '../../assets/trycord-assets/app/favicon.svg';
+import mark from '../../assets/trycord-assets/app/favicon.svg?inline';
 import './auth-frame.css';
 
 export function AuthFrame({ title, summary, children, foot }: {

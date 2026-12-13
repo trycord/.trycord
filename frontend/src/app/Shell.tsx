@@ -22,7 +22,7 @@ import { keyboardContext, type ContextAnchor } from '../ui/contextTrigger';
 import { Icon } from '../ui/Icon';
 import { StageToolbarTarget } from './StageToolbar';
 import './server-header.css';
-import mark from '../../assets/trycord-assets/app/favicon.svg';
+import mark from '../../assets/trycord-assets/app/favicon.svg?inline';
 
 const SETTINGS_GROUPS: ReadonlyArray<{
   label: string;
