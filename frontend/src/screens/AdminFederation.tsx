@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { ApiError, request } from '../platform/api';
-import { Button, Card, Notice, TextField } from '../ui/primitives';
+import { Button, Notice, TextField } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
 import { DateLabel, LoadState, PageLink, readable, useRead } from './PageDirectory';
+import { AdminContinuumTools } from './AdminCompatibility';
+import './admin-operations.css';
 import './admin-federation.css';
 
 const root = '/api/continuum';
@@ -10,7 +12,7 @@ type Trust = 'pending' | 'trusted' | 'blocked';
 type Peer = { id: string; name: string; origin: string; trust_status: Trust; public_key?: string };
 type Identity = { instance_id: string; protocol: string; protocol_version: string; enabled: boolean; public_key: string };
 type Candidate = { origin: string; discovery: Identity };
-type EventLog = { id?: string; event_id?: string; kind?: string; status?: string; instance_id?: string; received_at?: string; attempted_at?: string; created_at?: string; processed?: boolean | number; error?: string | null };
+type EventLog = { id?: string; event_id?: string; kind?: string; status?: string; instance_id?: string; received_at?: string; attempted_at?: string; created_at?: string; processed?: boolean | number; attempts?: number; max_attempts?: number; error?: string | null };
 type Activity = 'events' | 'deliveries' | 'inbox';
 type Pending = { peer: Peer; change: Trust | 'remove' };
 const options: Record<Activity, string> = { events: 'Outbox', deliveries: 'Delivery attempts', inbox: 'Inbox' };
@@ -24,8 +26,16 @@ async function peersApi(signal?: AbortSignal): Promise<{ enabled: boolean; rows:
 const peerPath = (id: string) => root + '/instances/' + encodeURIComponent(id);
 
 function FederationIdentity() {
+  const viewKey = useRef<HTMLTextAreaElement>(null);
+  const [copyStatus, setCopyStatus] = useState('');
+  async function copy(value: string) {
+    try { await navigator.clipboard.writeText(value); setCopyStatus('Public signing key copied.'); }
+    catch { viewKey.current?.focus(); viewKey.current?.select(); setCopyStatus('Public key selected. Copy it using your device controls.'); }
+  }
   const local = useRead(signal => request<Identity>('GET', '/.well-known/trycord', { signal, auth: false }), []);
-  return <Card title="This instance">
+  const publicKey = local.data?.public_key;
+  const validKey = typeof publicKey === 'string' && publicKey.includes('BEGIN PUBLIC KEY') && !publicKey.includes('PRIVATE KEY');
+  return <details className="aow-sheet aow-fold"><summary>This instance’s public identity</summary><div className="aow-content">
     <LoadState {...local} />
     {local.data ? <>
       <p className="tp-description">Give another operator your instance origin and this public identity. Never share a private key.</p>
@@ -33,9 +43,13 @@ function FederationIdentity() {
         <div><dt>Instance ID</dt><dd>{local.data.instance_id}</dd></div>
         <div><dt>Protocol version</dt><dd>{local.data.protocol_version}</dd></div>
       </dl>
-      <label className="tp-field">Public signing key<textarea readOnly rows={3} className="ui-input af-key" value={local.data.public_key} /></label>
+      {validKey && publicKey ? <>
+        <label className="tp-field">Public signing key<textarea ref={viewKey} readOnly rows={3} className="ui-input af-key" value={publicKey} /></label>
+        <div><Button tone="quiet" onClick={() => void copy(publicKey)}>Copy public key</Button></div>
+        {copyStatus ? <p role="status">{copyStatus}</p> : null}
+      </> : <p className="tp-description">The server did not advertise a valid public signing key.</p>}
     </> : null}
-  </Card>;
+  </div></details>;
 }
 
 function FederationActivity({ tab }: { tab: Activity }) {
@@ -49,6 +63,7 @@ function FederationActivity({ tab }: { tab: Activity }) {
           {record.instance_id ? <p className="tp-meta">{record.instance_id}</p> : null}
           {record.error ? <p className="tp-description">{record.error}</p> : null}</div>
         <span className="tp-meta">{tab === 'inbox' ? record.processed ? 'Processed' : 'Held' : record.status || ''}
+          {typeof record.attempts === 'number' ? ' · ' + record.attempts + (typeof record.max_attempts === 'number' ? ' / ' + record.max_attempts : '') + ' attempts' : ''}
           {record.received_at || record.attempted_at || record.created_at ? <> · <DateLabel value={record.received_at || record.attempted_at || record.created_at} /></> : null}</span>
       </li>)}
     </ul> : null}
@@ -125,24 +140,36 @@ export function AdminFederation() {
     });
   }
   return <div className="tp-stack">
-    {disabled ? <Card title="Continuum is off"><p className="tp-description">This instance is not exchanging events with other instances. To enable it, open Federation in the Configuration Centre.</p>
-      <PageLink to="/admin/settings">Open Configuration Centre</PageLink></Card>
-      : <Card title="Connected instances" footer={<div className="tp-actions"><Button tone="quiet" onClick={peers.retry}>Refresh instances</Button><PageLink to="/admin/settings">Configuration Centre</PageLink></div>}>
+    <header className="aow-toolbar">
+      <div><p className="aow-kicker">Instance / Network</p><h2>Continuum federation</h2>
+        <p className="tp-description">Review instance identities and choose which peers can exchange signed events.</p></div>
+      <div className="tp-actions">
+        {peers.data?.enabled ? <><Button tone="quiet" onClick={peers.retry}>Refresh instances</Button><PageLink to="/admin/settings">Configuration Centre</PageLink></> : null}
+      </div>
+    </header>
+    <AdminContinuumTools onChanged={peers.retry} />
+    {disabled ? <section className="aow-sheet aow-content"><h3>Continuum is off</h3><p className="tp-description">This instance is not exchanging events with other instances. To enable it, open Federation in the Configuration Centre.</p>
+      <PageLink to="/admin/settings">Open Configuration Centre</PageLink></section>
+      : <section className="aow-sheet"><header className="aow-section"><h3>Connected instances</h3><span>{rows ? rows.length + ' linked · ' + rows.filter(peer => peer.trust_status === 'trusted').length + ' trusted' : ''}</span></header>
+        <div className="aow-content">
         <LoadState {...peers} empty={rows?.length === 0 ? 'No peer instances linked.' : undefined} />
         {notice ? <p role="status">{notice}</p> : null}
         {problem && problemArea === 'list' ? <Notice tone="bad">{problem}</Notice> : null}
         {rows?.length ? <ul className="af-list">{rows.map(peer => <li className="af-row" key={peer.id}>
-          <div><strong>{peer.name}</strong><p className="tp-meta">{peer.id} · {peer.origin}</p><p className="tp-description">{peer.trust_status === 'trusted' ? 'Trusted' : peer.trust_status === 'blocked' ? 'Blocked' : 'Pending'}</p></div>
+          <div><strong>{peer.name}</strong><p className="tp-meta">{peer.id} · {peer.origin}</p></div>
           <div className="tp-actions" aria-label={'Actions for ' + peer.name}>
+            <span className="aow-tag" data-state={peer.trust_status === 'trusted' ? 'ready' : 'attention'}>{peer.trust_status === 'trusted' ? 'Trusted' : peer.trust_status === 'blocked' ? 'Blocked' : 'Pending'}</span>
             {peer.trust_status !== 'trusted' ? <Button tone="quiet" disabled={!!busy} onClick={() => setPending({ peer, change: 'trusted' })}>Trust</Button> : <Button tone="quiet" disabled={!!busy} onClick={() => sync(peer)}>Sync communities</Button>}
+            <details className="aow-disclosure"><summary aria-label={'Manage trust for ' + peer.name}>Manage</summary>
             {peer.trust_status !== 'blocked' ? <Button tone="quiet" disabled={!!busy} onClick={() => setPending({ peer, change: 'blocked' })}>Block</Button> : null}
             {peer.trust_status !== 'pending' ? <Button tone="quiet" disabled={!!busy} onClick={() => setPending({ peer, change: 'pending' })}>Set to pending</Button> : null}
             {peer.trust_status !== 'trusted' ? <Button tone="danger" disabled={!!busy} onClick={() => setPending({ peer, change: 'remove' })}>Remove</Button> : null}
+            </details>
           </div>
         </li>)}</ul> : null}
-      </Card>}
+      </div></section>}
     {peers.data?.enabled ? <>
-      <Card title="Link another instance">
+      <section className="aow-sheet"><header className="aow-section"><h3>Link another instance</h3></header><div className="aow-content">
         {problem && problemArea === 'form' ? <Notice tone="bad">{problem}</Notice> : null}
         <form className="tp-stack" onSubmit={probe}>
           <TextField label="Remote instance origin" type="url" required maxLength={300} value={origin}
@@ -157,14 +184,14 @@ export function AdminFederation() {
           <TextField label="Local display name" value={label} maxLength={100} onChange={event => setLabel(event.currentTarget.value)} />
           <div className="tp-actions"><Button type="submit" disabled={!!busy}>Add as pending</Button></div>
         </form> : null}
-      </Card>
+      </div></section>
       <FederationIdentity />
-      <Card title="Federation activity">
+      <details className="aow-sheet aow-fold"><summary>Federation activity</summary><div className="aow-content">
         <label className="tp-field">View activity<select className="ui-input" value={activity} onChange={event => setActivity(event.currentTarget.value as Activity)}>
           {(Object.keys(options) as Activity[]).map(tab => <option key={tab} value={tab}>{options[tab]}</option>)}
         </select></label>
         <FederationActivity key={activity} tab={activity} />
-      </Card>
+      </div></details>
     </> : null}
     <Dialog open={!!pending} title={actionText + '?'} onClose={() => { if (!busy) { setPending(null); setProblem(''); } }}>
       {pending ? <div className="tp-stack"><p><strong>{pending.peer.name}</strong> · {pending.peer.origin}</p>
@@ -178,3 +205,5 @@ export function AdminFederation() {
     </Dialog>
   </div>;
 }
+
+export { AdminFederatedReports } from './AdminFederatedReports';

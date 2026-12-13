@@ -67,6 +67,10 @@ describe('administration credentials', () => {
     const call = vi.spyOn(api, 'request').mockResolvedValueOnce({ credentials: [resend] })
       .mockRejectedValue(new api.ApiError('CONFLICT', 'SENSITIVE BACKEND PAYLOAD', 409));
     render(<AdminCredentials />);
+    const manage = await screen.findByLabelText('Manage stored Resend API key');
+    expect(manage.closest('details')?.open).toBe(false);
+    fireEvent.click(manage);
+    expect(manage.closest('details')?.open).toBe(true);
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Resend API key' }));
     const dialog = screen.getByRole('dialog');
     expect(call).toHaveBeenCalledTimes(1);

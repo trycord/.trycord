@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, expect, it, vi } from 'vitest';
 import * as api from '../../src/platform/api';
 import { AdminFederation } from '../../src/screens/AdminFederation';
+vi.mock('../../src/screens/AdminCompatibility', () => ({ AdminContinuumTools: () => null }));
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const peer = { id: 'peer-id', name: 'Test peer', origin: 'https://peer.example.test', trust_status: 'pending' };
@@ -41,4 +42,32 @@ it('probes first, adds only after review, and requires separate trust approval',
     ['POST', '/api/continuum/instances', { body: { id: peer.id, name: peer.name, origin: peer.origin, public_key: doc.public_key } }],
     ['PATCH', '/api/continuum/instances/peer-id/trust', { body: { trust_status: 'trusted' } }],
   ]);
+});
+
+it('restores inbound report and relay workflows without writing until a moderator confirms', async () => {
+  const { AdminFederatedReports } = await import('../../src/screens/AdminFederatedReports');
+  const call = vi.spyOn(api, 'request').mockImplementation(async (method, path) => {
+    if (method === 'POST' || method === 'DELETE') return { relayed: false, reason: 'Remote instance unavailable.' } as never;
+    if (path.includes('/federation-reports')) return [{ id: 'report', reason: 'A report reason', actionable: true }] as never;
+    if (path.endsWith('/members')) return [{ origin_instance_id: 'peer-id', origin_user_id: 'user-id', origin_community_id: 'community', display_name: 'Remote member' }] as never;
+    if (path.endsWith('/messages')) return [{ origin_instance_id: 'peer-id', origin_message_id: 'message-id', origin_community_id: 'community', content: 'Relayed message' }] as never;
+    return [] as never;
+  });
+  render(<AdminFederatedReports />);
+  await screen.findByText('A report reason');
+  fireEvent.click(await screen.findByRole('button', { name: 'Take back' }));
+  let modal = screen.getByRole('dialog');
+  fireEvent.change(within(modal).getByLabelText('Reason for the audit trail'), { target: { value: 'Fixture reason' } });
+  expect(call.mock.calls.every(([method]) => method === 'GET')).toBe(true);
+  fireEvent.click(within(modal).getByRole('button', { name: 'Take back message' }));
+  await screen.findByText(/Applied here. The other instance was not notified/);
+  fireEvent.click(await screen.findByLabelText('Moderate Remote member'));
+  fireEvent.click(screen.getByRole('button', { name: /^Mute$/ }));
+  modal = screen.getByRole('dialog');
+  fireEvent.click(within(modal).getByRole('button', { name: /^Mute Remote member$/ }));
+  expect(call.mock.calls.filter(([method]) => method !== 'GET')).toEqual([
+    ['DELETE', '/api/continuum/moderation/messages/peer-id/message-id', { body: { reason: 'Fixture reason' } }],
+    ['POST', '/api/continuum/moderation/members/peer-id/user-id', { body: { community_id: 'community', action: 'mute', reason: undefined } }],
+  ]);
+  await screen.findByText(/Applied here. The other instance was not notified/);
 });

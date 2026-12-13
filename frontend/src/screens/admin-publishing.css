@@ -19,3 +19,17 @@
 .tap-source { font-family: ui-monospace, monospace; line-height: 1.55; min-height: 15rem; resize: vertical; }
 .tap-form-columns { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 @media (max-width: 900px) { .tap-grid { grid-template-columns: minmax(0, 1fr); } }
+.tap-editor-tool { padding:.72rem .85rem; border-bottom:1px solid var(--edge); }
+.tap-grid { gap:0; }
+.tap-aside { border-inline-start:1px solid var(--edge); background:var(--surface-2); }
+.tap-history { border-top:1px solid var(--edge); }
+.tap-list { margin:0; gap:0; }
+.tap-list > li + li { border-top:1px solid var(--edge); }
+.tap-record, .tap-revision { border:0; border-radius:0; padding:.65rem .85rem; }
+.tap-record:focus-visible { outline-offset:-2px; }
+.tap-source { width:100%; min-width:0; }
+@media(max-width:900px){ .tap-aside { border-inline-start:0; border-top:1px solid var(--edge); } }
+.tap-preview { inline-size:100%; min-block-size:min(50vh,28rem); border:1px solid var(--edge); border-radius:var(--radius-md); background:#fff; }
+.tap-diff { gap:.45rem; }
+.tap-diff li { min-width:0; border-top:1px solid var(--edge); padding:.45rem; }
+.tap-diff pre { margin:.25rem 0 0; overflow-wrap:anywhere; white-space:pre-wrap; }

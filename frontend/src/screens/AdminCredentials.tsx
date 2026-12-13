@@ -2,8 +2,9 @@ import { useRef, useState, type FormEvent } from 'react';
 import { ApiError, request } from '../platform/api';
 import { Link } from '../ui/Link';
 import { Dialog } from '../ui/overlays';
-import { Button, Card, Notice } from '../ui/primitives';
+import { Button, Notice } from '../ui/primitives';
 import { LoadState, useRead } from './PageDirectory';
+import './admin-operations.css';
 import './admin-credentials.css';
 
 const api = '/api/admin/credentials';
@@ -72,18 +73,22 @@ function CredentialList({ credentials, item, onCredential }: {
   }
 
   return <>
-    <Card>
-      <div className="tac-page">
-        <p className="tac-meta">See which credentials the instance has and which are managed on the host. Values are write-only. Replacements can affect the service that uses them.</p>
-        <nav className="tac-categories" aria-label="Credential categories">
-          <Link to={route} aria-current={!item ? 'page' : undefined}>All credentials</Link>
-          {categories.map(category => <Link key={category} to={route + segment(category)}
-            aria-current={item === category ? 'page' : undefined}>{categoryName(category)}</Link>)}
-        </nav>
-        {notice ? <Notice tone="good">{notice}</Notice> : null}
-      </div>
-    </Card>
-    {shownCategories.length ? shownCategories.map(category => <Card title={categoryName(category)} key={category}>
+    <header className="aow-toolbar">
+      <div><p className="aow-kicker">Instance / Secrets</p><h2>Credential inventory</h2>
+        <p className="tac-meta">See which services are configured. Secret values are write-only.</p></div>
+      <dl className="aow-metrics" aria-label="Credential summary">
+        <div><dt>Configured</dt><dd>{credentials.filter(record => record.set).length}</dd></div>
+        <div><dt>Managed on host</dt><dd>{credentials.filter(record => record.source === 'environment').length}</dd></div>
+      </dl>
+    </header>
+    <nav className="tac-categories" aria-label="Credential categories">
+      <Link to={route} aria-current={!item ? 'page' : undefined}>All credentials</Link>
+      {categories.map(category => <Link key={category} to={route + segment(category)}
+        aria-current={item === category ? 'page' : undefined}>{categoryName(category)}</Link>)}
+    </nav>
+    {notice ? <Notice tone="good">{notice}</Notice> : null}
+    {shownCategories.length ? <div className="aow-sheet">{shownCategories.map(category => <section key={category}>
+      <header className="aow-section"><h3>{categoryName(category)}</h3><span>{filtered.filter(record => categoryId(record) === category).length} listed</span></header>
       <ul className="tac-list">
         {filtered.filter(credential => categoryId(credential) === category).map(credential => {
           const writable = credential.canWrite && credential.source !== 'environment';
@@ -101,17 +106,20 @@ function CredentialList({ credentials, item, onCredential }: {
                 ? <p className="tac-meta">Changes require a restart</p> : null}
             </div>
             <div className="tac-actions">
-              <span className="tac-state">{state(credential)}</span>
+              <span className="tac-state" data-state={credential.pendingRestart || credential.readable === false ? 'attention' : credential.set ? 'ready' : 'na'}>{state(credential)}</span>
               {writable ? <Button type="button" tone="quiet"
                 aria-label={(credential.set ? 'Replace ' : 'Add ') + credential.label}
                 onClick={() => { setNotice(''); setAction({ kind: 'write', credential }); }}>{credential.set ? 'Replace' : 'Add credential'}</Button> : null}
-              {clearable ? <Button type="button" tone="quiet" aria-label={'Remove ' + credential.label}
-                onClick={() => { setNotice(''); setAction({ kind: 'clear', credential }); }}>Remove</Button> : null}
+              {clearable ? <details className="aow-disclosure">
+                <summary aria-label={'Manage stored ' + credential.label}>Manage</summary>
+                <Button type="button" tone="danger" aria-label={'Remove ' + credential.label}
+                  onClick={() => { setNotice(''); setAction({ kind: 'clear', credential }); }}>Remove</Button>
+              </details> : null}
             </div>
           </li>;
         })}
       </ul>
-    </Card>) : <Card><p>{item ? 'That category is not available on this server.' : 'No service credentials are listed by this server.'}</p></Card>}
+    </section>)}</div> : <p className="aow-empty">{item ? 'That category is not available on this server.' : 'No service credentials are listed by this server.'}</p>}
     {action ? <CredentialDialog action={action} cancel={() => setAction(null)} onSave={saved} /> : null}
   </>;
 }
