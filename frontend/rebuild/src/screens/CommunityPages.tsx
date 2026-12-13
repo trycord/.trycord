@@ -1,7 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Api } from '../platform/api';
+import { MemberManagement, ModerationRecords, canModerate, memberControls } from '../features/community/MemberManagement';
+import { OverrideEditor } from '../features/community/OverrideEditor';
+import { RoleEditor, canManageRole, hasGrant, movedIds } from '../features/community/RoleEditor';
+import { CommunityAdminApi } from '../platform/communityAdminApi';
+import { session } from '../platform/session';
+import { useStore } from '../platform/useStore';
+import { Dialog } from '../ui/overlays';
+import { Api, type ServerMember } from '../platform/api';
 import { loadChannels } from '../platform/channels';
-import { PagesApi, communityRoute } from '../platform/pagesApi';
+import { PagesApi, communityRoute, type RoleRow } from '../platform/pagesApi';
 import { loadPlaces } from '../platform/places';
 import { navigate } from '../platform/router';
 import { Link } from '../ui/Link';
@@ -33,9 +40,19 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   const [offset, setOffset] = useState(0);
+  const [managing, setManaging] = useState<ServerMember | null>(null);
+  const [moderating, setModerating] = useState(false);
+  const { user } = useStore(session);
+  const info = useRead((signal) => PagesApi.community(serverId, signal), [serverId]);
+  const roles = useRead((signal) => PagesApi.roles(serverId, signal), [serverId]);
   const roster = useRead(() => Api.serverMembers(serverId, { limit: 30, offset, q: query }), [serverId, offset, query]);
-  return <Page group="Community" title="Members" summary="Browse and find people in this community.">
-    <CommunityLinks serverId={serverId} selected="/members" />
+  const currentMember = roster.data?.items.find(row => row.id === managing?.id) || managing;
+  return <Page group="Community" title="Members" summary="Browse and find people in this community."
+    actions={canModerate(info.data) ? <Button tone="quiet" onClick={() => setModerating(true)}>Moderation records</Button> : null}>
+    <CommunityLinks serverId={serverId} selected="/members" showManage={hasGrant(info.data, 'MANAGE_SERVER')} />
+    {currentMember && info.data ? <MemberManagement key={currentMember.id} server={serverId} member={currentMember} info={info.data}
+      roles={roles.data} myId={user?.id} done={() => { roster.retry(); roles.retry(); }} close={() => setManaging(null)} /> : null}
+    {moderating ? <ModerationRecords server={serverId} onClose={() => setModerating(false)} canBan={hasGrant(info.data, 'BAN_MEMBERS')} /> : null}
     <Card>
       <form className="tp-form-row" onSubmit={(event) => {
         event.preventDefault();
@@ -54,13 +71,16 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
         {roster.data.items.map((row) => {
           const nickname = row.nickname === row.username ? null : row.nickname;
           const label = nickname || row.displayName || row.display_name || row.username || 'Member';
-          const roles = (row.roles || []).map((role) => role.name).filter(Boolean).join(' · ');
+          const summary = (row.roles || []).map((role) => role.name).filter(Boolean).join(' · ');
+          const controls = memberControls(info.data, roles.data, row, user?.id);
           return <li className="tp-result" key={row.id}>
             <span className="tp-letter" aria-hidden="true">{label.slice(0, 1)}</span>
             <div className="tp-result-body">
               <Link className="tb-list-link" to={'/users/' + encodeURIComponent(row.id)}>{label}</Link>
-              <p className="tp-meta">{[row.username ? '@' + row.username : '', (row.isOwner || row.is_owner) ? 'Owner' : '', roles].filter(Boolean).join(' · ')}</p>
+              <p className="tp-meta">{[row.username ? '@' + row.username : '', (row.isOwner || row.is_owner) ? 'Owner' : '', summary].filter(Boolean).join(' · ')}</p>
             </div>
+            {Object.values(controls).some(Boolean) ? <Button tone="quiet" onClick={() => setManaging(row)}
+              aria-label={'Manage ' + label}>Manage</Button> : null}
           </li>;
         })}
       </ul> : null}
@@ -143,7 +163,24 @@ export function CommunityStructure({ serverId, selected }: { serverId: string; s
   const list = useRead((signal) => selected === 'roles' ? PagesApi.roles(serverId, signal) : PagesApi.categories(serverId, signal),
     [serverId, selected]);
   const info = useRead((signal) => PagesApi.community(serverId, signal), [serverId]);
-  const permit = info.data?.is_owner || info.data?.permissions?.includes(selected === 'roles' ? 'MANAGE_ROLES' : 'MANAGE_CHANNELS');
+  const permit = hasGrant(info.data, selected === 'roles' ? 'MANAGE_ROLES' : 'MANAGE_CHANNELS');
+  const roleAccess = useRead((signal) => selected === 'roles' ? CommunityAdminApi.roleAccess(serverId, signal) : Promise.resolve(null),
+    [serverId, selected]);
+  const [roleEditor, setRoleEditor] = useState<RoleRow | null>(null);
+  const [override, setOverride] = useState<{ id: string; name: string } | null>(null);
+  const [categoryDelete, setCategoryDelete] = useState<{ id: string; name: string } | null>(null);
+  const [success, setSuccess] = useState('');
+  async function mutate(work: () => Promise<unknown>, feedback: string) {
+    if (saving) return;
+    setSaving(true); setProblem(null); setSuccess('');
+    try {
+      await work();
+      setSuccess(feedback); setCategoryDelete(null); setRoleEditor(null);
+      if (selected === 'categories') void loadChannels(serverId, true);
+      list.retry();
+    } catch (error) { setProblem(readable(error)); }
+    finally { setSaving(false); }
+  }
   const [name, setName] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -173,11 +210,26 @@ export function CommunityStructure({ serverId, selected }: { serverId: string; s
   const noun = role ? 'role' : 'category';
   return <Page group="Community" title={role ? 'Roles' : 'Categories'}
     summary={role ? 'See the community’s roles and the permissions they carry.' : 'See how the community groups its channels.'}>
-    <CommunityLinks serverId={serverId} selected={'/' + selected} showManage={!!info.data?.is_owner} />
+    <CommunityLinks serverId={serverId} selected={'/' + selected} showManage={hasGrant(info.data, 'MANAGE_SERVER')} />
+    {success ? <Notice tone="good">{success}</Notice> : null}
+    {role ? <LoadState waiting={roleAccess.waiting} error={roleAccess.error} retry={roleAccess.retry} /> : null}
+    {roleEditor ? <RoleEditor key={roleEditor.id} server={serverId} role={roleEditor}
+      done={(feedback) => { setSuccess(feedback); setRoleEditor(null); list.retry(); }} close={() => setRoleEditor(null)} /> : null}
+    {override ? <OverrideEditor key={override.id} server={serverId} kind="categories" item={override} close={() => setOverride(null)} /> : null}
+    {categoryDelete ? <Dialog open title={'Delete category: ' + categoryDelete.name} onClose={() => { if (!saving) setCategoryDelete(null); }}>
+      <div className="tp-stack">
+        <p>Channels in this category will become uncategorized. The category’s permission overrides will be removed.</p>
+        {problem ? <Notice tone="bad">{problem}</Notice> : null}
+        <div className="tp-actions"><Button tone="quiet" disabled={saving} onClick={() => setCategoryDelete(null)}>Cancel</Button>
+          <Button tone="danger" disabled={saving} onClick={() => void mutate(
+            () => CommunityAdminApi.deleteResource(serverId, 'categories', categoryDelete.id), 'Category deleted.',
+          )}>Confirm delete category</Button></div>
+      </div>
+    </Dialog> : null}
     {permit ? <Card title={editing ? 'Rename ' + noun : 'Create ' + noun}>
       <form className="tp-form-row" onSubmit={(event) => void submit(event)}>
         <label className="tp-field">{role ? 'Role name' : 'Category name'}
-          <input className="ui-input" value={name} maxLength={50} required onChange={(event) => setName(event.currentTarget.value)} />
+          <input className="ui-input" value={name} maxLength={role ? 32 : 50} required onChange={(event) => setName(event.currentTarget.value)} />
         </label>
         {editing ? <Button tone="quiet" onClick={() => { setEditing(null); setName(''); setProblem(null); }}>Cancel</Button> : null}
         <Button type="submit" disabled={saving || !name.trim()}>{saving ? 'Saving…' : editing ? 'Save name' : 'Create'}</Button>
@@ -187,15 +239,37 @@ export function CommunityStructure({ serverId, selected }: { serverId: string; s
     <Card title={role ? 'Community roles' : 'Channel categories'}>
       <LoadState waiting={list.waiting} error={list.error} retry={list.retry}
         empty={list.data?.length === 0 ? 'No ' + selected + ' yet.' : undefined} />
-      {list.data?.length ? <ul className="tp-result-list">{list.data.map((row) => (
+      {list.data?.length ? <ul className="tp-result-list">{list.data.map((row, _index, rows) => {
+        const baseline = role && !!(row as RoleRow).is_default;
+        const manageable = permit && (!role || (!!roleAccess.data && canManageRole(roleAccess.data, rows as RoleRow[], row as RoleRow)));
+        const moveable = role ? !!roleAccess.data?.is_owner && !baseline : permit;
+        const custom = role ? rows.filter(item => !(item as RoleRow).is_default) : rows;
+        const position = custom.findIndex(item => item.id === row.id);
+        const reorder = (delta: -1 | 1) => {
+          const order = movedIds(custom, row.id, delta).concat(role ? rows.filter(item => (item as RoleRow).is_default).map(item => item.id) : []);
+          return mutate(() => role ? CommunityAdminApi.reorderRoles(serverId, order) : CommunityAdminApi.reorderCategories(serverId, order), 'Order saved.');
+        };
+        return (
         <li className="tp-result" key={row.id}>
           <div className="tp-result-body"><strong>{row.name}</strong>
             {'permissions' in row && Array.isArray(row.permissions) && row.permissions.length
               ? <p className="tp-meta">{row.permissions.map((permission: string) => permission.replaceAll('_', ' ').toLowerCase()).join(' · ')}</p> : null}
           </div>
-          {permit ? <Button tone="quiet" onClick={() => { setEditing(row.id); setName(row.name); setProblem(null); }}>Rename</Button> : null}
-        </li>
-      ))}</ul> : null}
+          {manageable ? <div className="tp-actions">
+            {!baseline ? <Button tone="quiet" disabled={saving} onClick={() => { setEditing(row.id); setName(row.name); setProblem(null); }}>Rename</Button> : null}
+            {role ? <Button tone="quiet" disabled={saving} onClick={() => setRoleEditor(row as RoleRow)}>Manage role</Button> : <>
+              <Button tone="quiet" disabled={saving} onClick={() => setOverride(row)}>Permissions</Button>
+              <Button tone="quiet" disabled={saving} onClick={() => { setCategoryDelete(row); setProblem(null); }}>Delete</Button>
+            </>}
+            {moveable && custom.length > 1 ? <>
+              <Button tone="quiet" disabled={saving || position <= 0} onClick={() => void reorder(-1)}
+                aria-label={'Move ' + row.name + ' up'}>Up</Button>
+              <Button tone="quiet" disabled={saving || position === custom.length - 1} onClick={() => void reorder(1)}
+                aria-label={'Move ' + row.name + ' down'}>Down</Button>
+            </> : null}
+          </div> : null}
+        </li>);
+      })}</ul> : null}
     </Card>
   </Page>;
 }

@@ -259,9 +259,10 @@ export interface ServerMember {
   avatar_url?: string | null;
   avatarUrl?: string | null;
   presence?: string | null;
+  timeout_expires_at?: string | null;
   isOwner?: boolean;
   is_owner?: boolean;
-  roles?: Array<{ id?: string; name?: string; color?: string | null }>;
+  roles?: Array<{ id?: string; name?: string; color?: string | null; position?: number }>;
 }
 
 export interface ServerMemberPage {
@@ -402,6 +403,7 @@ export interface ChannelRow {
   topic?: string | null;
   category_id?: string | null;
   position?: number;
+  slow_mode?: number;
 }
 
 export interface ChannelTree {

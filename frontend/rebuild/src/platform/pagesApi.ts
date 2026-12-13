@@ -41,16 +41,17 @@ export interface NotificationRow {
   context?: { serverId?: string; channelId?: string; conversationId?: string };
 }
 export interface InviteRow { id: string; code: string; uses?: number; maxUses?: number; max_uses?: number; revoked?: boolean; expiresAt?: string; expires_at?: string }
-export interface RoleRow { id: string; name: string; color?: string | null; position?: number; permissions?: string[] }
+export interface RoleRow { id: string; name: string; color?: string | null; position?: number; permissions?: string[]; is_default?: boolean | number; heldByCaller?: boolean }
 export interface CategoryRow { id: string; name: string; position?: number }
 export interface CommunityDetails extends DiscoveryRow { permissions?: string[]; is_owner?: boolean }
 const server = (serverId: string) => '/api/servers/' + id(serverId);
 
 export interface ChannelEdit {
   name: string;
-  type: string;
+  type?: string;
   topic: string;
   categoryId: string | null;
+  slowMode?: number;
 }
 
 export const PagesApi = {
