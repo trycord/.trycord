@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest';
+const f = vi.hoisted(() => ({ user: 'alex', host: 'https://local.test', navigate: vi.fn(), request: vi.fn() }));
+vi.mock('../../src/platform/config', () => ({ backendUrl: () => f.host }));
+vi.mock('../../src/platform/router', () => ({ navigate: f.navigate }));
+vi.mock('../../src/platform/session', () => ({ session: {
+  get: () => f.user ? { status: 'signed-in', user: { id: f.user } } : { status: 'signed-out' },
+  subscribe: vi.fn(),
+} }));
+vi.mock('../../src/platform/api', () => ({ request: f.request }));
+
+import { backToDmInbox, dmPreviewTime, mobileDmInboxPosition, openMobileDm, saveDmPreferences,
+  supportsDmPreferences, takeMobileDmReturnTarget } from '../../src/features/dms/mobileInbox';
+
+afterEach(() => {
+  vi.restoreAllMocks(); f.navigate.mockReset(); f.request.mockReset();
+  window.history.replaceState(null, '');
+  f.user = ''; mobileDmInboxPosition();
+  f.user = 'alex'; f.host = 'https://local.test';
+});
+
+it('restores inbox scroll and the opening row only for the current identity and instance', () => {
+  openMobileDm('conversation id', 167);
+  expect(f.navigate).toHaveBeenLastCalledWith('/dms/conversation%20id');
+  expect(mobileDmInboxPosition()).toBe(167);
+  expect(takeMobileDmReturnTarget()).toBe('conversation id');
+  expect(takeMobileDmReturnTarget()).toBeNull();
+  f.host = 'https://another.test';
+  expect(mobileDmInboxPosition()).toBe(0);
+  expect(takeMobileDmReturnTarget()).toBeNull();
+});
+
+it('backs through a marked inbox entry, but not through an external chat deep-link', () => {
+  const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+  backToDmInbox();
+  expect(f.navigate).toHaveBeenLastCalledWith('/dms', { replace: true });
+  expect(back).not.toHaveBeenCalled();
+  openMobileDm('chat', 82);
+  backToDmInbox();
+  expect(back).toHaveBeenCalledOnce();
+  f.user = 'different';
+  backToDmInbox();
+  expect(back).toHaveBeenCalledOnce();
+  expect(f.navigate).toHaveBeenLastCalledWith('/dms', { replace: true });
+});
+
+it('uses real summary capabilities and only accepts a confirmed preference change', async () => {
+  expect(supportsDmPreferences({ id: 'legacy' })).toBe(false);
+  expect(supportsDmPreferences({ id: 'current', pinned: false, muted: false })).toBe(true);
+  f.request.mockResolvedValueOnce({ pinned: true, muted: false }).mockResolvedValueOnce({});
+  await expect(saveDmPreferences('chat', { pinned: true })).resolves.toEqual({ pinned: true, muted: false });
+  expect(f.request).toHaveBeenCalledWith('PATCH', '/api/dms/chat/preferences', { body: { pinned: true } });
+  await expect(saveDmPreferences('chat', { muted: true })).rejects.toThrow('confirm');
+  expect(dmPreviewTime('not-a-date')).toBeNull();
+  expect(dmPreviewTime('2026-12-13T21:00:00Z')?.dateTime).toBe('2026-12-13T21:00:00.000Z');
+});

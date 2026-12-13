@@ -1,3 +1,6 @@
+import { useDirectionalSwipe } from '../ui/useDirectionalSwipe';
+import { backToDmInbox } from '../features/dms/mobileInbox';
+import '../features/dms/mobile-inbox.css';
 // Encrypted messages are opened on-device and sent using the shared E2EE adapter.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -331,10 +334,15 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const onFollowingChange = useReadPosition(last?.id ?? null, !searchOpen && !pinsOpen && !thread,
     async () => { await Api.dmRead(conversationId); notifyInboxChanged(); });
 
+  const inboxSwipe = useDirectionalSwipe('right', thread ? undefined : backToDmInbox, true);
+
   return (
-    <main ref={conversation} className={'tb-conversation has-message-stream' + (threadDocked ? ' has-thread-panel' : '')}>
-      <StageToolbar><header className="tb-convo-head">
+    <main ref={conversation} className={'tb-conversation has-message-stream tb-dm-chat' + (threadDocked ? ' has-thread-panel' : '')}>
+      <StageToolbar><header className="tb-convo-head" {...inboxSwipe.handlers}>
         <div className="tb-convo-key">
+          <button type="button" className="tb-dm-chat-back" aria-label="Back to messages" onClick={backToDmInbox}>
+            <Icon name="chevron-left" size={23} />
+          </button>
           <span className="tb-convo-mark"><Icon name={dm?.isGroup ? 'users' : 'message'} size={18} /></span>
           <div className="tb-convo-identity">
             <h1 className="tb-convo-title">{title}</h1>
@@ -352,6 +360,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
           <ContextAction icon="pin" label="Pinned" onClick={() => setPinsOpen(true)} />
         </div>
       </header></StageToolbar>
+      <span className="tb-dm-chat-edge" aria-hidden="true" {...inboxSwipe.handlers} />
 
       <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore} onFollowingChange={onFollowingChange}
         fetchOlder={fetchOlder}>

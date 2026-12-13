@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 
+import { dmPreviewTime, mobileDmInboxPosition, openMobileDm, saveDmPreferences, supportsDmPreferences, takeMobileDmReturnTarget, type DmPreferences, type MobileDmSummary } from '../features/dms/mobileInbox';
+import '../features/dms/mobile-inbox.css';
 import { conversationName } from '../features/dms/preview';
 import { onInboxChanged } from '../features/dms/changeSignal';
 import { NewGroupDialog } from '../features/dms/GroupDialogs';
-import { dmEvents, realtime } from '../platform/legacy';
+import { dmEvents, mediaUrl, realtime } from '../platform/legacy';
 import { Api, type DmInvitation, type DmSummary } from '../platform/api';
 import { session } from '../platform/session';
 import { navigate, routeHref } from '../platform/router';
@@ -28,13 +30,58 @@ function lastLine(dm: DmSummary): string {
 }
 
 export function DirectMessages() {
+  const [mobile, setMobile] = useState(() => globalThis.matchMedia?.('(max-width: 900px)')?.matches ?? false);
+  useEffect(() => {
+    const media = window.matchMedia?.('(max-width: 900px)');
+    if (!media) return;
+    const update = () => setMobile(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const [newGroup, setNewGroup] = useState(false);
-  const [dms, setDms] = useState<DmSummary[] | null>(null);
+  const [dms, setDms] = useState<MobileDmSummary[] | null>(null);
   const [invites, setInvites] = useState<DmInvitation[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; dm: DmSummary } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; dm: MobileDmSummary; mobile?: boolean } | null>(null);
 
   const sequence = useRef(0);
+  const mobileList = useRef<HTMLDivElement>(null);
+  const restored = useRef(false);
+  const hold = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
+  const openedMenu = useRef(false);
+  function cancelHold() { if (hold.current) { clearTimeout(hold.current.timer); hold.current = null; } }
+  function startHold(event: PointerEvent<HTMLElement>, dm: MobileDmSummary) {
+    if (!event.isPrimary || event.pointerType !== 'touch') return;
+    cancelHold();
+    openedMenu.current = false;
+    const { clientX: x, clientY: y } = event;
+    hold.current = { x, y, timer: setTimeout(() => {
+      hold.current = null;
+      openedMenu.current = true;
+      setMenu({ x, y, dm, mobile: true });
+    }, 470) };
+  }
+  function openFromInbox(id: string) {
+    if (mobile) openMobileDm(id, mobileList.current?.scrollTop || 0);
+    else navigate('/dms/' + encodeURIComponent(id));
+  }
+  function openMobile(event: MouseEvent<HTMLAnchorElement>, id: string) {
+    if (openedMenu.current) { event.preventDefault(); openedMenu.current = false; return; }
+    if (event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
+    event.preventDefault();
+    openFromInbox(id);
+  }
+  useLayoutEffect(() => {
+    if (!dms || !mobileList.current?.clientHeight || restored.current) return;
+    restored.current = true;
+    const node = mobileList.current;
+    const target = takeMobileDmReturnTarget();
+    node.scrollTop = mobileDmInboxPosition();
+    if (target) Array.from(node.querySelectorAll<HTMLAnchorElement>('[data-dm-peer]'))
+      .find(link => link.dataset.dmPeer === target)?.focus({ preventScroll: true });
+  }, [dms, mobile]);
+  useEffect(() => cancelHold, []);
+
   async function load(): Promise<void> {
     const version = ++sequence.current;
     setError(null);
@@ -78,7 +125,7 @@ export function DirectMessages() {
         const out = await Api.acceptDmInvite(invite.id);
         await load();
         const id = out?.conversation?.id || invite.conversationId;
-        if (id) navigate('/dms/' + id);
+        if (id) openFromInbox(id);
       } else {
         await Api.declineDmInvite(invite.id);
         await load();
@@ -88,22 +135,38 @@ export function DirectMessages() {
     }
   }
 
+  async function preference(dm: MobileDmSummary, change: Partial<DmPreferences>) {
+    setError(null);
+    try {
+      const confirmed = await saveDmPreferences(dm.id, change);
+      setDms(rows => rows?.map(row => row.id === dm.id ? { ...row, ...confirmed } : row) || null);
+    } catch (failure) { setError(message(failure)); }
+  }
   const ordered = (dms || []).slice()
     .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  const mobileOrdered = ordered.slice().sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true));
 
   return (
-    <main className="tb-page">
-      <header className="tb-page-head">
+    <main className="tb-page tb-dm-inbox">
+      {!mobile ? <header className="tb-page-head tb-dm-desktop-only">
         <div>
           <p className="tb-kicker">Direct</p>
           <h1 className="tb-title">Direct messages</h1>
           <p className="tb-lede">One-to-one and group conversations, newest first.</p>
         </div>
         <Button onClick={() => setNewGroup(true)}>New group</Button>
-      </header>
+      </header> : null}
       {newGroup ? <NewGroupDialog onClose={() => setNewGroup(false)}
-        onCreated={(id) => navigate('/dms/' + encodeURIComponent(id))} /> : null}
+        onCreated={openFromInbox} /> : null}
 
+      {mobile ? <header className="tb-dm-mobile-bar">
+        <h1>Messages</h1>
+        <Link className="tb-dm-mobile-tool" to="/friends" aria-label="Friends"><Icon name="users" size={20} /></Link>
+        <button type="button" className="tb-dm-mobile-tool" onClick={() => setNewGroup(true)} aria-label="New group">
+          <Icon name="plus" size={21} />
+        </button>
+      </header> : null}
+      <div className="tb-dm-inbox-scroll" ref={mobileList}>
       {error ? <p className="ui-notice ui-notice--bad" role="alert">{error}</p> : null}
 
       {invites.length ? (
@@ -128,7 +191,7 @@ export function DirectMessages() {
         </Card>
       ) : null}
 
-      <Card title="Conversations">
+      {!mobile ? <div className="tb-dm-desktop-only"><Card title="Conversations">
         {dms === null ? (
           <p className="tb-muted" role="status">Reading the direct messages…</p>
         ) : ordered.length === 0 ? (
@@ -159,7 +222,45 @@ export function DirectMessages() {
             ))}
           </ul>
         )}
-      </Card>
+      </Card></div> : null}
+      {mobile ? <section className="tb-dm-mobile-inbox" aria-label="Conversations">
+        {error && !dms ? <Button tone="quiet" onClick={() => void load()}>Try again</Button> : dms === null
+          ? <p className="tb-dm-mobile-state" role="status">Reading direct messages…</p>
+          : ordered.length === 0 ? <p className="tb-dm-mobile-state">No conversations yet. Open a friend to start one.</p>
+          : <ul>{mobileOrdered.map(dm => {
+            const name = conversationName(dm);
+            const peer = dm.peer as (typeof dm.peer & { avatarUrl?: string | null; avatar_url?: string | null });
+            const image = dm.isGroup ? dm.avatarUrl : peer?.avatarUrl || peer?.avatar_url;
+            const last = dm.lastMessage as (typeof dm.lastMessage & { createdAt?: string });
+            const time = last && dmPreviewTime(last.createdAt || dm.updatedAt);
+            const unread = Number(dm.unreadCount) > 0;
+            return <li key={dm.id} className={unread ? 'is-unread' : undefined}>
+              <Link to={'/dms/' + encodeURIComponent(dm.id)} data-dm-peer={dm.id} onClick={(event) => openMobile(event, dm.id)}
+                onPointerDown={(event) => startHold(event, dm)}
+                onPointerMove={(event) => { if (hold.current &&
+                  (Math.abs(event.clientX - hold.current.x) > 10 || Math.abs(event.clientY - hold.current.y) > 10)) cancelHold(); }}
+                onPointerUp={cancelHold} onPointerCancel={cancelHold} onContextMenu={(event) => {
+                  event.preventDefault(); cancelHold(); setMenu({ x: event.clientX, y: event.clientY, dm, mobile: true });
+                }}>
+                <MobileDmFace name={name} image={image} group={dm.isGroup} />
+                <span className="tb-dm-mobile-copy">
+                  <strong>{name}{dm.pinned ? <span className="tb-dm-inbox-flag" role="img" aria-label="Pinned"><Icon name="pin" size={12}/></span> : null}
+                    {dm.muted ? <span className="tb-dm-inbox-flag" role="img" aria-label="Muted"><Icon name="bell-off" size={12}/></span> : null}</strong>
+                  <span>{lastLine(dm)}</span>
+                </span>
+                <span className="tb-dm-mobile-meta">
+                  {time ? <time title={time.full} dateTime={time.dateTime}>{time.label}</time> : null}
+                  {unread ? <span className="tb-dm-mobile-dot" role="img" aria-label={dm.unreadCount + ' unread'} /> : null}
+                </span>
+              </Link>
+              <button type="button" className="tb-dm-mobile-tool" aria-haspopup="menu" aria-label={'Actions for ' + name}
+                onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMenu({ x: rect.left, y: rect.bottom, dm, mobile: true }); }}>
+                <Icon name="more" size={17} />
+              </button>
+            </li>;
+          })}</ul>}
+      </section> : null}
+      </div>
 
       {menu ? (
         <Menu
@@ -168,7 +269,13 @@ export function DirectMessages() {
           onClose={() => setMenu(null)}
           label={conversationName(menu.dm)}
           items={[
-            { label: 'Open conversation', icon: <Icon name="message" />, onSelect: () => navigate('/dms/' + menu.dm.id) },
+            ...(menu.mobile && supportsDmPreferences(menu.dm) ? [
+              { label: menu.dm.pinned ? 'Unpin conversation' : 'Pin conversation', icon: <Icon name="pin" />,
+                onSelect: () => void preference(menu.dm, { pinned: !menu.dm.pinned }) },
+              { label: menu.dm.muted ? 'Unmute conversation' : 'Mute conversation', icon: <Icon name="bell-off" />,
+                onSelect: () => void preference(menu.dm, { muted: !menu.dm.muted }) },
+            ] : []),
+            { label: 'Open conversation', icon: <Icon name="message" />, onSelect: () => openFromInbox(menu.dm.id) },
             {
               label: 'Copy link', icon: <Icon name="link" />,
               onSelect: () => { void navigator.clipboard?.writeText(new URL(routeHref('/dms/' + menu.dm.id), window.location.origin).href)?.catch(() => {}); },
@@ -178,4 +285,29 @@ export function DirectMessages() {
       ) : null}
     </main>
   );
+}
+
+function MobileDmFace({ name, image, group }: { name: string; image?: string | null; group?: boolean }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const mark = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    setUrl(null);
+    if (!image || !mark.current) return;
+    let live = true;
+    const fetch = () => { void mediaUrl(image).then(output => { if (live) setUrl(output); }).catch(() => {}); };
+    if (typeof IntersectionObserver !== 'function') {
+      if (window.matchMedia('(max-width: 900px)').matches) fetch();
+      return () => { live = false; };
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) { observer.disconnect(); fetch(); }
+    });
+    observer.observe(mark.current);
+    return () => { live = false; observer.disconnect(); };
+  }, [image]);
+  return <span className="tb-dm-mobile-face" ref={mark} aria-hidden="true">
+    {url ? <img alt="" src={url} width="46" height="46" loading="lazy"
+      onError={event => { event.currentTarget.hidden = true; }} /> : null}
+    {group ? <Icon name="users" size={21} /> : name.slice(0, 1).toUpperCase()}
+  </span>;
 }
