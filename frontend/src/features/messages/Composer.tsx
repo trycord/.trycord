@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { CommunityEmojiPicker, useCommunityEmojis } from '../community/CommunityEmoji';
 import { EmberNotice, type EmberNoticeData } from '../../ui/EmberNotice';
-import { Button } from '../../ui/primitives';
+import { Button, Spinner } from '../../ui/primitives';
 import { Icon } from '../../ui/Icon';
 import { insertMention, mentionAt, useMentionChoices, type MentionChoice } from './mentionCompletion';
 import './mention-completion.css';
+import './composer-mobile.css';
 import { hasPreviewLink, PreviewOption } from './Embeds';
 
 // The adapter already removes plaintext for encrypted messages. Enrich only
@@ -64,8 +65,9 @@ export function MessageComposer({
   useEffect(() => { if (editing || focusRequest) input.current?.focus(); }, [editing, focusRequest]);
   const placeholder = editing ? 'Edit message' : label;
   const reply = label === 'Reply in thread';
+  const submitLabel = editing ? (busy ? 'Saving…' : 'Save') : busy ? 'Sending…' : reply ? 'Reply' : 'Send';
   return (
-    <form className="tb-message-composer" onSubmit={(event) => {
+    <form className="tb-message-composer tb-message-composer--compact" onSubmit={(event) => {
       event.preventDefault();
       if (!busy && value.trim()) onSend();
     }}>
@@ -99,7 +101,7 @@ export function MessageComposer({
           <Button tone="quiet" className="tb-composer-attach" onClick={() => files.current?.click()} disabled={busy}
             aria-label="Attach a file" title="Attach a file"><Icon name="plus" size={16} /></Button>
         </> : null}
-        <textarea ref={input} className="tb-composer-input" rows={reply ? 2 : 1}
+        <textarea ref={input} className="tb-composer-input" rows={reply ? 2 : 1} enterKeyHint="enter"
           maxLength={maxLength} value={value} onChange={(event) => { syncSelection(event.currentTarget); onChange(event.target.value); }}
           onSelect={event => syncSelection(event.currentTarget)} onBlur={() => setSelection(null)}
           aria-controls={choices.length ? listId : undefined}
@@ -146,8 +148,12 @@ export function MessageComposer({
             caret.current = input.current ? [input.current.selectionStart, input.current.selectionEnd] : null;
             setPicker(true);
           }}><Icon name="smile" size={16} /></Button> : null}
-        <Button type="submit" className="tb-composer-submit" disabled={!value.trim() || busy}>
-          {editing ? (busy ? 'Saving…' : 'Save') : busy ? 'Sending…' : reply ? 'Reply' : 'Send'}
+        <Button type="submit" className="tb-composer-submit" disabled={!value.trim() || busy}
+          aria-label={submitLabel} aria-busy={busy || undefined} title={submitLabel}>
+          <span className="tb-composer-submit-label">{submitLabel}</span>
+          <span className="tb-composer-submit-symbol" aria-hidden="true">
+            {busy ? <Spinner label={submitLabel} /> : <Icon name={editing ? 'check' : reply ? 'reply' : 'arrow-up'} size={20} />}
+          </span>
         </Button>
       </div>
       {picker ? <CommunityEmojiPicker onClose={() => setPicker(false)} onPick={token => {

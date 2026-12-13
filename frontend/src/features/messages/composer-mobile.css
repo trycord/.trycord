@@ -1,0 +1,47 @@
+.tb-composer-submit-symbol { display: none; }
+
+@media (max-width: 900px) {
+  /* A single control surface. Keep safe-area clearance on full-bleed routes. */
+  .tb-conversation > .tb-message-composer > .tb-composer,
+  :root :is(.tb-thread-modal,.tb-thread-dock) .tb-message-composer.tb-message-composer--compact > .tb-composer {
+    box-sizing: border-box;
+    display: flex;
+    align-items: flex-end;
+    width: auto;
+    margin: 0 max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
+    padding: 3px;
+    gap: 2px;
+    border-radius: 25px;
+  }
+  .tb-message-composer > .tb-composer > .tb-composer-input {
+    box-sizing: border-box;
+    font-size: max(16px, var(--visual-message-size, 16px));
+    min-block-size: 44px;
+    max-block-size: min(112px, 28vh);
+    max-block-size: min(112px, 28dvh);
+    padding: 10px 6px;
+    border: 0;
+    border-radius: 18px;
+    background: transparent;
+    field-sizing: content;
+  }
+  /* Remove the inset under frosted/custom theme variables too. */
+  :root .tb-message-composer.tb-message-composer--compact > .tb-composer > .tb-composer-input,
+  :root[data-visual-panels] .tb-message-composer.tb-message-composer--compact > .tb-composer > .tb-composer-input { background: transparent; }
+  :root[data-visual-panels] .tb-conversation > .tb-message-composer.tb-message-composer--compact > .tb-composer:focus-within,
+  .tb-message-composer > .tb-composer:focus-within { border-color: var(--focus); }
+  .tb-message-composer > .tb-composer .tb-composer-input:focus-visible { outline-offset: -2px; }
+  .tb-message-composer .tb-composer-attach,
+  .tb-message-composer .tb-composer-submit {
+    display: inline-grid; place-items: center;
+    flex: 0 0 44px;
+    inline-size: 44px;
+    min-block-size: 44px;
+    border-radius: 50%;
+    padding: 0;
+  }
+  .tb-composer-submit-label { display: none; }
+  .tb-composer-submit-symbol { display: inline-flex; }
+  .tb-message-composer .tb-editing { align-items: center; }
+  .tb-message-composer .tb-editing .ui-button { min-block-size: 44px; }
+}

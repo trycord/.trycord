@@ -58,6 +58,25 @@ describe('Ember conversation history', () => {
     expect(view.getByText('old')).toBeTruthy();
   });
 
+  it('keeps touch keyboard Enter available for newlines and names the compact submit control', () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
+    try {
+      const onSend = vi.fn();
+      const props = { label: 'Message', value: 'ready', onChange: () => {}, onSend };
+      const view = render(<MessageComposer {...props} />);
+      const input = view.getByRole('textbox');
+      expect(input.getAttribute('enterkeyhint')).toBe('enter');
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(true);
+      expect(onSend).not.toHaveBeenCalled();
+      fireEvent.click(view.getByRole('button', { name: /^Send$/ }));
+      expect(onSend).toHaveBeenCalledOnce();
+      view.rerender(<MessageComposer {...props} editing />);
+      expect(view.getByRole('button', { name: /^Save$/ })).toBeTruthy();
+      view.rerender(<MessageComposer {...props} label="Reply in thread" />);
+      expect(view.getByRole('button', { name: /^Reply$/ })).toBeTruthy();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('uses unmodified Up only for an empty, idle composer', () => {
     const onEditLatest = vi.fn();
     const props = { label: 'Message', onEditLatest, onChange: () => {}, onSend: () => {} };
