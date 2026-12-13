@@ -48,7 +48,7 @@ const MOUNTS = [
 // The workspace is the collaboration surface, and the community memory is a
 // feature of its own. Both are mounted under a community, and neither is a
 // setting of one, so they are not this check's business.
-const OTHER_FEATURES = ['workspace', 'communityMemory'];
+const OTHER_FEATURES = ['workspace', 'communityMemory', 'communityTemplates'];
 
 // The routes that are not about configuring a community.
 //
@@ -63,6 +63,8 @@ const NOT_CONFIGURATION = [
   { method: 'GET', path: '/api/servers/media/:id', why: 'the bytes of the community icon' },
   { method: 'POST', path: '/api/servers/:id/leave', why: 'a member leaves' },
   { method: 'GET', path: '/api/servers/:id/export', why: 'the operator\'s copy of the community' },
+  { method: 'GET', path: '/api/servers/:id/members/:userId/profile', why: 'member identity is shown in the community profile card' },
+  { method: 'PUT', path: '/api/servers/:id/members/:userId/profile', why: 'a member edits their own community identity' },
   { method: 'GET', path: '/api/servers/:serverId/channels/:channelId/pins', why: 'pins are content' },
   { method: 'POST', path: '/api/servers/:serverId/channels/:channelId/pins', why: 'pins are content' },
   { method: 'DELETE', path: '/api/servers/:serverId/channels/:channelId/pins/:messageId', why: 'pins are content' },

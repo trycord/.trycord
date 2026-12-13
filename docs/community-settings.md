@@ -60,6 +60,22 @@ and the operator's copy of it (the export). The workspace and the community
 memory are features of their own, mounted under a community but not settings
 of one.
 
+## Community member profiles
+
+The member profile card shows the identity a person shares in that community.
+Members can edit their own community nickname and bio without changing their
+account profile or the identity people see in direct messages. Roster access
+doesn't grant access to restricted global profile details.
+
+## Free community templates
+
+Discover lists free, deliberately published layouts on the current instance.
+A template is not a community backup: it does not contain conversations,
+members, invites, webhook settings, or credentials. The owner reviews the
+layout before publishing it. Publishing a template does not list the original
+community in Discover. Downloading produces a JSON layout; using a listing
+creates a fresh private community instead of modifying the original.
+
 ## The federation flag
 
 A community may withdraw from federation while staying public. It is still
