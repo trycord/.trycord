@@ -45,7 +45,6 @@ const express = require('express');
 const http = require('http');
 const serveClient = require('./serve-client');
 const headers = require('./headers');
-const pages = require('./services/pages');
 const { currentFrontendRole } = require('./deployment-role');
 const { VERSION } = require('./version');
 
@@ -153,7 +152,6 @@ async function bootFrontend(options = {}) {
     clientDir: null,
     authClient: () => clientDir,
     appMount: appMount,
-    pages,
     originOf: serveClient.originOf,
   });
 

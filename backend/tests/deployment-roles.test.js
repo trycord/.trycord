@@ -286,6 +286,16 @@ test('the frontend server serves the client and the site and points them at the 
   assert.ok(String(await runtime.text()).includes('"API_URL":"https://chat-api.example.com"'),
     'runtime-config names the API');
 
+  for (const [route, title] of [
+    ['/support', /<title>[^<]*Support/i],
+    ['/privacy', /<title>[^<]*Privacy/i],
+    ['/terms', /<title>[^<]*Terms/i],
+  ]) {
+    const page = await fetch(instance.baseUrl + route);
+    assert.equal(page.status, 200, route + ' serves its bundled page without a local database');
+    assert.match(await page.text(), title);
+  }
+
   // The frontend health endpoint says what the server is, and says it
   // without a database check, because there is no database to check.
   const health = await fetch(instance.baseUrl + '/health');

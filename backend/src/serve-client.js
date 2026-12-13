@@ -562,7 +562,7 @@ function mountPublicSite(app, opts) {
   const editablePage = (name, route) => {
     return async (req, res) => {
       const exists = fs.existsSync(path.join(publicDir, name));
-      const body = exists ? await pages.publishedHtml(route) : null;
+      const body = exists && pages ? await pages.publishedHtml(route) : null;
       if (!body) {
         return sendPublic(res, exists ? name : '404.html', exists ? 200 : 404, req, req.path);
       }
