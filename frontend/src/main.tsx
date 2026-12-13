@@ -1,9 +1,10 @@
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './app/App';
 import { NativeInstanceGate } from './features/native/NativeInstanceGate';
-import { installNativeExternalLinks, runningInNativeShell } from './features/native/instanceBridge';
+import { NativeLaunch } from './features/native/NativeLaunch';
+import { installNativeExternalLinks, instancePickerRequested, nativeInvoke, runningInNativeShell } from './features/native/instanceBridge';
 import { applyDensity, storedDensity } from './platform/appearance';
 import { applyPersonalPalette, readPersonalPalette } from './platform/personalPalette';
 import { applyTheme, storedTheme, watchSystemTheme } from './platform/theme';
@@ -31,8 +32,14 @@ if (!mount) throw new Error('The root element is missing from index.html.');
 const nativeShell = runningInNativeShell();
 if (nativeShell) installNativeExternalLinks();
 
+function PackagedTrycord() {
+  const [launched, setLaunched] = useState(instancePickerRequested);
+  if (!launched) return <NativeLaunch invoke={nativeInvoke} onReady={() => setLaunched(true)} />;
+  return <NativeInstanceGate><App /></NativeInstanceGate>;
+}
+
 createRoot(mount).render(
   <StrictMode>
-    {nativeShell ? <NativeInstanceGate><App /></NativeInstanceGate> : <App />}
+    {nativeShell ? <PackagedTrycord /> : <App />}
   </StrictMode>,
 );

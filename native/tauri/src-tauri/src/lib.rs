@@ -57,7 +57,11 @@ async fn native_probe_instance(address: String) -> Result<InstanceIdentity, Stri
         return Err("That server did not return a Trycord instance description.".into());
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = reply.chunk().await.map_err(|_| "The instance reply was incomplete.")? {
+    while let Some(chunk) = reply
+        .chunk()
+        .await
+        .map_err(|_| "The instance reply was incomplete.")?
+    {
         if chunk.len() > (64 * 1024usize).saturating_sub(bytes.len()) {
             return Err("The instance reply was too large.".into());
         }
@@ -65,8 +69,11 @@ async fn native_probe_instance(address: String) -> Result<InstanceIdentity, Stri
     }
     let result: InstanceIdentity = serde_json::from_slice(&bytes)
         .map_err(|_| "That address does not look like a Trycord instance.")?;
-    if result.name.trim().is_empty() || result.name.chars().count() > 150
-        || result.instance_id.trim().is_empty() || result.instance_id.len() > 160 {
+    if result.name.trim().is_empty()
+        || result.name.chars().count() > 150
+        || result.instance_id.trim().is_empty()
+        || result.instance_id.len() > 160
+    {
         return Err("The instance did not provide a valid identity.".into());
     }
     Ok(result)
@@ -77,7 +84,8 @@ fn native_save_instance(app: tauri::AppHandle, address: String) -> Result<String
     let origin = native_validate_instance(address)?;
     let path = selection_path(&app)?;
     let parent = path.parent().ok_or("The instance location is invalid.")?;
-    fs::create_dir_all(parent).map_err(|_| "The app could not create its configuration directory.")?;
+    fs::create_dir_all(parent)
+        .map_err(|_| "The app could not create its configuration directory.")?;
     fs::write(path, &origin).map_err(|_| "The app could not remember this instance.")?;
     Ok(origin)
 }
@@ -85,11 +93,15 @@ fn native_save_instance(app: tauri::AppHandle, address: String) -> Result<String
 #[tauri::command]
 fn native_open_link(app: tauri::AppHandle, href: String) -> Result<(), String> {
     let url = url::Url::parse(&href).map_err(|_| "The link is invalid.")?;
-    if !matches!(url.scheme(), "https" | "http") || url.host().is_none()
-        || !url.username().is_empty() || url.password().is_some() {
+    if !matches!(url.scheme(), "https" | "http")
+        || url.host().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
         return Err("That link cannot be opened in an external browser.".into());
     }
-    app.opener().open_url(url.as_str(), None::<&str>)
+    app.opener()
+        .open_url(url.as_str(), None::<&str>)
         .map_err(|_| "The system browser could not open this link.".into())
 }
 
