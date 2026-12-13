@@ -9,16 +9,16 @@
   <meta name="apple-mobile-web-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Trycord">
   <link rel="apple-touch-icon" href="/assets/trycord-assets/app/trycord-app-icon.svg">
-  <title>Trycord | Your conversations. Your server. Your call.</title>
+  <title>Trycord | Open-source community chat</title>
   <meta name="description" content="Open-source community messaging. Join an existing Trycord instance or self-host it under your own domain.">
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
-  <link rel="preload" as="image" href="/assets/backgrounds/app-default.jpg">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
   <link rel="stylesheet" href="/css/ember-docs.css">
+  <link rel="stylesheet" href="/css/workbench.css">
   <script src="/js/theme.js"></script>
 </head>
-<body>
+<body class="workbench-page">
   <a class="skip-link" href="#main">Skip to main content</a>
 
   <header class="site-header">
@@ -126,39 +126,46 @@
     </div>
   </header>
 
-  <main id="main" class="ember-showcase">
-    <section class="ember-hero wrap" aria-labelledby="ember-title">
-      <div class="ember-intro">
-        <p class="ember-eyebrow"><span aria-hidden="true"></span> Independent community messaging</p>
-        <h1 id="ember-title">Your conversations.<br>Your server.<br><em>Your call.</em></h1>
-        <p class="ember-lede">Trycord is open-source chat for communities that want more control over where their data lives. Join an existing instance or run one under your own domain.</p>
-        <div class="ember-actions" role="group" aria-label="Start with Trycord">
-          <a class="ember-door" href="/app/" data-app-link><span>Try Trycord<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><small>Open the web app</small></a>
-          <a class="ember-door" href="/install"><span>Self-host Trycord<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><small>Start with Docker</small></a>
+  <main id="main" class="ember-showcase ember-workbench">
+    <section class="workbench-lead wrap" aria-labelledby="ember-title">
+      <p class="workbench-label"><span aria-hidden="true"></span> Open-source community chat</p>
+      <h1 id="ember-title">Make yourself at home.</h1>
+      <p>Talk, share files, and build a community. Join an existing instance or run Trycord under your own domain.</p>
+      <div class="workbench-paths" role="group" aria-label="Start with Trycord">
+        <a class="ember-door" href="/app/" data-app-link><span>Try Trycord <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
+        <a class="ember-door" href="/install"><span>Self-host Trycord <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
+      </div>
+    </section>
+    <div class="wrap workbench-stage-wrap">
+      <div class="workbench-stage">
+        <figure class="workbench-screen">
+          <div class="workbench-titlebar" aria-hidden="true">
+            <span class="workbench-dots"><i></i><i></i><i></i></span>
+            <span>Ember Workshop <b>/</b> #general</span>
+            <span class="workbench-browser-glyph"><svg viewBox="0 0 20 20" fill="none"><rect x="3" y="4" width="14" height="12" rx="2" stroke="currentColor"/><path d="M3 8h14m-9 0v8" stroke="currentColor"/></svg></span>
+          </div>
+          <div class="workbench-image"><img src="/media/ember-workspace-preview.png" width="1440" height="900" alt="The Trycord web client with named communities across the top and a conversation open in the main panel"></div>
+          <figcaption>Ember frontend preview shown with sample messages.</figcaption>
+        </figure>
+      </div>
+      <div class="workbench-stage-caption"><span>Trycord / Web client</span><a href="/features">Explore the features <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+    </div>
+
+    <section class="wrap workbench-section" aria-labelledby="privacy-title">
+      <header><p class="workbench-kicker">01 / Data ownership</p><h2 id="privacy-title">Know who runs<br>the server.</h2><p>Joining an instance means choosing its operator. Self-hosting lets you decide where your community’s data lives.</p></header>
+      <dl class="workbench-list">
+        <div><dt>Choose the host</dt><dd>Join an instance you trust, or run one under a domain you manage. Your operator controls storage, backups, and access.</dd></div>
+        <div><dt>Set the boundaries</dt><dd>Use roles and channel permissions to decide who can read, post, and moderate.</dd></div>
+        <div><dt>Check what’s encrypted</dt><dd>End-to-end encryption depends on the conversation and the clients involved. <a href="/docs#privacy-and-data">Read the privacy guide</a>.</dd></div>
+      </dl>
+    </section>
+    <section class="workbench-close" aria-labelledby="start-title">
+      <div class="wrap">
+        <p class="workbench-kicker">02 / Get started</p><h2 id="start-title">Two ways in.</h2>
+        <div class="workbench-entries">
+          <a href="/docs#getting-started"><span class="workbench-entry-num">01</span><span><strong>Join a conversation</strong><small>Accounts, invites, and communities.</small></span><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <a href="/install"><span class="workbench-entry-num">02</span><span><strong>Run an instance</strong><small>Docker setup, health checks, and backups.</small></span><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         </div>
-      </div>
-      <figure class="ember-product">
-        <div class="ember-product-head"><span class="ember-window-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>EMBER WORKSPACE</span><span>WEB CLIENT</span></div>
-        <img src="/media/ember-workspace-preview.png" width="1440" height="900" alt="The Ember preview with named communities across the top, a channel list, and a conversation in the main panel">
-        <figcaption>Ember frontend preview shown with sample messages.</figcaption>
-      </figure>
-    </section>
-    <section class="ember-strip" aria-label="Trycord in three facts">
-      <div class="wrap"><a href="https://github.com/trycord/.trycord">Open source</a><a href="/install">Self-hostable</a><a href="/docs#privacy-and-data">Data controls</a></div>
-    </section>
-    <section class="wrap ember-section" aria-labelledby="privacy-title">
-      <div><p class="ember-eyebrow">01 / Data ownership</p><h2 id="privacy-title">Know who runs the server.</h2><p class="ember-lede">Joining an instance means choosing its operator. Self-hosting puts you in charge of the infrastructure, access rules, and backups.</p></div>
-      <div class="ember-grid">
-        <article class="ember-card"><p class="ember-eyebrow">HOSTING</p><h3>Choose where it lives</h3><p>Keep the instance under a domain you manage. Control the database, file storage, and who can register.</p></article>
-        <article class="ember-card"><p class="ember-eyebrow">ACCESS</p><h3>Give people the right access</h3><p>Organize channels and workspace resources with community roles and permissions. Review actions through the tools your instance supports.</p></article>
-        <article class="ember-card"><p class="ember-eyebrow">PRIVACY</p><h3>Understand what’s covered</h3><p>End-to-end encryption is not a blanket promise for every feature. Check what your client and conversation support.</p><a href="/docs#privacy-and-data">Read the privacy guide</a></article>
-      </div>
-    </section>
-    <section class="wrap ember-section ember-closing" aria-labelledby="start-title">
-      <div><p class="ember-eyebrow">02 / Getting started</p><h2 id="start-title">Start with the path that fits.</h2></div>
-      <div class="ember-grid ember-grid--two">
-        <a class="ember-card ember-card--link" href="/docs#getting-started"><h3>Join a conversation</h3><p>Find an instance or follow a community invite. Get your account and notifications set up.</p><span>Read the starter guide</span></a>
-        <a class="ember-card ember-card--link" href="/install"><h3>Run an instance</h3><p>Check that Docker starts Trycord, set up administrator access, and plan the first backup.</p><span>Open the install guide</span></a>
       </div>
     </section>
   </main>

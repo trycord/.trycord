@@ -37,3 +37,24 @@ test('copy buttons are progressively enhanced and announce failures', () => {
   assert.match(source, /status\.setAttribute\('role', 'status'\)/);
   assert.match(source, /catch\s*\{\s*status\.textContent = 'Copy is unavailable/);
 });
+
+test('the public theme follows the device unless explicitly selected', () => {
+  const vm = require('node:vm');
+  const source = read(path.join(PUBLIC_DIR, 'js', 'theme.js'));
+  function theme(saved, dark) {
+    let output;
+    vm.runInNewContext(source, {
+      localStorage: { getItem: () => saved },
+      window: { matchMedia: () => ({ matches: dark }) },
+      document: { documentElement: { setAttribute: (key, value) => {
+        assert.equal(key, 'data-theme');
+        output = value;
+      } } },
+    });
+    return output;
+  }
+  assert.equal(theme(null, false), 'light');
+  assert.equal(theme(null, true), 'trycord');
+  assert.equal(theme('light', true), 'light');
+  assert.equal(theme('trycord', false), 'trycord');
+});
