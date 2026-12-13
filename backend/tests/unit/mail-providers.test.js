@@ -82,3 +82,49 @@ test('SMTP test verifies the relay without claiming a message was sent', async (
   assert.match(result.detail, /no email was sent/);
   assert.equal(verify.mock.callCount(), 1);
 });
+
+test('DeoMail diagnostics are actionable and never expose upstream response data', async (t) => {
+  const values = { 'mail.mode': 'deomail', 'mail.from': 'private-sender@example.com' };
+  const secret = 'fixture-deomail-key';
+  const upstreamMessage = secret + ' private-sender@example.com private-recipient@example.com';
+  t.mock.method(settings, 'read', (key, fallback) => values[key] ?? fallback);
+  t.mock.method(settings, 'secretValue', () => secret);
+  let status;
+  let body;
+  t.mock.method(https, 'request', (_endpoint, _options, handle) => {
+    const req = new EventEmitter();
+    req.end = () => {
+      const res = new EventEmitter();
+      res.statusCode = status;
+      res.destroy = () => {};
+      handle(res);
+      res.emit('data', Buffer.from(body));
+      res.emit('end');
+    };
+    return req;
+  });
+
+  for (const [testStatus, code, message] of [
+    [401, 'INVALID_KEY', /active DeoMail key/],
+    [401, 'KEY_EXPIRED', /expired/],
+    [403, 'PERMISSION_DENIED', /send permission/],
+    [403, 'SENDER_NOT_AUTHORIZED', /Verify the sender/],
+    [403, 'RISK_BLOCKED', /Review the restriction/],
+    [429, 'RATE_LIMITED', /hourly API limit/],
+    [429, 'QUOTA_EXCEEDED', /daily sending quota/],
+    [500, 'DELIVERY_FAILED', /Check the provider’s activity/],
+    [403, 'KEY_EXPIRED', /HTTP 403/],
+    [429, '__proto__', /HTTP 429/],
+    [401, upstreamMessage, /HTTP 401/],
+  ]) {
+    status = testStatus;
+    body = JSON.stringify({ code, error: upstreamMessage });
+    const output = await mail.test('private-recipient@example.com');
+    assert.equal(output.ok, false);
+    assert.match(output.error, message);
+    assert.doesNotMatch(output.error, /fixture-deomail-key|private-(recipient|sender)@/);
+  }
+  status = 403;
+  body = upstreamMessage + 'x'.repeat(17000);
+  assert.match((await mail.test('private-recipient@example.com')).error, /HTTP 403/);
+});

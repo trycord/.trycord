@@ -7,6 +7,26 @@ const TIMEOUT_MS = 10000;
 const MAX_RESPONSE_BYTES = 16 * 1024;
 const ADDRESS = /^[^@\s<>,]+@[^@\s<>.,]+(?:\.[^@\s<>.,]+)+$/;
 
+// DeoMail documents these status/code pairs. Only this fixed wording may
+// leave the adapter; provider messages may contain customer data or secrets.
+const DEOMAIL_FAILURES = new Map([
+  ['401:UNAUTHORIZED', 'DeoMail rejected the API key. Check that the DeoMail API key is active and saved in Trycord.'],
+  ['401:INVALID_KEY', 'DeoMail did not recognize the API key. Replace it with an active DeoMail key that has send access.'],
+  ['401:KEY_INACTIVE', 'The DeoMail API key is inactive. Enable or replace it in DeoMail.'],
+  ['401:KEY_EXPIRED', 'The DeoMail API key expired. Replace it with a new send-scoped DeoMail key.'],
+  ['403:PERMISSION_DENIED', 'The DeoMail API key lacks send access. Use a DeoMail key with the send permission.'],
+  ['403:SENDER_NOT_AUTHORIZED', 'DeoMail does not authorize the configured sender. Verify the sender in DeoMail and set Trycord’s From address to it.'],
+  ['403:RISK_BLOCKED', 'DeoMail blocked this send. Review the restriction in DeoMail before retrying.'],
+  ['429:RATE_LIMITED', 'DeoMail’s hourly API limit was reached. Wait before retrying.'],
+  ['429:QUOTA_EXCEEDED', 'DeoMail’s daily sending quota was reached. Check the quota or wait for it to reset.'],
+  ['500:DELIVERY_FAILED', 'DeoMail could not deliver the message. Check the provider’s activity before retrying.'],
+]);
+
+function deoMailFailure(status, result) {
+  if (!result || typeof result.code !== 'string') return undefined;
+  return DEOMAIL_FAILURES.get(status + ':' + result.code);
+}
+
 function senderAddress(value) {
   const clean = String(value || '').trim();
   if (/[\u0000-\u001f\u007f]/.test(clean) || clean.length > 254) return null;
@@ -15,7 +35,7 @@ function senderAddress(value) {
   return ADDRESS.test(address) ? address : null;
 }
 
-function request(endpoint, headers, payload) {
+function request(endpoint, headers, payload, explainFailure) {
   const body = Buffer.from(JSON.stringify(payload));
   return new Promise((resolve, reject) => {
     const signal = AbortSignal.timeout(TIMEOUT_MS);
@@ -29,9 +49,11 @@ function request(endpoint, headers, payload) {
     }, (res) => {
       res.on('error', failed);
       const status = res.statusCode || 0;
-      if (status < 200 || status >= 300) {
+      const refused = status < 200 || status >= 300;
+      const fallback = () => new Error('the provider refused the message (HTTP ' + status + ')');
+      if (refused && (!explainFailure || status < 400)) {
         res.destroy();
-        reject(new Error('the provider refused the message (HTTP ' + status + ')'));
+        reject(fallback());
         return;
       }
       const chunks = [];
@@ -40,16 +62,18 @@ function request(endpoint, headers, payload) {
         size += chunk.length;
         if (size > MAX_RESPONSE_BYTES) {
           res.destroy();
-          reject(new Error('the provider response was too large'));
+          reject(refused ? fallback() : new Error('the provider response was too large'));
           return;
         }
         chunks.push(chunk);
       });
       res.on('end', () => {
         try {
-          resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+          const result = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          if (refused) reject(new Error(explainFailure(status, result) || fallback().message));
+          else resolve(result);
         } catch {
-          reject(new Error('the provider returned an invalid response'));
+          reject(refused ? fallback() : new Error('the provider returned an invalid response'));
         }
       });
     });
@@ -58,7 +82,7 @@ function request(endpoint, headers, payload) {
   });
 }
 
-function transactional({ id, label, endpoint, secret, env, auth, from, extra, accepted }) {
+function transactional({ id, label, endpoint, secret, env, auth, from, extra, accepted, explainFailure }) {
   const validateConfig = (cfg) => {
     const problems = [];
     if (!senderAddress(cfg.get('mail.from'))) problems.push('a verified sender address is required');
@@ -79,7 +103,7 @@ function transactional({ id, label, endpoint, secret, env, auth, from, extra, ac
       text: message.text,
       html: message.html,
       ...extra,
-    });
+    }, explainFailure);
     if (!accepted(result)) throw new Error('the provider did not confirm acceptance');
     return { delivered: true };
   };
@@ -115,7 +139,7 @@ module.exports = [
   transactional({
     id: 'deomail', label: 'DeoMail', endpoint: 'https://api.deomail.com/v1/send',
     secret: 'mail.deomailApiKey', env: 'MAIL_DEOMAIL_API_KEY', auth: (key) => ({ 'X-API-Key': key }),
-    from: senderAddress, extra: { fingerprint: false }, accepted: (result) => result?.success === true,
+    from: senderAddress, extra: { fingerprint: false }, accepted: (result) => result?.success === true, explainFailure: deoMailFailure,
   }),
   transactional({
     id: 'resend', label: 'Resend', endpoint: 'https://api.resend.com/emails',
