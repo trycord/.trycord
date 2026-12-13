@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { ApiError, type ChannelRow, type ChannelTree, type ChannelVoiceOccupant } from '../../platform/api';
 import { loadChannels } from '../../platform/channels';
 import { mediaUrl, voiceSession } from '../../platform/legacy';
@@ -52,7 +52,10 @@ export function observeChannelOccupants(serverId: string, render: (tree: Channel
   };
 }
 
-function Occupant({ person, actions }: { person: ChannelVoiceOccupant; actions?: MemberActions }) {
+function Occupant({ person, actions, speaking }: {
+  person: ChannelVoiceOccupant; actions?: MemberActions; speaking: boolean;
+}) {
+  const speechLabel = useId();
   const name = person.displayName || person.username || 'Member';
   const [avatar, setAvatar] = useState<{ path: string; url: string } | null>(null);
   const [menu, setMenu] = useState<ContextAnchor | null>(null);
@@ -75,12 +78,15 @@ function Occupant({ person, actions }: { person: ChannelVoiceOccupant; actions?:
         : Array.from(name)[0]?.toUpperCase()}
     </span>
     <span className="tb-channel-occupant-name" title={name}>{name}</span>
-    {person.deafened ? <span role="img" aria-label="Deafened" title="Deafened"><Icon name="headphones-off" size={13} /></span>
-      : person.muted ? <span role="img" aria-label="Muted" title="Muted"><Icon name="mic-off" size={13} /></span> : null}
+    {speaking ? <span id={speechLabel} className="tb-channel-speaking" role="img" aria-label="Speaking" title="Speaking">
+      <Icon name="volume" size={13} />
+    </span> : null}
+    {!speaking && person.deafened ? <span role="img" aria-label="Deafened" title="Deafened"><Icon name="headphones-off" size={13} /></span>
+      : !speaking && person.muted ? <span role="img" aria-label="Muted" title="Muted"><Icon name="mic-off" size={13} /></span> : null}
   </>;
-  return <li className="tb-channel-occupant">
+  return <li className="tb-channel-occupant" data-speaking={speaking ? 'true' : undefined}>
     {actions ? <button type="button" className="tb-channel-occupant-actions"
-      aria-label={'Actions for ' + name} aria-haspopup="menu" aria-expanded={!!menu} {...hold.handlers}
+      aria-label={'Actions for ' + name} aria-describedby={speaking ? speechLabel : undefined} aria-haspopup="menu" aria-expanded={!!menu} {...hold.handlers}
       onKeyDown={event => keyboardContext(event, setMenu)}
       onContextMenu={event => {
         event.preventDefault();
@@ -106,11 +112,31 @@ function Occupant({ person, actions }: { person: ChannelVoiceOccupant; actions?:
   </li>;
 }
 
+const subscribeVoice = (listener: () => void) => voiceSession.subscribe(listener) || (() => {});
+const idle = () => '';
+
+function RoomOccupants({ channel, actions, people }: {
+  channel: ChannelRow; actions?: MemberActions; people: ChannelVoiceOccupant[];
+}) {
+  const snapshot = useCallback(() => {
+    const seat = voiceSession.current();
+    // Only the joined client observes audio energy. Roster metadata, a mute
+    // flag or membership elsewhere cannot provide a truthful speaking state.
+    if (!seat?.joined || seat.deafened || seat.channel?.id !== channel.id) return '';
+    return JSON.stringify((seat.participants || []).filter(peer => peer.userId && peer.speaking === true && !peer.muted)
+      .map(peer => String(peer.userId)).sort());
+  }, [channel.id]);
+  const active = useSyncExternalStore(subscribeVoice, snapshot, idle);
+  const speakers = new Set<string>(active ? JSON.parse(active) : []);
+  return <ul className="tb-channel-occupants" role="list" aria-label={'People in ' + channel.name}>
+    {people.map(person => <Occupant key={person.userId} person={person} actions={actions}
+      speaking={speakers.has(String(person.userId))} />)}
+  </ul>;
+}
+
 export function ChannelOccupants({ channel, actions }: { channel: ChannelRow; actions?: MemberActions }) {
   if (channel.type !== 'voice' && channel.type !== 'stage') return null;
   const people = channel.participants;
   if (!Array.isArray(people) || !people.length) return null;
-  return <ul className="tb-channel-occupants" role="list" aria-label={'People in ' + channel.name}>
-    {people.map(person => <Occupant key={person.userId} person={person} actions={actions} />)}
-  </ul>;
+  return <RoomOccupants channel={channel} actions={actions} people={people} />;
 }

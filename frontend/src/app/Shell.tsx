@@ -6,6 +6,7 @@ import { applyDensity, DENSITIES, storedDensity, type Density } from '../platfor
 
 import { Api, type ChannelRow, type ChannelTree, type DmSummary, type ServerSummary } from '../platform/api';
 import { loadChannels } from '../platform/channels';
+import { notifyChannelActivity, useChannelActivity } from '../platform/channelActivity';
 import { SidebarCreateDialog, type SidebarCreation } from '../features/community/SidebarCreateDialog';
 import type { CategoryRow } from '../platform/pagesApi';
 import { conversationName } from '../features/dms/preview';
@@ -23,6 +24,7 @@ import { Icon } from '../ui/Icon';
 import { StageToolbarTarget } from './StageToolbar';
 import { ChannelOccupants, observeChannelOccupants } from '../features/voice/ChannelOccupants';
 import './server-header.css';
+import './channel-activity.css';
 import mark from '../../assets/trycord-assets/app/favicon.svg?inline';
 
 const SETTINGS_GROUPS: ReadonlyArray<{
@@ -349,7 +351,7 @@ function channelIcon(type?: string): string {
 
 // The channels of one community, grouped by the categories the server sent.
 // A category collapses; the state is this visit's, not a stored preference.
-function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: string }) {
+function CommunityColumn({ serverId, pathname, visible }: { serverId: string; pathname: string; visible: boolean }) {
   const [serverMenu, setServerMenu] = useState<{ x: number; y: number; origin: HTMLElement } | null>(null);
   const [createMenu, setCreateMenu] = useState<(ContextAnchor & { category?: CategoryRow }) | null>(null);
   const [creation, setCreation] = useState<SidebarCreation | null>(null);
@@ -367,6 +369,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
   const [actionError, setActionError] = useState<string | null>(null);
   const state = useStore(places);
   const viewerId = useStore(session).user?.id;
+  const activity = useChannelActivity(serverId, viewerId, visible);
   const server = state.servers.find((entry) => String(entry.id) === String(serverId))
     || (serverInfo?.address === serverId ? serverInfo.details : undefined);
   const communityPath = '/server/' + encodeURIComponent(serverId);
@@ -419,9 +422,9 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
 
   const hasVoiceRosters = tree?.channels?.some(channel => Array.isArray(channel.participants)) ?? false;
   useEffect(() => {
-    if (!hasVoiceRosters) return;
+    if (!hasVoiceRosters || !visible) return;
     return observeChannelOccupants(serverId, setTree);
-  }, [hasVoiceRosters, serverId]);
+  }, [hasVoiceRosters, serverId, visible]);
 
   useEffect(() => {
     let live = true;
@@ -443,6 +446,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
         else updated.delete(channelId);
         return updated;
       });
+      notifyChannelActivity(serverId);
     } catch (failure) {
       setActionError(message(failure));
     } finally { setMuteBusy(null); }
@@ -463,12 +467,22 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
   );
 
   const channelPath = (id: string) => '/server/' + serverId + '/channel/' + id;
-  const channelRow = (channel: ChannelRow) => (
+  const channelRow = (channel: ChannelRow) => {
+    const isMuted = muted.has(String(channel.id));
+    const signal = isMuted ? undefined : activity.get(channel.id);
+    const count = signal?.mentions || 0;
+    const unread = signal?.unread || false;
+    const status = [isMuted ? 'muted' : '', unread ? 'unread messages' : '',
+      count ? count + (count === 1 ? ' mention' : ' mentions') : ''].filter(Boolean).join(', ');
+    const statusId = 'channel-activity-' + channel.id;
+    return (
     <div key={channel.id} className="tb-channel-row">
       <Link
         className={'tb-column-link tb-channel'
           + (pathname.endsWith('/' + channel.id) ? ' is-current' : '')
-          + (muted.has(String(channel.id)) ? ' is-muted' : '')}
+          + (isMuted ? ' is-muted' : '') + (unread ? ' is-unread' : '')}
+        aria-current={pathname.endsWith('/' + channel.id) ? 'page' : undefined}
+        aria-describedby={status ? statusId : undefined}
         to={channelPath(channel.id)}
         title={channel.name}
         onKeyDown={(event) => keyboardContext(event, (anchor) => setMenu({ ...anchor, channel }))}
@@ -478,9 +492,12 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
           setMenu({ x: event.clientX, y: event.clientY, channel, origin: event.currentTarget });
         }}
       >
+        {unread ? <span className="tb-channel-unread-marker" aria-hidden="true" /> : null}
         <Icon name={channelIcon(channel.type)} size={15} />
         <span className="tb-channel-name">{channel.name}</span>
-        {muted.has(String(channel.id)) ? <span className="tb-channel-muted" title="Muted" aria-label="Muted">
+        {count > 0 ? <span className="tb-channel-mention-badge" aria-hidden="true"
+          title={count + (count === 1 ? ' mention' : ' mentions')}>{count > 99 ? '99+' : count}</span> : null}
+        {isMuted ? <span className="tb-channel-muted" title="Muted" aria-label="Muted">
           <Icon name="bell" size={13} />
         </span> : null}
       </Link>
@@ -491,9 +508,11 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
         }}>
         <Icon name="more" size={15} />
       </button>
+      {status ? <span id={statusId} hidden>{status}</span> : null}
       <ChannelOccupants channel={channel} actions={{ serverId, viewerId, owner: server?.is_owner, permissions: server?.permissions }} />
     </div>
-  );
+    );
+  };
 
   return (
     <div className="tb-community-column" onContextMenu={(event) => {
@@ -639,9 +658,9 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
   );
 }
 
-function Column({ pathname }: { pathname: string }) {
+function Column({ pathname, visible = true }: { pathname: string; visible?: boolean }) {
   const community = matchRoute(['/server/:id'], pathname);
-  if (community) return <CommunityColumn key={community.params.id} serverId={community.params.id || ''} pathname={pathname} />;
+  if (community) return <CommunityColumn key={community.params.id} serverId={community.params.id || ''} pathname={pathname} visible={visible} />;
   const canonical = pathname === '/account' || pathname.startsWith('/account/')
     ? '/settings' + pathname.slice('/account'.length) : pathname;
   if (canonical === '/settings' || canonical.startsWith('/settings/')) return <SettingsColumn pathname={canonical} />;
@@ -701,7 +720,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
       {desktop ? <>
       <PlaceRail pathname={pathname} />
       <aside className="tb-column" aria-label="This place">
-        <div className="tb-column-body"><Column pathname={pathname} /></div>
+        <div className="tb-column-body"><Column pathname={pathname} visible={columnVisible} /></div>
       </aside>
       <footer className="tb-column-foot" aria-label="Your account controls">
           <div

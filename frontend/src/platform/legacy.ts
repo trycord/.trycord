@@ -65,6 +65,7 @@ export const realtime = realtimeModule as unknown as RealtimeSurface;
 // names are the ones its DM frames use.
 const events = (realtimeModule as unknown as { EVENTS: Record<string, string> }).EVENTS;
 export const presenceEvent = events.PRESENCE ?? 'presence';
+export const notificationEvent = events.NOTIFICATION ?? 'notification';
 export const dmEvents = {
   message: events.DM_MESSAGE,
   updated: events.DM_MESSAGE_UPDATED,

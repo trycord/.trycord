@@ -15,6 +15,7 @@ import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../featu
 import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
 import { EmberNotice, type EmberNoticeData } from '../ui/EmberNotice';
 import { trackChatWrite } from '../features/messages/WriteNotice';
+import { notifyChannelActivity } from '../platform/channelActivity';
 import { useReadPosition } from '../features/messages/ReadPosition';
 import { ForumTopics } from '../features/community/ForumTopics';
 import { MessageTimeline } from '../features/messages/Timeline';
@@ -366,7 +367,10 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   const last = messages?.at(-1);
   const onFollowingChange = useReadPosition(last?.id ?? null,
     !!last?.createdAt && !isVoice && !showingTopics && !searchOpen && !pinsOpen && !thread,
-    () => Api.markChannelRead(channelId, last?.createdAt || ''));
+    async () => {
+      await Api.markChannelRead(channelId, last?.createdAt || '');
+      notifyChannelActivity(serverId);
+    });
 
   return (
     <main ref={conversation} className={'tb-conversation' + (threadDocked ? ' has-thread-panel' : '')}>

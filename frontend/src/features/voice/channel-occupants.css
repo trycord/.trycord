@@ -53,3 +53,10 @@
 .tb-channel-occupant-actions[aria-expanded="true"] { background: var(--surface); color: var(--text); }
 .tb-channel-occupant-actions:focus-visible { outline: 1px solid var(--brand); }
 @media (pointer: coarse) { .tb-channel-occupant-actions { min-height: 36px; } }
+
+.tb-channel-occupant[data-speaking="true"] { color: var(--text); }
+.tb-channel-occupant[data-speaking="true"] .tb-channel-occupant-avatar {
+  outline: 1px solid var(--good);
+  outline-offset: 1px;
+}
+.tb-channel-speaking { color: var(--good); }

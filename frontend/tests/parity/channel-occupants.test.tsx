@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 
 const calls = vi.hoisted(() => ({ load: vi.fn(), subscribe: vi.fn(), current: vi.fn(), media: vi.fn() }));
 vi.mock('../../src/platform/channels', () => ({ loadChannels: calls.load }));
@@ -33,6 +33,26 @@ describe('voice channel occupants', () => {
     expect(view.queryByRole('list')).toBeNull();
     view.rerender(<ChannelOccupants channel={{ ...voice, type: 'text' }} />);
     expect(view.queryByRole('list')).toBeNull();
+  });
+
+  it('speaks only for measured peers in the joined room, never for a muted peer or another room', () => {
+    let pulse = () => {};
+    calls.subscribe.mockImplementation(listener => { pulse = listener; return vi.fn(); });
+    const joined = { joined: true, channel: { id: voice.id }, deafened: false,
+      participants: [{ userId: 'ana', speaking: true, muted: false }] };
+    calls.current.mockReturnValue(joined);
+    const channel = { ...voice, participants: [{ userId: 'ana', username: 'ana', muted: false }] };
+    const view = render(<ChannelOccupants channel={channel} />);
+    expect(view.getByRole('img', { name: 'Speaking' })).toBeTruthy();
+    calls.current.mockReturnValue({ ...joined, channel: { id: 'outside-voice' } });
+    act(() => pulse());
+    expect(view.queryByRole('img', { name: 'Speaking' })).toBeNull();
+    calls.current.mockReturnValue({ ...joined, participants: [{ userId: 'ana', speaking: true, muted: true }] });
+    act(() => pulse());
+    expect(view.queryByRole('img', { name: 'Speaking' })).toBeNull();
+    calls.current.mockReturnValue({ ...joined, deafened: true });
+    act(() => pulse());
+    expect(view.queryByRole('img', { name: 'Speaking' })).toBeNull();
   });
 
   it('puts role and management actions in staff menus, not ordinary menus', () => {

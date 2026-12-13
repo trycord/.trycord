@@ -1,0 +1,31 @@
+.tb-channel.is-unread {
+  position: relative;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text-dim) 6%, transparent);
+}
+.tb-channel.is-unread.is-current {
+  background: color-mix(in srgb, var(--brand) 13%, var(--surface));
+}
+.tb-channel-unread-marker {
+  position: absolute;
+  inset-inline-start: 1px;
+  inset-block-start: calc(50% - 2px);
+  inline-size: 4px;
+  block-size: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-dim) 74%, #7894b5);
+  pointer-events: none;
+}
+.tb-channel-mention-badge {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  min-inline-size: 17px;
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: var(--brand);
+  color: var(--brand-ink);
+  text-align: center;
+  font-size: .68rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}

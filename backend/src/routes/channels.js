@@ -40,6 +40,13 @@ router.get('/', requireMember, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+router.get('/activity', requireMember, rateLimit({ windowMs: 60000, max: 45, key: 'channel-activity' }), async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ channels: await require('../services/channelActivity').forMember(req.server.id, req.user.id) });
+  } catch (e) { next(e); }
+});
+
 router.post('/', auth.requireVerified, requirePerm('MANAGE_CHANNELS'), async (req, res, next) => {
   try {
     const { name, topic, categoryId, type, slowMode } = req.body || {};
