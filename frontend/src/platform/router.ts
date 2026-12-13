@@ -80,8 +80,22 @@ export function logicalPath(pathname: string, mount = clientMount()): string {
 export const TWO_STEP_ENTRY = '/two-step';
 export const TWO_STEP_SETTINGS = '/settings/security#setting-two-step';
 
+const ENCRYPTION_SETTINGS = '/settings/encryption';
+const ENCRYPTION_SECTION = /^#setting-(?:browser|devices|safety-number|recovery)$/;
+
+// SettingsPage has real focus targets for these section IDs. Never retain a
+// query or unknown fragment: the hash is navigation only, not a recovery key.
+export function encryptionReturnPath(path: string, hash = '') {
+  if (path.replace(/\/$/, '') !== ENCRYPTION_SETTINGS) return null;
+  return ENCRYPTION_SETTINGS + (ENCRYPTION_SECTION.test(hash) ? hash : '');
+}
+
 // Compatibility for public sign-in links without accepting arbitrary returns.
 export function loginReturnPath(value: string) {
+  const [, sectionPath, hash] = /^(\/[A-Za-z0-9_/-]+)(#[a-z0-9-]+)$/.exec(value) || [];
+  if (sectionPath && hash && ENCRYPTION_SECTION.test(hash) && !sectionPath.includes('//')) {
+    return encryptionReturnPath(logicalPath(sectionPath), hash);
+  }
   if (!/^\/[A-Za-z0-9_/-]*$/.test(value) || value.includes('//')) return null;
   const path = logicalPath(value.replace(/\/$/, '') || '/');
   if (isBotInstallPath(path) || path === TWO_STEP_ENTRY || path === '/' || path === '/support' || path === '/support/tickets' || /^\/(?:home|dms|friends|developer|server|invite|settings|admin|communities|notifications)(?:\/[A-Za-z0-9_-]+)*$/.test(path)) {

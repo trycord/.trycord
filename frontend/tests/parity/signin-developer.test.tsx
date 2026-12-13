@@ -2,8 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 
-const backend = vi.hoisted(() => ({ login: vi.fn(), signIn: vi.fn() }));
-vi.mock('../../src/platform/api', () => ({ Api: { login: backend.login }, ApiError: Error }));
+const backend = vi.hoisted(() => ({ login: vi.fn(), verifySecondFactor: vi.fn(), signIn: vi.fn() }));
+vi.mock('../../src/platform/api', () => ({ Api: { login: backend.login, verifySecondFactor: backend.verifySecondFactor }, ApiError: Error }));
 vi.mock('../../src/platform/session', () => ({ signIn: backend.signIn }));
 
 import { SignIn } from '../../src/screens/SignIn';
@@ -42,6 +42,11 @@ describe('signing in from the public bot portal', () => {
     ['/app/home/developer/webhooks', '/app/home/developer/webhooks'],
     ['/app/invite/test-123', '/app/invite/test-123'],
     ['/app/login?next=https://example.com', '/app/'],
+    ['/app/settings/encryption', '/app/settings/encryption'],
+    ['/app/settings/encryption?key=fixture#setting-recovery', '/app/settings/encryption#setting-recovery'],
+    ['/app/settings/encryption#unrecognized-fragment', '/app/settings/encryption'],
+    ['/app/login?next=%2Fapp%2Fsettings%2Fencryption%23setting-devices', '/app/settings/encryption#setting-devices'],
+    ['/app/login?next=%2Fapp%2Fsettings%2Fsecurity%23setting-recovery', '/app/'],
     ['/app/two-step', '/app/settings/security#setting-two-step'],
     ['/app/login?next=%2Fapp%2Ftwo-step', '/app/settings/security#setting-two-step'],
     ['/app/login?next=%2Fsupport%2Ftickets', '/app/home/support/tickets'],
@@ -68,5 +73,25 @@ describe('signing in from the public bot portal', () => {
       base.remove();
       compat.remove();
     }
+  });
+
+  it('only returns to encryption recovery after the two-step challenge succeeds', async () => {
+    history.replaceState(null, '', '/settings/encryption#setting-recovery');
+    backend.login.mockResolvedValue({ mfaRequired: true, challengeToken: 'challenge-fixture' });
+    backend.verifySecondFactor.mockRejectedValueOnce(new Error('Invalid code.'));
+    backend.verifySecondFactor.mockResolvedValueOnce({ token: 'test-only', user: { id: 'preview' } });
+    const view = render(<SignIn />);
+    fireEvent.change(view.getByLabelText('Username or email'), { target: { value: 'preview' } });
+    fireEvent.change(view.getByLabelText('Password'), { target: { value: 'test-only' } });
+    fireEvent.click(view.getByRole('button', { name: 'Sign in' }));
+    await view.findByRole('heading', { name: 'Two-step sign-in' });
+    fireEvent.change(view.getByLabelText('Code'), { target: { value: '123456' } });
+    fireEvent.click(view.getByRole('button', { name: 'Finish signing in' }));
+    await view.findByText('Invalid code.');
+    expect(backend.signIn).not.toHaveBeenCalled();
+    fireEvent.change(view.getByLabelText('Code'), { target: { value: '654321' } });
+    fireEvent.click(view.getByRole('button', { name: 'Finish signing in' }));
+    await waitFor(() => expect(backend.signIn).toHaveBeenCalledOnce());
+    expect(location.pathname + location.hash).toBe('/settings/encryption#setting-recovery');
   });
 });

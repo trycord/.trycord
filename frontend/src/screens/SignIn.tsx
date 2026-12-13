@@ -3,7 +3,7 @@ import { Link } from '../ui/Link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { Api, ApiError, type MfaChallenge, type SessionAnswer } from '../platform/api';
-import { currentPath, loginReturnPath, navigate, TWO_STEP_ENTRY, TWO_STEP_SETTINGS } from '../platform/router';
+import { currentPath, encryptionReturnPath, loginReturnPath, navigate, TWO_STEP_ENTRY, TWO_STEP_SETTINGS } from '../platform/router';
 import { federatedLocation } from '../platform/federatedRoutes';
 import { signIn } from '../platform/session';
 import { appealTicketPath } from '../platform/supportLinks';
@@ -63,7 +63,7 @@ export function SignIn({ sessionIssue }: { sessionIssue?: string } = {}) {
     const setup = current.replace(/\/$/, '') === TWO_STEP_ENTRY || safeRequested === TWO_STEP_ENTRY ? TWO_STEP_SETTINGS : null;
     const resume = current === '/federation' || !!federatedLocation(current)
       || /^\/developer(?:\/(?:keys|applications|webhooks))?$/.test(current);
-    navigate(consent || setup || safeRequested || (resume ? current : '/'), { replace: true });
+    navigate(consent || setup || safeRequested || encryptionReturnPath(current, location.hash) || (resume ? current : '/'), { replace: true });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
