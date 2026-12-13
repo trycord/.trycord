@@ -15,7 +15,7 @@ const actions: Record<Action, string> = {
 };
 
 export function memberLabel(member: ServerMember) {
-  return member.nickname || member.displayName || member.display_name || member.username || 'Member';
+  return (member.nickname !== member.username ? member.nickname : null) || member.displayName || member.display_name || member.username || 'Member';
 }
 function topPosition(roles: Array<{ position?: number }>) {
   return Math.max(-1, ...roles.map(role => role.position ?? -1));
@@ -44,7 +44,8 @@ export function MemberManagement({ server, member, info, roles, myId, done, clos
   done: () => void; close: () => void;
 }) {
   const controls = memberControls(info, roles, member, myId);
-  const [nickname, setNickname] = useState(member.nickname || '');
+  const savedNickname = member.nickname !== member.username ? member.nickname || '' : '';
+  const [nickname, setNickname] = useState(savedNickname);
   const [roleId, setRoleId] = useState('');
   const [action, setAction] = useState<Action | null>(null);
   const [reason, setReason] = useState('');
@@ -87,7 +88,7 @@ export function MemberManagement({ server, member, info, roles, myId, done, clos
       }}>
         <label className="tp-field">Community nickname<input className="ui-input" value={nickname}
           onChange={event => setNickname(event.currentTarget.value)} maxLength={32} disabled={busy} /></label>
-        <Button type="submit" disabled={busy || nickname.trim() === (member.nickname || '')}>Save nickname</Button>
+        <Button type="submit" disabled={busy || nickname.trim() === savedNickname}>Save nickname</Button>
       </form> : null}
       {controls.roles && assignable.length ? <form className="tp-form-row" onSubmit={(event) => {
         event.preventDefault();
