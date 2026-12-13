@@ -599,6 +599,7 @@ test('the documentation names the events and how an application is installed', a
     'the documentation did not point at the vocabulary of events');
   const events = findAll(view.node, (node) => node.getAttribute && node.getAttribute('href') === '/api/v1/events')[0];
   assert.ok(events, 'the vocabulary of events was not linked');
-  assert.match(view.node.textContent, /Creating the application in the community is the installation/,
-    'the documentation did not say what installing an application is');
+  assert.match(view.node.textContent, /Create a bot in a community you manage/);
+  assert.match(view.node.textContent, /app owner can generate a scoped install link/);
+  assert.match(view.node.textContent, /managers approve each installation separately/);
 });
