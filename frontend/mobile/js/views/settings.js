@@ -13,7 +13,7 @@ import {
 import { navigate, path } from '../../../packages/nav.js';
 import { nameOf, refreshMutes, State, applyToken, signOut } from '../../../packages/store.js';
 import { request } from '../../../packages/api.js';
-import { readPrefs, resetPrefs, rememberGlass } from '../prefs.js';
+import { MAX_GLASS_TRANSPARENCY, readPrefs, resetPrefs, rememberSurface, rememberGlassTransparency } from '../prefs.js';
 import { changeSettingsPresentation, readSettingsPresentation, watchSettingsPresentation } from './settings-presentation.js';
 
 // -- the index ----------------------------------------------------------------
@@ -656,7 +656,7 @@ function currentTheme() {
 async function appearance(host) {
   const themeCard = cardOf('The theme', []);
   const motionCard = cardOf('Motion', []);
-  const glassCard = cardOf('Glass', []);
+  const glassCard = cardOf('Surface style', []);
   host.append(themeCard, glassCard, motionCard);
 
   try {
@@ -683,17 +683,31 @@ async function appearance(host) {
     themeCard.replaceChildren(el('div', { class: 'm-kicker' }, 'The theme'), failure(error, () => { host.replaceChildren(); return appearance(host); }));
   }
 
-  const glassBox = el('input', { class: 'm-settings__check', type: 'checkbox', 'aria-label': 'Glass surfaces' });
-  glassBox.checked = !!readPrefs().glass;
-  glassBox.addEventListener('change', () => {
-    rememberGlass(glassBox.checked);
-    toast(glassBox.checked ? 'Glass on' : 'Glass off');
-  });
-  glassCard.appendChild(row({
-    title: 'Glass surfaces',
-    sub: 'Panels show the colour behind them.',
-    lead: glassBox,
-  }));
+  const surfaceOptions = [
+    ['solid', 'Solid', 'Opaque panels.'],
+    ['frosted', 'Frosted glass', 'A soft tint with 14% transparency. The default.'],
+    ['custom', 'Custom glass', 'Set how much of the background shows through.'],
+  ];
+  const transparency = el('input', { id: 'm-glass-transparency', type: 'range', min: 0, max: MAX_GLASS_TRANSPARENCY, step: 1 });
+  const value = el('output', { for: 'm-glass-transparency' });
+  const custom = el('div', { class: 'm-surface-transparency' },
+    el('div', {}, el('label', { for: 'm-glass-transparency' }, 'Transparency'), value), transparency);
+  function paintTransparency(prefs) {
+    custom.hidden = prefs.surface !== 'custom';
+    transparency.value = String(prefs.glassTransparency);
+    transparency.setAttribute('aria-valuetext', prefs.glassTransparency + '% transparent');
+    value.textContent = prefs.glassTransparency + '%';
+  }
+  transparency.addEventListener('input', () => paintTransparency(rememberGlassTransparency(Number(transparency.value))));
+  const themes = el('fieldset', { class: 'm-surface-options' },
+    el('legend', {}, 'Panel material'),
+    surfaceOptions.map(([id, name, note]) => el('label', { class: 'm-surface-option' },
+      el('input', { type: 'radio', name: 'mobile-surface', value: id, checked: readPrefs().surface === id,
+        'aria-label': name, onChange: () => paintTransparency(rememberSurface(id)) }),
+      el('span', {}, el('strong', {}, name), el('small', {}, note)))));
+  paintTransparency(readPrefs());
+  glassCard.append(themes, custom, el('p', { class: 'm-settings-mode-note' },
+    'Readability and data-saving preferences can make glass surfaces solid.'));
 
   let motion = '';
   try { motion = localStorage.getItem('trycord.motion') || ''; } catch { /* session-only */ }
