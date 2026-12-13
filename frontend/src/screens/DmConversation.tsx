@@ -18,6 +18,7 @@ import { ConversationSearch, revealSearchResult } from '../features/messages/Con
 import { EmberNotice, type EmberNoticeData } from '../ui/EmberNotice';
 import { trackChatWrite } from '../features/messages/WriteNotice';
 import { useReadPosition } from '../features/messages/ReadPosition';
+import { HistoryPlaceholder } from '../features/messages/HistoryPlaceholder';
 import { MessageTimeline } from '../features/messages/Timeline';
 import { EncryptionControl } from '../features/messages/EncryptionControl';
 import { MessageComposer, previewPreference } from '../features/messages/Composer';
@@ -87,6 +88,8 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const [messages, setMessages] = useState<DmMessage[] | null>(null);
   const [initialMayHaveMore, setInitialMayHaveMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const { draft, update: updateDraft, clearIfSent } = useConversationDraft('dm', conversationId);
   const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
@@ -113,7 +116,8 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   async function load(): Promise<void> {
-    setError(null);
+    setHistoryLoading(true);
+    setHistoryError(null);
     try {
       const detail = await Api.dm(conversationId);
       setDm(detail);
@@ -122,7 +126,9 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       const initial = (await encrypted.readRows(page, conversationId)).map(messageRow);
       setMessages(current => mergeInitialHistory(initial, current));
     } catch (e) {
-      setError(message(e));
+      setHistoryError(message(e));
+    } finally {
+      setHistoryLoading(false);
     }
   }
 
@@ -326,7 +332,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
     async () => { await Api.dmRead(conversationId); notifyInboxChanged(); });
 
   return (
-    <main ref={conversation} className={'tb-conversation' + (threadDocked ? ' has-thread-panel' : '')}>
+    <main ref={conversation} className={'tb-conversation has-message-stream' + (threadDocked ? ' has-thread-panel' : '')}>
       <StageToolbar><header className="tb-convo-head">
         <div className="tb-convo-key">
           <span className="tb-convo-mark"><Icon name={dm?.isGroup ? 'users' : 'message'} size={18} /></span>
@@ -349,11 +355,12 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
 
       <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore} onFollowingChange={onFollowingChange}
         fetchOlder={fetchOlder}>
+        {historyError && messages?.length ? <EmberNotice title="Full history couldn’t load" tone="warning">{historyError} <Button tone="quiet" onClick={() => void load()}>Retry history</Button></EmberNotice> : null}
         {error ? <EmberNotice title="Conversation notice" tone="warning" onDismiss={() => setError(null)}>{error}</EmberNotice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
-        {messages === null ? (
-          <p className="tb-muted" role="status">Reading the conversation…</p>
-        ) : messages.length === 0 ? (
+        {!messages?.length && (historyLoading || historyError) ? (
+          <HistoryPlaceholder label="Reading the conversation…" error={historyError} onRetry={() => void load()} />
+        ) : !messages?.length ? (
           <p className="tb-muted">No messages yet. Say the first thing.</p>
         ) : (
           <MessageTimeline

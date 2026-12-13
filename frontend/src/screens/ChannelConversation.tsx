@@ -18,6 +18,7 @@ import { trackChatWrite } from '../features/messages/WriteNotice';
 import { notifyChannelActivity } from '../platform/channelActivity';
 import { useReadPosition } from '../features/messages/ReadPosition';
 import { ForumTopics } from '../features/community/ForumTopics';
+import { HistoryPlaceholder } from '../features/messages/HistoryPlaceholder';
 import { MessageTimeline } from '../features/messages/Timeline';
 import { MessageComposer, previewPreference } from '../features/messages/Composer';
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
@@ -98,6 +99,8 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   const [messages, setMessages] = useState<DmMessage[] | null>(null);
   const [initialMayHaveMore, setInitialMayHaveMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const { draft, update: updateDraft, clearIfSent } = useConversationDraft('channel', channelId);
   const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
@@ -145,7 +148,8 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   }, [serverId, channelId]);
 
   async function load(): Promise<void> {
-    setError(null);
+    setHistoryLoading(true);
+    setHistoryError(null);
     try {
       const page = await Api.channelMessages(channelId, { limit: HISTORY_PAGE });
       const rows = Array.isArray(page) ? page : [];
@@ -153,7 +157,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       const initial = (await encrypted.readRows(rows, channelId)).map(messageRow);
       setMessages(current => mergeInitialHistory(initial, current));
     } catch (e) {
-      setError(message(e));
+      setHistoryError(message(e));
+    } finally {
+      setHistoryLoading(false);
     }
   }
 
@@ -373,7 +379,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     });
 
   return (
-    <main ref={conversation} className={'tb-conversation' + (threadDocked ? ' has-thread-panel' : '')}>
+    <main ref={conversation} className={'tb-conversation' + (!isVoice && !showingTopics ? ' has-message-stream' : '') + (threadDocked ? ' has-thread-panel' : '')}>
       <StageToolbar><header className="tb-convo-head">
         <div className="tb-convo-key">
           <span className="tb-convo-mark"><Icon name={isVoice ? 'volume' : isForum ? 'thread' : 'hash'} size={18} /></span>
@@ -397,6 +403,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
 
       <ConversationHistory rows={showingTopics ? null : messages} setRows={setMessages} initialMayHaveMore={!showingTopics && initialMayHaveMore}
         onFollowingChange={showingTopics ? undefined : onFollowingChange} fetchOlder={isVoice || showingTopics ? undefined : fetchOlder}>
+        {historyError && messages?.length ? <EmberNotice title="Full history couldn’t load" tone="warning">{historyError} <Button tone="quiet" onClick={() => void load()}>Retry history</Button></EmberNotice> : null}
         {error ? <EmberNotice title="Conversation notice" tone="warning" onDismiss={() => setError(null)}>{error}</EmberNotice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
         {isVoice ? (
@@ -410,9 +417,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
           />
         ) : showingTopics ? (
           <ForumTopics channel={channelId} revision={String(forumRevision)} open={openThread} />
-        ) : messages === null ? (
-          <p className="tb-muted" role="status">Reading the channel…</p>
-        ) : messages.length === 0 ? (
+        ) : !messages?.length && (historyLoading || historyError) ? (
+          <HistoryPlaceholder label="Reading the channel…" error={historyError} onRetry={() => void load()} />
+        ) : !messages?.length ? (
           <p className="tb-muted">This channel is quiet. The first message starts it.</p>
         ) : (
           <MessageTimeline

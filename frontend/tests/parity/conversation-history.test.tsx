@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeCursor, ConversationHistory, mergeInitialHistory, prependHistory } from '../../src/features/messages/ConversationHistory';
+import { HistoryPlaceholder } from '../../src/features/messages/HistoryPlaceholder';
 import { MessageComposer } from '../../src/features/messages/Composer';
 import type { DmMessage } from '../../src/platform/api';
 
@@ -10,6 +11,20 @@ afterEach(cleanup);
 const row = (id: string, seq?: number, content?: string): DmMessage => ({ id, seq, content });
 
 describe('Ember conversation history', () => {
+  it('announces loading without creating fake messages and replaces it with a real retry on error', () => {
+    const onRetry = vi.fn();
+    const label = 'Reading the channel…';
+    const view = render(<HistoryPlaceholder label={label} error={null} onRetry={onRetry} />);
+    expect(view.getByRole('status').textContent).toBe(label);
+    expect(view.container.querySelector('.tb-history-shapes')?.getAttribute('aria-hidden')).toBe('true');
+    expect(view.container.querySelector('[data-chat-message]')).toBeNull();
+    view.rerender(<HistoryPlaceholder label={label} error="History unavailable" onRetry={onRetry} />);
+    expect(view.queryByRole('status')).toBeNull();
+    expect(view.getByRole('alert').textContent).toContain('History unavailable');
+    fireEvent.click(view.getByRole('button', { name: 'Retry history' }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
   it('uses the server sequence if available and keeps the original fallback', () => {
     expect(beforeCursor(row('message-id', 42))).toBe('42');
     expect(beforeCursor(row('message-id'))).toBe('message-id');
