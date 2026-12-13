@@ -371,12 +371,11 @@ Real, known gaps. None blocks ordinary use.
   types - and the detected type is stored in preference to the declared one, so a
   GIF named `photo.png` is stored and served as a GIF. A file matching nothing is
   stored as `application/octet-stream`.
-- **Mail has three modes and nothing else: smtp, api, disabled.** A mode is a
-  shape of transport; a provider is a specific service. The two are kept apart
-  so that no route, setting or screen names a vendor. The api adapter is generic
-  and configured: an operator points it at an endpoint and names where each part
-  of the message goes in the JSON body. `MAIL_MODE` outranks the dashboard, as
-  every environment variable does. Credentials are encrypted at rest with
+- **Mail routes use one delivery registry.** SMTP and custom HTTPS API remain
+  configurable, and DeoMail and Resend have built-in adapters with fixed
+  endpoints and separate credentials. Disabled mail sends nothing.
+  `MAIL_MODE` outranks the dashboard, as every environment variable does.
+  Credentials are encrypted at rest with
   AES-256-GCM under a key derived from `JWT_SECRET`, and are never returned by
   the API, only reported as set or unset and readable or not.
 - **Search is word-based, not a ranked engine.** The in-house index holds one row

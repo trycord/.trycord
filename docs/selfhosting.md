@@ -256,7 +256,7 @@ disable something.
 | Flag | Default | What it does |
 | --- | --- | --- |
 | `REGISTRATION_ENABLED` | on | New accounts. Off makes the instance invite-only. |
-| `EMAIL_VERIFICATION_REQUIRED` | off | Whether an account must confirm an address to post. Only enforceable with `MAIL_MODE=smtp`. |
+| `EMAIL_VERIFICATION_REQUIRED` | off | Whether an account must confirm an address to post. Requires a valid delivery provider. |
 | `FILE_UPLOADS_ENABLED` | on | Uploads, including avatars and community icons. |
 | `COMMUNITY_DISCOVERY_ENABLED` | on | The public discovery feed. |
 | `BOTS_ENABLED` | on | Bot accounts and tokens. |
@@ -573,10 +573,18 @@ cd /opt/trycord/backend
 node src/server.js
 ```
 
-Leave `MAIL_MODE` unset (or `log`) for the first boot. With no mail transport
+Leave `MAIL_MODE` unset or set it to `disabled` for the first boot. With no mail transport
 the server correctly does **not** ask anyone to verify an email address, and
 messaging is not gated — a common source of confusion when the docs elsewhere
 mention verification.
+
+For real mail, choose a provider under **Instance Admin → Mail** or set
+`MAIL_MODE` and `MAIL_FROM` in the deployment. Set `MAIL_DEOMAIL_API_KEY` for
+`deomail` or `MAIL_RESEND_API_KEY` for `resend`, and use a sender verified by
+that provider. `smtp` and the custom `api` transport are also supported.
+Use **Validate saved configuration** for a local check. An explicit test
+send checks provider acceptance, not whether the message reached the inbox.
+Do not paste mail credentials into chat or commit them to the repository.
 
 Create the first account in the browser, then stop the server.
 
@@ -944,7 +952,7 @@ secret is the run's own.
 | `database not connected` at boot | DB unreachable; check host/credentials, or that the `/data` volume is writable |
 | Uploads fail with `EACCES` | `UPLOAD_DIR` is not writable by the service user (uid 1000, `node`, in the image) |
 | Avatars or attachments vanished after a deploy | `UPLOAD_DIR` was not set, so uploads defaulted to `uploads/` inside the application tree and were replaced on redeploy. Point it outside the checkout and move the existing files across |
-| No verification prompt, and that is fine | Expected with `MAIL_MODE` unset or `log`; set `smtp` to enable verification |
+| No verification prompt | Expected with `MAIL_MODE` unset or `disabled`; configure a provider before enabling verification |
 | Realtime never connects | Proxy is missing the WebSocket upgrade headers, or `proxy_read_timeout` is too low |
 | `/terms` returns 404 | The `public/` directory is missing from the deployment |
 | `Migration failed, target rolled back` | A row in the source violates a foreign key. Nothing was written; fix the source row or the reference and re-run |
