@@ -30,6 +30,7 @@ import { MessageComposer, previewPreference } from '../features/messages/Compose
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
 import { ThreadDialog, threadVersion } from '../features/messages/ThreadDialog';
 import { useThreadDock } from '../features/messages/useThreadDock';
+import { DmHistoryLoading } from '../app/RouteLoading';
 import { StageToolbar } from '../app/StageToolbar';
 import { Icon } from '../ui/Icon';
 import { Button, ContextAction, Notice } from '../ui/primitives';
@@ -377,7 +378,8 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         {error ? <EmberNotice title="Conversation notice" tone="warning" onDismiss={() => setError(null)}>{error}</EmberNotice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
         {!messages?.length && (historyLoading || historyError) ? (
-          <HistoryPlaceholder label="Reading the conversation…" error={historyError} onRetry={() => void load()} />
+          historyError ? <HistoryPlaceholder label="Reading the conversation…" error={historyError} onRetry={() => void load()} />
+            : <DmHistoryLoading />
         ) : !messages?.length ? (
           <p className="tb-muted">No messages yet. Say the first thing.</p>
         ) : (

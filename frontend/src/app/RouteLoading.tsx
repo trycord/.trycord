@@ -38,6 +38,27 @@ function Rows({ messages = false }: { messages?: boolean }) {
   </div>;
 }
 
+const dmBubbleWidths = ['61%', '44%', '74%', '56%', '48%', '65%'];
+function DmMessageShapes() {
+  return <>
+    <Rows messages />
+    <div className="tc-load-dm-bubbles">
+      {dmBubbleWidths.map((width, row) => <div key={width} className="tc-load-dm-row"
+        data-side={row % 2 ? 'own' : 'peer'}>
+        {row % 2 === 0 && <i className="tc-load-avatar" />}
+        <div className="tc-load-dm-bubble" style={{ width }}><Bars count={row === 0 || row === 2 || row === 5 ? 2 : 1} /></div>
+      </div>)}
+    </div>
+  </>;
+}
+
+export function DmHistoryLoading() {
+  return <div className="tc-load-dm-history">
+    <span className="tc-load-status" role="status">Reading the conversation…</span>
+    <div className="tc-load-dm-history-shapes" aria-hidden="true"><DmMessageShapes /></div>
+  </div>;
+}
+
 export function RouteLoading({ pathname, view, frame = false }: { pathname: string; view?: LoadingView; frame?: boolean }) {
   const shape = view ?? loadingView(pathname);
   const direct = shape === 'chat' && /^\/dms\//.test(pathname);
@@ -48,7 +69,7 @@ export function RouteLoading({ pathname, view, frame = false }: { pathname: stri
       {frame && shape !== 'auth' ? <div className="tc-load-rail"><i /><i /><i /><i /></div> : null}
       <div className="tc-load-pane">
         <header className="tc-load-heading"><i className="tc-load-avatar" /><Bars count={2} /></header>
-        {shape === 'chat' ? <><Rows messages /><div className="tc-load-compose"><i /><i /></div></>
+        {shape === 'chat' ? <>{direct ? <div className="tc-load-dm-history-shapes"><DmMessageShapes /></div> : <Rows messages />}<div className="tc-load-compose"><i /><i /></div></>
           : shape === 'inbox' ? <Rows />
           : shape === 'auth' ? <div className="tc-load-auth"><i /><i /><i /></div>
           : shape === 'profile' ? <><div className="tc-load-cover" /><Rows /></>
