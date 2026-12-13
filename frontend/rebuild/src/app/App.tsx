@@ -45,6 +45,8 @@ const CommunityStructure = lazy(() => import('../screens/CommunityPages').then((
 const JoinInvite = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.JoinInvite })));
 const NewCommunity = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.NewCommunity })));
 const Collections = lazy(() => import('../features/account-surfaces/Collections').then((m) => ({ default: m.Collections })));
+const DeveloperConsole = lazy(() => import('../screens/DeveloperConsole').then(m => ({ default: m.DeveloperConsole })));
+const ContinuumDirectory = lazy(() => import('../screens/ContinuumDirectory').then(m => ({ default: m.ContinuumDirectory })));
 const WorkspacePage = lazy(() => import('../screens/WorkspacePages').then((m) => ({ default: m.WorkspacePage })));
 
 let bootPromise: Promise<void> | null = null;
@@ -62,6 +64,7 @@ function boot(): Promise<void> {
 const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/verify-email/:token',
   ...WORKSPACE_ROUTES,
   '/discover', '/status', '/support', '/legal/:doc', '/terms', '/privacy',
+  '/developer', '/developer/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/servers/new',
   '/server/:id/members', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
   '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
@@ -136,6 +139,12 @@ export function App() {
   if (!signedIn) return <SignIn />;
   if (path === '/login') return <Shell><Home user={state.user} /></Shell>;
   if (path === '/search') return inside(<Search />);
+  if ((path === '/federation' || path === '/instances') && !match?.rest.length) return inside(<ContinuumDirectory />);
+  if ((path === '/developer' || path === '/developer/:section') && !match?.rest.length) {
+    const section = match?.params.section || 'keys';
+    if (section === 'keys' || section === 'applications' || section === 'webhooks')
+      return inside(<DeveloperConsole key={pathname} section={section} />);
+  }
   if (path === '/notifications') return inside(<Inbox />);
   if (match && path && WORKSPACE_ROUTES.includes(path as WorkspacePattern)) {
     return inside(<WorkspacePage key={pathname} pattern={path as WorkspacePattern}
