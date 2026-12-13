@@ -6,6 +6,12 @@ pub struct UpdateState {
     status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     version: Option<String>,
+    automatic: bool,
+}
+
+#[cfg(desktop)]
+fn automatic_updates() -> bool {
+    cfg!(target_os = "windows") && option_env!("TRYCORD_AUTOMATIC_UPDATES") == Some("1")
 }
 
 #[cfg(desktop)]
@@ -53,6 +59,7 @@ pub async fn native_update_check(app: tauri::AppHandle) -> Result<UpdateState, S
         Ok(UpdateState {
             status: "store-managed",
             version: None,
+            automatic: false,
         })
     }
     #[cfg(desktop)]
@@ -63,6 +70,7 @@ pub async fn native_update_check(app: tauri::AppHandle) -> Result<UpdateState, S
             return Ok(UpdateState {
                 status: "unconfigured",
                 version: None,
+                automatic: false,
             });
         }
         let update = checked_update(&app).await?;
@@ -70,10 +78,12 @@ pub async fn native_update_check(app: tauri::AppHandle) -> Result<UpdateState, S
             Some(update) => UpdateState {
                 status: "available",
                 version: Some(update.version),
+                automatic: automatic_updates(),
             },
             None => UpdateState {
                 status: "current",
                 version: None,
+                automatic: false,
             },
         })
     }
@@ -91,6 +101,18 @@ pub async fn native_update_install(
     }
     #[cfg(desktop)]
     {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static INSTALLING: AtomicBool = AtomicBool::new(false);
+        struct InstallGuard;
+        impl Drop for InstallGuard {
+            fn drop(&mut self) {
+                INSTALLING.store(false, Ordering::Release);
+            }
+        }
+        if INSTALLING.swap(true, Ordering::AcqRel) {
+            return Err("An update is already being applied.".into());
+        }
+        let _guard = InstallGuard;
         let update = checked_update(&app)
             .await?
             .ok_or("The update is no longer available.")?;

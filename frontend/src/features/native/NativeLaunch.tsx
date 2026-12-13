@@ -12,7 +12,7 @@ interface NativeLaunchProps {
 
 type Phase =
   | { kind: 'checking' }
-  | { kind: 'available'; version: string }
+  | { kind: 'available'; version: string; automatic: boolean }
   | { kind: 'installing'; version: string }
   | { kind: 'failed'; step: 'check' | 'install' }
   | { kind: 'ready'; status: 'current' | 'unconfigured' | 'store-managed' | 'installed' };
@@ -23,7 +23,7 @@ function checked(answer: unknown): Phase {
   if (status === 'current' || status === 'unconfigured' || status === 'store-managed') return { kind: 'ready', status };
   if (status === 'available' && 'version' in answer && typeof answer.version === 'string' &&
     answer.version.trim() === answer.version && answer.version.length > 0 && answer.version.length <= 128) {
-    return { kind: 'available', version: answer.version };
+    return { kind: 'available', version: answer.version, automatic: 'automatic' in answer && answer.automatic === true };
   }
   return { kind: 'failed', step: 'check' };
 }
@@ -71,7 +71,10 @@ export function NativeLaunch({ invoke, onReady, mode = 'desktop' }: NativeLaunch
       void (async () => {
         try {
           const answer = await callbacks.current.invoke('native_update_check');
-          if (live && !finished.current) setPhase(checked(answer));
+          if (!live || finished.current) return;
+          const next = checked(answer);
+          if (next.kind === 'available' && next.automatic) void install(next.version);
+          else setPhase(next);
         } catch {
           if (live && !finished.current) setPhase({ kind: 'failed', step: 'check' });
         }
@@ -93,8 +96,7 @@ export function NativeLaunch({ invoke, onReady, mode = 'desktop' }: NativeLaunch
     installing.current = true;
     setPhase({ kind: 'installing', version });
     try {
-      // The signed native installer independently confirms the version that
-      // was displayed before the person elected to install it.
+      // The native updater independently checks the selected version and signature.
       await callbacks.current.invoke('native_update_install', { expectedVersion: version });
       setPhase({ kind: 'ready', status: 'installed' });
     } catch {

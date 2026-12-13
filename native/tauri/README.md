@@ -30,7 +30,9 @@ The manually triggered **Native shell preview builds** workflow targets all five
 
 ## Signed desktop updates
 
-Preview builds omit release keys and skip the update check. To opt in on Windows, Linux, and macOS, compile with both `TRYCORD_UPDATE_ENDPOINT` (an official HTTPS release manifest) and `TRYCORD_UPDATE_PUBLIC_KEY` (the Tauri verification public key). Build the release's updater artifacts with `bundle.createUpdaterArtifacts` enabled and the matching private signing key in the release build environment. The private key never goes in the app, repository, or instance settings. A self-hosted instance cannot supply or override update URLs or keys. Android and iOS continue to use their store to install updates.
+Preview builds omit release keys and skip the update check. Custom desktop builds can opt in by compiling with both `TRYCORD_UPDATE_ENDPOINT` (an HTTPS release manifest) and `TRYCORD_UPDATE_PUBLIC_KEY` (the Tauri verification public key). Neither setting can be overridden by a selected instance. Android and iOS use their store for updates.
+
+The official signed Windows build checks at startup and installs a newer, signature-verified release without a second click. If checking or downloading fails, the launcher offers the installed version. The updater requires a version bound into the Tauri signature; the Windows installer also carries a timestamped Authenticode signature. These are separate keys and neither private key belongs in the application, source, or instance settings.
 
 ## Windows installer artifact
 
@@ -41,3 +43,17 @@ downloaded ZIP and run `Trycord_<version>_x64-setup.exe`; the ZIP also contains
 its SHA-256 checksum. This is an unsigned debug build for testing (Windows may
 warn about an unrecognized publisher), not a public release or a signed
 auto-update. No tag or release is created.
+
+## Stage a signed Windows build
+
+The **Stage signed Trycord Windows release** Actions workflow runs only on explicit dispatch from `main`. Protect the `windows-release` GitHub environment with reviewers and a main-only deployment rule. Set up [Microsoft Artifact Signing Public Trust](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) and grant its dedicated application the certificate-profile signer role, or use your certificate vendor's supported signing command in a separate release configuration.
+
+- Environment variables: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_ARTIFACT_SIGNING_ENDPOINT`, `AZURE_ARTIFACT_SIGNING_ACCOUNT`, `AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE`, and `WINDOWS_SIGNING_SUBJECT` (exact certificate subject DN).
+- Generate a Tauri updater key pair once with `npm run tauri -- signer generate -w <secure-path>`. Use a strong password, store a secure offline backup, and set `TRYCORD_UPDATE_PUBLIC_KEY` to the contents of the resulting public key file.
+- GitHub environment secrets: `AZURE_CLIENT_SECRET`, `TAURI_SIGNING_PRIVATE_KEY`, and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Do not paste these in chat, into build commands, or into the repository.
+
+The workflow stages a release-mode NSIS installer, its checksum, its Tauri signature, and `windows-x86_64.json`. It checks the installer and bundled app's Authenticode signatures and verifies the updater signature and signed version against the exact installer bytes. It does not publish or submit anything.
+
+For an approved release, publish the executable and its supporting assets at `trycord-native-v<version>` on this repository. Do not use a bare `v<version>` tag: that triggers the legacy Electron release workflow. Once the public direct installer URL is downloadable and its hash is verified, publish the manifest separately under the fixed release tag `trycord-windows-updates`. This channel release needs mutable assets; if repository rules prohibit them, choose a separately hosted HTTPS feed **before** building the first auto-update installer. Move the feed forward only, after smoke-testing the signed installer and an installed older version on Windows. Do not replace finalized installer bytes at an existing tag.
+
+The unsigned preview has no update feed or key and cannot bootstrap itself. Users install the first signed build once. Subsequent versions must compare newer according to SemVer; for the existing `1.0.0-rc2` version line, `1.0.0-rc3` or `1.0.0` is newer, while `1.0.0-rc.3` is not. [WinGet staging](../../distribution/winget/README.md) is a separate distribution step after signing and hosting.

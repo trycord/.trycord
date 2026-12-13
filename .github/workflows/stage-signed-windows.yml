@@ -1,0 +1,161 @@
+name: Stage signed Trycord Windows release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trycord-windows-release
+  cancel-in-progress: false
+
+jobs:
+  signed:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    environment: windows-release
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Validate release settings and product version
+        id: product
+        shell: pwsh
+        env:
+          TRYCORD_UPDATE_PUBLIC_KEY: ${{ vars.TRYCORD_UPDATE_PUBLIC_KEY }}
+          SIGNING_ENDPOINT: ${{ vars.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.AZURE_ARTIFACT_SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ vars.AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE }}
+          EXPECTED_SUBJECT: ${{ vars.WINDOWS_SIGNING_SUBJECT }}
+        run: |
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA -or $env:GITHUB_REPOSITORY -cne 'trycord/.trycord') {
+            throw 'Unexpected release source'
+          }
+          $version = (Get-Content native/tauri/package.json -Raw | ConvertFrom-Json).version
+          if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.?[1-9][0-9]*)?$') {
+            throw 'Expected a stable or release-candidate package version'
+          }
+          $tauri = Get-Content native/tauri/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $lock = Get-Content native/tauri/package-lock.json -Raw | ConvertFrom-Json -AsHashtable
+          $rust = cargo metadata --locked --no-deps --format-version 1 --manifest-path native/tauri/src-tauri/Cargo.toml | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo package metadata is unavailable' }
+          if ($tauri.version -cne $version -or $lock['packages']['']['version'] -cne $version -or
+              ($rust.packages | Where-Object name -eq 'trycord-shell').version -cne $version) {
+            throw 'Native app version metadata does not match'
+          }
+          if ($env:SIGNING_ENDPOINT -cnotmatch '^https://[a-z0-9-]+\.codesigning\.azure\.net/?$' -or
+              $env:SIGNING_ACCOUNT -cnotmatch '^[A-Za-z0-9-]+$' -or
+              $env:SIGNING_PROFILE -cnotmatch '^[A-Za-z0-9-]+$' -or
+              [string]::IsNullOrWhiteSpace($env:EXPECTED_SUBJECT) -or
+              $env:TRYCORD_UPDATE_PUBLIC_KEY -cnotmatch '^[A-Za-z0-9+/]+={0,2}$') {
+            throw 'Configure the windows-release environment with a public updater key and a Windows signing profile'
+          }
+          $endpoint = node --input-type=module -e "import {feedUrl} from './native/tauri/release/windows-feed.mjs'; console.log(feedUrl)"
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to resolve the updater endpoint' }
+          "feed=$endpoint" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "filename=Trycord_${version}_x64-setup.exe" >> $env:GITHUB_OUTPUT
+          $config = @{
+            mainBinaryName = 'trycord-shell'
+            bundle = @{
+              createUpdaterArtifacts = $true
+              publisher = 'Trycord'
+              windows = @{
+                signCommand = @{
+                  cmd = 'artifact-signing-cli'
+                  args = @('-e', $env:SIGNING_ENDPOINT, '-a', $env:SIGNING_ACCOUNT, '-c', $env:SIGNING_PROFILE, '-d', 'Trycord', '%1')
+                }
+                nsis = @{ installMode = 'currentUser' }
+              }
+            }
+            plugins = @{ updater = @{
+              pubkey = $env:TRYCORD_UPDATE_PUBLIC_KEY
+              requireSignedVersion = $true
+              windows = @{ installMode = 'passive' }
+            } }
+          }
+          $config | ConvertTo-Json -Depth 9 | Set-Content -LiteralPath "$env:RUNNER_TEMP/trycord-signed.json" -Encoding utf8
+
+      - name: Prepare build tools
+        shell: pwsh
+        run: |
+          cargo install artifact-signing-cli --version 0.11.0 --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install Windows signing tool' }
+          npm ci --prefix frontend
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install frontend dependencies' }
+          npm ci --prefix native/tauri
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install Tauri dependencies' }
+
+      - name: Test release preparation
+        shell: pwsh
+        run: |
+          node --test native/tauri/release/windows-feed.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid release manifest behavior' }
+          cargo test --locked --manifest-path native/tauri/instance-core/Cargo.toml
+
+      - name: Build signed installer and signature
+        working-directory: native/tauri
+        shell: pwsh
+        env:
+          TRYCORD_UPDATE_ENDPOINT: ${{ steps.product.outputs.feed }}
+          TRYCORD_UPDATE_PUBLIC_KEY: ${{ vars.TRYCORD_UPDATE_PUBLIC_KEY }}
+          TRYCORD_AUTOMATIC_UPDATES: '1'
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+        run: |
+          foreach ($setting in @('TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_TENANT_ID')) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($setting))) {
+              throw "Missing $setting in the windows-release environment"
+            }
+          }
+          npm run tauri -- build --ci --bundles nsis --config "$env:RUNNER_TEMP/trycord-signed.json" -- --locked
+
+      - name: Verify Windows trust and stage update assets
+        id: stage
+        shell: pwsh
+        env:
+          EXPECTED_FILENAME: ${{ steps.product.outputs.filename }}
+          EXPECTED_VERSION: ${{ steps.product.outputs.version }}
+          EXPECTED_SUBJECT: ${{ vars.WINDOWS_SIGNING_SUBJECT }}
+          TRYCORD_UPDATE_PUBLIC_KEY: ${{ vars.TRYCORD_UPDATE_PUBLIC_KEY }}
+        run: |
+          $release = 'native/tauri/src-tauri/target/release'
+          $bundles = @(Get-ChildItem -LiteralPath "$release/bundle/nsis" -File -Filter '*.exe')
+          if ($bundles.Count -ne 1 -or $bundles[0].Name -cne $env:EXPECTED_FILENAME) {
+            throw 'Unexpected Windows installer output'
+          }
+          $installer = $bundles[0]
+          $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($installer.FullName)
+          if ($info.ProductName -cne 'Trycord' -or $info.ProductVersion -cne $env:EXPECTED_VERSION -or $info.FileVersion -cne $env:EXPECTED_VERSION) {
+            throw 'Windows installer version metadata does not match the release'
+          }
+          foreach ($file in @("$release/trycord-shell.exe", $installer.FullName)) {
+            $trust = Get-AuthenticodeSignature -LiteralPath $file
+            if ($trust.Status -ne 'Valid' -or $trust.SignerCertificate.Subject -cne $env:EXPECTED_SUBJECT -or -not $trust.TimeStamperCertificate) {
+              throw "Invalid, unexpected, or untimestamped Windows signature: $file"
+            }
+          }
+          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/trycord-windows-release"
+          Copy-Item -LiteralPath $installer.FullName, "$($installer.FullName).sig" -Destination $dir.FullName
+          node native/tauri/release/windows-feed.mjs $env:EXPECTED_VERSION $installer.FullName "$($dir.FullName)/windows-x86_64.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not stage the signed update manifest' }
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Set-Content -LiteralPath "$($dir.FullName)/$($installer.Name).sha256" -Encoding ascii
+          "directory=$($dir.FullName)" >> $env:GITHUB_OUTPUT
+          "Staged signed Windows installer and update manifest for $env:EXPECTED_VERSION at source $env:GITHUB_SHA. Nothing has been published." >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trycord-windows-signed-${{ steps.product.outputs.version }}
+          path: ${{ steps.stage.outputs.directory }}
+          if-no-files-found: error

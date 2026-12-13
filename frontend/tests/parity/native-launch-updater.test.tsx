@@ -63,6 +63,33 @@ describe('native launch updater', () => {
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
   });
 
+  it('installs an official automatic update once under StrictMode without a second click', async () => {
+    const update = deferred<void>();
+    const invoke = vi.fn().mockResolvedValueOnce({ status: 'available', version: '1.0.0-rc3', automatic: true })
+      .mockImplementationOnce(() => update.promise);
+    const onReady = vi.fn();
+    render(<StrictMode><NativeLaunch invoke={invoke} onReady={onReady} /></StrictMode>);
+    await screen.findByRole('heading', { name: 'Installing Trycord 1.0.0-rc3' });
+    expect(invoke.mock.calls).toEqual([
+      ['native_update_check'], ['native_update_install', { expectedVersion: '1.0.0-rc3' }],
+    ]);
+    expect(screen.queryByRole('button', { name: 'Install update' })).toBeNull();
+    expect(onReady).not.toHaveBeenCalled();
+    await act(async () => update.complete(undefined));
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+  });
+
+  it('offers the installed version if an automatic update fails verification', async () => {
+    const invoke = vi.fn().mockResolvedValueOnce({ status: 'available', version: '1.0.0-rc3', automatic: true })
+      .mockRejectedValueOnce(new Error('signature verification failed'));
+    const onReady = vi.fn();
+    render(<NativeLaunch invoke={invoke} onReady={onReady} />);
+    await screen.findByRole('heading', { name: 'Could not install the update' });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue without updating' }));
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
   it('recovers after a failed check and does not display raw updater failure details', async () => {
     const invoke = vi.fn().mockRejectedValueOnce(new Error('secret-in-error'))
       .mockResolvedValueOnce({ status: 'current' });
@@ -102,8 +129,9 @@ describe('native launch updater', () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
     const skip = screen.getByRole('button', { name: 'Continue without updating' });
     fireEvent.click(skip); fireEvent.click(skip);
-    await act(async () => pending.complete({ status: 'available', version: '1.0.0' }));
+    await act(async () => pending.complete({ status: 'available', version: '1.0.0', automatic: true }));
     expect(onReady).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Install update' })).toBeNull();
   });
 });
