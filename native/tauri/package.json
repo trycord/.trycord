@@ -1,0 +1,11 @@
+{
+  "name": "trycord-tauri-shell",
+  "private": true,
+  "scripts": {
+    "build:web": "npm --prefix ../../frontend run build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

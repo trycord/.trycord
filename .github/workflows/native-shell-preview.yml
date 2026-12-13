@@ -1,0 +1,78 @@
+name: Native shell preview builds
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+            command: npm run tauri -- build --debug --bundles nsis
+            artifact: native/tauri/src-tauri/target/debug/bundle/nsis/*.exe
+          - platform: linux
+            os: ubuntu-22.04
+            command: npm run tauri -- build --debug --bundles deb
+            artifact: native/tauri/src-tauri/target/debug/bundle/deb/*.deb
+          - platform: macos
+            os: macos-15
+            command: npm run tauri -- build --debug --bundles app
+            artifact: native/tauri/src-tauri/target/debug/bundle/macos/*.app
+          - platform: android
+            os: ubuntu-22.04
+            command: npm run tauri -- android init && npm run tauri -- android build --debug --apk --target aarch64
+            artifact: native/tauri/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          - platform: ios-simulator
+            os: macos-15
+            command: npm run tauri -- ios init && npm run tauri -- ios build --debug --target aarch64-sim --no-sign
+            artifact: native/tauri/src-tauri/gen/apple/build/**/*.app
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux webview dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Android Java SDK
+        if: matrix.platform == 'android'
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+      - name: Android native toolchain
+        if: matrix.platform == 'android'
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          rustup target add aarch64-linux-android
+      - name: iOS simulator toolchain
+        if: matrix.platform == 'ios-simulator'
+        run: rustup target add aarch64-apple-ios-sim
+      - name: Install bundled client dependencies
+        run: npm ci --prefix frontend
+      - name: Install shell dependencies
+        run: npm ci --prefix native/tauri
+      - name: Validate Rust instance handling
+        run: cargo test --locked --manifest-path native/tauri/instance-core/Cargo.toml
+      - name: Build preview
+        working-directory: native/tauri
+        run: ${{ matrix.command }}
+      - name: Package macOS app with metadata
+        if: matrix.platform == 'macos'
+        run: ditto -c -k --sequesterRsrc --keepParent native/tauri/src-tauri/target/debug/bundle/macos/Trycord.app Trycord-macos-preview.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trycord-${{ matrix.platform }}-preview
+          path: ${{ matrix.platform == 'macos' && 'Trycord-macos-preview.zip' || matrix.artifact }}
+          if-no-files-found: error

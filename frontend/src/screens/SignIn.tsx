@@ -9,9 +9,11 @@ import { Link } from '../ui/Link';
 import { useState, type FormEvent } from 'react';
 
 import { Api, ApiError, type MfaChallenge, type SessionAnswer } from '../platform/api';
+import { backendUrl } from '../platform/config';
 import { currentPath, loginReturnPath, navigate } from '../platform/router';
 import { signIn } from '../platform/session';
 import { Button, Notice, TextField } from '../ui/primitives';
+import { requestNativeInstancePicker, runningInNativeShell } from '../features/native/instanceBridge';
 import { AuthFrame } from './AuthFrame';
 import { AuthChallenge } from './AuthChallenge';
 
@@ -78,13 +80,17 @@ export function SignIn() {
   return <AuthFrame title="Sign in" summary="Use your account on this Trycord instance."
     foot={<><p>New to this instance?</p><Link to="/register">Create account</Link></>}>
     <form className="tc-auth-form" onSubmit={(event) => void submit(event)} aria-busy={busy}>
+      {runningInNativeShell() ? <p className="tb-muted">Signing in to {backendUrl()}</p> : null}
       {error ? <Notice tone="bad">{error}</Notice> : null}
       <TextField label="Username or email" value={username}
         onChange={(event) => setUsername(event.target.value)} autoComplete="username"
         autoCapitalize="off" autoCorrect="off" spellCheck={false} required />
       <TextField label="Password" type="password" value={password}
         onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
-      <div className="tc-auth-form-actions"><Link to="/forgot">Forgot password?</Link></div>
+      <div className="tc-auth-form-actions">
+        <Link to="/forgot">Forgot password?</Link>
+        {runningInNativeShell() ? <Button tone="quiet" onClick={requestNativeInstancePicker}>Switch instance</Button> : null}
+      </div>
       <Button className="tc-auth-submit" type="submit" disabled={busy || !username.trim() || !password}>
         {busy ? 'Signing in…' : 'Sign in'}
       </Button>

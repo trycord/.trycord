@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
 
 import { Api, type HealthSummary, type InstanceSummary } from '../platform/api';
 import { backendSource, backendUrl } from '../platform/config';
-import { Card, Notice } from '../ui/primitives';
+import { requestNativeInstancePicker, runningInNativeShell } from '../features/native/instanceBridge';
+import { Button, Card, Notice } from '../ui/primitives';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
@@ -47,7 +48,7 @@ export function ConnectionSettings() {
 
       {error ? <Notice tone="bad">{error}</Notice> : null}
 
-      <Card title="The address">
+      <Card title="The address" footer={runningInNativeShell() ? <Button tone="quiet" onClick={requestNativeInstancePicker}>Switch instance</Button> : undefined}>
         <ul className="tb-list">
           <li className="tb-list-row">
             <span className="tb-list-main">

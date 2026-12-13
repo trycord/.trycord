@@ -5,6 +5,7 @@
 // arrive as an ApiError carrying { code, message, status, retryAfter, details }
 // - what screens switch on instead of parsing message strings.
 
+import { runningInNativeShell } from '../features/native/instanceBridge';
 import { backendUrl } from './config';
 import { readToken } from './token';
 
@@ -102,6 +103,9 @@ export async function request<T = unknown>(
       body,
       signal: controller.signal,
       credentials: 'same-origin',
+      // A chosen native instance must not forward a password/body to a second
+      // address through a redirect. Web deployments retain their behavior.
+      ...(runningInNativeShell() ? { redirect: 'error' as const } : {}),
     });
     if (!res.ok) throw await readError(res);
     if (res.status === 204) return undefined as T;
