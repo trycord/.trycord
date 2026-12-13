@@ -5,7 +5,7 @@
 // in the browser. Presence is written as a dot AND a word in the title: a
 // colour is not a sentence for a reader who cannot see it.
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
 import { Api, type ChannelRow, type ServerMember, type ServerMemberPage } from '../../platform/api';
 import { mediaUrl, presenceEvent, realtime } from '../../platform/legacy';
@@ -114,6 +114,8 @@ function MemberRow({ member, presence, actions, openProfile }: {
   </li>;
 }
 
+const MEMBER_PAGE_SIZE = 50;
+
 function About({ serverId, channelId }: { serverId: string; channelId: string }) {
   const [channel, setChannel] = useState<ChannelRow | null>(() => channelById(serverId, channelId));
   const [error, setError] = useState<string | null>(null);
@@ -184,40 +186,48 @@ function ModerationDialog({ action, member, serverId, onSaved, onClose }: {
   </Dialog>;
 }
 
-export function MemberSidebar({ serverId, channelId }: {
-  serverId: string;
-  channelId: string;
-}) {
+export function MemberSidebar(props: { serverId: string; channelId: string }) {
+  // A roster dialog or search belongs to one community, never the next one.
+  return <CommunityRoster key={props.serverId} {...props} />;
+}
+
+function CommunityRoster({ serverId, channelId }: { serverId: string; channelId: string }) {
   const viewer = useStore(session).user;
   const server = useStore(places).servers.find((entry) => entry.id === serverId);
   const [moderation, setModeration] = useState<{ member: ServerMember; action: ModerationAction } | null>(null);
   const [person, setPerson] = useState<{ member: ServerMember; edit?: boolean } | null>(null);
   const [report, setReport] = useState<ServerMember | null>(null);
-  const [presence, setPresence] = useState<Record<string, string | null>>({});
+  const [presenceResult, setPresence] = useState<{ page: ServerMemberPage; values: Record<string, string | null> } | null>(null);
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [tab, setTab] = useState<'members' | 'about'>('members');
-  const [page, setPage] = useState<ServerMemberPage | null>(null);
+  const [result, setResult] = useState<{ query: string; offset: number; refresh: number; page?: ServerMemberPage; error?: string } | null>(null);
   const [query, setQuery] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [offset, setOffset] = useState(0);
+  const tabId = useId();
+  const membersTab = useRef<HTMLButtonElement>(null);
+  const aboutTab = useRef<HTMLButtonElement>(null);
+  const search = query.trim();
+  const current = result?.query === search && result.offset === offset && result.refresh === refresh ? result : null;
+  const page = current?.page ?? null;
+  const error = current?.error;
+  const presence = page && presenceResult?.page === page ? presenceResult.values : {};
 
   useEffect(() => {
     let live = true;
-    setPage(null);
-    setError(null);
-    // The search waits for a pause in typing; the server does the narrowing.
     const timer = setTimeout(() => {
-      Api.serverMembers(serverId, { limit: 100, q: query.trim() || undefined })
-        .then((value) => { if (live) setPage(value); })
-        .catch((e: unknown) => { if (live) setError(message(e)); });
-    }, query ? 200 : 0);
+      Api.serverMembers(serverId, { limit: MEMBER_PAGE_SIZE, offset, q: search || undefined })
+        .then((value) => { if (live) setResult({ query: search, offset, refresh, page: value }); })
+        .catch((cause: unknown) => { if (live) setResult({ query: search, offset, refresh, error: message(cause) }); });
+    }, search && offset === 0 ? 200 : 0);
     return () => { live = false; clearTimeout(timer); };
-  }, [serverId, query, refresh]);
+  }, [serverId, search, offset, refresh]);
 
   useEffect(() => {
     const ids = page?.items.map(member => member.id) || [];
-    if (!ids.length) return;
+    if (!page || !ids.length) return;
+    const loadedPage = page;
     let active = true;
     let pending = false;
     let again = false;
@@ -229,7 +239,7 @@ export function MemberSidebar({ serverId, channelId }: {
         again = false;
         try {
           const values = await Api.memberPresence(ids);
-          if (active) setPresence(values);
+          if (active) setPresence({ page: loadedPage, values });
         } catch { /* Missing presence is not evidence that a member is offline. */ }
       } while (active && again);
       pending = false;
@@ -283,37 +293,46 @@ export function MemberSidebar({ serverId, channelId }: {
 
   return (
     <div className="tb-side">
-      <div className="tb-side-tabs"  role="tablist" aria-label="Channel details">
-        <button
-          type="button" role="tab" aria-selected={tab === 'members'}
+      <div className="tb-side-tabs" role="tablist" aria-label="Channel details" onKeyDown={(event) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === 'Home' ? 'members' : event.key === 'End' ? 'about' : tab === 'members' ? 'about' : 'members';
+        setTab(next);
+        (next === 'members' ? membersTab : aboutTab).current?.focus();
+      }}>
+        <button ref={membersTab} id={tabId + '-members'} aria-controls={tabId + '-members-panel'}
+          type="button" role="tab" aria-selected={tab === 'members'} tabIndex={tab === 'members' ? 0 : -1}
           className={'tb-side-tab' + (tab === 'members' ? ' is-current' : '')}
           onClick={() => setTab('members')}
         >Members</button>
-        <button
-          type="button" role="tab" aria-selected={tab === 'about'}
+        <button ref={aboutTab} id={tabId + '-about'} aria-controls={tabId + '-about-panel'}
+          type="button" role="tab" aria-selected={tab === 'about'} tabIndex={tab === 'about' ? 0 : -1}
           className={'tb-side-tab' + (tab === 'about' ? ' is-current' : '')}
           onClick={() => setTab('about')}
         >About</button>
       </div>
 
-      {tab === 'about' ? <About serverId={serverId} channelId={channelId} /> : (
-        <>
+      <div role="tabpanel" className="tb-side" id={tabId + '-about-panel'} aria-labelledby={tabId + '-about'}
+        hidden={tab !== 'about'} tabIndex={0}>
+        {tab === 'about' ? <About key={channelId} serverId={serverId} channelId={channelId} /> : null}
+      </div>
+      <div role="tabpanel" className="tb-side" id={tabId + '-members-panel'} aria-labelledby={tabId + '-members'} hidden={tab !== 'members'}>
           <input
             className="ui-input"
             type="search"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => { setOffset(0); setQuery(event.target.value); }}
             placeholder="Find a member"
             aria-label="Find a member"
           />
           {notice ? <p role="status">{notice}</p> : null}
           {actionError ? <Notice tone="bad">{actionError}</Notice> : null}
-          {error ? <Notice tone="bad">{error}</Notice>
+          {error ? <><Notice tone="bad">{error}</Notice><Button onClick={() => setRefresh(value => value + 1)}>Retry</Button></>
             : page === null ? <p className="tb-muted" role="status">Reading the members…</p>
               : (
                 <>
                   <div className="tb-roster-summary">
-                    <span><i className="tb-presence tb-presence--online" aria-hidden="true" />{Object.keys(presence).length ? known.length : '–'}<span className="tb-roster-caption"> online{page.hasMore ? ' shown' : ''}</span></span>
+                    <span><i className="tb-presence tb-presence--online" aria-hidden="true" />{Object.keys(presence).length ? known.length : '–'}<span className="tb-roster-caption"> online on this page</span></span>
                     <span><Icon name="users" size={14} />{page.total ?? page.items.length}<span className="tb-roster-caption"> total</span></span>
                   </div>
                   {page.items.length === 0 ? <p className="tb-muted">Nobody matched.</p> : groups.map(({ title, rows }) =>
@@ -323,13 +342,14 @@ export function MemberSidebar({ serverId, channelId }: {
                         presence={presence[member.id]} key={member.id} actions={controls(member)}
                         openProfile={() => setPerson({ member })} />)}</ul>
                     </section> : null)}
-                  {page.hasMore
-                    ? <p className="tb-side-note">More members are not shown. Narrow the search.</p>
-                    : null}
                 </>
               )}
-        </>
-      )}
+          {offset > 0 || page?.hasMore ? <nav className="tb-roster-pages" aria-label="Member pages">
+            <Button disabled={offset === 0} onClick={() => setOffset(value => Math.max(0, value - MEMBER_PAGE_SIZE))}>Previous</Button>
+            <span className="tb-side-note" aria-live="polite">Page {Math.floor(offset / MEMBER_PAGE_SIZE) + 1}</span>
+            <Button disabled={!page?.hasMore} onClick={() => setOffset(value => value + MEMBER_PAGE_SIZE)}>Next</Button>
+          </nav> : null}
+      </div>
       {person ? <CommunityMemberProfile key={serverId + ':' + person.member.id} serverId={serverId}
         member={person.member} viewerId={viewer?.id} editingAtStart={person.edit}
         onClose={() => setPerson(null)} onSaved={() => setRefresh(value => value + 1)}

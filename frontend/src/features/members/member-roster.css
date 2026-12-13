@@ -27,3 +27,5 @@
 .tb-person-status { position: relative; align-self: end; padding: .26rem .55rem; background: var(--surface-2); border: 1px solid var(--edge); border-radius: 999px; overflow-wrap: anywhere; font-size: .75rem; }
 .tb-person-card-name { font-size: 1.22rem; }
 .tb-person-bio { margin-block: .4rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tb-side[role="tabpanel"][hidden] { display: none; }
+.tb-roster-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .45rem; }
