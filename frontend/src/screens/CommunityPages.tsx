@@ -171,7 +171,7 @@ export function CommunitySettings({ serverId }: { serverId: string }) {
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
     {profile ? permitted ? <CommunityForm key={profile.id} initialName={profile.name} initialDescription={profile.description || ''}
       publicState={{ isPublic: !!profile.is_public, isDiscoverable: !!profile.is_discoverable }} label="Save changes"
-      preview={draft => <CommunityProfilePreview community={profile} draft={draft} />}
+      preview={draft => <CommunityProfilePreview community={profile} draft={draft} editable />}
       submit={async (entry) => {
         await PagesApi.updateCommunity(serverId, entry);
         void loadPlaces(true);

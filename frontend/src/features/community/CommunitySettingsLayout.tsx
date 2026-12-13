@@ -4,6 +4,8 @@ import { Link } from '../../ui/Link';
 import { PagesApi, communityRoute } from '../../platform/pagesApi';
 import type { ServerSummary } from '../../platform/api';
 import { mediaUrl } from '../../platform/legacy';
+import { places } from '../../platform/places';
+import { useStore } from '../../platform/useStore';
 import { LoadState, useRead } from '../../screens/PageDirectory';
 import { hasGrant } from './RoleEditor';
 import './community-settings.css';
@@ -35,6 +37,8 @@ export function CommunitySettingsLayout({ serverId, selected, children }: {
   serverId: string; selected: string; children: ReactNode;
 }) {
   const section = useRead((signal) => PagesApi.community(serverId, signal), [serverId]);
+  const placeState = useStore(places);
+  const known = placeState.servers.find(item => item.id === (section.data?.id || serverId));
   const home = communityRoute(serverId);
   const title = groups.flatMap(({ pages }) => [...pages]).find(page => page.key === selected)?.name
     || (selected === 'memory' ? 'Community memory' : 'Community settings');
@@ -58,7 +62,7 @@ export function CommunitySettingsLayout({ serverId, selected, children }: {
     <aside className="tc-settings-sidebar">
       <Link to={home} className="tc-settings-back"><Icon name="chevron-left" size={16} /> Back to community</Link>
       <div className="tc-settings-sidebar-title">
-        <p>Community settings</p><strong>{section.data?.name || 'Trycord'}</strong>
+        <p>Community settings</p><strong>{known?.name || section.data?.name || 'Trycord'}</strong>
       </div>
       {section.error ? <LoadState error={section.error} retry={section.retry} /> : null}
       <div className="tc-settings-desktop-navigation">{navigation()}</div>
@@ -87,8 +91,8 @@ function useMedia(address?: string | null) {
   return load?.source === address ? load?.url || undefined : undefined;
 }
 
-export function CommunityProfilePreview({ community, draft }: {
-  community: ServerSummary; draft: CommunityPreviewDraft;
+export function CommunityProfilePreview({ community, draft, editable }: {
+  community: ServerSummary; draft: CommunityPreviewDraft; editable?: boolean;
 }) {
   const banner = useMedia(community.banner_url);
   const icon = useMedia(community.icon_url);
@@ -108,7 +112,6 @@ export function CommunityProfilePreview({ community, draft }: {
         </div>
       </div>
     </article>
-    <p className="tc-preview-explainer">Preview updates as you make changes. Save to publish them.</p>
+    {editable ? <p className="tc-preview-explainer">Preview updates as you make changes. Save to publish them.</p> : null}
   </aside>;
 }
-

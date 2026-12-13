@@ -486,7 +486,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
         label={(server?.name || 'Community') + ' actions'} items={[
           { label: 'Community overview', icon: <Icon name="home" />, onSelect: () => navigate(communityPath) },
           { label: 'Member directory', icon: <Icon name="users" />, onSelect: () => navigate(communityPath + '/members') },
-          ...(['MANAGE_SERVER', 'MANAGE_ROLES', 'MANAGE_CHANNELS', 'MANAGE_INVITES'].some(grants) ? [
+          ...(['MANAGE_SERVER', 'MANAGE_ROLES', 'MANAGE_CHANNELS', 'MANAGE_INVITES', 'MANAGE_REPORTS', 'KICK_MEMBERS', 'BAN_MEMBERS'].some(grants) ? [
             { label: 'Community settings', icon: <Icon name="settings" />, onSelect: () => navigate(communityPath + '/settings') },
           ] : []),
           ...(grants('MANAGE_INVITES') ? [
