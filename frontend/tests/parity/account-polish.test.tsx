@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 
 const backend = vi.hoisted(() => ({
+  recoveryEmail: vi.fn().mockResolvedValue({ email: null, emailVerified: false }),
   sessions: vi.fn(), password: vi.fn(), revokeAll: vi.fn(), applyToken: vi.fn(), clearLocalSession: vi.fn(), login: vi.fn(),
 }));
 vi.mock('../../src/platform/api', () => ({ Api: {
-  sessions: backend.sessions, changePassword: backend.password, revokeAllSessions: backend.revokeAll, login: backend.login,
+  recoveryEmailAccount: backend.recoveryEmail, sessions: backend.sessions, changePassword: backend.password, revokeAllSessions: backend.revokeAll, login: backend.login,
 }, ApiError: Error }));
 vi.mock('../../src/platform/session', () => ({
   applyToken: backend.applyToken, clearLocalSession: backend.clearLocalSession, signIn: vi.fn(),
@@ -51,7 +52,8 @@ describe('account polish', () => {
     backend.password.mockResolvedValue({ token: 'replacement' });
     const view = render(<SecuritySettings />);
     await view.findByText('No sessions were listed.');
-    fireEvent.change(view.getByLabelText('Current password'), { target: { value: 'current' } });
+    const passwordForm = within(view.getByRole('region', { name: /^Password$/ }));
+    fireEvent.change(passwordForm.getByLabelText('Current password'), { target: { value: 'current' } });
     fireEvent.change(view.getByLabelText('New password'), { target: { value: 'changed' } });
     fireEvent.change(view.getByLabelText('Confirm new password'), { target: { value: 'mismatch' } });
     fireEvent.click(view.getByRole('button', { name: 'Change the password' }));
