@@ -1,0 +1,27 @@
+.tc-fed-rail-group { display:flex; flex-direction:column; align-items:center; gap:6px; flex:none; padding-block-start:6px; border-block-start:1px solid var(--edge); }
+.tc-fed-rail-label { max-width:100%; font-size:.62rem; color:var(--text-dim); line-height:1.2; text-align:center; }
+.tc-fed-rail-link .tb-community-mark { display:flex; align-items:center; justify-content:center; gap:2px; color:var(--brand); }
+.tc-fed-column { display:grid; gap:12px; padding:12px; align-content:start; }
+.tc-fed-identity { display:grid; gap:5px; padding:6px 6px 12px; border-block-end:1px solid var(--edge); overflow-wrap:anywhere; }
+.tc-fed-identity span { display:flex; align-items:center; gap:5px; color:var(--text-dim); font-size:.78rem; }
+.tc-fed-channels { display:grid; gap:4px; min-width:0; }
+.tc-fed-channels > p { padding-inline:6px; color:var(--text-dim); font-size:.75rem; }
+.tc-fed-channels .tb-column-link > span:not(.ui-icon) { flex:1; min-width:0; overflow-wrap:anywhere; }
+.tc-fed-channels small { color:var(--text-dim); flex:none; }
+.tc-fed-history { padding:0 clamp(12px,3vw,28px) 12px; }
+.tc-fed-history .tc-fed-row { display:flex; align-items:flex-start; gap:.65rem; padding:.65rem .15rem; }
+.tc-fed-row > div { min-width:0; flex:1; overflow-wrap:anywhere; }
+.tc-fed-row .tb-msg-text { margin:.3rem 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.tc-fed-row .tp-actions { gap:3px; flex-wrap:wrap; }
+.tc-fed-origin { margin:.4rem 0; color:var(--text-dim); font-size:.8rem; }
+.tc-fed-status { margin:.1rem .7rem; font-size:.75rem; overflow-wrap:anywhere; }
+@media (max-width:900px) {
+  .tc-fed-rail-group { flex-direction:row; padding-block-start:0; padding-inline-start:6px; border-block-start:0; border-inline-start:1px solid var(--edge); }
+  .tc-fed-rail-label { padding-inline:2px; }
+  .tc-fed-row { flex-wrap:wrap; }
+}
+.tc-fed-workspace.tb-conversation { grid-template-areas:"head" "history" "status" "composer"; grid-template-rows:auto minmax(0,1fr) auto auto; }
+.tc-fed-workspace > .tb-convo-head { grid-area:head; }
+.tc-fed-workspace > .tc-fed-history { grid-area:history; }
+.tc-fed-workspace > .tc-fed-status { grid-area:status; }
+.tc-fed-workspace > :is(.tb-composer,.tb-message-composer) { grid-area:composer; }

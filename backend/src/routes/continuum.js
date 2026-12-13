@@ -221,7 +221,8 @@ router.get('/api/continuum/communities/:instanceId/:communityId/messages', auth,
     // account that follows nothing and belongs to nothing must not be able to
     // name an instance and a community and read what was said in it.
     res.json(await continuum.listRelayedMessages(
-      req.params.instanceId, req.params.communityId, req.query.limit, req.user.id));
+      req.params.instanceId, req.params.communityId, req.query.limit, req.user.id,
+      typeof req.query.channel_id === 'string' ? req.query.channel_id : undefined));
   } catch (e) { serviceError(res, e); }
 });
 
@@ -291,6 +292,7 @@ router.get('/api/continuum/outgoing', auth, async (req, res, next) => {
     res.json(await continuum.listOutgoingMessages(req.user.id, {
       originInstanceId: req.query.instance_id,
       originCommunityId: req.query.community_id,
+      originChannelId: typeof req.query.channel_id === 'string' ? req.query.channel_id : undefined,
     }));
   } catch (e) { serviceError(res, e); }
 });

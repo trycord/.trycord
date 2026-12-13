@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { Api, ApiError, type MfaChallenge, type SessionAnswer } from '../platform/api';
 import { backendUrl } from '../platform/config';
 import { currentPath, loginReturnPath, navigate } from '../platform/router';
+import { federatedLocation } from '../platform/federatedPlaces';
 import { signIn } from '../platform/session';
 import { appealTicketPath } from '../platform/supportLinks';
 import { Button, Notice, TextField } from '../ui/primitives';
@@ -50,6 +51,7 @@ export function SignIn() {
     // Old public sign-in links may name an in-app destination, never an origin.
     const requested = current === '/login' ? loginReturnPath(new URLSearchParams(location.search).get('next') || '') : null;
     const resume = /^\/invite\/[A-Za-z0-9-]{3,24}$/.test(current)
+      || current === '/federation' || !!federatedLocation(current)
       || /^\/developer(?:\/(?:keys|applications|webhooks))?$/.test(current);
     navigate(requested || (resume ? current : '/'), { replace: true });
   }

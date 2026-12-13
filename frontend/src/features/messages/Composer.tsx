@@ -15,10 +15,11 @@ export function previewPreference(body: unknown, skip: boolean): unknown {
 }
 
 export function MessageComposer({
-  label, value, onChange, onSend, onFile, busy, editing, onCancel, skipPreview, onSkipPreview, channelBackfill, before, focusRequest, onEditLatest, notice, onDismissNotice, mentionServerId, mentionViewerId,
+  label, value, maxLength, onChange, onSend, onFile, busy, editing, onCancel, skipPreview, onSkipPreview, channelBackfill, before, focusRequest, onEditLatest, notice, onDismissNotice, mentionServerId, mentionViewerId,
 }: {
   label: string;
   value: string;
+  maxLength?: number;
   onChange: (value: string) => void;
   onSend: () => void;
   onFile?: (file: File) => void;
@@ -99,7 +100,7 @@ export function MessageComposer({
             aria-label="Attach a file" title="Attach a file"><Icon name="plus" size={16} /></Button>
         </> : null}
         <textarea ref={input} className="tb-composer-input" rows={reply ? 2 : 1}
-          value={value} onChange={(event) => { syncSelection(event.currentTarget); onChange(event.target.value); }}
+          maxLength={maxLength} value={value} onChange={(event) => { syncSelection(event.currentTarget); onChange(event.target.value); }}
           onSelect={event => syncSelection(event.currentTarget)} onBlur={() => setSelection(null)}
           aria-controls={choices.length ? listId : undefined}
           aria-activedescendant={choices.length ? listId + '-' + activeOption : undefined}

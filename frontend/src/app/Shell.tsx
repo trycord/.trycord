@@ -24,6 +24,8 @@ import { Icon } from '../ui/Icon';
 import { StageToolbarTarget } from './StageToolbar';
 import { ChannelOccupants, observeChannelOccupants } from '../features/voice/ChannelOccupants';
 import { SettingsNavigation } from '../features/settings/SettingsSurface';
+import { FederatedColumn, FederatedRail, useOpenFederatedPlace } from '../features/federation/FederatedNavigation';
+import { federatedLocation, refreshFederatedPlaces, useFederatedPlaces } from '../platform/federatedPlaces';
 import './server-header.css';
 import './channel-activity.css';
 import mark from '../../assets/trycord-assets/app/favicon.svg?inline';
@@ -62,10 +64,11 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggl
   const isDm = /^\/(dms|friends)(\/|$)/.test(pathname);
   const isSettings = pathname === '/extensions' || /^\/(settings|account)(\/|$)/.test(pathname);
   const currentPlace = state.servers.find(row => row.id === activeId);
+  const federated = useOpenFederatedPlace(pathname);
   const currentEntry = HOME_LINKS.find(entry => pathname === entry.to || (entry.aliases || []).includes(pathname)
     || (entry.to !== '/' && pathname.startsWith(entry.to + '/')));
-  const context = currentPlace?.name || (isDm ? 'Messages' : isSettings ? 'Settings' : currentEntry?.title || 'Workspace');
-  const contextIcon = currentPlace ? 'layers' : isDm ? 'message' : isSettings ? 'settings' : currentEntry?.icon || 'grid';
+  const context = currentPlace?.name || federated?.name || (isDm ? 'Messages' : isSettings ? 'Settings' : currentEntry?.title || 'Workspace');
+  const contextIcon = federated ? 'globe' : currentPlace ? 'layers' : isDm ? 'message' : isSettings ? 'settings' : currentEntry?.icon || 'grid';
   return (
     <header className="tb-command" aria-label="Command bar">
       <Link to="/dms" className="tb-command-brand" aria-label="Direct messages" title="Direct messages"
@@ -101,6 +104,7 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
 }) {
   const state = useStore(places);
   const activeId = matchRoute(['/server/:id'], pathname)?.params.id;
+  const { rows: federatedRows } = useFederatedPlaces();
   const [menu, setMenu] = useState<{ x: number; y: number; serverId: string; name: string; origin: HTMLElement } | null>(null);
   const placeStrip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -112,7 +116,7 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
     if (tab.left < bounds.left || tab.right > bounds.right || tab.top < bounds.top || tab.bottom > bounds.bottom) {
       active.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     }
-  }, [activeId, state.servers]);
+  }, [pathname, state.servers, federatedRows]);
   useEffect(() => setMenu(null), [pathname]);
 
   return <>
@@ -162,6 +166,7 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
           to="/discover" title="Discover" aria-label="Discover" aria-current={pathname === '/discover' ? 'page' : undefined}>
           <Icon name="compass" size={19} />
         </Link>
+        <FederatedRail pathname={pathname} onPreview={onPreview} />
       </div>
     </nav>
     {menu ? <Menu x={menu.x} y={menu.y} returnFocus={menu.origin} onClose={() => setMenu(null)} label={menu.name} items={[
@@ -607,6 +612,7 @@ function CommunityColumn({ serverId, pathname, visible }: { serverId: string; pa
 }
 
 function Column({ pathname, visible = true }: { pathname: string; visible?: boolean }) {
+  if (federatedLocation(pathname)) return <FederatedColumn pathname={pathname} />;
   const community = matchRoute(['/server/:id'], pathname);
   if (community) return <CommunityColumn key={community.params.id} serverId={community.params.id || ''} pathname={pathname} visible={visible} />;
   const canonical = pathname === '/account' || pathname.startsWith('/account/')
@@ -650,6 +656,12 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
   const [accountMenu, setAccountMenu] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => { void loadPlaces(); }, []);
+  useEffect(() => {
+    void refreshFederatedPlaces();
+    const refreshVisible = () => { if (document.visibilityState === 'visible') void refreshFederatedPlaces(true); };
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => document.removeEventListener('visibilitychange', refreshVisible);
+  }, [sessionState.user?.id]);
 
   async function leave(): Promise<void> {
     setLeaving(true);

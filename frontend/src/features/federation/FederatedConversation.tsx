@@ -1,8 +1,12 @@
-import { useState, type FormEvent } from 'react';
-import { ContinuumApi as Continuum, type FederatedPlace, type OutgoingRelay } from '../../platform/developerApi';
-import { Button, Card, Notice } from '../../ui/primitives';
+import { useEffect, useRef, useState } from 'react';
+import { StageToolbar } from '../../app/StageToolbar';
+import { ContinuumApi as Continuum, type FederatedPlace, type OutgoingRelay, type RelayedMessage } from '../../platform/developerApi';
+import { MessageComposer } from '../messages/Composer';
+import { Icon } from '../../ui/Icon';
+import { Button, ContextAction, Notice } from '../../ui/primitives';
 import { Dialog } from '../../ui/overlays';
-import { DateLabel, LoadState, readable, useRead } from '../../screens/PageDirectory';
+import { DateLabel, readable } from '../../screens/PageDirectory';
+import './federated-workspace.css';
 
 const MESSAGE_LIMIT = 2000;
 const statusLabel = (state: string) => {
@@ -12,127 +16,165 @@ const statusLabel = (state: string) => {
   if (state === 'pending') return 'Awaiting the origin’s decision';
   return state || 'No decision reported';
 };
+type Reply = { id: string; title: string };
+type Row = { side: 'remote'; row: RelayedMessage } | { side: 'local'; row: OutgoingRelay };
 
-type Reply = {id: string; title: string};
-const threadKey = (place: FederatedPlace) => [place.originInstanceId, place.originCommunityId];
-
-export function FederatedConversation({place}: {place: FederatedPlace}) {
-  const history = useRead(signal => Continuum.messages(place, signal), threadKey(place));
-  const outgoing = useRead(signal => Continuum.outgoing(place, signal), threadKey(place));
-  const channels = place.channels || [];
-  const [picked, setPicked] = useState('');
-  const [drafts, setDrafts] = useState(() => new Map<string, string>());
+export function FederatedConversation({ place, channel, draftValue, onDraft }: {
+  place: FederatedPlace; channel: NonNullable<FederatedPlace['channels']>[number];
+  draftValue?: string; onDraft?: (value: string) => void;
+}) {
+  const [messages, setMessages] = useState<Row[] | null>(null);
+  const [readError, setReadError] = useState('');
+  const [writing, setWriting] = useState(false);
+  const [localDraft, setLocalDraft] = useState('');
+  const draft = draftValue ?? localDraft;
+  const setDraft = onDraft ?? setLocalDraft;
   const [reply, setReply] = useState<Reply | null>(null);
   const [editing, setEditing] = useState<OutgoingRelay | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [deleting, setDeleting] = useState<OutgoingRelay | null>(null);
-  const [pending, setPending] = useState('');
-  const [failure, setFailure] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [failure, setFailure] = useState('');
+  const [notice, setNotice] = useState('');
+  const [focus, setFocus] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const history = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
+  const writeLock = useRef(false);
+  const canWrite = place.relationship === 'joined' && channel.canPost === true && messages !== null && !readError;
+  const refresh = () => setRevision(value => value + 1);
 
-  const channel = channels.find(item => item.id === picked) || channels.find(item => item.canPost === true) || channels[0];
-  const draft = channel ? drafts.get(channel.id) || '' : '';
-  const joined = place.relationship === 'joined';
-  const canWrite = joined && channel?.canPost === true;
-  const incomingRows = history.data?.filter(row => !channel || row.origin_channel_id === channel.id) || [];
-  const outgoingRows = outgoing.data?.filter(row => !channel || row.origin_channel_id === channel.id) || [];
+  useEffect(() => {
+    let pending = false;
+    const controller = new AbortController();
+    async function read() {
+      if (pending) return;
+      pending = true;
+      try {
+        const [incoming, outgoing] = await Promise.all([
+          Continuum.messages(place, controller.signal, channel.id), Continuum.outgoing(place, controller.signal, channel.id),
+        ]);
+        if (controller.signal.aborted) return;
+        const rows: Row[] = [
+          ...incoming.filter(row => row.origin_channel_id === channel.id).map(row => ({ side: 'remote' as const, row })),
+          ...outgoing.filter(row => row.origin_channel_id === channel.id).map(row => ({ side: 'local' as const, row })),
+        ];
+        rows.sort((a, b) => String(a.row.created_at || '').localeCompare(String(b.row.created_at || '')));
+        setMessages(rows);
+        setReadError('');
+      } catch (error) {
+        if (!controller.signal.aborted) { setReadError(readable(error)); setMessages(null); }
+      } finally { pending = false; }
+    }
+    void read();
+    const visible = () => { if (document.visibilityState === 'visible') void read(); };
+    const timer = setInterval(visible, 20000);
+    document.addEventListener('visibilitychange', visible);
+    return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', visible); };
+  }, [place.originInstanceId, place.originCommunityId, channel.id, revision]);
 
-  async function perform(task: string, operation: () => Promise<void>) {
-    if (pending) return;
-    setPending(task); setFailure(null); setNotice(null);
-    try {await operation();}
-    catch (error) {setFailure(readable(error));}
-    finally {setPending('');}
+  useEffect(() => {
+    if (history.current && nearBottom.current) history.current.scrollTop = history.current.scrollHeight;
+  }, [messages]);
+
+  async function perform(operation: () => Promise<void>) {
+    if (writeLock.current) return;
+    writeLock.current = true;
+    setWriting(true); setFailure(''); setNotice('');
+    try { await operation(); refresh(); }
+    catch (error) { setFailure(readable(error)); }
+    finally { writeLock.current = false; setWriting(false); }
   }
 
-  function post(event: FormEvent) {
-    event.preventDefault();
-    const content = draft.trim();
-    if (!channel || !canWrite || !content || content.length > MESSAGE_LIMIT) return;
-    void perform('send', async () => {
-      const row = await Continuum.post(place, channel.id, content, reply?.id);
-      setDrafts(current => new Map(current).set(channel.id, '')); setReply(null);
-      setNotice(row.published === false
-        ? 'Saved on this instance. It has not been published to the origin yet.'
-        : 'Submitted from this instance. Check the outbox for the origin’s decision.');
-      outgoing.retry();
-    });
-  }
-
-  function saveEdit(event: FormEvent) {
-    event.preventDefault();
-    const content = editDraft.trim();
-    if (!editing || !content || content.length > MESSAGE_LIMIT) return;
-    void perform('edit', async () => {
-      await Continuum.editOutgoing(editing.id, content);
-      setEditing(null); setEditDraft(''); setNotice('Edit saved on this instance.');
-      outgoing.retry();
+  function send() {
+    const content = (editing ? editDraft : draft).trim();
+    if (!canWrite || !content || content.length > MESSAGE_LIMIT) return;
+    void perform(async () => {
+      if (editing) {
+        await Continuum.editOutgoing(editing.id, content);
+        setEditing(null); setEditDraft(''); setNotice('Edit saved here and queued for the origin.');
+      } else {
+        const row = await Continuum.post(place, channel.id, content, reply?.id);
+        setDraft(''); setReply(null);
+        setNotice(row.published === false ? 'Saved here. Not yet published to the origin.' : 'Submitted. Waiting for the origin’s decision.');
+        nearBottom.current = true;
+      }
     });
   }
 
   function remove() {
     if (!deleting) return;
-    void perform('delete', async () => {
+    void perform(async () => {
       await Continuum.deleteOutgoing(deleting.id);
-      if (editing?.id === deleting.id) {setEditing(null); setEditDraft('');}
-      if (reply?.id === deleting.id) setReply(null);
-      setDeleting(null); setNotice('Removed from your outbox on this instance.');
-      outgoing.retry();
+      if (editing?.id === deleting.id) { setEditing(null); setEditDraft(''); }
+      setDeleting(null); setNotice('Removed locally; the origin’s copy may update later.');
     });
   }
 
-  return <section className="tp-stack" aria-label="Federated conversation">
-    <Card title={'Relayed history · ' + place.name} footer={<Button tone="quiet" onClick={history.retry}>Refresh history</Button>}>
-      <p className="tp-description">This is a local copy. The origin instance controls membership and permissions.</p>
-      {channel ? <label className="tp-field">Remote channel<select className="ui-input" value={channel.id} disabled={!!pending}
-        onChange={event => {setPicked(event.target.value); setReply(null); setEditing(null); setEditDraft(''); setFailure(null); setNotice(null);}}>
-        {channels.map(item => <option key={item.id} value={item.id}>{item.name}{item.canPost === true ? '' : ' (read-only)'}</option>)}
-      </select></label> : null}
-      <LoadState {...history} empty={history.data && !incomingRows.length ? 'No relayed messages are available in this channel.' : undefined} />
-      {incomingRows.map(row => <article key={row.id} className="td-row">
-        <div><strong>{row.author_display_name || row.author_username || 'Remote member'}</strong>
-          <p className="td-relay-text">{row.deleted ? 'Message removed by its origin.' : row.content || 'No text content.'}</p>
-          <DateLabel value={row.created_at} />
-        </div>
-        {canWrite && !row.deleted && row.origin_message_id ? <Button tone="quiet" disabled={!!pending}
-          onClick={() => setReply({id: row.origin_message_id!, title: row.author_display_name || row.author_username || 'remote message'})}>Reply</Button> : null}
-      </article>)}
-    </Card>
-    {failure ? <Notice tone="bad">{failure}</Notice> : null}
-    {notice ? <p role="status">{notice}</p> : null}
-    <Card title="Send a federated message">
-      {canWrite ? <form className="tp-stack" onSubmit={post}>
-        <p className="tp-description">This message may leave this instance and be stored by the remote community. Do not send sensitive information.</p>
-        {reply ? <div className="tp-actions"><span>Replying to {reply.title}</span><Button tone="quiet" disabled={!!pending} onClick={() => setReply(null)}>Cancel reply</Button></div> : null}
-        <label className="tp-field">Message for {channel!.name}<textarea className="ui-input" value={draft} required maxLength={MESSAGE_LIMIT}
-          onChange={event => setDrafts(current => new Map(current).set(channel!.id, event.target.value))} disabled={!!pending} /></label>
-        <Button type="submit" disabled={!!pending || !draft.trim()}>{pending === 'send' ? 'Submitting…' : 'Send to remote community'}</Button>
-      </form> : <p className="tp-description">This channel is read-only here, or has not been opened to federated posts.</p>}
-    </Card>
-    <Card title="Your federated outbox" footer={<Button tone="quiet" onClick={outgoing.retry}>Refresh delivery status</Button>}>
-      <p className="tp-description">These messages are stored on this instance. A submission does not mean the origin has accepted it.</p>
-      <LoadState {...outgoing} empty={outgoing.data && !outgoingRows.length ? 'You have no outgoing messages in this channel.' : undefined} />
-      {outgoingRows.map(row => <article key={row.id} className="td-row">
-        <div>
-          <strong>{statusLabel(row.state)}</strong><p className="td-relay-text">{row.deleted ? 'No longer available.' : row.content || ''}</p>
-          {row.reason ? <p className="tp-description">{row.reason}</p> : null}<DateLabel value={row.created_at} />
-        </div>
-        {!row.deleted && row.state !== 'removed' ? <div className="tp-actions">
-          {canWrite ? <Button tone="quiet" disabled={!!pending} onClick={() => {setEditDraft(row.content || ''); setEditing(row);}}>Edit message</Button> : null}
-          <Button tone="danger" disabled={!!pending} onClick={() => setDeleting(row)}>Remove message</Button>
-        </div> : null}
-      </article>)}
-      {editing ? <form className="tp-stack" onSubmit={saveEdit}>
-        <label className="tp-field">Edit outgoing message<textarea className="ui-input" value={editDraft} maxLength={MESSAGE_LIMIT} required
-          disabled={!!pending} onChange={event => setEditDraft(event.target.value)} /></label>
-        <div className="tp-actions"><Button type="submit" disabled={!!pending || !editDraft.trim()}>Save outgoing edit</Button>
-          <Button tone="quiet" disabled={!!pending} onClick={() => {setEditing(null); setEditDraft('');}}>Cancel edit</Button></div>
-      </form> : null}
-    </Card>
+  function replyLabel(root?: string) {
+    if (!root) return null;
+    const candidate = messages?.find(message => message.side === 'remote' && message.row.origin_message_id === root);
+    const parent = candidate?.side === 'remote' && !candidate.row.deleted ? candidate.row : null;
+    const name = parent?.author_display_name || parent?.author_username;
+    return <p className="tp-meta">{name ? 'In reply to ' + name : 'Reply to an earlier message'}</p>;
+  }
+
+  return <section className="tb-conversation tc-fed-workspace" aria-label="Federated conversation">
+    <StageToolbar><header className="tb-convo-head">
+      <div className="tb-convo-key"><span className="tb-convo-mark"><Icon name="hash" size={18} /></span>
+        <div className="tb-convo-identity"><h1 className="tb-convo-title">{channel.name}</h1>
+          <p className="tb-convo-sub">{place.name} · Federated{place.originName ? ' · ' + place.originName : ''}</p>
+        </div></div>
+      <div className="tb-convo-actions"><ContextAction icon="refresh" label="Refresh relayed messages" onClick={refresh} /></div>
+    </header></StageToolbar>
+    <div className="tb-convo-scroll tc-fed-history" ref={history} onScroll={event => {
+      const area = event.currentTarget;
+      nearBottom.current = area.scrollHeight - area.clientHeight - area.scrollTop < 80;
+    }}>
+      <p className="tc-fed-origin">The origin controls this channel. Messages you send can be stored on another instance.</p>
+      {readError ? <Notice tone="bad">{readError}</Notice> : messages === null ? <p className="tb-muted" role="status">Reading relayed messages…</p>
+        : !messages.length ? <p className="tb-muted">No relayed messages in this channel yet.</p> : null}
+      <div className="tb-timeline">{messages?.map(entry => {
+        if (entry.side === 'remote') {
+          const row = entry.row;
+          const name = row.author_display_name || row.author_username || 'Remote member';
+          return <article className="tc-fed-row" key={'remote:' + row.id}>
+            <span className="tb-member-face tb-member-face--fallback" aria-hidden="true">{Array.from(name)[0]?.toUpperCase()}</span>
+            <div><strong>{name}</strong> <span className="tp-meta"><DateLabel value={row.created_at} /></span>
+              {!row.deleted ? replyLabel(row.thread_root_id) : null}
+              <p className="tb-msg-text">{row.deleted ? 'Message removed by the origin.' : row.content || 'No text content.'}</p>
+              {row.edited_at && !row.deleted ? <small className="tp-meta">Edited</small> : null}
+            </div>
+            {canWrite && !row.deleted && row.origin_message_id ? <Button tone="quiet" disabled={writing || !!editing}
+              onClick={() => { setReply({ id: row.origin_message_id!, title: name }); setFocus(value => value + 1); }}>Reply</Button> : null}
+          </article>;
+        }
+        const row = entry.row;
+        return <article className="tc-fed-row" key={'local:' + row.id}>
+          <span className="tb-member-face tb-member-face--fallback" aria-hidden="true"><Icon name="user" size={15} /></span>
+          <div><strong>You</strong> <span className="tp-meta"><DateLabel value={row.created_at} /></span>
+            {!row.deleted ? replyLabel(row.thread_root_id) : null}
+            <p className="tb-msg-text">{row.deleted ? 'Message removed.' : row.content || ''}</p>
+            {row.edited_at && !row.deleted ? <small className="tp-meta">Edited</small> : null}
+            <p className="tp-meta">{statusLabel(row.state)}{row.reason ? ' · ' + row.reason : ''}</p>
+          </div>
+          {!row.deleted && row.state !== 'removed' ? <div className="tp-actions">
+            {canWrite ? <Button tone="quiet" disabled={writing} onClick={() => { setEditing(row); setEditDraft(row.content || ''); }}>Edit message</Button> : null}
+            <Button tone="quiet" disabled={writing} onClick={() => setDeleting(row)}>Remove message</Button>
+          </div> : null}
+        </article>;
+      })}</div>
+    </div>
+    {failure || notice ? <div className="tc-fed-status">{failure ? <Notice tone="bad">{failure}</Notice> : <p role="status">{notice}</p>}</div> : null}
+    {canWrite ? <MessageComposer label={'Message #' + channel.name} value={editing ? editDraft : draft}
+      editing={!!editing} busy={writing} focusRequest={focus} maxLength={MESSAGE_LIMIT} onSend={send}
+      onChange={editing ? setEditDraft : setDraft} onCancel={() => { setEditing(null); setEditDraft(''); }}
+      before={!editing && reply ? <div className="tb-editing"><span>Replying to {reply.title}</span>
+        <Button tone="quiet" disabled={writing} onClick={() => setReply(null)}>Cancel reply</Button></div> : null} />
+      : <p className="tb-composer tb-muted" role="status">{readError ? 'Posting is unavailable while the channel cannot be read.' : messages === null ? 'Checking the relayed channel…' : 'The origin has made this channel read-only here.'}</p>}
     <Dialog open={!!deleting} title="Remove outgoing message?" description="This removes the local record and queues a removal for the origin. Remote removal is not immediate."
-      onClose={() => {if (!pending) setDeleting(null);}} actions={<>
-        <Button tone="quiet" disabled={!!pending} onClick={() => setDeleting(null)}>Cancel</Button>
-        <Button tone="danger" disabled={!!pending} onClick={remove}>Remove outgoing message</Button>
+      onClose={() => { if (!writing) setDeleting(null); }} actions={<>
+        <Button tone="quiet" disabled={writing} onClick={() => setDeleting(null)}>Cancel</Button>
+        <Button tone="danger" disabled={writing} onClick={remove}>Remove outgoing message</Button>
       </>} />
   </section>;
 }

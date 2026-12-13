@@ -905,14 +905,14 @@ async function syncPeerCommunities(instanceId) {
 // members; a community of another instance is read by the people who follow
 // it. An account that follows nothing and belongs to nothing must not be
 // able to name an instance and a community and read what was said in it.
-async function listRelayedMessages(originInstanceId, originCommunityId, limit, readerId) {
+async function listRelayedMessages(originInstanceId, originCommunityId, limit, readerId, channelId) {
   if (readerId && !(await store.canReadRelayMessages(readerId, originInstanceId, originCommunityId))) {
     const e = new Error('you do not follow that community');
     e.code = 'PERMISSION_DENIED';
     e.status = 403;
     throw e;
   }
-  return store.listRelayMessages(originInstanceId, originCommunityId, { limit });
+  return store.listRelayMessages(originInstanceId, originCommunityId, { limit, channelId });
 }
 
 // Every relayed message this instance holds.

@@ -1,3 +1,4 @@
+import { FEDERATED_ROUTES } from '../platform/federatedPlaces';
 import { SettingsSurface } from '../features/settings/SettingsSurface';
 // Exact child routes prevent unsupported addresses from falling through to a parent screen.
 
@@ -55,6 +56,7 @@ const NewCommunity = lazy(() => import('../screens/CommunityPages').then((m) => 
 const Collections = lazy(() => import('../features/account-surfaces/Collections').then((m) => ({ default: m.Collections })));
 const PlatformAdmin = lazy(() => import('../screens/PlatformAdmin').then(m => ({ default: m.PlatformAdmin })));
 const DeveloperConsole = lazy(() => import('../screens/DeveloperConsole').then(m => ({ default: m.DeveloperConsole })));
+const FederatedWorkspace = lazy(() => import('../screens/FederatedWorkspace').then(m => ({ default: m.FederatedWorkspace })));
 const ContinuumDirectory = lazy(() => import('../screens/ContinuumDirectory').then(m => ({ default: m.ContinuumDirectory })));
 const WorkspacePage = lazy(() => import('../screens/WorkspacePages').then((m) => ({ default: m.WorkspacePage })));
 
@@ -74,6 +76,7 @@ function boot(): Promise<void> {
 
 const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/verify-email/:token', '/reset-password', '/verify-email',
   ...WORKSPACE_ROUTES,
+  ...FEDERATED_ROUTES,
   '/discover', '/status', '/support', '/support/tickets', '/legal/:doc', '/terms', '/privacy',
   '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/servers/new',
@@ -163,6 +166,9 @@ export function App() {
   );
   if (path === '/extensions' || path === '/settings/extensions') return settingsScreen(<ExtensionsConsole />, '/settings/extensions');
   if (path === '/search') return inside(<Search />);
+  if (match && (path === FEDERATED_ROUTES[0] || path === FEDERATED_ROUTES[1])) {
+    return inside(<FederatedWorkspace instance={match.params.instance || ''} community={match.params.community || ''} channel={match.params.channel} />);
+  }
   if ((path === '/federation' || path === '/instances') && !match?.rest.length) return inside(<ContinuumDirectory />);
   if ((path === '/developer' || path === '/developer/:section') && !match?.rest.length) {
     const section = match?.params.section || 'keys';

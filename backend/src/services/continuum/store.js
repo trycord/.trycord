@@ -240,13 +240,18 @@ async function findRelayMessage(originInstanceId, originMessageId) {
 
 // The relayed messages of one remote community, oldest first, with the
 // reactions that arrived for them.
-async function listRelayMessages(originInstanceId, originCommunityId, { limit } = {}) {
-  const cap = Math.min(Math.max(Number(limit) || 100, 1), 500);
+async function listRelayMessages(originInstanceId, originCommunityId, { limit, channelId } = {}) {
+  const cap = Math.min(Math.max(Math.trunc(Number(limit)) || 100, 1), 500);
+  const channelHistory = typeof channelId === 'string' && channelId.length > 0;
+  // A chat displays the newest channel rows in chronological order. Keep
+  // legacy community exports' original oldest-first behavior.
   const rows = await db.all(
     'SELECT * FROM continuum_relay_messages WHERE origin_instance_id = ? AND origin_community_id = ? '
-    + 'ORDER BY created_at ASC, id ASC LIMIT ' + cap,
-    [String(originInstanceId), String(originCommunityId)]
+    + (channelHistory ? 'AND origin_channel_id = ? ORDER BY created_at DESC, id DESC ' : 'ORDER BY created_at ASC, id ASC ')
+    + 'LIMIT ' + cap,
+    channelHistory ? [String(originInstanceId), String(originCommunityId), channelId] : [String(originInstanceId), String(originCommunityId)]
   );
+  if (channelHistory) rows.reverse();
   const shaped = [];
   for (const row of rows) {
     const message = shapeRelayMessage(row);
@@ -462,15 +467,16 @@ async function findOutgoing(id) {
 }
 
 // The outgoing message of one community, written by one person.
-async function listOutgoing({ userId, originInstanceId, originCommunityId } = {}) {
+async function listOutgoing({ userId, originInstanceId, originCommunityId, originChannelId } = {}) {
   const clauses = [];
   const args = [];
   if (userId) { clauses.push('author_id = ?'); args.push(String(userId)); }
   if (originInstanceId) { clauses.push('origin_instance_id = ?'); args.push(String(originInstanceId)); }
   if (originCommunityId) { clauses.push('origin_community_id = ?'); args.push(String(originCommunityId)); }
+  if (originChannelId) { clauses.push('origin_channel_id = ?'); args.push(originChannelId); }
   const where = clauses.length ? 'WHERE ' + clauses.join(' AND ') : '';
   return db.all(
-    'SELECT * FROM continuum_relay_outgoing ' + where + ' ORDER BY created_at DESC',
+    'SELECT * FROM continuum_relay_outgoing ' + where + ' ORDER BY created_at DESC' + (originChannelId ? ', id DESC LIMIT 100' : ''),
     args
   );
 }
