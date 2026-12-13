@@ -18,18 +18,24 @@ test('public auth links use the bundled app gate when a modern client is mounted
   });
   t.after(async () => { await instance.stop(); await fs.rm(temp, { recursive: true, force: true }); });
 
-  for (const route of ['/register', '/login', '/forgot', '/reset-password', '/verify-email',
-    '/reset-password/test-token', '/verify-email/test-token', '/app/register']) {
+  const authEntries = ['/register', '/login', '/forgot', '/reset-password', '/verify-email', '/two-step',
+    '/reset-password/test-token', '/verify-email/test-token'];
+  for (const route of [...authEntries, ...authEntries.map(route => '/app' + route)]) {
     const reply = await fetch(instance.baseUrl + route, { redirect: 'manual' });
     assert.equal(reply.status, 200, route);
     assert.equal(reply.headers.get('location'), null, route);
     assert.equal(reply.headers.get('cache-control'), 'no-store', route);
-    if (!route.startsWith('/app/')) assert.equal(reply.headers.get('referrer-policy'), 'no-referrer', route);
+    assert.equal(reply.headers.get('referrer-policy'), 'no-referrer', route);
+    assert.equal(reply.headers.get('x-robots-tag'), 'noindex', route);
     const html = await reply.text();
     assert.match(html, /<meta name="trycord-auth" content="app"/, route);
     assert.match(html, /<base href="\/app\/"/, route);
     assert.doesNotMatch(html, /test-token/, route);
   }
+  const ordinaryPage = await fetch(instance.baseUrl + '/app/settings/security');
+  assert.equal(ordinaryPage.status, 200);
+  assert.notEqual(ordinaryPage.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(ordinaryPage.headers.get('x-robots-tag'), null);
   for (const [file, canonical] of [['/privacy.html', '/privacy'], ['/documentation.html', '/docs'],
     ['/home.html', '/'], ['/developers.html', '/developers'], ['/developers/index.html', '/developers/']]) {
     const actual = await fetch(instance.baseUrl + file, { redirect: 'manual' });

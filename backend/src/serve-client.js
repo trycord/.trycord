@@ -27,6 +27,17 @@ const APP_ROUTE_PREFIXES = new Set([
   'menu', 'legal', 'channel', 'message', 'support',
 ]);
 
+// Account entry can carry single-use credentials in its URL. These headers
+// apply to the bundled document regardless of its mount or deployment role.
+const AUTH_ENTRY_PREFIXES = new Set(['login', 'register', 'forgot', 'reset-password', 'verify-email', 'two-step']);
+function setAuthEntryHeaders(res) {
+  return res.set({
+    'Cache-Control': 'no-store',
+    'Referrer-Policy': 'no-referrer',
+    'X-Robots-Tag': 'noindex',
+  });
+}
+
 // The clean URLs the public site mounts, one per file. A single list drives the
 // routes and the sitemap so the two cannot disagree, and the links check in
 // public/tests/links.test.js reads this list and the files on disk and fails
@@ -467,7 +478,6 @@ function mountPublicSite(app, opts) {
   app.use('/tests', (req, res) => {
     res.status(404).type('text').send('Not found');
   });
-  const authPaths = new Set(['/login', '/register', '/forgot', '/reset-password', '/verify-email']);
   const bundledAuth = (done) => {
     const modern = authClient?.();
     if (!modern) return done(null);
@@ -604,14 +614,13 @@ function mountPublicSite(app, opts) {
     return (req, res) => {
       bundledAuth(html => {
         if (!html) return fallback(req, res);
-        res.status(200).set('Cache-Control', 'no-store').set('Referrer-Policy', 'no-referrer')
-          .set('X-Robots-Tag', 'noindex').type('html')
+        setAuthEntryHeaders(res).status(200).type('html')
           .send(html.replace(/<base href="[^"]*">/i, `<base href="${appMount || ''}/">`));
       });
     };
   };
   for (const p of CLEAN_PAGES) {
-    app.get(p.route, authPaths.has(p.route) ? gate(p.file, p.route)
+    app.get(p.route, AUTH_ENTRY_PREFIXES.has(p.route.slice(1)) ? gate(p.file, p.route)
       : p.editable ? editablePage(p.file, p.route.replace(/^\//, '')) : publicPage(p.file));
   }
   app.get('/reset-password/:token', gate('reset-password.html', '/reset-password'));
@@ -779,9 +788,9 @@ function mountSpaFallback(app, opts) {
         // its own path as the base made it ask for /js/theme.js - which on an origin
         // that also serves a public site is the site's theme, and the module graph
         // died on a missing export before the first paint.
-        res.status(200)
-          .set('Cache-Control', 'no-store')
-          .type('html')
+        res.set('Cache-Control', 'no-store');
+        if (AUTH_ENTRY_PREFIXES.has(seg)) setAuthEntryHeaders(res);
+        res.status(200).type('html')
           .send(html.replace(/<base href="[^"]*">/i, `<base href="${appMount || ''}/">`));
       });
     });
