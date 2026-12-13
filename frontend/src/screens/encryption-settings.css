@@ -1,0 +1,40 @@
+.tc-encryption-value {
+  display: grid;
+  gap: var(--space-2, .5rem);
+  margin-block: .6rem;
+  padding: clamp(.65rem, 3vw, 1rem);
+  background: var(--surface-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg, .8rem);
+  overflow-wrap: anywhere;
+}
+
+.tc-encryption-value code,
+.tc-encryption-secret {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.tc-encryption-safety-number {
+  line-height: 1.65;
+  font-size: clamp(.9rem, 3vw, 1.1rem);
+  letter-spacing: .04em;
+}
+
+.tc-encryption-steps {
+  display: grid;
+  gap: .45rem;
+  padding-inline-start: 1.4rem;
+  margin-block: .2rem .9rem;
+}
+
+.tc-encryption-check {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+}
+
+.tc-encryption-check input {
+  margin-block-start: .2rem;
+  accent-color: var(--brand);
+}
