@@ -1,4 +1,5 @@
 import { useDirectionalSwipe } from '../ui/useDirectionalSwipe';
+import { MobileChatAvatar } from '../features/dms/MobileChatAvatar';
 import { backToDmInbox } from '../features/dms/mobileInbox';
 import '../features/dms/mobile-inbox.css';
 import '../features/dms/mobile-bubbles.css';
@@ -329,7 +330,11 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   }
   const meId = sessionState.user?.id;
   const title = titleOf(dm);
+  const peer = dm?.peer as (NonNullable<DmDetail['peer']> & { avatarUrl?: string | null; avatar_url?: string | null }) | undefined;
   const people = (dm?.people || []).map((person) => personName(person)).join(', ');
+  const members = dm?.memberCount || dm?.people?.length || dm?.members?.length;
+  const mobileSub = dm?.isGroup ? (members ? members + (members === 1 ? ' member' : ' members') : 'Group conversation')
+    : peer?.username ? '@' + peer.username : '';
 
   const last = messages?.length ? messages[messages.length - 1] : undefined;
   const onFollowingChange = useReadPosition(last?.id ?? null, !searchOpen && !pinsOpen && !thread,
@@ -339,15 +344,18 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
 
   return (
     <main ref={conversation} className={'tb-conversation has-message-stream tb-dm-chat' + (threadDocked ? ' has-thread-panel' : '')}>
-      <StageToolbar><header className="tb-convo-head" {...inboxSwipe.handlers}>
+      <StageToolbar><header className="tb-convo-head" data-dm-group={dm?.isGroup ? true : undefined} {...inboxSwipe.handlers}>
         <div className="tb-convo-key">
           <button type="button" className="tb-dm-chat-back" aria-label="Back to messages" onClick={backToDmInbox}>
             <Icon name="chevron-left" size={23} />
           </button>
           <span className="tb-convo-mark"><Icon name={dm?.isGroup ? 'users' : 'message'} size={18} /></span>
+          <MobileChatAvatar title={title} group={dm?.isGroup} peer={dm?.isGroup ? undefined : peer?.id}
+            avatar={dm?.isGroup ? dm.avatarUrl : peer?.avatarUrl || peer?.avatar_url} />
           <div className="tb-convo-identity">
             <h1 className="tb-convo-title">{title}</h1>
-            <p className="tb-convo-sub">{people || (dm?.isGroup ? 'A group conversation' : 'A conversation between two people')}</p>
+            <p className="tb-convo-sub tb-dm-chat-desktop-sub">{people || (dm?.isGroup ? 'A group conversation' : 'A conversation between two people')}</p>
+            {mobileSub ? <p className="tb-convo-sub tb-dm-chat-mobile-sub">{mobileSub}</p> : null}
           </div>
         </div>
         <div className="tb-convo-actions">
