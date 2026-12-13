@@ -10,7 +10,7 @@ test('public landing offers distinct real, equally styled entry points', () => {
   const home = page('home');
   assert.match(home, /class="ember-door" href="\/app\/" data-app-link/);
   assert.match(home, /class="ember-door" href="\/install"/);
-  assert.match(home, /<figcaption>Ember frontend preview shown with sample messages\./);
+  assert.match(home, /<figcaption>The Trycord web app with sample messages\./);
 });
 
 test('docs chapter links have unique static targets without JavaScript', () => {
@@ -57,4 +57,12 @@ test('the public theme follows the device unless explicitly selected', () => {
   assert.equal(theme(null, true), 'trycord');
   assert.equal(theme('light', true), 'light');
   assert.equal(theme('trycord', false), 'trycord');
+});
+
+test('showcase labels read naturally and optional motion is gated', () => {
+  const html = page('home');
+  assert.doesNotMatch(html, /\d\s*\/\s*(Data ownership|Get started)|workbench-titlebar|workbench-dots/);
+  const css = read(path.join(PUBLIC_DIR, 'css', 'workbench.css'));
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\)[\s\S]*?animation: workbench-arrive/);
+  assert.match(css, /backdrop-filter: blur\(/);
 });

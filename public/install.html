@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
   <link rel="stylesheet" href="/css/ember-docs.css">
+  <link rel="stylesheet" href="/css/workbench.css">
   <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -127,12 +128,12 @@
 
   <main id="main" class="page ember-docs">
     <div class="wrap">
-      <header class="ember-doc-head"><p class="ember-eyebrow">TRYCORD DOCS / SELF-HOSTING</p><h1>Run Trycord with Docker.</h1><p class="ember-lede">Build the instance from the repository, verify a local start, and decide how to make it reachable.</p></header>
+      <header class="ember-doc-head"><p class="ember-eyebrow">Self-hosting guide</p><h1>Run Trycord with Docker.</h1><p class="ember-lede">Build the instance from the repository, verify a local start, and decide how to make it reachable.</p></header>
       <div class="ember-doc-layout">
         <nav class="ember-doc-nav" aria-label="On this page"><p>INSTALL GUIDE</p><a href="#requirements">Requirements</a><a href="#configure">Download and configure</a><a href="#start">Start and verify</a><a href="#admin">Administrator access</a><a href="#production">Before publishing</a><a href="#maintenance">Backups and updates</a><a href="/docs">All documentation</a></nav>
         <div class="ember-doc-body">
-          <section id="requirements"><p class="ember-eyebrow">01 / PREPARE</p><h2>Start with a test host</h2><p>You need Git, Docker with the Compose plugin, and free space for the build and persistent volumes. The default stack builds from source and runs SQLite. You do not need to install Node on the host if you use Docker.</p><p>The example publishes the configured host port. Use a private test machine or restrict inbound access while setting up; don’t expose an unconfigured instance on a public host.</p></section>
-          <section id="configure"><p class="ember-eyebrow">02 / CONFIGURE</p><h2>Clone the repo and set the secret</h2>
+          <section id="requirements"><h2>Start with a test host</h2><p>You need Git, Docker with the Compose plugin, and free space for the build and persistent volumes. The default stack builds from source and runs SQLite. You do not need to install Node on the host if you use Docker.</p><p>The example publishes the configured host port. Use a private test machine or restrict inbound access while setting up; don’t expose an unconfigured instance on a public host.</p></section>
+          <section id="configure"><h2>Clone the repo and set the secret</h2>
 <pre data-copy-command><code>git clone https://github.com/trycord/.trycord.git
 cd .trycord
 cp .env.docker.example .env</code></pre>
@@ -140,21 +141,21 @@ cp .env.docker.example .env</code></pre>
 <pre data-copy-command><code>openssl rand -hex 32</code></pre>
             <p>Paste that value after <code>JWT_SECRET=</code> in your local <code>.env</code>. Do not commit the file or reuse another instance’s secret. Changing it later invalidates current sessions and password-reset tokens.</p>
           </section>
-          <section id="start"><p class="ember-eyebrow">03 / VERIFY</p><h2>Start the stack and check health</h2>
+          <section id="start"><h2>Start the stack and check health</h2>
 <pre data-copy-command><code>docker compose up -d --build
 docker compose ps
 curl -fsS http://localhost:9971/api/health</code></pre>
             <p>Open <code>http://localhost:9971</code> on the host, or use the host’s address from an authorized computer on the same network. Use the actual host port if you changed <code>TRYCORD_PORT</code>. The health endpoint checks API and database readiness; it is not a voice, mail, or federation test.</p><p>If the service is unhealthy, check <code>docker compose logs --tail=100 trycord</code>. Don’t share raw logs if they contain mail content, tokens, or credentials.</p>
           </section>
-          <section id="admin"><p class="ember-eyebrow">04 / ACCESS</p><h2>Grant admin to the account you intend</h2>
+          <section id="admin"><h2>Grant admin to the account you intend</h2>
             <p>Create the account first. Add its exact username to <code>ADMIN_USERNAMES</code> in <code>.env</code>, then recreate the application service so Docker reads the updated environment:</p>
 <pre data-copy-command><code>docker compose up -d --force-recreate trycord</code></pre>
             <p>Sign in as that account and verify the administration area opens. Do not share that account or give administrator access to other accounts just to help with daily moderation.</p>
           </section>
-          <section id="production"><p class="ember-eyebrow">05 / PRODUCTION</p><h2>Configure the services you intend to use</h2>
+          <section id="production"><h2>Configure the services you intend to use</h2>
             <ul><li>Use a domain and TLS. Put the application behind a reverse proxy that supports the WebSocket upgrade as well as ordinary HTTP. Follow the project’s <a href="https://github.com/trycord/.trycord/blob/main/docs/selfhosting.md">proxy and origin guidance</a>.</li><li>For a separate frontend or a desktop client, configure the API origin allowlist. Only add the exact origins you intend to allow.</li><li>The example uses <code>MAIL_MODE=log</code>; it does not deliver email. Configure SMTP if you need verification or account recovery email, then test delivery before relying on it.</li><li>Leave optional federation off unless you want it, and test voice from real networks before inviting users to depend on it. Voice relay setup is separate from HTTP proxy setup.</li></ul>
           </section>
-          <section id="maintenance"><p class="ember-eyebrow">06 / MAINTENANCE</p><h2>Back up what you can restore</h2>
+          <section id="maintenance"><h2>Back up what you can restore</h2>
             <p>The Compose project keeps SQLite and uploads in separate named volumes. Preserve both, plus the instance configuration and the secrets required to read it. Use a consistent SQLite backup or stop writes before taking a filesystem copy. Keep a second copy off the host and verify restoration separately.</p>
             <p>Back up before changing versions. Rebuild the app from the new checkout after reviewing the release notes. Do not run <code>docker compose down -v</code> unless you intend to remove volumes and their data.</p><div class="ember-link-row"><a href="/docs">Documentation home</a><a href="https://github.com/trycord/.trycord/blob/main/docs/selfhosting.md">Manual and advanced installs</a><a href="https://github.com/trycord/.trycord/blob/main/docs/backups.md">Database backup details</a></div>
           </section>
