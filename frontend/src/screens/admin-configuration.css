@@ -1,0 +1,35 @@
+.ta-config { display: grid; gap: .85rem; min-width: 0; }
+.ta-config-filter { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .85rem; }
+.ta-config-list { display: grid; gap: .85rem; margin: 0; padding: 0; list-style: none; }
+.ta-config-row {
+  display: grid; min-width: 0; gap: .5rem; padding: .8rem;
+  background: color-mix(in srgb, var(--canvas-deep) 44%, transparent);
+  border: 1px solid var(--edge); border-radius: var(--radius-md);
+}
+.ta-config-editor { display: grid; min-width: 0; gap: .55rem; }
+.ta-config-row-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.ta-config-row-head > :first-child { font-weight: 720; }
+.ta-config-row :is(input:not([type="checkbox"]), select, textarea) { width: min(100%, 36rem); }
+.ta-config-textarea { resize: vertical; }
+.ta-config-value, .ta-config-copy, .ta-config-meta { overflow-wrap: anywhere; }
+.ta-config-copy { margin: 0; color: var(--text-dim); }
+.ta-config-meta, .ta-config-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.ta-config-meta { color: var(--text-dim); font-size: .75rem; }
+.ta-config-meta > span { border: 1px solid var(--edge); border-radius: 999px; padding: .1rem .45rem; }
+.ta-config-actions { margin-top: .15rem; }
+.ta-config-actions > button { white-space: normal; text-align: start; }
+.ta-config-error { color: var(--bad); margin: 0; }
+.ta-config-warn { color: var(--warn); }
+.ta-config-switch { display: inline-flex; gap: .5rem; align-items: center; position: relative; cursor: pointer; min-height: 36px; }
+.ta-config-switch input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.ta-config-switch-track {
+  display: inline-grid; align-items: center; width: 2rem; height: 1.15rem; padding: .1rem;
+  border-radius: 999px; background: var(--surface-2); border: 1px solid var(--edge);
+}
+.ta-config-switch-track::before {
+  content: ''; width: .72rem; height: .72rem; border-radius: 50%; background: var(--text-dim);
+}
+.ta-config-switch input:checked + .ta-config-switch-track { background: var(--brand); border-color: var(--brand); }
+.ta-config-switch input:checked + .ta-config-switch-track::before { justify-self: end; background: var(--brand-ink); }
+.ta-config-switch input:focus-visible + .ta-config-switch-track { outline: 2px solid var(--focus); outline-offset: 3px; }
+.ta-config-switch input:disabled + .ta-config-switch-track { opacity: .65; }

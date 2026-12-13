@@ -1,0 +1,281 @@
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { Link } from '../ui/Link';
+import { Dialog } from '../ui/overlays';
+import { Button, Card, Notice } from '../ui/primitives';
+import { LoadState, readable, useRead } from './PageDirectory';
+import { platformAdminApi as api, type AdminSettings, type Setting, type SettingValue } from '../platform/platformAdminApi';
+import './admin-configuration.css';
+
+// Generic catalogue metadata does not make an arbitrary value safe to display.
+// New keys intentionally stay read-only and unrendered until reviewed.
+const safeKeys = new Set([
+  'instance.name', 'instance.description', 'instance.publicUrl', 'instance.supportUrl',
+  'instance.backendRole', 'instance.discoverable', 'instance.quickSetup',
+  'registration.enabled', 'registration.approval', 'registration.emailVerification',
+  'security.sessionTtlDays', 'security.loginRateLimit', 'security.require2fa',
+  'content.allowedUploadTypes', 'content.maxUploadBytes', 'content.discovery',
+  'messaging.maxPayload', 'messaging.heartbeatMs', 'notifications.provider',
+  'search.provider', 'search.historyLimit', 'localisation.defaultLocale', 'localisation.allowedLocales',
+  'localisation.allowCommunityPacks', 'themes.allowCommunityThemes', 'incidents.statusPageEnabled',
+  'features.uploads', 'features.bots', 'features.webhooks', 'features.push', 'continuum.enabled',
+  'storage.quotaMb', 'mail.mode', 'mail.smtpPort', 'mail.smtpSecure',
+  'limits.rateMax', 'cpu.worker_count', 'cpu.concurrent_jobs', 'retention.notificationsDays',
+  'retention.jobHistoryDays', 'retention.auditDays', 'retention.continuumDays',
+  'server.port', 'server.hostType', 'dashboard.mode',
+  'voice.enabled', 'voice.provider', 'voice.screenSharing', 'voice.stageChannels',
+]);
+const sensitiveAction = new Set([
+  'content.discovery', 'instance.discoverable', 'instance.backendRole', 'instance.publicUrl', 'mail.mode',
+  'server.port', 'server.hostType', 'continuum.enabled', 'limits.rateMax',
+]);
+const sources: Record<string, string> = { default: 'Default', instance: 'Saved by an operator', environment: 'Deployment environment' };
+type FinalConfig = Pick<AdminSettings, 'categories' | 'status'>;
+type Action = { setting: Setting; kind: 'save'; value: SettingValue } | { setting: Setting; kind: 'reset' };
+type Submit = (action: Action) => void;
+
+function choices(setting: Setting) {
+  // Older catalogues omit the permitted delivery modes, although the stock
+  // mail service only registers disabled, SMTP and the HTTPS API.
+  return setting.allowed || (setting.key === 'mail.mode' ? ['disabled', 'smtp', 'api'] : null);
+}
+
+function safeUrl(text: string) {
+  if (!text) return true;
+  try {
+    const url = new URL(text);
+    return /^(https?:)$/.test(url.protocol) && !url.username && !url.password && !url.search && !url.hash;
+  } catch { return false; }
+}
+
+function showValue(setting: Setting): SettingValue | undefined {
+  if (!safeKeys.has(setting.key) || setting.type === 'secret') return undefined;
+  const { type, value } = setting;
+  if (type === 'boolean' && typeof value === 'boolean') return value;
+  if (type === 'integer' && typeof value === 'number' && Number.isSafeInteger(value)) return value;
+  if (type === 'list' && Array.isArray(value) && value.every(item => typeof item === 'string')) return value;
+  if (type === 'string' && typeof value === 'string') return value;
+  if (type === 'url' && typeof value === 'string' && safeUrl(value)) return value;
+  return undefined;
+}
+
+function controlDraft(value: SettingValue): string | boolean {
+  return typeof value === 'boolean' ? value : Array.isArray(value) ? value.join(', ') : String(value);
+}
+
+function parse(setting: Setting, draft: string | boolean): { value: SettingValue } | { error: string } {
+  if (typeof draft === 'boolean') return { value: draft };
+  const clean = draft.trim();
+  if (setting.type === 'integer') {
+    if (!/^-?\d+$/.test(clean) || !Number.isSafeInteger(Number(clean))) return { error: 'Enter a whole number.' };
+    const number = Number(clean);
+    if (setting.min != null && number < setting.min) return { error: 'Must be at least ' + setting.min + '.' };
+    if (setting.max != null && number > setting.max) return { error: 'Must be at most ' + setting.max + '.' };
+    return { value: number };
+  }
+  if (setting.type === 'list') return { value: clean.split(/[,\n]+/).map(piece => piece.trim()).filter(Boolean) };
+  const allowed = choices(setting);
+  if (allowed?.length && !allowed.includes(clean)) return { error: 'Choose a supported value.' };
+  if (setting.type === 'url') {
+    if (!safeUrl(clean)) return { error: 'Use an HTTP(S) URL without credentials, query strings, or fragments.' };
+    if (clean) {
+      const url = new URL(clean);
+      return { value: url.origin + (url.pathname === '/' ? '' : url.pathname.replace(/\/+$/, '')) };
+    }
+  }
+  if (setting.key === 'instance.name' && !clean) return { error: 'Enter an instance name.' };
+  return { value: clean };
+}
+
+function canonicalOwner(setting: Setting) {
+  return setting.canonical || (setting.key.startsWith('voice.') ? 'admin.voice' : null);
+}
+
+function SettingMetadata({ setting, deploymentOnly }: { setting: Setting; deploymentOnly: boolean }) {
+  return <div className="ta-config-meta">
+    {setting.source ? <span>{sources[setting.source] || 'Reported by the instance'}</span> : null}
+    {setting.pendingRestart ? <span className="ta-config-warn">Restart pending</span>
+      : setting.restartRequired ? <span>Requires restart</span> : null}
+    {deploymentOnly || setting.locked ? <span>Locked</span> : null}
+    {setting.seededFrom && !setting.locked ? <span>Initially set by deployment</span> : null}
+  </div>;
+}
+
+function ReadOnlySetting({ setting, deploymentOnly }: { setting: Setting; deploymentOnly: boolean }) {
+  const value = showValue(setting);
+  const state = setting.type === 'secret' ? (setting.set ? 'Configured (hidden)' : 'Not configured')
+    : typeof value === 'boolean' ? (value ? 'On' : 'Off')
+    : Array.isArray(value) ? value.join(', ') || 'No entries'
+    : value === undefined ? 'Value not displayed' : String(value) || 'Not set';
+  // Only link to verified in-app owners. Never follow a server-supplied URL.
+  const owner = canonicalOwner(setting);
+  const ownerLink = owner === 'admin.voice' ? '/admin/voice' : null;
+  return <>
+    <div className="ta-config-row-head"><strong>{setting.label}</strong><span className="ta-config-value">{state}</span></div>
+    {setting.description ? <p className="ta-config-copy">{setting.description}</p> : null}
+    <SettingMetadata setting={setting} deploymentOnly={deploymentOnly} />
+    {owner ? <p className="ta-config-copy">{ownerLink
+      ? <Link to={ownerLink}>Manage in Voice and video</Link>
+      : 'Managed in ' + (setting.canonicalLabel || 'another administration screen') + '.'}</p> : null}
+    {deploymentOnly || setting.locked ? <p className="ta-config-copy">
+      {setting.lockedReason || 'Change this setting in your deployment configuration.'}
+    </p> : !owner && value === undefined && setting.type !== 'secret'
+      ? <p className="ta-config-copy">This client does not expose a safe editor for this setting.</p> : null}
+  </>;
+}
+
+function SettingEditor({ setting, value, submit, busy }: { setting: Setting; value: SettingValue; submit: Submit; busy: boolean }) {
+  const id = useId();
+  const initialDraft = controlDraft(value);
+  const [draft, setDraft] = useState(initialDraft);
+  const [attempted, setAttempted] = useState(false);
+  const result = parse(setting, draft);
+  const change = 'value' in result && JSON.stringify(result.value) !== JSON.stringify(value);
+  const invalid = 'error' in result ? result.error : '';
+  const env = setting.writesOnSave === 'deployment environment';
+  const options = choices(setting);
+  function send(event: FormEvent) {
+    event.preventDefault();
+    setAttempted(true);
+    if (busy || !change || !('value' in result)) return;
+    submit({ kind: 'save', setting, value: result.value });
+  }
+  const inputOptions = { id, disabled: busy, 'aria-describedby': setting.description ? id + '-desc' : undefined,
+    'aria-invalid': (attempted || draft !== initialDraft) && !!invalid };
+  return <form className="ta-config-editor" onSubmit={send} noValidate>
+    <div className="ta-config-row-head">
+      <label htmlFor={id}>{setting.label}</label>
+      {typeof draft === 'boolean' ? <label className="ta-config-switch">
+        <input {...inputOptions} type="checkbox" role="switch" checked={draft}
+          aria-label={setting.label} onChange={(event) => setDraft(event.currentTarget.checked)} />
+        <span className="ta-config-switch-track" aria-hidden="true" />
+        <span>{draft ? 'On' : 'Off'}</span>
+      </label> : null}
+    </div>
+    {setting.description ? <p id={id + '-desc'} className="ta-config-copy">{setting.description}</p> : null}
+    {typeof draft === 'string' ? options?.length
+      ? <select {...inputOptions} className="ui-input" value={draft} onChange={event => setDraft(event.currentTarget.value)}>
+        {!options.includes(draft) ? <option value={draft} disabled>Unsupported value</option> : null}
+        {options.map(option => <option key={option} value={option}>{option || 'Not set'}</option>)}
+      </select>
+      : setting.type === 'list' || setting.key === 'instance.description'
+        ? <textarea {...inputOptions} className="ui-input ta-config-textarea" rows={2} maxLength={setting.type === 'list' ? 2048 : 500}
+          value={draft} onChange={event => setDraft(event.currentTarget.value)} />
+        : <input {...inputOptions} className="ui-input" type={setting.type === 'url' ? 'url' : setting.type === 'integer' ? 'number' : 'text'}
+          min={setting.min ?? undefined} max={setting.max ?? undefined} step={setting.type === 'integer' ? 1 : undefined}
+          maxLength={setting.key === 'instance.name' ? 100 : 512} value={draft} onChange={event => setDraft(event.currentTarget.value)} />
+      : null}
+    {setting.type === 'list' ? <p className="ta-config-copy">Separate items with commas or new lines.</p> : null}
+    <SettingMetadata setting={setting} deploymentOnly={false} />
+    {env ? <p className="ta-config-copy">Saving writes to the deployment environment.</p> : null}
+    {invalid && (attempted || draft !== initialDraft) ? <p className="ta-config-error" role="status">{invalid}</p> : null}
+    <div className="ta-config-actions">
+      <Button type="submit" disabled={busy || !change}>{'Save ' + setting.label.toLowerCase()}</Button>
+      {draft !== initialDraft ? <Button tone="quiet" disabled={busy} onClick={() => { setDraft(initialDraft); setAttempted(false); }}>Discard edit</Button> : null}
+      {(setting.source === 'instance' || (env && setting.source === 'environment')) ? <Button tone="quiet"
+        aria-label={'Reset ' + setting.label.toLowerCase()} disabled={busy}
+        onClick={() => submit({ kind: 'reset', setting })}>Reset</Button> : null}
+    </div>
+  </form>;
+}
+
+export function AdminConfiguration() {
+  const resource = useRead(api.settings, []);
+  const [updated, setUpdated] = useState<FinalConfig | null>(null);
+  const [selected, setSelected] = useState(() => new URLSearchParams(globalThis.location?.search || '').get('area') || '');
+  const [query, setQuery] = useState('');
+  const [pending, setPending] = useState<Action | null>(null);
+  const [working, setWorking] = useState(false);
+  const busyRef = useRef(false);
+  const [feedback, setFeedback] = useState<{ key: string; ok: boolean; message: string } | null>(null);
+  const data = resource.data;
+  const current = updated || data;
+  const categories = current?.categories || [];
+  const visibleArea = categories.some(category => category.id === selected) ? selected : '';
+  const needle = query.trim().toLocaleLowerCase();
+  const values = new Map(categories.flatMap(category => category.settings.map(setting => [setting.key, setting.value] as const)));
+  const visible = categories.filter(category => !visibleArea || category.id === visibleArea).map(category => ({
+    ...category,
+    settings: category.settings.filter(setting => (!setting.showIf || values.get(setting.showIf.key) === setting.showIf.value)
+      && (!needle || [setting.key, setting.label, setting.description, category.label]
+        .some(value => value?.toLocaleLowerCase().includes(needle)))),
+  })).filter(category => category.settings.length);
+
+  async function apply(action: Action) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setWorking(true); setFeedback(null); setPending(null);
+    const { setting } = action;
+    try {
+      const answer = action.kind === 'reset' ? await api.resetSetting(setting.key)
+        : await api.saveSetting(setting.key, action.value, !!setting.consequential);
+      setUpdated(answer);
+      const active = answer.categories.flatMap(category => category.settings).find(entry => entry.key === setting.key);
+      setFeedback({ key: setting.key, ok: true, message: setting.label + (action.kind === 'reset' ? ' reset.' : ' saved.')
+        + (active?.pendingRestart ? ' Restart required for this change to take effect.' : '') });
+    } catch (failure) { setFeedback({ key: setting.key, ok: false, message: readable(failure) }); }
+    finally { busyRef.current = false; setWorking(false); }
+  }
+
+  function submit(action: Action) {
+    if (busyRef.current) return;
+    const { setting } = action;
+    if (action.kind === 'reset' || setting.consequential || setting.key.startsWith('retention.') || sensitiveAction.has(setting.key)
+      || setting.writesOnSave === 'deployment environment') {
+      setPending(action);
+    } else { void apply(action); }
+  }
+
+  return <div className="ta-config">
+    <LoadState waiting={resource.waiting} error={resource.error} retry={resource.retry} />
+    {current ? <>
+      {current.status.pendingRestart?.length ? <Notice tone="info">Saved settings are waiting for an instance restart.</Notice> : null}
+      {data?.envAuthority?.enabled ? <Notice tone="info">This deployment gives the environment priority. Rows show where each change is written.</Notice> : null}
+      {feedback && !visible.some(category => category.settings.some(setting => setting.key === feedback.key))
+        ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
+      <Card><div className="ta-config-filter">
+        <div className="ui-field">
+          <label htmlFor="ta-config-area">Configuration area</label>
+          <select id="ta-config-area" className="ui-input" value={visibleArea} onChange={event => setSelected(event.currentTarget.value)}>
+            <option value="">All areas</option>
+            {categories.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}
+          </select>
+        </div>
+        <div className="ui-field">
+          <label htmlFor="ta-config-query">Find settings</label>
+          <input id="ta-config-query" type="search" className="ui-input" value={query} onChange={event => setQuery(event.currentTarget.value)} />
+        </div>
+      </div></Card>
+      {visible.length === 0 ? <LoadState empty="No settings match this filter." /> : null}
+      {visible.map(category => <Card title={category.label} key={category.id}>
+        <ul className="ta-config-list">{category.settings.map(setting => {
+          const locked = setting.key === 'dashboard.mode' || !!data?.deploymentOnly?.includes(setting.key);
+          const value = showValue(setting);
+          const editable = !locked && !setting.locked && !canonicalOwner(setting) && value !== undefined;
+          return <li key={setting.key} className="ta-config-row">
+            {editable ? <SettingEditor key={JSON.stringify([value, setting.source])} setting={setting}
+              value={value} submit={submit} busy={working || pending !== null} />
+              : <ReadOnlySetting setting={setting} deploymentOnly={locked} />}
+            {feedback?.key === setting.key ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
+          </li>;
+        })}</ul>
+      </Card>)}
+      <Dialog open={pending !== null} title={pending?.kind === 'reset' ? 'Reset setting?' : 'Save this change?'}
+        description={pending?.kind === 'reset'
+          ? 'Remove the saved override for ' + pending.setting.label + '. The instance will fall back to its configured default.'
+          : pending?.setting.label + ' affects how this instance runs. Review before applying.'}
+        onClose={() => setPending(null)} actions={<>
+          <Button tone="quiet" onClick={() => setPending(null)}>Cancel</Button>
+          <Button tone={pending?.kind === 'reset' ? 'danger' : 'primary'} onClick={() => { if (pending) void apply(pending); }}>
+            {pending?.kind === 'reset' ? 'Reset setting' : 'Confirm save'}
+          </Button>
+        </>}>
+        {pending?.setting.description ? <p className="ta-config-copy">{pending.setting.description}</p> : null}
+        {pending?.setting.writesOnSave === 'deployment environment' ? <p className="ta-config-warn">
+          This {pending.kind === 'reset' ? 'removes the configured environment variable' : 'writes to the deployment environment'}.
+        </p> : null}
+        {pending?.setting.key.startsWith('retention.') ? <p className="ta-config-warn">Shorter retention can permanently remove older records.</p> : null}
+        {pending?.setting.restartRequired ? <p className="ta-config-warn">A restart is needed before this change takes effect.</p> : null}
+      </Dialog>
+    </> : null}
+  </div>;
+}

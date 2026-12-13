@@ -11,9 +11,14 @@ export type Setting = {
   key: string; label: string; description?: string; type: string; value?: unknown; set?: boolean;
   locked?: boolean; consequential?: boolean; canonical?: string; canonicalLabel?: string; source?: string;
   writesOnSave?: string; pendingRestart?: boolean; restartRequired?: boolean;
+  env?: string | null; seededFrom?: string | null; lockedReason?: string | null; canonicalRoute?: string | null;
+  min?: number | null; max?: number | null; allowed?: string[] | null; showIf?: { key: string; value: unknown } | null;
 };
 export type ConfigStatus = { pendingRestart?: string[]; lastSavedAt?: string };
-type Settings = { categories: { id: string; label: string; settings: Setting[] }[]; status: ConfigStatus; envAuthority?: { enabled: boolean }; deploymentOnly?: string[] };
+export type ConfigCategory = { id: string; label: string; settings: Setting[] };
+export type AdminSettings = { categories: ConfigCategory[]; status: ConfigStatus; envAuthority?: { enabled: boolean }; deploymentOnly?: string[] };
+export type SettingValue = boolean | number | string | string[];
+type AppliedSettings = Pick<AdminSettings, 'categories' | 'status'> & { changed?: string[] };
 type Database = { source?: string; dialect?: string; runtime?: { connected?: boolean; openedAt?: string; failures?: number }; saved?: { present?: boolean; savedAt?: string; problem?: string }; pendingRestart?: boolean };
 type Backups = { backups: Array<{ name: string; bytes?: number; size?: number; createdAt?: string; modifiedAt?: string; writtenAt?: string }> };
 type Mail = { current: string; status: { ready: boolean; problems?: string[] }; validation?: { ok: boolean; problems?: string[] } };
@@ -59,7 +64,10 @@ export const platformAdminApi = {
   assignRole: (userId: string, role: string) =>
     request<PlatformAssignment>('POST', root + '/roles', { body: { userId, role } }),
   removeRole: (userId: string) => request('DELETE', root + '/roles/' + encodeURIComponent(userId)),
-  settings: (signal?: AbortSignal) => request<Settings>('GET', root + '/settings', { signal }),
+  settings: (signal?: AbortSignal) => request<AdminSettings>('GET', root + '/settings', { signal }),
+  saveSetting: (key: string, value: SettingValue, confirmed = false) =>
+    request<AppliedSettings>('PUT', root + '/settings', { body: { [key]: value, ...(confirmed ? { __confirm: true } : {}) } }),
+  resetSetting: (key: string) => request<AppliedSettings>('DELETE', root + '/settings/' + encodeURIComponent(key)),
   saveIdentity: (key: 'instance.name' | 'instance.description', value: string) =>
     request<{ changed: string[]; status: ConfigStatus }>('PUT', root + '/settings', { body: { [key]: value } }),
   database: (signal?: AbortSignal) => request<Database>('GET', root + '/database', { signal }),
