@@ -11,7 +11,7 @@ import { createStore } from './store';
 import { readToken, writeToken } from './token';
 
 export interface SessionState {
-  status: 'loading' | 'signed-out' | 'signed-in';
+  status: 'loading' | 'signed-out' | 'signed-in' | 'two-step-required';
   user: SessionUser | null;
   error: string | null;
 }
@@ -29,6 +29,11 @@ export async function bootSession(): Promise<void> {
     syncLegacyAccount(user);
     session.set({ status: 'signed-in', user, error: null });
   } catch (error) {
+    if (error instanceof ApiError && error.code === 'MFA_REQUIRED') {
+      syncLegacyAccount(null);
+      session.set({ status: 'two-step-required', user: null, error: null });
+      return;
+    }
     if (error instanceof ApiError && error.status === 401) {
       writeToken(null);
       syncLegacyAccount(null);
@@ -56,7 +61,14 @@ export function signIn(answer: SessionAnswer): void {
       if (readToken() !== answer.token || user.id !== answer.user.id) return;
       syncLegacyAccount(user);
       session.set({ status: 'signed-in', user, error: null });
-    }).catch(() => { /* Keep the established session, without admin links. */ });
+    }).catch((error: unknown) => {
+      if (readToken() !== answer.token) return;
+      if (error instanceof ApiError && error.code === 'MFA_REQUIRED') {
+        syncLegacyAccount(null);
+        session.set({ status: 'two-step-required', user: null, error: null });
+      }
+      // Other failures keep the established session without admin links.
+    });
   }
 }
 
@@ -66,9 +78,15 @@ export function applyToken(value: string): void {
   writeToken(value);
 }
 
-export async function signOut(): Promise<void> {
-  try { await Api.logout(); } catch { /* the local session ends either way */ }
+// Use when an account action already revoked the token on the server.
+// A second authenticated logout would use a known-invalid credential.
+export function clearLocalSession(): void {
   writeToken(null);
   syncLegacyAccount(null);
   session.set({ status: 'signed-out', user: null, error: null });
+}
+
+export async function signOut(): Promise<void> {
+  try { await Api.logout(); } catch { /* the local session ends either way */ }
+  clearLocalSession();
 }

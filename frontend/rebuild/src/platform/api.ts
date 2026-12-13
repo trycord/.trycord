@@ -418,6 +418,15 @@ export interface AppealDraft {
   referenceId?: string;
 }
 
+export interface DeletionRequest {
+  id: string;
+  status: string;
+  requestedAt?: string;
+  reviewedAt?: string | null;
+  processedAt?: string | null;
+  cancelledAt?: string | null;
+}
+
 export const Api = {
   instance: () => request<InstanceSummary>('GET', '/api/instance', { auth: false }),
   health: () => request<HealthSummary>('GET', '/api/health', { auth: false }),
@@ -472,6 +481,7 @@ export const Api = {
   privacy: () => request<PrivacySettings>('GET', '/api/me/privacy'),
   setPrivacy: (body: Partial<PrivacySettings>) =>
     request<PrivacySettings>('PATCH', '/api/me/privacy', { body }),
+  blockUser: (userId: string) => request<unknown>('POST', '/api/me/blocks', { body: { userId } }),
   blocks: () => request<BlockedUser[]>('GET', '/api/me/blocks'),
   unblockUser: (userId: string) =>
     request<unknown>('DELETE', '/api/me/blocks/' + encodeURIComponent(userId)),
@@ -481,6 +491,11 @@ export const Api = {
   myAppeals: () => request<MemberAppeal[]>('GET', '/api/appeals/mine'),
   appeals: (body: AppealDraft) => request<unknown>('POST', '/api/appeals', { body }),
 
+  deletionRequest: () => request<{ request: DeletionRequest | null }>('GET', '/api/account/deletion'),
+  requestDeletion: (body: { password: string; confirm: 'DELETE'; reason?: string }) =>
+    request<{ request: DeletionRequest }>('POST', '/api/account/deletion', { body }),
+  cancelDeletion: () =>
+    request<{ request: DeletionRequest }>('POST', '/api/account/deletion/cancel'),
   exportMyData: (format?: string) =>
     request<unknown>('GET', '/api/me/export' + (format ? '?format=' + encodeURIComponent(format) : '')),
 
@@ -545,7 +560,15 @@ export const Api = {
   revokeAllSessions: () => request<unknown>('POST', '/api/auth/sessions/revoke-all'),
   changePassword: (body: { currentPassword: string; newPassword: string }) =>
     request<unknown>('POST', '/api/auth/change-password', { body }),
-  twoFactorStatus: () => request<{ enabled?: boolean }>('GET', '/api/auth/2fa/status'),
+  twoFactorStatus: () => request<{ enabled: boolean }>('GET', '/api/auth/2fa/status'),
+  twoFactorSetup: (password: string) =>
+    request<{ secret: string }>('POST', '/api/auth/2fa/setup', { body: { password } }),
+  twoFactorEnable: (password: string, code: string) =>
+    request<{ recoveryCodes: string[] }>('POST', '/api/auth/2fa/enable', { body: { password, code } }),
+  twoFactorDisable: (password: string, code: string) =>
+    request<{ ok: boolean }>('POST', '/api/auth/2fa/disable', { body: { password, code } }),
+  twoFactorRecoveryCodes: (password: string) =>
+    request<{ recoveryCodes: string[] }>('POST', '/api/auth/2fa/recovery-codes', { body: { password } }),
 
   wellbeing: () => request<Wellbeing>('GET', '/api/me/wellbeing'),
   setWellbeing: (body: Partial<Wellbeing>) =>

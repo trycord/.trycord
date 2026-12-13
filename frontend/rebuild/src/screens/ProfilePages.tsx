@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Api } from '../platform/api';
 import { mediaUrl, syncLegacyAccount } from '../platform/legacy';
-import { PagesApi, type ProfileRow } from '../platform/pagesApi';
+import { PagesApi, type PresenceChoice, type ProfileRow } from '../platform/pagesApi';
 import { navigate } from '../platform/router';
 import { session } from '../platform/session';
+import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
 import { DateLabel, LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
 
@@ -27,6 +28,8 @@ export function Profile({ userId, viewerId }: { userId: string; viewerId: string
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const user = result.data;
   const own = userId === viewerId;
+  const [blocking, setBlocking] = useState(false);
+  const closeBlock = useCallback(() => setBlocking(false), []);
   async function act(run: () => Promise<void>) {
     setFeedback(null); setBusy(true);
     try { await run(); } catch (error) { setFeedback({ ok: false, text: readable(error) }); }
@@ -56,12 +59,30 @@ export function Profile({ userId, viewerId }: { userId: string; viewerId: string
       <p className="tp-description">{user.bio || 'No bio yet.'}</p>
       {user.createdAt ? <p className="tp-meta">Joined <DateLabel value={user.createdAt} /></p> : null}
     </Card> : null}
+    {user && !own ? <div className="tb-form-actions">
+      <Button tone="quiet" onClick={() => setBlocking(true)} disabled={busy}>Block this person</Button>
+    </div> : null}
+    <Dialog open={blocking} title="Block this person?"
+      description="This removes the friendship and pending friend requests, and limits contact. You can unblock them in Privacy settings."
+      onClose={closeBlock} actions={<>
+        <Button tone="quiet" onClick={closeBlock}>Back</Button>
+        <Button tone="danger" disabled={busy || !user} onClick={() => void act(async () => {
+          if (!user) return;
+          try {
+            await Api.blockUser(user.id);
+            navigate('/settings/privacy');
+          } finally { closeBlock(); }
+        })}>Block person</Button>
+      </>} />
     {feedback ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.text}</Notice> : null}
   </Page>;
 }
 
 function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () => void }) {
   const [name, setName] = useState(initial.displayName || initial.username);
+  const [presence, setPresence] = useState<PresenceChoice>(() =>
+    initial.presence === 'idle' || initial.presence === 'dnd' || initial.presence === 'invisible' ? initial.presence : 'online');
+  const [pendingPresence, setPendingPresence] = useState(false);
   const [bio, setBio] = useState(initial.bio || '');
   const [status, setStatus] = useState(initial.statusText || '');
   const [busy, setBusy] = useState(false);
@@ -113,6 +134,27 @@ function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () =>
           <textarea className="ui-input" rows={4} value={bio} onChange={(event) => setBio(event.currentTarget.value)} maxLength={200} />
         </label>
         <div><Button type="submit" disabled={busy || !name.trim()}>{busy ? 'Saving…' : 'Save profile'}</Button></div>
+      </form>
+    </Card>
+    <Card title="Presence">
+      <form className="tp-stack" onSubmit={(event) => {
+        event.preventDefault();
+        if (pendingPresence || busy) return;
+        setPendingPresence(true);
+        void execute(async () => {
+          const updated = await PagesApi.setPresence(presence);
+          setPresence(updated.status);
+        }, 'Presence saved.').finally(() => setPendingPresence(false));
+      }}>
+        <label className="tp-field">Show me as
+          <select className="ui-input" aria-label="Show me as" value={presence}
+            onChange={(event) => setPresence(event.target.value as PresenceChoice)} disabled={pendingPresence}>
+            <option value="online">Available</option><option value="idle">Away</option>
+            <option value="dnd">Do not disturb</option><option value="invisible">Appear offline</option>
+          </select>
+        </label>
+        <p className="tp-meta">Your presence privacy still determines who can see this status.</p>
+        <div><Button type="submit" disabled={busy}>{pendingPresence ? 'Saving…' : 'Save presence'}</Button></div>
       </form>
     </Card>
     <Card title="Profile images">

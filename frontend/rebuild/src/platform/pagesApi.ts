@@ -19,6 +19,7 @@ export interface SearchRow {
   context?: { id: string; authorName?: string; content?: string }[];
 }
 export interface DiscoveryRow extends ServerSummary { channel_count?: number; is_public?: boolean; is_discoverable?: boolean }
+export type PresenceChoice = 'online' | 'idle' | 'dnd' | 'invisible';
 export interface ProfileRow extends SessionUser {
   bio?: string | null;
   statusText?: string | null;
@@ -69,6 +70,8 @@ export const PagesApi = {
   markAllRead: () => request('POST', '/api/notifications/read-all'),
   profile: (userId: string, signal?: AbortSignal) => request<ProfileRow>('GET', '/api/users/' + id(userId), { signal }),
   me: (signal?: AbortSignal) => request<ProfileRow>('GET', '/api/users/me', { signal }),
+  setPresence: (status: PresenceChoice) =>
+    request<{ status: PresenceChoice }>('PATCH', '/api/users/me/presence', { body: { status } }),
   updateProfile: (body: { displayName: string; bio: string; statusText: string }) =>
     request<ProfileRow>('PATCH', '/api/users/me', { body }),
   profilePhoto: (kind: 'avatar' | 'banner', file: File | null) => {

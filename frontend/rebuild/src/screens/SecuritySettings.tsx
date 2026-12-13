@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { Api, type SessionRow } from '../platform/api';
 import { navigate } from '../platform/router';
 import { applyToken, signOut } from '../platform/session';
+import { TwoStepSettings } from './TwoStepSettings';
 import { Button, Card, Notice, TextField } from '../ui/primitives';
 
 function message(error: unknown): string {
@@ -25,7 +26,6 @@ function when(stamp?: string): string {
 
 function SessionsCard() {
   const [rows, setRows] = useState<SessionRow[] | null>(null);
-  const [twoStep, setTwoStep] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -42,9 +42,6 @@ function SessionsCard() {
 
   useEffect(() => {
     void load();
-    Api.twoFactorStatus()
-      .then((answer) => setTwoStep(!!answer?.enabled))
-      .catch(() => setTwoStep(null));
   }, []);
 
   async function act(key: string, work: () => Promise<unknown>, done?: string): Promise<void> {
@@ -135,9 +132,6 @@ function SessionsCard() {
           {busy === 'all' ? 'Ending…' : 'Sign out everywhere'}
         </Button>
       </div>
-      <p className="tb-muted">
-        Two-step sign-in is {twoStep === null ? 'not known right now' : twoStep ? 'on for this account' : 'off for this account'}.
-      </p>
     </Card>
   );
 }
@@ -203,9 +197,10 @@ export function SecuritySettings() {
         <div>
           <p className="tb-kicker">Safety</p>
           <h1 className="tb-title">Security</h1>
-          <p className="tb-lede">The sessions reading this account, and the password that opens it.</p>
+          <p className="tb-lede">Manage your authenticator, password, and signed-in devices.</p>
         </div>
       </header>
+      <TwoStepSettings />
       <SessionsCard />
       <PasswordCard />
     </main>

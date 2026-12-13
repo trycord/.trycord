@@ -14,6 +14,7 @@ import { WORKSPACE_ROUTES, type WorkspacePattern } from '../platform/workspaceRo
 import { AppearanceSettings } from '../screens/AppearanceSettings';
 import { ConnectionSettings } from '../screens/ConnectionSettings';
 import { LanguageSettings } from '../screens/LanguageSettings';
+import { RequiredTwoStepSettings } from '../screens/TwoStepSettings';
 import { SecuritySettings } from '../screens/SecuritySettings';
 import { UpdatesSettings } from '../screens/UpdatesSettings';
 import { MemberSidebar } from '../features/members/MemberSidebar';
@@ -124,6 +125,7 @@ export function App() {
   if (state.status === 'loading') {
     return <p className="tb-boot" role="status">Opening Trycord…</p>;
   }
+  if (state.status === 'two-step-required') return <RequiredTwoStepSettings />;
   const inside = (screen: ReactNode) => {
     const content = <Suspense fallback={<p className="tb-boot" role="status">Opening page…</p>}>{screen}</Suspense>;
     return signedIn ? <Shell>{content}</Shell> : <main className="tp-public-page">{content}</main>;

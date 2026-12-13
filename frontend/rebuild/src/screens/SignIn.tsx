@@ -102,7 +102,6 @@ export function SignIn() {
             label="Code"
             value={code}
             onChange={(event) => setCode(event.target.value)}
-            inputMode="numeric"
             autoComplete="one-time-code"
             autoFocus
             required

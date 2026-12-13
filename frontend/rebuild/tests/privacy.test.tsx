@@ -7,6 +7,7 @@ import { PrivacySettings } from '../src/screens/PrivacySettings';
 
 function quietReads(): void {
   Api.privacy = async () => ({});
+  Api.deletionRequest = async () => ({ request: null });
   Api.blocks = async () => [];
   Api.myReports = async () => [];
   Api.eligibleAppeals = async () => [];

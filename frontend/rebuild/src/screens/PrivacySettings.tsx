@@ -11,7 +11,8 @@ import {
   Api, type AppealDraft, type BlockedUser, type EligibleAppeal,
   type MemberAppeal, type PrivacyScope, type PrivacySettings, type ReportRow,
 } from '../platform/api';
-import { Button, Card, Notice, TextField } from '../ui/primitives';
+import { AccountDataSettings } from './AccountDataSettings';
+import { Button, Card, Notice, Switch, TextField } from '../ui/primitives';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
@@ -27,6 +28,7 @@ const SCOPES = [
   ['friendRequests', 'Friend requests', 'Who can ask to be your friend'],
   ['dms', 'Messages', 'Who can open a conversation with you'],
   ['presence', 'Presence', 'Who can tell when you are here'],
+  ['profileVisibility', 'Profile visibility', 'Who can open your profile directly'],
 ] as const;
 
 const SCOPE_VALUES: ReadonlyArray<readonly [PrivacyScope, string]> = [
@@ -51,7 +53,7 @@ function ReachCard() {
     return () => { live = false; };
   }, []);
 
-  function pick(key: 'friendRequests' | 'dms' | 'presence', value: string): void {
+  function pick(key: 'friendRequests' | 'dms' | 'presence' | 'profileVisibility', value: string): void {
     setSettings((previous) => ({ ...(previous || {}), [key]: value as PrivacyScope }));
     setSaved(null);
   }
@@ -66,6 +68,8 @@ function ReachCard() {
         friendRequests: settings.friendRequests,
         dms: settings.dms,
         presence: settings.presence,
+        ...(settings.profileVisibility ? { profileVisibility: settings.profileVisibility } : {}),
+        ...(typeof settings.discoverable === 'boolean' ? { discoverable: settings.discoverable } : {}),
       });
       setSettings((previous) => ({ ...(previous || {}), ...answer }));
       setSaved('Saved.');
@@ -84,7 +88,7 @@ function ReachCard() {
         <p className="tb-muted" role="status">Reading your contact policy…</p>
       ) : (
         <div className="tb-form">
-          {SCOPES.map(([key, label, hint]) => (
+          {SCOPES.filter(([key]) => key !== 'profileVisibility' || settings.profileVisibility).map(([key, label, hint]) => (
             <label className="ui-field" key={key}>
               <span className="ui-field-label">{label}</span>
               <select
@@ -100,6 +104,14 @@ function ReachCard() {
               <span className="ui-field-note">{hint}</span>
             </label>
           ))}
+          {typeof settings.discoverable === 'boolean' ? <div className="tb-form-actions">
+            <span>Show my profile in the public directory</span>
+            <Switch label="Show my profile in the public directory" checked={settings.discoverable}
+              onChange={(discoverable) => {
+                setSettings((previous) => ({ ...(previous || {}), discoverable }));
+                setSaved(null);
+              }} disabled={saving} />
+          </div> : null}
           <div className="tb-form-actions">
             <Button onClick={() => void save()} disabled={saving}>
               {saving ? 'Saving…' : 'Save reach'}
@@ -346,44 +358,6 @@ function AppealsCard() {
   );
 }
 
-// -- export --------------------------------------------------------------------
-
-function ExportCard() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function download(): Promise<void> {
-    setBusy(true);
-    setError(null);
-    try {
-      const payload = await Api.exportMyData();
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = 'trycord-export.json';
-      anchor.click();
-      URL.revokeObjectURL(url);
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card title="Your data">
-      {error ? <Notice tone="bad">{error}</Notice> : null}
-      <p className="tb-muted">Take a copy of everything this instance holds about you.</p>
-      <div className="tb-form-actions">
-        <Button onClick={() => void download()} disabled={busy}>
-          {busy ? 'Preparing…' : 'Export my data'}
-        </Button>
-      </div>
-    </Card>
-  );
-}
-
 // -- the page ------------------------------------------------------------------
 
 export function PrivacySettings() {
@@ -400,7 +374,7 @@ export function PrivacySettings() {
       <BlocksCard />
       <ReportsCard />
       <AppealsCard />
-      <ExportCard />
+      <AccountDataSettings />
     </main>
   );
 }
