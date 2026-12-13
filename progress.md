@@ -2510,3 +2510,11 @@ build; headless Chrome renders the app.
 - Verification: frontend build, 175 frontend tests, 14 route/auth tests, and a
   local Chromium check with a simulated primary outage and manual pinning.
   Live API health and Cloudflare rollout were not verified.
+
+### Public showcase captures
+
+- Replaced both homepage images and all three demo posters and clips with
+  captures from the current web app on a disposable instance.
+- Verified a live reply from a phone-sized session, in-conversation search,
+  and workspace document revision history. The 98 public-site tests passed.
+  Chromium loaded both responsive captures and played all three clips on tap.

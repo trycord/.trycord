@@ -88,12 +88,14 @@ test('the server mounts the account pages and keeps their tokens out of metadata
       'robots.txt does not keep ' + route + ' out of the index');
   }
 
-  assert.match(SERVER, /app\.get\('\/reset-password\/:token', publicPage\('reset-password\.html', '\/reset-password'\)\)/,
+  assert.match(SERVER, /app\.get\('\/reset-password\/:token', gate\('reset-password\.html', '\/reset-password'\)\)/,
     'the reset token route is not mounted, or it is canonicalised with the token in it');
-  assert.match(SERVER, /app\.get\('\/verify-email\/:token', publicPage\('verify-email\.html', '\/verify-email'\)\)/,
+  assert.match(SERVER, /app\.get\('\/verify-email\/:token', gate\('verify-email\.html', '\/verify-email'\)\)/,
     'the verification token route is not mounted, or it is canonicalised with the token in it');
   assert.match(SERVER, /canonicalRoute \|\| req\.path/,
     'the canonical address no longer prefers the tokenless route');
+  assert.match(SERVER, /const gate = \(name, canonical\) => \{\s*const fallback = publicPage\(name, canonical\)/,
+    'standalone account pages no longer use a tokenless canonical route');
 });
 
 test('the account script uses the API surface, not a second protocol', () => {
