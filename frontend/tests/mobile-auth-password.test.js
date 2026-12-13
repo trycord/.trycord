@@ -47,3 +47,24 @@ test('the phone reads the phrase as guidance, not as a gate', () => {
   password.dispatch('input');
   assert.ok(!/Short/.test(reading.textContent), 'a long phrase is still warned about');
 });
+
+test('mobile verification accepts registry context and never submits a missing token', () => {
+  const missing = renderAuth({ page: { id: 'verifyEmail' }, params: {}, query: new URLSearchParams() });
+  assert.equal(missing.node.querySelector('h1').textContent, 'Verify email');
+  assert.match(missing.node.querySelector('[role="alert"]').textContent, /link is incomplete/);
+  assert.equal(missing.node.querySelector('form'), null);
+  const complete = renderAuth({ page: { id: 'verifyEmail' }, params: {}, query: new URLSearchParams('token=local-fixture') });
+  assert.equal(complete.node.querySelector('form button[type="submit"]').textContent, 'Verify email');
+});
+
+test('required two-step shows enrollment, not an empty sign-in challenge', async () => {
+  const { State } = await import('../packages/store.js');
+  const previous = State.mfaRequired;
+  try {
+    State.mfaRequired = true;
+    const required = renderAuth({ screen: 'twoStep' });
+    assert.equal(required.node.querySelector('h1').textContent, 'Set up two-step sign-in');
+    assert.equal(required.node.querySelector('form button[type="submit"]').textContent, 'Get setup key');
+    assert.ok(required.node.querySelector('input[name="password"]'));
+  } finally { State.mfaRequired = previous; }
+});
