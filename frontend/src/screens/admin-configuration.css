@@ -37,3 +37,22 @@
 .ta-config-delegated { padding: .8rem 0; }
 .ta-config-delegated > a { display: inline-flex; min-height: 36px; align-items: center; }
 .ta-config-delegated summary { cursor: pointer; color: var(--text-dim); padding: .35rem 0; }
+
+.ta-config-filter { align-items: end; }
+.ta-config-results { grid-column: 1 / -1; margin: 0; color: var(--text-dim); font-size: .78rem; }
+.ta-config-section-head { display: flex; gap: .5rem; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
+.ta-config-section-head span { color: var(--text-dim); font-size: .8rem; }
+.ta-config-section .ta-config-list { gap: 0; }
+.ta-config-section .ta-config-row {
+  border: 0; border-top: 1px solid var(--edge); padding: .85rem 0;
+  border-radius: 0; background: transparent;
+}
+.ta-config-section .ta-config-editor :is(input:not([type='checkbox']), select, textarea) { width: min(100%, 28rem); }
+.ta-config-section .ta-config-actions > button { min-height: 44px; }
+@media (min-width: 860px) {
+  .ta-config-section .ta-config-editor { grid-template-columns: minmax(0, 1fr) minmax(12rem, 1fr); align-items: start; }
+  .ta-config-section .ta-config-editor > :is(.ta-config-row-head, .ta-config-copy, .ta-config-meta) { grid-column: 1; }
+  .ta-config-section .ta-config-editor > :is(input:not([type='checkbox']), select, textarea) { grid-column: 2; grid-row: 1 / span 2; }
+  .ta-config-section .ta-config-editor > :is(.ta-config-actions, .ta-config-error) { grid-column: 2; }
+  .ta-config-section .ta-config-editor > .ta-config-actions { justify-content: end; }
+}

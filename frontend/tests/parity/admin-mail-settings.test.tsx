@@ -20,6 +20,9 @@ const registry = [
   { mode: 'resend', label: 'Resend', summary: 'Resend', settings: [resend], secrets: [resend.key] },
 ];
 const anyButton = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+async function openChecks() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Delivery checks' }));
+}
 function mount(initial = 'disabled', desired = initial, problems: string[] = [], modern = true) {
   let mode = initial;
   const call = vi.spyOn(api, 'request').mockImplementation(async (method, path) => {
@@ -86,6 +89,7 @@ describe('mail administration', () => {
 
   it('validates server-side settings only and renders reported problems without a test send', async () => {
     const { call } = mount('smtp', 'smtp', ['SMTP host is required.']);
+    await openChecks();
     fireEvent.click(await screen.findByRole('button', { name: 'Validate saved configuration' }));
     expect(await screen.findByText('SMTP host is required.')).toBeTruthy();
     expect(screen.getByText('Needs attention')).toBeTruthy();
@@ -94,6 +98,7 @@ describe('mail administration', () => {
   });
   it('only contacts the saved provider after confirming the exact test recipient', async () => {
     const { call } = mount('resend');
+    await openChecks();
     fireEvent.click(await screen.findByText('Send a test email'));
     fireEvent.change(screen.getByLabelText('Test recipient'), { target: { value: 'local@example.test' } });
     fireEvent.click(anyButton('Review test email'));
@@ -108,8 +113,21 @@ describe('mail administration', () => {
       ['POST', '/api/admin/mail/test', { body: { to: 'local@example.test', expectedMode: 'resend' } }],
     ]);
   });
+  it('keeps unsaved provider fields when switching to checks and does not let the draft run', async () => {
+    const { call } = mount('smtp');
+    fireEvent.change(await screen.findByLabelText('Host'), { target: { value: 'another-relay.example.test' } });
+    await openChecks();
+    expect(screen.queryByLabelText('Host')).toBeNull();
+    expect(anyButton('Validate saved configuration').disabled).toBe(true);
+    expect(screen.queryByText('Check SMTP connection')).toBeNull();
+    fireEvent.click(anyButton('Provider settings'));
+    expect((screen.getByLabelText('Host') as HTMLInputElement).value).toBe('another-relay.example.test');
+    expect(call.mock.calls.every(([method]) => method === 'GET')).toBe(true);
+  });
+
   it('only verifies the SMTP connection, without a test recipient or sent-email claim', async () => {
     const { call } = mount('smtp');
+    await openChecks();
     fireEvent.click(await screen.findByText('Check SMTP connection'));
     expect(screen.queryByLabelText('Test recipient')).toBeNull();
     fireEvent.click(anyButton('Review connection check'));
@@ -123,6 +141,7 @@ describe('mail administration', () => {
 
   it('lets older backends expose validation without offering an unguarded provider test', async () => {
     const { call } = mount('smtp', 'smtp', [], false);
+    await openChecks();
     expect(await screen.findByText('Update the instance to enable provider test actions here.')).toBeTruthy();
     expect(screen.queryByText('Check SMTP connection')).toBeNull();
     expect(anyButton('Validate saved configuration').disabled).toBe(false);

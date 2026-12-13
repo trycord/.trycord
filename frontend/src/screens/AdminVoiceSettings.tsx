@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { request } from '../platform/api';
-import { Button, Card, Notice } from '../ui/primitives';
+import { Button, Notice } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
+import { AdminVoiceDiagnostics } from './AdminVoiceDiagnostics';
 import { LoadState, PageLink, readable, useRead } from './PageDirectory';
+import './admin-operations.css';
 import './admin-voice-settings.css';
 
 const path = '/api/admin/voice/settings';
@@ -187,35 +189,56 @@ export function AdminVoiceSettings({ basic = false, credentialsAvailable = false
       }} reset={() => { setError(''); setPending({ kind: 'reset', setting }); }} />);
   }
 
-  return <div className="av-settings">
+  const voiceEnabled = rows.find(row => row.key === 'voice.enabled')?.value;
+  const restartPending = rows.some(row => row.pendingRestart || resource.data?.status?.pendingRestart?.includes(row.key));
+  return <div className="av-settings ops-workspace">
     <LoadState waiting={resource.waiting ? 'Loading voice settings…' : false} error={resource.error} retry={resource.retry} />
     {feedback ? <Notice tone="good">{feedback}</Notice> : null}
     {error && !pending ? <Notice tone="bad">{error}</Notice> : null}
     {!resource.waiting && !resource.error && !rows.length ? <Notice>No canonical voice settings were reported.</Notice> : null}
-    {rows.length ? <form onSubmit={save} aria-busy={busy}>
-      <Card title="Voice configuration">
-        <p className="tp-description">Configured provider: <strong>{currentProvider ? providerName(currentProvider) : 'Not reported'}</strong>.
-          Saved configuration does not verify connectivity or restart the relay.</p>
-        {editors(sharedRows)}
-        {basic ? <p className="tp-meta">Use Advanced to change the provider, relay limits or connection details.</p> : null}
-      </Card>
-      {!basic ? <Card title="Media providers">
-        <div className="av-tabs" role="group" aria-label="Provider configuration">
-          {Object.entries(providers).map(([id, label]) => <Button key={id} tone="quiet" disabled={busy}
-            aria-pressed={id === shown} onClick={() => setTab(id as Provider)}>{label}</Button>)}
+    {rows.length ? <>
+      <dl className="ops-band" aria-label="Saved voice configuration">
+        <div><dt>Voice access</dt><dd>{voiceEnabled === true ? 'Enabled' : voiceEnabled === false ? 'Off' : 'Not reported'}</dd></div>
+        <div><dt>Configured provider</dt><dd>{currentProvider ? providerName(currentProvider) : 'Not reported'}</dd></div>
+        <div><dt>Change status</dt><dd>{restartPending ? 'Waiting for restart' : 'No restart pending'}</dd></div>
+      </dl>
+      <form className="ops-surface" onSubmit={save} aria-busy={busy}>
+        <section className="ops-section" aria-label="Voice access and provider">
+          <h2 className="ops-section-title">Access and routing</h2>
+          <p className="ops-section-subtitle">Set the voice access policy and pick the provider for future calls. Saving does not test connectivity or restart the relay.</p>
+          {editors(sharedRows)}
+          {basic ? <p className="tp-meta">Use Advanced to change the provider, relay limits or connection details.</p> : null}
+        </section>
+        {!basic ? <section className="ops-section" aria-label="Provider settings">
+          <div className="av-provider-head">
+            <div>
+              <p className="av-kicker">{shown === picked ? 'Provider selected above' : 'Inspecting alternate provider'}</p>
+              <h2 className="ops-section-title">{providerName(shown)}</h2>
+              <p className="ops-section-subtitle">{shown === picked
+                ? 'Only this provider’s connection fields are in view.'
+                : 'Edits here do not change which provider handles calls.'}</p>
+            </div>
+            <details className="av-provider-inspection">
+              <summary>Inspect another provider</summary>
+              <div className="ops-tabs" role="group" aria-label="Provider configuration">
+                {Object.entries(providers).map(([id, label]) => <Button key={id} tone="quiet" disabled={busy}
+                  aria-pressed={id === shown} onClick={() => setTab(id === picked ? null : id as Provider)}>{label}</Button>)}
+              </div>
+            </details>
+          </div>
+          {providerRows.length ? editors(providerRows) : <p className="tp-meta">No settings reported for this provider.</p>}
+        </section> : null}
+        {!basic && legacyRows.length ? <details className="ops-section">
+          <summary>Show superseded settings</summary>{legacyRows.map(row => <Editor key={row.key} setting={{ ...row, locked: true }}
+            value={initial(row)} disabled update={() => {}} reset={() => {}} pendingRestart={!!row.pendingRestart} />)}</details> : null}
+        {!basic ? <AdminVoiceDiagnostics key={currentProvider} publishing={busy || changed.length > 0} /> : null}
+        <div className="ops-actions av-actions">
+          <span className="tp-meta" role="status">{changed.length ? changed.length + ' unsaved ' + (changed.length === 1 ? 'change' : 'changes') : 'No unsaved changes'}</span>
+          {changed.length ? <Button tone="quiet" disabled={busy} onClick={() => { setDraft({}); setTab(null); setError(''); }}>Discard edits</Button> : null}
+          <Button type="submit" disabled={!changed.length || busy}>{busy ? 'Saving…' : 'Save voice settings'}</Button>
         </div>
-        <p className="tp-meta">Viewing these settings does not change the configured provider.</p>
-        {providerRows.length ? editors(providerRows) : <p className="tp-meta">No settings reported for this provider.</p>}
-      </Card> : null}
-      {!basic && legacyRows.length ? <Card title="Earlier configuration">
-        <details><summary>Show superseded settings</summary>{legacyRows.map(row => <Editor key={row.key} setting={{ ...row, locked: true }}
-          value={initial(row)} disabled update={() => {}} reset={() => {}} pendingRestart={!!row.pendingRestart} />)}</details>
-      </Card> : null}
-      <div className="av-actions">
-        <span className="tp-meta" role="status">{changed.length ? changed.length + ' unsaved ' + (changed.length === 1 ? 'change' : 'changes') : 'No unsaved changes'}</span>
-        <Button type="submit" disabled={!changed.length || busy}>{busy ? 'Saving…' : 'Save voice settings'}</Button>
-      </div>
-    </form> : null}
+      </form>
+    </> : null}
     {pending ? <Dialog open title={pending.kind === 'save' ? 'Apply voice configuration changes?' : 'Reset ' + pending.setting.label + '?'}
       description={pending.kind === 'save' ? 'These changes may affect voice access or deployment configuration.'
         : pending.setting.writesOnSave === 'deployment environment'

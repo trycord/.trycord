@@ -1,9 +1,10 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from '../ui/Link';
 import { Dialog } from '../ui/overlays';
-import { Button, Card, Notice } from '../ui/primitives';
+import { Button, Notice } from '../ui/primitives';
 import { LoadState, readable, useRead } from './PageDirectory';
 import { platformAdminApi as api, type AdminSettings, type Setting, type SettingValue } from '../platform/platformAdminApi';
+import './admin-operations.css';
 import './admin-configuration.css';
 
 // Generic catalogue metadata does not make an arbitrary value safe to display.
@@ -253,14 +254,21 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
     } else { void apply(action); }
   }
 
-  return <div className="ta-config">
+  const shownCount = visible.reduce((count, category) => count + category.settings.length, 0);
+  const areaName = categories.find(category => category.id === visibleArea)?.label || 'All areas';
+
+  return <div className="ta-config ops-workspace">
     <LoadState waiting={resource.waiting} error={resource.error} retry={resource.retry} />
     {current ? <>
-      {current.status.pendingRestart?.length ? <Notice tone="info">Saved settings are waiting for an instance restart.</Notice> : null}
-      {data?.envAuthority?.enabled ? <Notice tone="info">This deployment gives the environment priority. Rows show where each change is written.</Notice> : null}
+      <dl className="ops-band" aria-label="Configuration context">
+        <div><dt>Area in view</dt><dd>{areaName}</dd></div>
+        <div><dt>Change destination</dt><dd>{data?.envAuthority?.enabled ? 'Deployment environment has priority' : 'Instance settings'}</dd></div>
+        <div><dt>Restart</dt><dd>{current.status.pendingRestart?.length ? 'Saved settings are waiting for an instance restart.' : 'No settings waiting for restart'}</dd></div>
+      </dl>
       {feedback && !visible.some(category => category.settings.some(setting => setting.key === feedback.key))
         ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
-      <Card><div className="ta-config-filter">
+      <section className="ops-surface" aria-label="Configuration workspace">
+      <div className="ta-config-filter">
         <div className="ui-field">
           <label htmlFor="ta-config-area">Configuration area</label>
           <select id="ta-config-area" className="ui-input" value={visibleArea || '__all'} onChange={event => setSelected(event.currentTarget.value)}>
@@ -270,9 +278,11 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
         </div>
         <div className="ui-field">
           <label htmlFor="ta-config-query">Find settings</label>
-          <input id="ta-config-query" type="search" className="ui-input" value={query} onChange={event => setQuery(event.currentTarget.value)} />
+          <input id="ta-config-query" type="search" className="ui-input" value={query} placeholder="Search by name or purpose"
+            onChange={event => setQuery(event.currentTarget.value)} />
         </div>
-      </div></Card>
+        <p className="ta-config-results" role="status">{shownCount} {shownCount === 1 ? 'setting' : 'settings'} in view</p>
+      </div>
       {basic ? <p className="ta-config-copy">Basic lists common settings. Choose Advanced above for all settings and deployment details.</p> : null}
       {visible.length === 0 ? <LoadState empty="No settings match this filter." /> : null}
       {visible.map(category => {
@@ -291,14 +301,19 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
             {feedback?.key === setting.key ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
           </li>;
         })}</ul>;
-        return <Card title={category.label} key={category.id}>
+        return <section className="ops-section ta-config-section" key={category.id} aria-label={category.label}>
+          <div className="ta-config-section-head">
+            <h2 className="ops-section-title">{category.label}</h2>
+            <span>{local.length} {local.length === 1 ? 'setting' : 'settings'}</span>
+          </div>
           {category.id === 'storage' && credentialsAvailable ? <p className="ta-config-copy"><Link to="/admin/credentials/storage">Manage storage credentials</Link></p> : null}
           {!basic ? rows(local) : editable.length ? rows(editable) : null}
           {basic && infoOnly.length ? <details className="ta-config-delegated" open={needle ? true : undefined}>
             <summary>Host-managed and read-only settings ({infoOnly.length})</summary>{rows(infoOnly)}
           </details> : null}
-        </Card>;
+        </section>;
       })}
+      </section>
       <Dialog open={pending !== null} title={pending?.kind === 'reset' ? 'Reset setting?' : 'Save this change?'}
         description={pending?.kind === 'reset'
           ? 'Remove the saved override for ' + pending.setting.label + '. The instance will fall back to its configured default.'

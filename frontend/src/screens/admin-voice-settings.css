@@ -19,3 +19,17 @@
   .av-setting { grid-template-columns: minmax(0, 1fr); gap: .55rem; }
   .av-tabs > button, .av-actions > button { min-height: 44px; }
 }
+
+.av-provider-head { display: grid; gap: .55rem; margin-bottom: .35rem; }
+.av-kicker { color: var(--text-dim); margin: 0 0 .25rem; font-size: .75rem; }
+.av-provider-inspection { max-width: 100%; }
+.av-setting .tp-description, .av-field .tp-meta { margin-block: 0; }
+.av-setting .tp-description { margin-top: .25rem; }
+.av-setting .av-field button { min-height: 44px; }
+
+.av-diagnostics > :is(p, dl, div) { margin-block: .6rem; }
+.av-diagnostic-actions, .av-diagnostic-row { display: flex; flex-wrap: wrap; gap: .55rem; align-items: start; }
+.av-diagnostic-row { border-top: 1px solid var(--edge); padding-top: .75rem; }
+.av-diagnostic-row > :first-child { flex: 1 1 12rem; min-width: 0; }
+.av-diagnostic-row p { margin-block: .25rem; }
+.av-diagnostic-row button, .av-diagnostic-actions button { min-height: 44px; }

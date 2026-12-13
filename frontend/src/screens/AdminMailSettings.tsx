@@ -3,8 +3,9 @@ import { ApiError, request } from '../platform/api';
 import type { AdminSettings, Setting } from '../platform/platformAdminApi';
 import { Dialog } from '../ui/overlays';
 import { Link } from '../ui/Link';
-import { Button, Card, Notice } from '../ui/primitives';
+import { Button, Notice } from '../ui/primitives';
 import { LoadState, useRead } from './PageDirectory';
+import './admin-operations.css';
 import './admin-mail-settings.css';
 
 const path = '/api/admin/mail';
@@ -65,6 +66,7 @@ export function AdminMailSettings({ credentialsAvailable = false }: { credential
 function Editor({ initial, credentialsAvailable }: { initial: Resource; credentialsAvailable: boolean }) {
   const [resource, setResource] = useState(initial);
   const [chosen, setChosen] = useState(initial.mail.current);
+  const [panel, setPanel] = useState<'edit' | 'checks'>('edit');
   const [values, setValues] = useState<Draft>({});
   const [replacements, setReplacements] = useState<Record<string, string>>({});
   const [phase, setPhase] = useState<Phase>(null);
@@ -142,7 +144,8 @@ function Editor({ initial, credentialsAvailable }: { initial: Resource; credenti
   }
   async function apply(entries: Draft, confirmed: boolean) {
     if (busy.current) return;
-    if (!confirmed && Object.keys(entries).some(key => key === 'mail.mode' || schema.get(key)?.consequential)) {
+    if (!confirmed && Object.keys(entries).some(key => key === 'mail.mode' || schema.get(key)?.consequential
+      || schema.get(key)?.writesOnSave === 'deployment environment')) {
       setPending(entries); setFailure(''); return;
     }
     busy.current = true;
@@ -247,16 +250,28 @@ function Editor({ initial, credentialsAvailable }: { initial: Resource; credenti
   }
 
   return <>
-    <div className="tam-grid">
-      <Card title="Delivery provider">
+    <div className="tam-grid ops-workspace">
+      <dl className="ops-band" aria-label="Saved mail configuration">
+        <div><dt>Active provider</dt><dd>{active ? name(active) : 'Not available'}</dd></div>
+        <div><dt>Configuration</dt><dd>{needsReload ? 'Reload required' : mail.current === 'disabled' ? 'Mail delivery is off' : valid ? 'Valid · delivery not tested' : 'Needs attention'}</dd></div>
+        <div><dt>Workspace state</dt><dd>{dirty ? 'Unsaved changes' : 'Saved settings'}</dd></div>
+      </dl>
+      <div className="ops-tabs" role="group" aria-label="Mail workspace">
+        <Button tone="quiet" disabled={phase !== null} aria-pressed={panel === 'edit'} onClick={() => setPanel('edit')}>Provider settings</Button>
+        <Button tone="quiet" disabled={phase !== null} aria-pressed={panel === 'checks'} onClick={() => setPanel('checks')}>Delivery checks</Button>
+      </div>
+      {notice ? <Notice>{notice}</Notice> : null}
+      {failure && !pending ? <Notice tone="bad">{failure}</Notice> : null}
+      {needsReload ? <div><Button type="button" tone="quiet" disabled={phase !== null} onClick={() => void reload()}>Reload saved settings</Button></div> : null}
+      {panel === 'edit' ? <section className="ops-surface" aria-label="Provider settings">
         <p className="tam-muted">Choose how this instance sends account verification, recovery and other transactional email. Selecting a provider doesn’t change the active one until you save.</p>
         {credentialsAvailable ? <p className="tam-muted">Add a required credential in <Link to="/admin/credentials/mail">Service credentials</Link> before switching to a new provider.</p> : null}
         <form className="tam-form" onSubmit={save} autoComplete="off">
           <fieldset disabled={phase !== null || needsReload || !!pending}>
             <legend>Mail provider</legend>
-            <div className="tam-options">
+            <div className="ops-tabs tam-options">
               {providers.map(provider => <Button key={provider.mode} type="button" disabled={modeLocked}
-                tone={provider.mode === chosen ? 'primary' : 'quiet'} aria-pressed={provider.mode === chosen}
+                tone="quiet" aria-pressed={provider.mode === chosen}
                 onClick={() => { if (provider.mode !== chosen) select(provider.mode); }}>{name(provider)}</Button>)}
             </div>
             {modeLocked ? <p className="tam-muted">The active provider is managed by this deployment.</p> : null}
@@ -264,7 +279,7 @@ function Editor({ initial, credentialsAvailable }: { initial: Resource; credenti
               Some mail changes save to the deployment environment, rather than only to the database.
             </Notice> : null}
             {selected ? <div className="tam-section">
-              <h3>{name(selected)} settings</h3>
+              <h2 className="ops-section-title">{name(selected)}</h2>
               <p className="tam-muted">{selected.mode === 'disabled' ? 'This instance won’t send email. Existing provider settings are kept.' : selected.summary}</p>
               {standard.length ? <div className="tam-fields">{standard.map(renderField)}</div> : null}
               {advanced.length ? <details key={selected.mode}>
@@ -282,22 +297,20 @@ function Editor({ initial, credentialsAvailable }: { initial: Resource; credenti
                 </dd>
               </div>)}</dl>
             </details> : null}
-            <div className="tam-options">
+            <div className="ops-actions tam-options">
+              <span className="tp-meta" role="status">{dirty ? 'Review your edits before applying' : 'No unsaved changes'}</span>
               <Button type="submit" disabled={!dirty || !selected}>{phase === 'save' ? 'Saving…' : 'Save mail settings'}</Button>
               <Button type="button" tone="quiet" disabled={!dirty} onClick={discard}>Discard edits</Button>
             </div>
           </fieldset>
         </form>
-        {notice ? <Notice>{notice}</Notice> : null}
-        {failure && !pending ? <Notice tone="bad">{failure}</Notice> : null}
-        {needsReload ? <Button type="button" tone="quiet" disabled={phase !== null} onClick={() => void reload()}>Reload saved settings</Button> : null}
-      </Card>
-      <aside aria-label="Saved mail configuration">
-        <Card title="Saved configuration">
-          <dl className="tam-facts">
-            <div><dt>Active provider</dt><dd>{active ? name(active) : 'Not available'}</dd></div>
-            <div><dt>Configuration</dt><dd>{needsReload ? 'Reload required' : mail.current === 'disabled' ? 'Mail delivery is off' : valid ? 'Valid · delivery not tested' : 'Needs attention'}</dd></div>
-          </dl>
+      </section> : <section className="ops-surface" aria-label="Delivery checks">
+          <div>
+            <h2 className="ops-section-title">Checks for the saved provider</h2>
+            <p className="ops-section-subtitle">{dirty
+              ? 'Save or discard your draft in Provider settings before running checks.'
+              : 'Configuration validation and provider contact are separate actions.'}</p>
+          </div>
           {!needsReload && mail.current !== 'disabled' && problems.length ? <ul className="tam-problems">
             {problems.map((problem, index) => <li key={index}>{problem}</li>)}
           </ul> : null}
@@ -326,8 +339,7 @@ function Editor({ initial, credentialsAvailable }: { initial: Resource; credenti
               {testResult ? <Notice>{testResult}</Notice> : null}
             </form>}
           </details> : null}
-        </Card>
-      </aside>
+      </section>}
     </div>
     {pending ? <Dialog open title="Apply mail configuration?"
       description={chosen === 'disabled' ? 'Turning mail off stops new verification and recovery emails. Saved provider settings are kept.'

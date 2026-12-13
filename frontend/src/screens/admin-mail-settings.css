@@ -27,3 +27,8 @@
 .tam-test summary { cursor: pointer; font-weight: 650; }
 .tam-test .tam-field { margin-top: .6rem; }
 .tam-recipient { overflow-wrap: anywhere; }
+
+.tam-grid.ops-workspace { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.tam-grid .ops-surface > *, .tam-grid .ops-surface .tam-muted { margin-block: 0; }
+.tam-grid .ops-surface .tam-section details { border: 0; padding: 0; border-top: 1px solid var(--edge); border-radius: 0; }
+.tam-grid .tam-options > button, .tam-grid .ops-surface > button { min-height: 44px; }

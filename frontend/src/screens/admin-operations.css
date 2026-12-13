@@ -1,0 +1,31 @@
+/* Shared instrument panels for instance operations, not general app cards. */
+.aow-toolbar { display:flex; flex-wrap:wrap; gap:.7rem 1rem; align-items:center; justify-content:space-between; min-width:0; }
+.aow-toolbar > div { min-width:0; }
+.aow-toolbar h2 { margin:.12rem 0 .25rem; font-size:clamp(1.2rem,2.4vw,1.55rem); letter-spacing:-.03em; overflow-wrap:anywhere; }
+.aow-kicker { color:var(--text-dim); font-size:.72rem; font-weight:700; letter-spacing:.06em; margin:0; }
+.aow-metrics { display:flex; flex-wrap:wrap; gap:.55rem 1.15rem; margin:0; }
+.aow-metrics div { display:grid; gap:.1rem; }
+.aow-metrics dt,.aow-section span { color:var(--text-dim); font-size:.75rem; }
+.aow-metrics dd { margin:0; font-size:1.04rem; font-weight:700; }
+.aow-sheet { border:1px solid var(--edge); border-radius:var(--radius-md); background:var(--surface); min-width:0; }
+.aow-section { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.3rem .7rem; background:var(--surface-2); padding:.62rem .85rem; }
+.aow-section h3,.aow-content h3 { margin:0; font-size:1rem; }
+.aow-sheet > :first-child > .aow-section,.aow-sheet > .aow-section:first-child { border-radius:var(--radius-md) var(--radius-md) 0 0; }
+.aow-sheet > section + section { border-top:1px solid var(--edge); }
+.aow-content { display:grid; gap:.65rem; min-width:0; padding:.78rem .85rem; align-content:start; }
+.aow-content p { margin:0; }
+.aow-tag { border:1px solid var(--edge); border-radius:999px; padding:.22rem .55rem; background:var(--surface-2); font-size:.75rem; }
+.aow-tag[data-state="ready"],.tac-state[data-state="ready"] { color:var(--good); }
+.aow-tag[data-state="attention"],.tac-state[data-state="attention"] { color:var(--warn); }
+.aow-fold > summary,.aow-disclosure > summary { cursor:pointer; padding:.5rem .65rem; font-size:.84rem; font-weight:650; }
+.aow-fold > summary { padding:.75rem .85rem; }
+.aow-fold[open] > summary { border-bottom:1px solid var(--edge); }
+.aow-disclosure { min-width:0; }
+.aow-disclosure[open] { border-radius:var(--radius-md); background:var(--surface-2); padding:0 .2rem .2rem; }
+.aow-disclosure .ui-button { margin:.12rem; }
+.aow-fold > summary:focus-visible,.aow-disclosure > summary:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+.aow-empty { padding:.75rem; border:1px dashed var(--edge); border-radius:var(--radius-md); color:var(--text-dim); }
+@media (max-width: 650px) {
+  .aow-toolbar .ui-button,.aow-fold > summary,.aow-disclosure > summary { min-height:44px; }
+  .aow-fold > summary,.aow-disclosure > summary { box-sizing:border-box; line-height:1.95; }
+}

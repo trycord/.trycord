@@ -36,6 +36,7 @@ describe('Admin voice settings', () => {
     expect(screen.getByText(/Set in deployment/)).toBeTruthy();
     expect(screen.queryByText('do-not-display')).toBeNull();
     expect(screen.queryByLabelText('Relay credential')).toBeNull();
+    fireEvent.click(screen.getByText('Inspect another provider'));
     fireEvent.click(screen.getByRole('button', { name: 'Third-party SFU' }));
     expect(screen.getByLabelText('SFU STUN servers')).toBeTruthy();
     expect(screen.queryByLabelText('Relay port')).toBeNull();
@@ -69,6 +70,39 @@ describe('Admin voice settings', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset setting' }));
     await waitFor(() => expect(request).toHaveBeenCalledWith('DELETE', path + '/voice.mesh.turnPort'));
     expect(await screen.findByText('Relay port reset.')).toBeTruthy();
+  });
+
+  it('does not contact providers until requested, and confirms a specific live check', async () => {
+    const request = open();
+    request.mockImplementation(async (method, url) => {
+      if (url === path) return data as never;
+      if (method === 'GET') return { providers: [{ id: 'mesh', state: 'configured', inForce: true }],
+        stack: { running: false, listenPort: 3478, relayPorts: { from: 3479, to: 3578 } } } as never;
+      return { ok: true, degraded: true, detail: 'Local listener answered; WAN not verified.' } as never;
+    });
+    fireEvent.click(await screen.findByText('Provider diagnostics and local relay console'));
+    expect(request).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Load diagnostics' }));
+    expect(await screen.findByText('3479–3578')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Test Self-hosted mesh' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(request.mock.calls.filter(([method]) => method === 'POST')).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Test Self-hosted mesh' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Run provider check' }));
+    await screen.findByText('Local listener answered; WAN not verified.');
+    expect(request).toHaveBeenCalledWith('POST', '/api/voice/providers/mesh/check', { body: {} });
+    expect(screen.getByText('Needs attention · Active provider')).toBeTruthy();
+  });
+
+  it('never renders a local-console ticket returned with an off-host URL', async () => {
+    const request = open();
+    request.mockImplementation(async (method) => method === 'GET' ? data as never
+      : { url: 'http://example.test/?ticket=must-not-render', expiresIn: 60 } as never);
+    fireEvent.click(await screen.findByText('Provider diagnostics and local relay console'));
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare local console link' }));
+    expect(await screen.findByText('A verified loopback link could not be created for the local console.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Open local voice console/ })).toBeNull();
+    expect(document.body.textContent).not.toContain('must-not-render');
   });
 
   it('preserves the draft when the server refuses a save', async () => {
