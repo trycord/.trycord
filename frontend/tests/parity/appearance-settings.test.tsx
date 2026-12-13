@@ -31,15 +31,19 @@ describe('the appearance screen', () => {
     expect(localStorage.getItem('trycord.density')).toBe('compact');
   });
 
-  it('moves the old default to neutral and still remembers a new Ember choice', () => {
+  it('defaults to Ember and keeps legacy Ember and readability choices', () => {
+    const fresh = render(<AppearanceSettings />);
+    expect((fresh.getByLabelText('Accent colour') as HTMLSelectElement).value).toBe('ember');
+    fresh.unmount();
+    localStorage.removeItem('trycord.appearance.visual.v2');
     localStorage.setItem('trycord.appearance.visual.v1', JSON.stringify({ accent: 'ember', text: 'large' }));
-    const first = render(<AppearanceSettings />);
-    expect((first.getByLabelText('Accent colour') as HTMLSelectElement).value).toBe('neutral');
-    fireEvent.change(first.getByLabelText('Accent colour'), { target: { value: 'ember' } });
-    first.unmount();
+    const legacy = render(<AppearanceSettings />);
+    expect((legacy.getByLabelText('Accent colour') as HTMLSelectElement).value).toBe('ember');
+    expect((legacy.getByLabelText('Message text size') as HTMLSelectElement).value).toBe('large');
+    fireEvent.change(legacy.getByLabelText('Accent colour'), { target: { value: 'neutral' } });
+    legacy.unmount();
     const again = render(<AppearanceSettings />);
-    expect((again.getByLabelText('Accent colour') as HTMLSelectElement).value).toBe('ember');
-    expect(document.documentElement.dataset.visualText).toBe('large');
+    expect((again.getByLabelText('Accent colour') as HTMLSelectElement).value).toBe('neutral');
   });
 
   it('updates, remembers and resets appearance controls without changing the theme', () => {
@@ -53,7 +57,7 @@ describe('the appearance screen', () => {
     const again = render(<AppearanceSettings />);
     expect((again.getByLabelText('Accent colour') as HTMLSelectElement).value).toBe('teal');
     fireEvent.click(again.getByRole('button', { name: 'Reset readability and style' }));
-    expect(document.documentElement.dataset.visualAccent).toBe('neutral');
+    expect(document.documentElement.dataset.visualAccent).toBe('ember');
     expect(document.documentElement.dataset.visualMotion).toBe('system');
   });
 });

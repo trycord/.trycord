@@ -1037,7 +1037,7 @@ button.tb-column-link {
 .tb-thread-modal .tb-thread-flow { overflow: auto; overscroll-behavior: contain; }
 .tb-thread-modal .tb-composer { padding-inline: .5rem; }
 
-/* Workspace bar: named places, no vertical avatar strip. */
+/* Ember workspace bar: named places, no vertical avatar strip. */
 .tb-workspace {
   --tb-bar-height: 58px;
   grid-template-columns: minmax(188px, 218px) minmax(0, 1fr);
@@ -1049,7 +1049,7 @@ button.tb-column-link {
   min-width: 0; overflow: visible; display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto; gap: clamp(6px, 2vw, 22px);
   padding: 0 clamp(10px, 2vw, 24px); border-right: 0; border-bottom: 1px solid var(--edge);
-  background: var(--canvas-deep);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--brand) 8%, var(--canvas-deep)), var(--canvas-deep) 46%);
 }
 .tb-rail-link {
   display: inline-flex; gap: 8px; align-items: center; justify-content: center;
@@ -1057,14 +1057,7 @@ button.tb-column-link {
   white-space: nowrap; padding: 4px 10px; border-radius: 7px; border: 1px solid transparent;
 }
 .tb-rail-link:hover, .tb-rail-link.is-current { border-radius: 7px; }
-
-.tb-rail .tb-rail-link.is-current {
-  background: var(--surface-2); border-color: var(--edge); color: var(--text);
-}
-.tb-rail .tb-rail-link.is-current::before {
-  left: 9px; right: 9px; bottom: -3px; top: auto; width: auto; height: 2px;
-  transform: none; border-radius: 2px; background: var(--text);
-}
+.tb-rail-link.is-current::before { left: 9px; right: 9px; bottom: -3px; top: auto; width: auto; height: 2px; transform: none; border-radius: 2px; }
 .tb-rail > .tb-rail-link { padding-inline: 5px 10px; color: var(--text); }
 .tb-bar-wordmark { font-weight: 850; letter-spacing: -.025em; font-size: 15px; }
 .tb-bar-places { display: flex; align-items: center; gap: 7px; overflow-x: auto; min-width: 0; height: 100%; scrollbar-width: thin; }
@@ -1072,8 +1065,8 @@ button.tb-column-link {
 .tb-bar-community { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-bar-glyph {
   display: grid; place-items: center; width: 21px; height: 21px; flex: none;
-  border-radius: 5px; background: var(--surface-2);
-  color: var(--text-dim); font-size: 11px; font-weight: 800;
+  border-radius: 5px; background: color-mix(in srgb, var(--brand) 12%, var(--surface-2));
+  color: var(--brand); font-size: 11px; font-weight: 800;
 }
 .tb-bar-tools { display: flex; gap: 3px; }
 .tb-column, .tb-inspector { top: var(--tb-bar-height); height: calc(100dvh - var(--tb-bar-height)); }
@@ -1131,7 +1124,16 @@ button.tb-column-link {
 .tb-conversation-search > label { grid-column: 1 / -1; color: var(--text-dim); }
 .tb-search-match { justify-content: space-between; gap: .65rem; }
 .tb-search-match > button { flex-shrink: 0; }
-.tb-convo-scroll [data-chat-message]:focus { outline: 1px solid var(--focus); outline-offset: 2px; }
+/* Search still scrolls and focuses the result without an Ember highlight. */
+.tb-msg-line:focus {
+  outline: 1px solid var(--text-dim);
+  outline-offset: 2px;
+  background: transparent;
+}
+.tb-msg-line ::selection {
+  color: var(--canvas-deep);
+  background: var(--text);
+}
 @media (max-width: 500px) { .tb-convo-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 55%; } }
 .tb-message-code, .tb-message-code-block {
   border-radius: .25rem; background: var(--canvas-deep); padding: .08rem .25rem; font-family: monospace;

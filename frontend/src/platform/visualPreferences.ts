@@ -10,7 +10,7 @@ export const VISUAL_OPTIONS = {
 
 export type VisualPreferences = { [K in keyof typeof VISUAL_OPTIONS]: (typeof VISUAL_OPTIONS)[K][number] };
 export const DEFAULT_VISUAL: VisualPreferences = {
-  accent: 'neutral', font: 'trycord', text: 'normal', motion: 'system',
+  accent: 'ember', font: 'trycord', text: 'normal', motion: 'system',
   contrast: 'standard', panels: 'solid', icons: 'standard',
 };
 const STORAGE_KEY = 'trycord.appearance.visual.v2';
@@ -27,9 +27,6 @@ export function storedVisualPreferences(): VisualPreferences {
     const current = globalThis.localStorage?.getItem(STORAGE_KEY);
     const value: unknown = JSON.parse(current ?? globalThis.localStorage?.getItem(LEGACY_KEY) ?? '{}');
     if (value && typeof value === 'object' && !Array.isArray(value)) stored = value as Record<string, unknown>;
-    // Earlier clients saved Ember at first boot, even without a user choice.
-    // Move that legacy default to neutral; an explicit choice here persists.
-    if (!current && stored.accent === 'ember') stored.accent = 'neutral';
   } catch { /* malformed or unavailable storage falls back to default */ }
   return {
     accent: choice('accent', stored.accent), font: choice('font', stored.font),

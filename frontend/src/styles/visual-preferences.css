@@ -1,4 +1,4 @@
-/* Neutral is the default. Explicit accent choices still use their own colors. */
+/* Ember is the default; these tokens only apply to alternate accents. */
 :root[data-visual-accent="neutral"] {
   --brand: var(--text);
   --brand-hover: color-mix(in srgb, var(--text) 88%, var(--surface));
