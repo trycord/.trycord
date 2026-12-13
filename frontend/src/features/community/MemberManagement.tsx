@@ -6,10 +6,16 @@ import { Button, Notice } from '../../ui/primitives';
 import { Dialog } from '../../ui/overlays';
 import { DateLabel, LoadState, readable, useRead } from '../../screens/PageDirectory';
 import { CaseQueue } from './CaseQueue';
+import { MemberNoteEditor } from './MemberNoteEditor';
 import { hasGrant, permissionName } from './RoleEditor';
 
 const modGrants = ['MANAGE_REPORTS', 'KICK_MEMBERS', 'BAN_MEMBERS', 'MANAGE_MESSAGES', 'MANAGE_SERVER'];
 export const canModerate = (info: CommunityDetails | null) => modGrants.some(grant => hasGrant(info, grant));
+const noteGrants = ['KICK_MEMBERS', 'BAN_MEMBERS', 'MANAGE_SERVER'];
+export function canManageMemberNote(info: CommunityDetails | null, memberId: string, viewerId: string | undefined) {
+  return !!viewerId && viewerId !== memberId && noteGrants.some(grant => hasGrant(info, grant));
+}
+
 type Action = 'warn' | 'kick' | 'ban' | 'timeout' | 'clear-timeout';
 const actions: Record<Action, string> = {
   warn: 'Warn member', kick: 'Remove member', ban: 'Ban member', timeout: 'Set timeout', 'clear-timeout': 'Clear timeout',
@@ -37,6 +43,7 @@ export function memberControls(info: CommunityDetails | null, roles: RoleRow[] |
     roles: !targetIsOwner && !!roles && (self || manageable) && hasGrant(info, 'MANAGE_ROLES'),
     warning: manageable && canModerate(info), kick: manageable && hasGrant(info, 'KICK_MEMBERS'),
     ban: manageable && hasGrant(info, 'BAN_MEMBERS'),
+    note: canManageMemberNote(info, member.id, myId),
   };
 }
 
@@ -54,7 +61,9 @@ export function MemberManagement({ server, member, info, roles, myId, done, clos
   const [reason, setReason] = useState('');
   const [duration, setDuration] = useState('60');
   const [busy, setBusy] = useState(false);
-  const closeDialog = useCallback(() => { if (!busy) close(); }, [busy, close]);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteBusy, setNoteBusy] = useState(false);
+  const closeDialog = useCallback(() => { if (!busy && !noteBusy) close(); }, [busy, noteBusy, close]);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const assigned = new Set((member.roles || []).map(role => role.id));
   const assignable = roles?.filter(role => !role.is_default && (info.is_owner || (role.position ?? Infinity) < actorRank(roles))) || [];
@@ -144,6 +153,12 @@ export function MemberManagement({ server, member, info, roles, myId, done, clos
           <Button tone="quiet" disabled={busy} onClick={() => pick('ban')}>{actions.ban}</Button></> : null}
         {controls.kick ? <Button tone="quiet" disabled={busy} onClick={() => pick('kick')}>{actions.kick}</Button> : null}
       </div>}
+      {controls.note ? <div className="tp-stack">
+        <div><Button tone="quiet" disabled={noteBusy} aria-expanded={noteOpen} onClick={() => setNoteOpen(open => !open)}>
+          {noteOpen ? 'Hide moderator note' : 'Open moderator note'}
+        </Button></div>
+        {noteOpen ? <MemberNoteEditor server={server} member={member.id} onBusyChange={setNoteBusy} /> : null}
+      </div> : null}
       {feedback ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
     </div>
   </Dialog>;

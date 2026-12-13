@@ -5,6 +5,7 @@ const root = (server: string) => '/api/servers/' + id(server);
 const role = (server: string, roleId: string) => root(server) + '/roles/' + id(roleId);
 const scope = (server: string, kind: 'channels' | 'categories', target: string) => root(server) + '/' + kind + '/' + id(target);
 const moderation = (server: string) => root(server) + '/moderation';
+const memberNote = (server: string, user: string) => root(server) + '/notes/' + id(user);
 export type OverrideEffect = 'allow' | 'deny' | 'inherit';
 export interface OverrideState {
   all: string[];
@@ -17,6 +18,15 @@ export interface BanRow { userId: string; displayName?: string; username?: strin
 export interface WarningRow { id: string; status: string; target_name?: string; target_display?: string; reason?: string; created_at?: string; expires_at?: string; }
 export interface AuditRow { id: string; action: string; target_name?: string; actor_name?: string; created_at?: string; reason?: string; }
 export interface RoleAccess { is_owner: boolean; permissions: string[]; all: string[]; descriptions: Record<string, string> }
+export interface MemberNote {
+  id: string;
+  userId: string;
+  body: string;
+  authorId: string;
+  authorName: string;
+  createdAt: string;
+  updatedAt: string;
+}
 export interface RoleEdit { name?: string; color?: string | null; permissions?: string[] }
 
 export const CommunityAdminApi = {
@@ -30,6 +40,12 @@ export const CommunityAdminApi = {
   assignRole: (server: string, roleId: string, userId: string, assign: boolean) => assign
     ? request('POST', role(server, roleId) + '/assign', { body: { userId } })
     : request('DELETE', role(server, roleId) + '/assign/' + id(userId)),
+  memberNote: (server: string, userId: string, signal?: AbortSignal) =>
+    request<{ note: MemberNote | null }>('GET', memberNote(server, userId), { signal, cache: 'no-store' }),
+  saveMemberNote: (server: string, userId: string, body: string, signal?: AbortSignal) =>
+    request<{ ok: boolean; note: MemberNote }>('PUT', memberNote(server, userId), { body: { body }, signal }),
+  deleteMemberNote: (server: string, userId: string, signal?: AbortSignal) =>
+    request<{ ok: boolean; removed: boolean }>('DELETE', memberNote(server, userId), { signal }),
   nickname: (server: string, userId: string, nickname: string | null) =>
     request('PATCH', root(server) + '/members/' + id(userId) + '/nickname', { body: { nickname } }),
   action: (server: string, action: 'kick' | 'ban' | 'unban' | 'timeout' | 'warn',

@@ -24,6 +24,10 @@ const rateLimit = require('../middleware/ratelimit');
 // who the community is.
 const router = require('express').Router({ mergeParams: true });
 router.use(auth, resolveServer);
+router.use((_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
 
 // The permissions that open this door. The family of moderation: somebody
 // who may remove a member, ban one, or run the community.
@@ -38,6 +42,10 @@ async function memberOf(req, res) {
     fail(res, 'VALIDATION_ERROR', 'a member is needed');
     return null;
   }
+  if (userId === String(req.user.id)) {
+    fail(res, 'PERMISSION_DENIED', 'You cannot access moderator notes about yourself.');
+    return null;
+  }
   if (!(await isMember(userId, req.server.id))) {
     fail(res, 'NOT_A_MEMBER', 'that person is not in this community');
     return null;
@@ -48,7 +56,7 @@ async function memberOf(req, res) {
 // Every note in the community, so the roster can say who has one.
 router.get('/', requireAnyPerm(MODERATION), async (req, res, next) => {
   try {
-    const rows = await notes.list(req.server.id);
+    const rows = await notes.list(req.server.id, req.user.id);
     res.json({ notes: rows.map(notes.shown) });
   } catch (e) { next(e); }
 });

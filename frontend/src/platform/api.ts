@@ -59,6 +59,7 @@ async function readError(res: Response): Promise<ApiError> {
 }
 
 export interface RequestOptions {
+  cache?: RequestCache;
   body?: unknown;
   auth?: boolean;
   signal?: AbortSignal;
@@ -97,6 +98,7 @@ export async function request<T = unknown>(
       body,
       signal: controller.signal,
       credentials: 'same-origin',
+      ...(options.cache ? { cache: options.cache } : {}),
       // A chosen native instance must not forward a password/body to a second
       // address through a redirect. Web deployments retain their behavior.
       ...(runningInNativeShell() ? { redirect: 'error' as const } : {}),

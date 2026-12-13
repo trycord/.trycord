@@ -37,19 +37,20 @@ async function read(serverId, userId) {
 }
 
 /**
- * Every note in a community.
+ * Every note the moderator may see in a community.
  *
  * Used by the roster, so a moderator can see at a glance who has a note.
  *
  * @param {string} serverId
+ * @param {string} excludingUserId the requesting moderator
  * @returns {Promise<object[]>}
  */
-async function list(serverId) {
+async function list(serverId, excludingUserId) {
   return db.all(
     'SELECT n.*, u.username AS author_username, u.display_name AS author_display '
     + 'FROM member_notes n LEFT JOIN users u ON u.id = n.author_id '
-    + 'WHERE n.server_id = ? ORDER BY n.updated_at DESC',
-    [serverId]
+    + 'WHERE n.server_id = ? AND n.user_id <> ? ORDER BY n.updated_at DESC',
+    [serverId, excludingUserId]
   );
 }
 

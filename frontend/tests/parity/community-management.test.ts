@@ -19,7 +19,7 @@ describe('community controls', () => {
     const info = { id: 'server', name: 'Workshop', permissions: moderator.permissions };
     const lower = { id: 'other', roles: [{ id: 'lower' }] };
     expect(memberControls(info, roles, lower, 'me')).toEqual({
-      nickname: false, roles: true, warning: true, kick: false, ban: true,
+      nickname: false, roles: true, warning: true, kick: false, ban: true, note: true,
     });
     expect(memberControls(info, roles, { id: 'other', isOwner: true }, 'me').ban).toBe(false);
     expect(memberControls(info, roles, { id: 'me' }, 'me').nickname).toBe(true);

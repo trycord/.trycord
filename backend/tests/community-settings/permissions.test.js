@@ -91,6 +91,39 @@ test('a member may not give a role to somebody', async (t) => {
   assert.equal(refused.status, 403, JSON.stringify(refused.data));
 });
 
+test('moderator notes remain private to other moderators and are not cached', async (t) => {
+  const { instance, owner, member, serverId } = await community();
+  t.after(() => instance.stop());
+  const moderator = await registerUser(instance, 'modnotes');
+  const base = '/api/servers/' + serverId;
+  const invite = await owner.post(base + '/invites', {});
+  assert.equal((await moderator.post('/api/invites/' + invite.data.code + '/join', {})).status, 200);
+  const made = await owner.post(base + '/roles', { name: 'Notes moderator', permissions: ['KICK_MEMBERS'] });
+  assert.equal(made.status, 200);
+  const role = (await owner.get(base + '/roles')).data.find((row) => row.name === 'Notes moderator');
+  assert.equal((await owner.post(base + '/roles/' + role.id + '/assign', { userId: moderator.user.id })).status, 200);
+
+  const memberNote = base + '/notes/' + member.user.id;
+  const moderatorNote = base + '/notes/' + moderator.user.id;
+  assert.equal((await owner.put(moderatorNote, { body: 'Private handoff for another moderator' })).status, 200);
+  assert.equal((await moderator.put(memberNote, { body: 'General moderation context' })).status, 200);
+  const visible = await moderator.get(base + '/notes');
+  assert.equal(visible.status, 200);
+  assert.equal(visible.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(visible.data.notes.map((note) => note.userId), [member.user.id]);
+  const read = await moderator.get(memberNote);
+  assert.equal(read.status, 200);
+  assert.equal(read.data.note.body, 'General moderation context');
+  assert.equal(read.headers.get('cache-control'), 'private, no-store');
+  assert.equal((await moderator.get(moderatorNote)).status, 403);
+  assert.equal((await moderator.put(moderatorNote, { body: 'Not allowed' })).status, 403);
+  assert.equal((await moderator.delete(moderatorNote)).status, 403);
+  assert.equal((await member.get(base + '/notes')).status, 403);
+  assert.equal((await member.get(memberNote)).status, 403);
+  assert.equal((await owner.get(moderatorNote)).data.note.body, 'Private handoff for another moderator');
+  assert.equal((await moderator.delete(memberNote)).data.removed, true);
+});
+
 test('a member may not ban, time out or remove anybody', async (t) => {
   const { instance, owner, member, serverId } = await community();
   t.after(async () => { await instance.stop(); });
