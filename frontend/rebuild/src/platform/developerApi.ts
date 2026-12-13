@@ -1,0 +1,51 @@
+import { request } from './api';
+
+const id = encodeURIComponent;
+const v = '/api/v1';
+const community = (server: string) => v + '/communities/' + id(server);
+export type ScopeGroup = { name: string; scopes: { name: string; description: string }[] };
+export type Key = { id: string; name: string; status: string; kind: string; scopes: string[]; expiresAt?: string; rateLimitPerMinute?: number };
+export type Bot = { id: string; name: string; description?: string; status: string; credential?: { scopes: string[] } };
+export type Hook = { id: string; name: string; active: boolean };
+export type Command = { id: string; name: string; description?: string };
+export const DeveloperApi = {
+  scopes: (signal: AbortSignal) => request<{groups: ScopeGroup[]}>('GET', v + '/scopes', {signal, auth: false}),
+  instance: (signal: AbortSignal) => request<{name: string; apiVersion: string; eventVersion: number}>('GET', v + '/instance', {signal, auth: false}),
+  keys: (signal: AbortSignal) => request<{keys: Key[]}>('GET', v + '/keys', {signal}),
+  createKey: (body: {name: string; scopes: string[]; expiresAt?: string}) => request<{key: Key; secret: string}>('POST', v + '/keys', {body}),
+  rotateKey: (key: string) => request<{key: Key; secret: string}>('POST', v + '/keys/' + id(key) + '/rotate', {body: {overlapSeconds: 0}}),
+  revokeKey: (key: string) => request('POST', v + '/keys/' + id(key) + '/revoke', {body: {}}),
+  keyUsage: (key: string, signal: AbortSignal) => request<{windowMinutes: number; totals: Record<string, number>; byRoute: Array<{route: string; requests: number}>}>('GET', v + '/keys/' + id(key) + '/usage', {signal}),
+  apps: (server: string, signal: AbortSignal) => request<{applications: Bot[]}>('GET', community(server) + '/applications', {signal}),
+  createBot: (server: string, body: {name: string; description: string; scopes: string[]}) => request<{application: Bot; token: string}>('POST', community(server) + '/applications', {body}),
+  rotateBot: (server: string, bot: string) => request<{token: string}>('POST', community(server) + '/applications/' + id(bot) + '/rotate-token'),
+  renameBot: (server: string, bot: string, body: {name: string; description: string}) => request('PATCH', community(server) + '/applications/' + id(bot), {body}),
+  revokeBot: (server: string, bot: string) => request('POST', community(server) + '/applications/' + id(bot) + '/revoke', {body: {}}),
+  commands: (server: string, bot: string, signal: AbortSignal) => request<{commands: Command[]}>('GET', community(server) + '/applications/' + id(bot) + '/commands', {signal}),
+  registerCommand: (server: string, bot: string, body: {name: string; description: string; response: string}) =>
+    request('PUT', community(server) + '/applications/' + id(bot) + '/commands', {body}),
+  removeCommand: (server: string, bot: string, command: string) =>
+    request('DELETE', community(server) + '/applications/' + id(bot) + '/commands/' + id(command)),
+  hooks: (server: string, signal: AbortSignal) => request<{webhooks: Hook[]}>('GET', community(server) + '/webhooks', {signal}),
+  removeHook: (server: string, hook: string) => request('DELETE', community(server) + '/webhooks/' + id(hook)),
+  rotateHook: (server: string, hook: string) => request<{secret: string}>('POST', community(server) + '/webhooks/' + id(hook) + '/rotate-secret'),
+  deliveries: (server: string, hook: string, signal: AbortSignal) =>
+    request<{deliveries: Delivery[]}>('GET', community(server) + '/webhooks/' + id(hook) + '/deliveries?limit=20', {signal}),
+};
+
+type Delivery = {id: string; status: string; statusCode?: number; eventType?: string; createdAt?: string};
+export type FederatedPlace = {
+  id: string; originInstanceId: string; originCommunityId: string; name: string; description?: string;
+  originName?: string; originUrl?: string; relationship: string;
+  channels?: {id: string; name: string; type: string}[];
+};
+type RelayedMessage = {
+  id: string; author_username?: string; author_display_name?: string; content?: string; created_at?: string;
+  origin_channel_id?: string; origin_message_id?: string; deleted?: boolean;
+};
+const remote = (place: FederatedPlace) => '/api/continuum/communities/' + id(place.originInstanceId) + '/' + id(place.originCommunityId);
+export const ContinuumApi = {
+  communities: (signal: AbortSignal) => request<FederatedPlace[]>('GET', '/api/continuum/federated', {signal}),
+  messages: (place: FederatedPlace, signal: AbortSignal) => request<RelayedMessage[]>('GET', remote(place) + '/messages?limit=40', {signal}),
+  membership: (place: FederatedPlace, join: boolean) => request('POST', remote(place) + (join ? '/join' : '/leave')),
+};

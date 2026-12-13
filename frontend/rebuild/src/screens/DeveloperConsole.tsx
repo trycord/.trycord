@@ -1,0 +1,224 @@
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { DeveloperApi as Dev, type Bot, type ScopeGroup } from '../platform/developerApi';
+import { backendUrl } from '../platform/config';
+import { places } from '../platform/places';
+import { useStore } from '../platform/useStore';
+import { Button, Card, Notice, TextField } from '../ui/primitives';
+import { Dialog } from '../ui/overlays';
+import { LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
+import './developer-console.css';
+
+export type DeveloperSection = 'keys' | 'applications' | 'webhooks';
+type Confirmation = {title: string; description: string; label: string; action: () => Promise<void>; danger?: boolean};
+type Actions = {run: (work: () => Promise<void>) => Promise<void>; busy: boolean; show: (value: string) => void; ask: (value: Confirmation) => void};
+
+function Grants({groups, selected, change}: {groups: ScopeGroup[]; selected: string[]; change: (selected: string[]) => void}) {
+  return <fieldset className="td-grants"><legend>Explicit scopes</legend><p className="tp-description">Grant only the permissions the integration needs.</p>
+    {groups.map(group => <details key={group.name}><summary>{group.name}</summary>
+      {group.scopes.map(item => <label key={item.name} className="td-scope"><input type="checkbox" checked={selected.includes(item.name)}
+        onChange={event => change(event.target.checked ? [...selected, item.name] : selected.filter(scope => scope !== item.name))} />
+        <span><code>{item.name}</code><span className="tp-description">{item.description}</span></span></label>)}
+    </details>)}
+  </fieldset>;
+}
+
+function KeyUsage({id}: {id: string}) {
+  const result = useRead(signal => Dev.keyUsage(id, signal), [id]);
+  return <Card title="Key usage"><LoadState {...result} />{result.data ? <>
+    <p className="tp-description">Last {result.data.windowMinutes} minutes</p>
+    <dl>{Object.entries(result.data.totals).map(([field, value]) => <div key={field}><dt>{field}</dt><dd>{value}</dd></div>)}</dl>
+    {(result.data.byRoute || []).map(row => <p key={row.route}><code>{row.route}</code> · {row.requests}</p>)}
+  </> : null}</Card>;
+}
+
+function Keys({actions, scopes}: {actions: Actions; scopes: ScopeGroup[] | null}) {
+  const result = useRead(Dev.keys, []);
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
+  const [expiry, setExpiry] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [usage, setUsage] = useState('');
+  function create(event: FormEvent) {
+    event.preventDefault();
+    void actions.run(async () => {
+      const created = await Dev.createKey({name: name.trim(), scopes: selected, ...(expiry ? {expiresAt: new Date(expiry).toISOString()} : {})});
+      setName(''); setExpiry(''); setSelected([]); setCreating(false); actions.show(created.secret); result.retry();
+    });
+  }
+  return <div className="tp-stack">
+    <Card title="Personal API keys" footer={scopes ? <Button tone="quiet" onClick={() => setCreating(!creating)}>{creating ? 'Cancel new key' : 'New API key'}</Button> : null}>
+      <LoadState {...result} empty={result.data?.keys.length === 0 ? 'You have no API keys.' : undefined} />
+      {result.data?.keys.map(key => <div key={key.id} className="td-row">
+        <div><strong>{key.name}</strong><p className="tp-description">{key.status} · {key.rateLimitPerMinute ?? '—'} requests/minute</p>
+          <p className="tp-description">{key.scopes.join(', ') || 'No scopes'}{key.expiresAt ? ' · Expires ' + new Date(key.expiresAt).toLocaleString() : ''}</p></div>
+        <div className="tp-actions">
+          <Button tone="quiet" onClick={() => setUsage(usage === key.id ? '' : key.id)}>{usage === key.id ? 'Hide usage' : 'Usage'}</Button>
+          {key.kind !== 'bot' && key.status === 'active' ? <>
+            <Button tone="quiet" disabled={actions.busy} onClick={() => actions.ask({title: 'Rotate API key?', description: 'The current secret will stop working immediately.', label: 'Rotate key', action: async () => {actions.show((await Dev.rotateKey(key.id)).secret); result.retry();}})}>Rotate</Button>
+            <Button tone="danger" disabled={actions.busy} onClick={() => actions.ask({title: 'Revoke API key?', description: 'Every secret for this key will stop working.', label: 'Revoke key', danger: true, action: async () => {await Dev.revokeKey(key.id); result.retry();}})}>Revoke</Button>
+          </> : null}
+        </div>
+      </div>)}
+    </Card>
+    {usage ? <KeyUsage key={usage} id={usage} /> : null}
+    {creating && scopes ? <Card title="Create an API key"><form className="tp-stack" onSubmit={create}>
+      <TextField label="Key name" value={name} onChange={e => setName(e.target.value)} required maxLength={80} />
+      <TextField label="Expiry (optional)" type="datetime-local" value={expiry} onChange={e => setExpiry(e.target.value)} />
+      <Grants groups={scopes} selected={selected} change={setSelected} />
+      <Button type="submit" disabled={actions.busy || !name.trim() || !selected.length}>Create key</Button>
+    </form></Card> : null}
+  </div>;
+}
+
+function Commands({server, bot, actions}: {server: string; bot: Bot; actions: Actions}) {
+  const list = useRead(signal => Dev.commands(server, bot.id, signal), [server, bot.id]);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [response, setResponse] = useState('');
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const action = async () => {
+      await Dev.registerCommand(server, bot.id, {name: name.trim(), description, response});
+      setName(''); setDescription(''); setResponse(''); list.retry();
+    };
+    if (list.data?.commands.some(command => command.name === name.trim())) actions.ask({
+      title: 'Replace command?', description: 'The saved response for this command will be replaced.', label: 'Replace command', action,
+    });
+    else void actions.run(action);
+  }
+  return <Card title={'Commands for ' + bot.name}>
+    <LoadState {...list} empty={list.data?.commands.length === 0 ? 'No commands registered.' : undefined} />
+    {list.data?.commands.map(command => <div className="td-row" key={command.id}>
+      <div><strong>/{command.name}</strong><p className="tp-description">{command.description}</p></div>
+      <Button tone="danger" disabled={actions.busy} onClick={() => actions.ask({title: 'Remove command?', description: '/' + command.name + ' will no longer be available.', label: 'Remove command', danger: true, action: async () => {await Dev.removeCommand(server, bot.id, command.id); list.retry();}})}>Remove</Button>
+    </div>)}
+    {list.data && bot.status === 'active' ? <form className="tp-stack" onSubmit={submit}>
+      <TextField label="Command name" value={name} onChange={e => setName(e.target.value)} pattern="[a-z0-9_-]+" required />
+      <TextField label="Command description" value={description} onChange={e => setDescription(e.target.value)} />
+      <TextField label="Command response" value={response} onChange={e => setResponse(e.target.value)} required />
+      <Button type="submit" disabled={actions.busy}>Register command</Button>
+    </form> : null}
+  </Card>;
+}
+
+function Applications({server, actions, scopes}: {server: string; actions: Actions; scopes: ScopeGroup[] | null}) {
+  const list = useRead(signal => Dev.apps(server, signal), [server]);
+  const [editing, setEditing] = useState<Bot | null | undefined>();
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [commands, setCommands] = useState('');
+  function form(bot: Bot | null) {setEditing(bot); setName(bot?.name || ''); setDescription(bot?.description || ''); setSelected([]);}
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void actions.run(async () => {
+      const body = {name: name.trim(), description};
+      if (editing) await Dev.renameBot(server, editing.id, body);
+      else actions.show((await Dev.createBot(server, {...body, scopes: selected})).token);
+      setEditing(undefined); list.retry();
+    });
+  }
+  const commandBot = list.data?.applications.find(bot => bot.id === commands);
+  return <div className="tp-stack">
+    <Card title="Community applications" footer={list.data && scopes ? <Button tone="quiet" onClick={() => form(null)}>New application</Button> : null}>
+      <LoadState {...list} empty={list.data?.applications.length === 0 ? 'This community has no applications.' : undefined} />
+      {list.data?.applications.map(bot => <div className="td-row" key={bot.id}>
+        <div><strong>{bot.name}</strong><p className="tp-description">{bot.status}{bot.description ? ' · ' + bot.description : ''}</p><p className="tp-description">{bot.credential?.scopes.join(', ')}</p></div>
+        <div className="tp-actions">
+          <Button tone="quiet" onClick={() => setCommands(commands === bot.id ? '' : bot.id)}>{commands === bot.id ? 'Hide commands' : 'Commands'}</Button>
+          {bot.status === 'active' ? <>
+            <Button tone="quiet" onClick={() => form(bot)}>Edit</Button>
+            <Button tone="quiet" disabled={actions.busy} onClick={() => actions.ask({title: 'Rotate bot token?', description: 'The current token will no longer authenticate.', label: 'Rotate token', action: async () => {actions.show((await Dev.rotateBot(server, bot.id)).token); list.retry();}})}>Rotate token</Button>
+            <Button tone="danger" disabled={actions.busy} onClick={() => actions.ask({title: 'Revoke bot?', description: 'The application credential will stop working.', label: 'Revoke application', danger: true, action: async () => {await Dev.revokeBot(server, bot.id); list.retry();}})}>Revoke</Button>
+          </> : null}
+        </div>
+      </div>)}
+    </Card>
+    {editing !== undefined ? <Card title={editing ? 'Edit application' : 'Create application'}>
+      <form className="tp-stack" onSubmit={submit}>
+        <TextField label="Application name" value={name} onChange={e => setName(e.target.value)} required />
+        <TextField label="Application description" value={description} onChange={e => setDescription(e.target.value)} />
+        {!editing && scopes ? <Grants groups={scopes} selected={selected} change={setSelected} /> : null}
+        <div className="tp-actions"><Button type="submit" disabled={actions.busy || !name.trim() || (!editing && !selected.length)}>{editing ? 'Save app' : 'Create app'}</Button>
+          <Button tone="quiet" onClick={() => setEditing(undefined)}>Cancel</Button></div>
+      </form>
+    </Card> : null}
+    {commandBot ? <Commands key={commandBot.id} server={server} bot={commandBot} actions={actions} /> : null}
+  </div>;
+}
+
+function DeliveryLog({server, hook}: {server: string; hook: string}) {
+  const rows = useRead(signal => Dev.deliveries(server, hook, signal), [server, hook]);
+  return <Card title="Webhook deliveries"><LoadState {...rows} empty={rows.data?.deliveries.length === 0 ? 'No deliveries recorded.' : undefined} />
+    {rows.data?.deliveries.map(row => <div className="td-row" key={row.id}><strong>{row.eventType ? row.eventType + ' · ' : ''}{row.status}</strong><span>{row.statusCode ?? 'No HTTP status'}</span><span>{row.createdAt ? new Date(row.createdAt).toLocaleString() : ''}</span></div>)}
+  </Card>;
+}
+
+function Webhooks({server, actions}: {server: string; actions: Actions}) {
+  const list = useRead(signal => Dev.hooks(server, signal), [server]);
+  const [detail, setDetail] = useState('');
+  return <div className="tp-stack"><Card title="Community webhooks">
+    <LoadState {...list} empty={list.data?.webhooks.length === 0 ? 'This community has no webhooks.' : undefined} />
+    {list.data?.webhooks.map(hook => <div className="td-row" key={hook.id}><div><strong>{hook.name}</strong><p className="tp-description">{hook.active ? 'Active' : 'Inactive'}</p></div>
+      <div className="tp-actions">
+        <Button tone="quiet" onClick={() => setDetail(detail === hook.id ? '' : hook.id)}>{detail === hook.id ? 'Hide deliveries' : 'Deliveries'}</Button>
+        <Button tone="quiet" disabled={actions.busy} onClick={() => actions.ask({title: 'Rotate signing secret?', description: 'Update the receiving service before trusting future signatures.', label: 'Rotate secret', action: async () => {actions.show((await Dev.rotateHook(server, hook.id)).secret);}})}>Rotate secret</Button>
+        <Button tone="danger" disabled={actions.busy} onClick={() => actions.ask({title: 'Remove webhook?', description: 'Future deliveries to this endpoint will stop.', label: 'Remove webhook', danger: true, action: async () => {await Dev.removeHook(server, hook.id); if (detail === hook.id) setDetail(''); list.retry();}})}>Remove</Button>
+      </div></div>)}
+  </Card>{detail ? <DeliveryLog key={detail} server={server} hook={detail} /> : null}</div>;
+}
+
+export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection}) {
+  const {servers} = useStore(places);
+  const [server, setServer] = useState('');
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [secret, setSecret] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const scopes = useRead(Dev.scopes, []);
+  const instance = useRead(Dev.instance, []);
+  const ready = servers.find(entry => entry.id === server);
+  async function run(work: () => Promise<void>) {
+    if (busy) return;
+    setError(null); setBusy(true);
+    try {await work();}
+    catch (failure) {setError(readable(failure));}
+    finally {setBusy(false);}
+  }
+  const actions: Actions = {run, busy, show: value => {if (value) {setCopied(null); setSecret(value);}}, ask: setConfirmation};
+  let body: ReactNode;
+  if (section === 'keys') body = <Keys actions={actions} scopes={scopes.data?.groups || null} />;
+  else body = <>
+    <Card title="Community to manage">
+      <label className="tp-field">Community<select className="ui-input" value={server} onChange={e => {setError(null); setServer(e.target.value);}} disabled={busy}>
+        <option value="">Select a community</option>{servers.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
+      </select></label>
+      <p className="tp-description">This instance checks management permissions before showing community developer tools.</p>
+    </Card>
+    {ready ? (section === 'applications' ? <Applications key={server} server={server} actions={actions} scopes={scopes.data?.groups || null} />
+      : <Webhooks key={server} server={server} actions={actions} />) : null}
+  </>;
+  return <Page group="This instance" title="Developer console" summary="Manage scoped credentials, community bots and webhook activity on your Trycord instance.">
+    <nav className="tp-actions" aria-label="Developer sections">
+      <PageLink to="/developer/keys">API keys</PageLink><PageLink to="/developer/applications">Applications</PageLink><PageLink to="/developer/webhooks">Webhooks</PageLink>
+    </nav>
+    <Card title="API contract">
+      <LoadState {...instance} />
+      {instance.data ? <p>{instance.data.name} · API {instance.data.apiVersion} · Event envelope {instance.data.eventVersion}</p> : null}
+      <a rel="noopener noreferrer" target="_blank" href={backendUrl() + '/api/v1/openapi.json'}>OpenAPI document</a>
+    </Card>
+    {section !== 'webhooks' && scopes.error ? <LoadState {...scopes} /> : null}
+    {error ? <Notice tone="bad">{error}</Notice> : null}
+    {body}
+    <Dialog open={!!confirmation} title={confirmation?.title || 'Confirm'} description={confirmation?.description}
+      onClose={() => setConfirmation(null)} actions={<><Button tone="quiet" onClick={() => setConfirmation(null)}>Cancel</Button>
+        <Button tone={confirmation?.danger ? 'danger' : 'primary'} onClick={() => {const work = confirmation?.action; setConfirmation(null); if (work) void run(work);}}>{confirmation?.label}</Button></>} />
+    <Dialog open={secret !== null} title="One-time credential" description="Copy this value now. It cannot be retrieved after closing." onClose={() => setSecret(null)}
+      actions={<Button onClick={() => setSecret(null)}>Done</Button>}>
+      <p className="td-secret"><code>{secret}</code></p>
+      <Button tone="quiet" onClick={() => {if (!navigator.clipboard) {setCopied('Select and copy the value manually.'); return;} void navigator.clipboard.writeText(secret || '').then(() => setCopied('Copied.'), () => setCopied('Copy failed. Select and copy the value manually.'));}}>Copy credential</Button>
+      {copied ? <p role="status">{copied}</p> : null}
+    </Dialog>
+  </Page>;
+}
