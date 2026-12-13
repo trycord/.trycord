@@ -10,10 +10,11 @@
   <meta name="apple-mobile-web-app-title" content="Trycord">
   <link rel="apple-touch-icon" href="/assets/trycord-assets/app/trycord-app-icon.svg">
   <title>Download the desktop app, or use it in the browser</title>
-  <meta name="description" content="Trycord runs in the browser with nothing to install, and ships a desktop app for Windows and Linux, with a macOS build you can make yourself. The desktop app can point at any instance, including yours.">
+  <meta name="description" content="Open the Trycord web or mobile client, find published desktop releases, or learn to self-host the server.">
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/ember-docs.css">
   <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -123,21 +124,24 @@
     </div>
   </header>
 
-  <main id="main" class="page" data-crumbs="Product" data-next="1">
+  <main id="main" class="page ember-docs" data-crumbs="Product" data-next="1">
     <div class="wrap">
-      <header class="page-head">
-        <p class="kicker">Clients</p>
-        <h1>Open Trycord</h1>
-        <p class="lede">The browser needs no install. The desktop shell and the phone client use the same account on the same instance.</p>
+      <header class="ember-doc-head"><p class="ember-eyebrow">Choose a client</p><h1>Open Trycord on your device.</h1>
+        <p class="ember-lede">Start in your browser without installing anything. Use the same account across compatible clients on the same instance.</p>
+        <div class="ember-actions"><a class="ember-door" href="/app/" data-app-link><span>Open the web app</span><small>No download required</small></a>
+          <a class="ember-door" href="/app/mobile/" data-app-link="mobile/"><span>Open mobile web</span><small>The dedicated phone layout</small></a></div>
       </header>
-      <h2 class="sr-only">Where to open Trycord</h2>
-      <div class="cards cards--3">
-        <a class="card" href="/app/"><h3>Web client</h3><p>Open /app on your instance. The full desktop interface in a browser tab, with no download.</p><span class="text-link">Open the web client</span></a>
-        <a class="card" href="/app/"><h3>Phone client</h3><p>The one-handed client at /mobile. Three doors, long-press menus and sheets instead of columns.</p><span class="text-link">Open the phone client</span></a>
-        <a class="card" href="/docs"><h3>Desktop shell</h3><p>The native application in the repository wraps the web client in its own window and origin. Build it from the source or use a packaged release when one is published.</p><span class="text-link">Read the client docs</span></a>
-      </div>
+      <section aria-labelledby="client-options">
+        <div class="section-head"><p class="kicker">Clients and hosting</p><h2 id="client-options">What to choose</h2></div>
+        <div class="cards cards--3">
+          <article class="card"><h3>Desktop browser</h3><p>Use a full-width workspace for communities, direct messages, search and settings. Nothing is installed on your device.</p></article>
+          <article class="card"><h3>Mobile browser</h3><p>Go straight to the phone interface, with an inbox built for one-to-one and group chats. This is a web app, not an app-store download.</p></article>
+          <article class="card"><h3>Packaged desktop builds</h3><p>Check the project’s release page for installers actually published for your platform. If a compatible build isn’t listed, use the browser.</p><a class="text-link" href="https://github.com/trycord/.trycord/releases">Browse published releases</a></article>
+        </div>
+      </section>
+      <section class="cta"><p class="kicker">Self-hosting</p><h2>Hosting a server is a separate step.</h2><p class="lede">Follow the install guide if you want to run the instance, rather than connect a client.</p><a class="btn btn-primary" href="/install">Open the server install guide</a></section>
     </div>
-</main>
+  </main>
 
   <footer class="site-footer">
     <div class="wrap footer-grid">

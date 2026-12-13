@@ -8,6 +8,7 @@
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/ember-docs.css">
   <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -115,17 +116,21 @@
       </div>
     </div>
   </header>
-  <main id="main" class="page">
+  <main id="main" class="page ember-docs">
     <div class="wrap">
-      <header class="page-head"><p class="kicker">Direction</p><h1>Roadmap</h1><p class="lede">These are areas of work, not dates. Finished items move to the changelog.</p></header>
-      <h2 class="sr-only">Current work</h2>
-      <div class="cards cards--2">
-        <div class="card"><span class="tag tag--progress">In progress</span><h3>Federation polish</h3><p>Making Continuum easier to operate: clearer peer policy, better relay history and more predictable moderation across instances.</p></div>
-        <div class="card"><span class="tag tag--progress">In progress</span><h3>Documentation</h3><p>More worked examples for deployment, backup and restoration, and for moderating a community from the first report to the final appeal.</p></div>
-        <div class="card"><span class="tag tag--planned">Planned</span><h3>Workspace depth</h3><p>Richer editing and better search across documents, boards and files a community keeps.</p></div>
-        <div class="card"><span class="tag tag--planned">Planned</span><h3>Client refinements</h3><p>Continue improving accessibility and interaction in both clients, measured with real-browser layout checks.</p></div>
-      </div>
-      <p class="muted mt-5">Nothing here is a promise of a release date.</p>
+      <header class="ember-doc-head"><p class="ember-eyebrow">Project direction</p><h1>What’s here, and what needs work.</h1><p class="ember-lede">This is a guide to priorities, not a calendar. Availability still depends on the client and instance you use.</p></header>
+      <section aria-labelledby="roadmap-available"><div class="section-head"><p class="kicker">In the product</p><h2 id="roadmap-available">What you can try now</h2></div>
+        <div class="cards cards--2">
+          <article class="card"><h3>Communities and workspaces</h3><p>Invite links, role and channel settings, free layout templates, and shared tools such as documents, boards and polls.</p><a class="text-link" href="/features">See the feature guide</a></article>
+          <article class="card"><h3>Continuum and the developer console</h3><p>Joined remote communities have a separate place in the app on configured instances. Developers can manage scoped credentials; bot installation links require compatible instance support.</p><a class="text-link" href="/developers">Read the developer guide</a></article>
+        </div>
+      </section>
+      <section class="section" aria-labelledby="roadmap-direction"><div class="section-head"><p class="kicker">Direction</p><h2 id="roadmap-direction">Where we want to improve</h2></div>
+        <div class="cards cards--2">
+          <article class="card"><h3>Make self-hosting easier to maintain</h3><p>Clearer setup and recovery instructions, especially for backups, email verification, voice and multi-instance operation.</p></article>
+          <article class="card"><h3>Close gaps between clients</h3><p>Better keyboard and mobile interactions, clearer sharing and permission prompts, and fewer settings that are difficult to find.</p></article>
+        </div>
+      </section>
     </div>
   </main>
   <footer class="site-footer">

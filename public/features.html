@@ -14,6 +14,7 @@
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/ember-docs.css">
   <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -123,31 +124,33 @@
     </div>
   </header>
 
-  <main id="main" class="page" data-crumbs="Product" data-next="1">
+  <main id="main" class="page ember-docs" data-crumbs="Product" data-next="1">
     <div class="wrap">
-      <header class="page-head">
-        <p class="kicker">Product</p>
-        <h1>What Trycord includes</h1>
-        <p class="lede">A concrete list of what is in the box. Features marked planned are not presented as working.</p>
+      <header class="ember-doc-head">
+        <p class="ember-eyebrow">The product</p><h1>Chat, organise and run your community.</h1>
+        <p class="ember-lede">See what Trycord can do, from a private chat to a self-hosted community. Some features depend on the client or services your instance has enabled.</p>
+        <div class="ember-actions"><a class="ember-door" href="/app/" data-app-link><span>Open Trycord</span><small>Use the web app</small></a>
+          <a class="ember-door" href="/docs"><span>Read the guide</span><small>Start as a member or operator</small></a></div>
       </header>
-      <section class="section" style="border:0;padding-top:0">
-        <h2 class="sr-only">The feature set</h2>
-        <div class="features">
-          <article class="feature"><span class="feature-icon">#</span><div class="feature-copy"><h3>Channels, threads and direct messages</h3><p>Text channels with their own topics and permissions, replies gathered into threads, one-to-one and group conversations, pinned messages, slow mode and read state. Messages carry reactions, replies and attachments.</p></div></article>
-          <article class="feature"><span class="feature-icon">@</span><div class="feature-copy"><h3>Roles people can actually use</h3><p>Assign roles to members, order them, and grant named permissions such as manage channels, manage roles, kick and ban. The server checks the permission on every action, not just in the interface.</p></div></article>
-          <article class="feature" id="moderation"><span class="feature-icon">!</span><div class="feature-copy"><h3>Reports, cases and appeals</h3><p>A report against a user, server, message, channel or attachment freezes a snapshot of what was reported and opens a case. Moderators can warn, time out, kick, ban and lift; members can appeal an enforcement. Each decision is written to a hash-chained audit log.</p></div></article>
-          <article class="feature" id="files"><span class="feature-icon">+</span><div class="feature-copy"><h3>Files and a shared workspace</h3><p>Uploads are attached to messages or adopted by a community. Spaces hold documents, boards, cards, events and polls. The same file store serves icons, banners, community emoji and workspace files.</p></div></article>
-          <article class="feature"><span class="feature-icon">~</span><div class="feature-copy"><h3>Voice rooms</h3><p>Voice channels carry presence, participants and screen sharing through a configurable voice server. Capabilities are read from the server before the client offers them.</p></div></article>
-          <article class="feature"><span class="feature-icon">*</span><div class="feature-copy"><h3>Theme, emoji and Continuum</h3><p>Communities upload their own emoji and themes; readers choose light or dark palettes and an optional glass surface. Continuum lets an instance follow communities on trusted peer instances and relay messages between them.</p></div></article>
+      <section aria-labelledby="features-now">
+        <div class="section-head"><p class="kicker">Available in Trycord</p><h2 id="features-now">From chat to community management</h2></div>
+        <div class="cards cards--2">
+          <article class="card" id="messaging"><h3>Channels and private conversations</h3><p>Talk in channels, keep related replies in threads, pin important messages, and share files. On phones, the DM inbox lets you find, pin or mute one-to-one and group conversations.</p></article>
+          <article class="card" id="community-tools"><h3>Roles, invites and templates</h3><p>Set channel permissions, share a local invite link, and organise channels into categories. Free templates can copy a community’s layout into a new private community without copying members or messages.</p><a class="text-link" href="/docs#your-community">Set up a community</a></article>
+          <article class="card" id="files"><h3>Shared workspaces</h3><p>Keep documents, boards, polls, events and files alongside chat. Workspace access follows the permissions set by your community.</p></article>
+          <article class="card" id="moderation"><h3>Moderation with a record</h3><p>Report content or behaviour, review reports and cases, and submit an appeal when eligible. Instance and community roles determine who can act.</p><a class="text-link" href="/trust-and-safety">Reporting and appeals</a></article>
         </div>
       </section>
-      <section class="cta">
-        <p class="kicker">Try it</p><h2>Open the client</h2>
-        <p class="lede">The web client and the phone client are served by the same instance.</p>
-        <a class="btn btn-primary" href="/app/">Open the app</a>
+      <section class="section" aria-labelledby="features-optional">
+        <div class="section-head"><p class="kicker">Depends on your instance</p><h2 id="features-optional">Voice, federation and integrations</h2></div>
+        <div class="cards cards--3">
+          <article class="card"><h3>Voice and screen sharing</h3><p>Use voice rooms and screen sharing where your client supports them and the operator has configured the service.</p></article>
+          <article class="card"><h3>Continuum federation</h3><p>On participating instances, joined remote communities appear separately from local ones. Shared channels can relay text. The origin keeps its rules and permissions.</p><a class="text-link" href="/instances">Explore instances</a></article>
+          <article class="card"><h3>Bot apps and webhooks</h3><p>Use scoped credentials and webhooks for integrations. On instances that support bot install links, a community manager reviews the requested permissions before approving a bot.</p><a class="text-link" href="/developers">Developer guide</a></article>
+        </div>
       </section>
     </div>
-</main>
+  </main>
 
   <footer class="site-footer">
     <div class="wrap footer-grid">

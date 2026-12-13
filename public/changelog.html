@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Changelog - Trycord</title>
-  <meta name="description" content="What changed in Trycord 1.0.0-rc2.">
+  <meta name="description" content="Recent Trycord project changes, release-candidate highlights and links to published releases.">
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/ember-docs.css">
   <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -115,29 +116,21 @@
       </div>
     </div>
   </header>
-  <main id="main" class="page">
+  <main id="main" class="page ember-docs">
     <div class="wrap">
-      <header class="page-head"><p class="kicker">Releases</p><h1>Changelog</h1><p class="lede">The highlights of this release candidate.</p></header>
-      <div class="prose">
-        <h2>1.0.0-rc2</h2>
-        <p>Next milestone release candidate. The version is carried by the server and shown on the instance page.</p>
-        <ul class="plain-list">
-          <li>Community report queue for moderators, on desktop and phone, with evidence, notes, investigate / uphold / dismiss and the conditions for closing.</li>
-          <li>Community Memory: revisioned facts a community writes down, readable by members, editable by those granted it, on desktop and phone.</li>
-          <li>Signing out other sessions, and signing out everywhere, from Security settings on both clients; session revocation verified server-side.</li>
-          <li>Anti-slop + production-readiness pass; mobile 44px targets + no overflow; desktop layout + motion; accessibility; container + version reconciliation.</li>
-        </ul>
-        <h2>1.0.0-rc1</h2>
-        <p>The first release candidate. The version is carried by the server and shown on the instance page.</p>
-        <ul class="plain-list">
-          <li>Reports now work for communities, messages, people and attachments, including files in direct messages.</li>
-          <li>The web and phone shells were rebuilt, with a shared visual system drawn from the project tokens.</li>
-          <li>The phone answers every address the desk answers, including the account studio, community settings and the operator consoles.</li>
-          <li>Glass surfaces are an opt-in appearance setting on both clients.</li>
-          <li>The public site and the documentation were rewritten from the same token layer.</li>
-        </ul>
-        <h2>Before this release</h2>
-        <p>Earlier builds added the account studio, the moderation case system, the workspace, voice, the developer platform and the two clients. Their history is in the repository.</p>
+      <header class="ember-doc-head"><p class="ember-eyebrow">Release notes</p><h1>What changed in Trycord.</h1><p class="ember-lede">Recent changes in the project source. Your instance may be running a different build, and some features need a matching server update.</p></header>
+      <div class="ember-doc-layout">
+        <nav class="ember-doc-nav" aria-label="On this page"><p>CHANGELOG</p><a href="#recent">Recent project changes</a><a href="#rc2">1.0.0-rc2 highlights</a><a href="#earlier">Earlier releases</a></nav>
+        <div class="ember-doc-body">
+          <section id="recent"><h2>Recent project changes</h2><ul>
+            <li><strong>Messaging:</strong> The mobile DM inbox groups one-to-one and group conversations, with private pin and mute preferences where the instance supports them.</li>
+            <li><strong>Communities:</strong> Use full local invite links, manage community settings and import a portable layout template as a separate private community.</li>
+            <li><strong>Continuum:</strong> Joined remote communities now have their own group in the server rail. The origin still controls which channels are shared and who can post.</li>
+            <li><strong>Developers:</strong> An up-to-date instance can issue scoped bot install links and gives managers a review step before installation.</li>
+          </ul></section>
+          <section id="rc2"><h2>1.0.0-rc2 highlights</h2><p>The release-candidate work included moderation queues, account session controls and work on mobile and desktop navigation.</p><p><a href="/status">Check the version and health of this instance</a>.</p></section>
+          <section id="earlier"><h2>Earlier releases</h2><p>Earlier builds introduced workspaces, voice, the developer API and the refreshed web and phone clients. Compatibility can vary by build.</p><p><a href="https://github.com/trycord/.trycord/releases">See published releases</a>.</p></section>
+        </div>
       </div>
     </div>
   </main>

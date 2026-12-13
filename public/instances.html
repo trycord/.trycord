@@ -14,6 +14,7 @@
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/ember-docs.css">
   <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -123,18 +124,16 @@
     </div>
   </header>
 
-  <main id="main" class="page">
+  <main id="main" class="page ember-docs">
     <div class="wrap">
-      <div class="page-head">
-        <p class="kicker">Directory</p>
+      <header class="ember-doc-head">
+        <p class="ember-eyebrow">Directory</p>
         <h1>Trycord instances</h1>
-        <p class="lede">
-          These are the Trycord instances this one knows about. An entry is a
-          pointer, not a verdict: whether an instance is reachable, whether it
-          accepts registrations and whether it speaks this protocol are facts
-          the instance itself confirms, and this page does not claim otherwise.
+        <p class="ember-lede">
+          Browse independent Trycord instances listed here. A listing is not an endorsement.
+          Check the operator’s rules, registration and privacy practices before you sign in.
         </p>
-      </div>
+      </header>
 
       <section data-instances>
         <div class="dir-layout">
@@ -153,15 +152,15 @@
         <div class="split">
           <div>
             <h3>A pointer, not a verdict</h3>
-            <p class="muted">A directory may say an instance accepts registrations, and it may say an instance is verified. Both are claims. This page shows the claim and names it as a claim; the instance's own document is what settles it.</p>
+            <p class="muted">Registration, availability and protocol support can change. Check the listing details and confirm on the instance itself before creating an account.</p>
           </div>
           <div>
             <h3>Only what an operator has published</h3>
-            <p class="muted">An instance appears here because whoever runs this one has listed it. Nothing about an instance is published here without the operator of that instance agreeing to it first.</p>
+            <p class="muted">The operator of this directory controls which instances are listed. Listing an instance does not give it access to your account or communities.</p>
           </div>
           <div>
             <h3>Running one yourself</h3>
-            <p class="muted">An account belongs to the instance that made it, so a session never crosses between instances. If none of these suit you, self-hosting takes a few minutes.</p>
+            <p class="muted">An account belongs to the instance that issued it. If you prefer to run your own, start with the local install guide and plan for updates and backups.</p>
             <p><a class="text-link" href="/install">Read the install guide</a></p>
           </div>
         </div>
