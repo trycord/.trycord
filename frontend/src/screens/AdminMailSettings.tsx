@@ -86,6 +86,11 @@ function Editor({ initial, credentialsAvailable }: { initial: Resource; credenti
   const standard = supportedFields.filter(field => basic.has(field.key) || secret(field, selected!));
   const advanced = supportedFields.filter(field => !standard.includes(field));
   const modeLocked = schema.get('mail.mode')?.locked || !schema.has('mail.mode');
+  const deploymentDetails = ['mail.mode', ...supportedFields.map(field => field.key)].flatMap(key => {
+    const row = schema.get(key);
+    return row && (row.env || row.seededFrom || row.locked || row.pendingRestart
+      || row.writesOnSave === 'deployment environment') ? [row] : [];
+  });
   const changes: Draft = {};
   if (chosen !== mail.current && !modeLocked) changes['mail.mode'] = chosen;
   for (const field of supportedFields) {
@@ -255,6 +260,9 @@ function Editor({ initial, credentialsAvailable }: { initial: Resource; credenti
                 onClick={() => { if (provider.mode !== chosen) select(provider.mode); }}>{name(provider)}</Button>)}
             </div>
             {modeLocked ? <p className="tam-muted">The active provider is managed by this deployment.</p> : null}
+            {deploymentDetails.some(row => row.writesOnSave === 'deployment environment') ? <Notice>
+              Some mail changes save to the deployment environment, rather than only to the database.
+            </Notice> : null}
             {selected ? <div className="tam-section">
               <h3>{name(selected)} settings</h3>
               <p className="tam-muted">{selected.mode === 'disabled' ? 'This instance won’t send email. Existing provider settings are kept.' : selected.summary}</p>
@@ -264,6 +272,16 @@ function Editor({ initial, credentialsAvailable }: { initial: Resource; credenti
                 <div className="tam-fields">{advanced.map(renderField)}</div>
               </details> : null}
             </div> : <Notice>Provider settings are not available from this server.</Notice>}
+            {deploymentDetails.length ? <details>
+              <summary>Deployment details</summary>
+              <dl className="tam-facts">{deploymentDetails.map(row => <div key={row.key}>
+                <dt>{row.label}</dt>
+                <dd>{row.env ? <code>{row.env}</code> : 'Instance configuration'}
+                  {row.locked ? ' · Host-managed' : row.seededFrom ? ' · Initially set by deployment' : ''}
+                  {row.pendingRestart ? ' · Restart pending' : ''}
+                </dd>
+              </div>)}</dl>
+            </details> : null}
             <div className="tam-options">
               <Button type="submit" disabled={!dirty || !selected}>{phase === 'save' ? 'Saving…' : 'Save mail settings'}</Button>
               <Button type="button" tone="quiet" disabled={!dirty} onClick={discard}>Discard edits</Button>

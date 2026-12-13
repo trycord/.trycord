@@ -7,7 +7,7 @@ import { platformAdminApi as api } from '../../src/platform/platformAdminApi';
 
 const identity = (permissions: string[]) => ({ userId: 'staff', role: 'TEST', roleLabel: 'Staff role', permissions });
 
-afterEach(() => { cleanup(); localStorage.removeItem(SETTINGS_PRESENTATION_KEY); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); localStorage.removeItem(SETTINGS_PRESENTATION_KEY); history.replaceState(null, '', '/admin'); vi.restoreAllMocks(); });
 describe('platform administration', () => {
   it('does not request protected data without a platform identity', async () => {
     vi.spyOn(api, 'identity').mockRejectedValue(new Error('Forbidden'));
@@ -49,6 +49,29 @@ describe('platform administration', () => {
     expect((await screen.findByRole('link', { name: /Open reports/ })).getAttribute('href')).toBe('/admin/reports');
     expect(screen.getByRole('link', { name: 'Audit log' }).getAttribute('href')).toBe('/admin/audit');
     expect(screen.queryByRole('link', { name: 'Configuration Centre' })).toBeNull();
+  });
+
+  it.each([['voice', '/admin/voice'], ['mail', '/admin/mail']])(
+    'replaces a legacy %s area bookmark with its canonical editor before requesting settings',
+    async (area, route) => {
+      history.replaceState(null, '', '/admin/settings?area=' + area);
+      vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
+      const settings = vi.spyOn(api, 'settings');
+      render(<PlatformAdmin section="settings" />);
+      await waitFor(() => expect(location.pathname).toBe(route));
+      expect(location.search).toBe('');
+      expect(settings).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not follow a legacy specialist deep link for a role without instance administration', async () => {
+    history.replaceState(null, '', '/admin/settings?area=voice');
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['platform.overview']));
+    const settings = vi.spyOn(api, 'settings');
+    render(<PlatformAdmin section="settings" />);
+    await screen.findByText('Your platform role does not grant access to this section.');
+    expect(location.pathname).toBe('/admin/settings');
+    expect(settings).not.toHaveBeenCalled();
   });
 
   it('shows real service readings on the default overview without mutating configuration', async () => {

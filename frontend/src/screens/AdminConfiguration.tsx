@@ -19,32 +19,29 @@ const safeKeys = new Set([
   'localisation.allowCommunityPacks', 'themes.allowCommunityThemes', 'incidents.statusPageEnabled',
   'features.uploads', 'features.bots', 'features.webhooks', 'features.push', 'continuum.enabled',
   'storage.provider', 'storage.quotaMb', 'storage.s3Bucket', 'storage.s3AccessKeyId',
-  'storage.s3Region', 'storage.s3Endpoint', 'storage.s3ForcePathStyle', 'mail.mode', 'mail.smtpPort', 'mail.smtpSecure',
+  'storage.s3Region', 'storage.s3Endpoint', 'storage.s3ForcePathStyle',
   'limits.rateMax', 'cpu.worker_count', 'cpu.concurrent_jobs', 'retention.notificationsDays',
   'retention.jobHistoryDays', 'retention.auditDays', 'retention.continuumDays',
   'server.port', 'server.hostType', 'dashboard.mode',
-  'voice.enabled', 'voice.provider', 'voice.screenSharing', 'voice.stageChannels',
 ]);
 const basicKeys = new Set([
   'instance.name', 'instance.description', 'instance.publicUrl', 'instance.supportUrl', 'instance.discoverable',
   'registration.enabled', 'registration.approval', 'registration.emailVerification',
   'security.require2fa', 'content.discovery', 'features.uploads', 'features.bots',
-  'storage.provider', 'mail.mode', 'voice.enabled', 'voice.provider',
+  'storage.provider',
 ]);
 const sensitiveAction = new Set([
-  'content.discovery', 'instance.discoverable', 'instance.backendRole', 'instance.publicUrl', 'mail.mode',
+  'content.discovery', 'instance.discoverable', 'instance.backendRole', 'instance.publicUrl',
   'server.port', 'server.hostType', 'continuum.enabled', 'limits.rateMax',
   'storage.provider', 'storage.s3Endpoint', 'storage.s3Bucket', 'storage.s3AccessKeyId',
 ]);
-const sources: Record<string, string> = { default: 'Default', instance: 'Saved by an operator', environment: 'Deployment environment' };
+const sources: Record<string, string> = { default: 'Default', environment: 'Deployment environment' };
 type FinalConfig = Pick<AdminSettings, 'categories' | 'status'>;
 type Action = { setting: Setting; kind: 'save'; value: SettingValue } | { setting: Setting; kind: 'reset' };
 type Submit = (action: Action) => void;
 
 function choices(setting: Setting) {
-  // Older catalogues omit the permitted delivery modes, although the stock
-  // mail service only registers disabled, SMTP and the HTTPS API.
-  return setting.allowed || (setting.key === 'mail.mode' ? ['disabled', 'smtp', 'api'] : null);
+  return setting.allowed || null;
 }
 
 function safeUrl(text: string) {
@@ -94,6 +91,22 @@ function parse(setting: Setting, draft: string | boolean): { value: SettingValue
   return { value: clean };
 }
 
+// Old bookmarked area filters are navigation aliases, not separate editors.
+export function configurationAreaDestination(area: string | null) {
+  return area === 'voice' ? '/admin/voice' : area === 'mail' ? '/admin/mail' : null;
+}
+
+// These are the keys the current dedicated editors actually cover. A
+// future or custom backend's unrecognised key keeps its read-only view.
+const voiceEditorKeys = new Set(['voice.enabled', 'voice.provider', 'voice.screenSharing', 'voice.stageChannels']);
+const mailEditorKeys = new Set([
+  'mail.mode', 'mail.from', 'mail.moderationNotices',
+  'mail.smtpHost', 'mail.smtpPort', 'mail.smtpUser', 'mail.smtpSecure', 'mail.smtpRejectUnauthorized', 'mail.smtpPassword',
+  'mail.apiEndpoint', 'mail.apiAuthHeader', 'mail.apiAuthPrefix', 'mail.apiFromField', 'mail.apiToField',
+  'mail.apiSubjectField', 'mail.apiTextField', 'mail.apiHtmlField', 'mail.apiKey',
+  'mail.deomailApiKey', 'mail.resendApiKey',
+]);
+
 function canonicalOwner(setting: Setting) {
   return setting.canonical || (setting.key.startsWith('voice.') ? 'admin.voice'
     : setting.key.startsWith('mail.') ? 'admin.mail' : null);
@@ -101,7 +114,7 @@ function canonicalOwner(setting: Setting) {
 
 function SettingMetadata({ setting, deploymentOnly }: { setting: Setting; deploymentOnly: boolean }) {
   return <div className="ta-config-meta">
-    {setting.source ? <span>{sources[setting.source] || 'Reported by the instance'}</span> : null}
+    {setting.source && sources[setting.source] ? <span>{sources[setting.source]}</span> : null}
     {setting.pendingRestart ? <span className="ta-config-warn">Restart pending</span>
       : setting.restartRequired ? <span>Requires restart</span> : null}
     {deploymentOnly || setting.locked ? <span>Locked</span> : null}
@@ -109,22 +122,18 @@ function SettingMetadata({ setting, deploymentOnly }: { setting: Setting; deploy
   </div>;
 }
 
-function ReadOnlySetting({ setting, deploymentOnly, hideOwnerLink = false }: { setting: Setting; deploymentOnly: boolean; hideOwnerLink?: boolean }) {
+function ReadOnlySetting({ setting, deploymentOnly }: { setting: Setting; deploymentOnly: boolean }) {
   const value = showValue(setting);
   const state = setting.type === 'secret' ? (setting.set ? 'Configured (hidden)' : 'Not configured')
     : typeof value === 'boolean' ? (value ? 'On' : 'Off')
     : Array.isArray(value) ? value.join(', ') || 'No entries'
     : value === undefined ? 'Value not displayed' : String(value) || 'Not set';
-  // Only link to verified in-app owners. Never follow a server-supplied URL.
   const owner = canonicalOwner(setting);
-  const ownerLink = owner === 'admin.voice' ? '/admin/voice' : owner === 'admin.mail' ? '/admin/mail' : null;
   return <>
     <div className="ta-config-row-head"><strong>{setting.label}</strong><span className="ta-config-value">{state}</span></div>
     {setting.description ? <p className="ta-config-copy">{setting.description}</p> : null}
     <SettingMetadata setting={setting} deploymentOnly={deploymentOnly} />
-    {owner && !hideOwnerLink ? <p className="ta-config-copy">{ownerLink
-      ? <Link to={ownerLink}>{owner === 'admin.voice' ? 'Manage in Voice and video' : 'Manage in Mail'}</Link>
-      : 'Managed in ' + (setting.canonicalLabel || 'another administration screen') + '.'}</p> : null}
+    {owner ? <p className="ta-config-copy">Managed in {setting.canonicalLabel || 'another administration screen'}.</p> : null}
     {deploymentOnly || setting.locked ? <p className="ta-config-copy">
       {setting.lockedReason || 'Change this setting in your deployment configuration.'}
     </p> : !owner && value === undefined && setting.type !== 'secret'
@@ -199,9 +208,14 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
   const data = resource.data;
   const current = updated || data;
   const sourceCategories = current?.categories || [];
-  const categories = basic ? sourceCategories.map(category => ({
-    ...category, settings: category.settings.filter(setting => basicKeys.has(setting.key)),
-  })).filter(category => category.settings.length) : sourceCategories;
+  const categories = sourceCategories.map(category => ({
+    ...category,
+    settings: category.settings.filter(setting => {
+      if (voiceEditorKeys.has(setting.key) || mailEditorKeys.has(setting.key)) return false;
+      if (credentialsAvailable && setting.key === 'storage.s3SecretKey') return false;
+      return !basic || basicKeys.has(setting.key);
+    }),
+  })).filter(category => category.settings.length);
   const needle = query.trim().toLocaleLowerCase();
   const explicitlySelected = categories.some(category => category.id === selected) ? selected : '';
   const defaultArea = categories.find(category => category.id === 'general')?.id || categories[0]?.id || '';
@@ -262,36 +276,23 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
       {basic ? <p className="ta-config-copy">Basic lists common settings. Choose Advanced above for all settings and deployment details.</p> : null}
       {visible.length === 0 ? <LoadState empty="No settings match this filter." /> : null}
       {visible.map(category => {
-        const owners = new Map<string, Setting[]>();
-        const local: Setting[] = [];
-        for (const setting of category.settings) {
-          const owner = canonicalOwner(setting);
-          if (basic && (owner === 'admin.mail' || owner === 'admin.voice')) owners.set(owner, [...(owners.get(owner) || []), setting]);
-          else local.push(setting);
-        }
+        const local = category.settings;
         const editableHere = (setting: Setting) => !(setting.key === 'dashboard.mode' || data?.deploymentOnly?.includes(setting.key))
           && !setting.locked && !canonicalOwner(setting) && showValue(setting) !== undefined;
         const editable = local.filter(editableHere);
         const infoOnly = local.filter(setting => !editableHere(setting));
-        const rows = (items: Setting[], showOwner = true) => <ul className="ta-config-list">{items.map(setting => {
+        const rows = (items: Setting[]) => <ul className="ta-config-list">{items.map(setting => {
           const locked = setting.key === 'dashboard.mode' || !!data?.deploymentOnly?.includes(setting.key);
           const value = showValue(setting);
           return <li key={setting.key} className="ta-config-row">
             {editableHere(setting) && value !== undefined ? <SettingEditor key={JSON.stringify([value, setting.source])} setting={setting}
               value={value} submit={submit} busy={working || pending !== null} />
-              : <ReadOnlySetting setting={setting} deploymentOnly={locked} hideOwnerLink={!showOwner} />}
+              : <ReadOnlySetting setting={setting} deploymentOnly={locked} />}
             {feedback?.key === setting.key ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
           </li>;
         })}</ul>;
         return <Card title={category.label} key={category.id}>
           {category.id === 'storage' && credentialsAvailable ? <p className="ta-config-copy"><Link to="/admin/credentials/storage">Manage storage credentials</Link></p> : null}
-          {[...owners].map(([owner, settings]) => {
-            const voice = owner === 'admin.voice';
-            return <div className="ta-config-delegated" key={owner}>
-              <Link to={voice ? '/admin/voice' : '/admin/mail'}>{voice ? 'Manage in Voice and video' : 'Manage in Mail'}</Link>
-              <details open={needle ? true : undefined}><summary>Reported settings ({settings.length})</summary>{rows(settings, false)}</details>
-            </div>;
-          })}
           {!basic ? rows(local) : editable.length ? rows(editable) : null}
           {basic && infoOnly.length ? <details className="ta-config-delegated" open={needle ? true : undefined}>
             <summary>Host-managed and read-only settings ({infoOnly.length})</summary>{rows(infoOnly)}

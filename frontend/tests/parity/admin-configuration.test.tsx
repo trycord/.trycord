@@ -41,23 +41,23 @@ afterEach(() => {
 });
 
 describe('Configuration centre editing', () => {
-  it('hydrates a valid area from the deep link and does not expose raw or secret fields', async () => {
+  it('omits dedicated Voice and Mail categories instead of mirroring their fields', async () => {
     history.replaceState(null, '', '/admin/settings?area=mail');
     backend.settings.mockResolvedValue(fixture());
     const view = render(<AdminConfiguration />);
     const area = await view.findByRole('combobox', { name: 'Configuration area' }) as HTMLSelectElement;
-    expect(area.value).toBe('mail');
-    expect(view.getAllByRole('link', { name: 'Manage in Mail' })[0]?.getAttribute('href')).toBe('/admin/mail');
-    expect(view.queryByRole('combobox', { name: 'Delivery mode' })).toBeNull();
-    expect(view.queryByLabelText('Auth header name')).toBeNull();
-    expect(view.queryByLabelText('SMTP password')).toBeNull();
+    expect(area.value).toBe('general');
+    expect(view.queryByRole('option', { name: 'Email' })).toBeNull();
+    expect(view.queryByRole('option', { name: 'Voice and video' })).toBeNull();
+    fireEvent.change(area, { target: { value: '__all' } });
+    expect(view.queryByText('Delivery mode')).toBeNull();
+    expect(view.queryByText('Voice enabled')).toBeNull();
+    expect(view.queryByRole('link', { name: /Manage in/ })).toBeNull();
     expect(view.container.textContent).not.toContain('hidden-authorisation');
     expect(view.container.textContent).not.toContain('fixture-credential-that-must-not-render');
-    expect(view.queryByText('Instance name')).toBeNull();
-    fireEvent.change(area, { target: { value: 'voice' } });
-    expect(view.getByRole('link', { name: 'Manage in Voice and video' }).getAttribute('href')).toBe('/admin/voice');
-    expect(view.queryByRole('switch', { name: 'Voice enabled' })).toBeNull();
+    expect(view.getByLabelText('Instance name')).toBeTruthy();
   });
+
 
   it('requires confirmation to close registration and offers a confirmed reset from persisted state', async () => {
     const initial = fixture();
@@ -129,20 +129,44 @@ describe('Configuration centre editing', () => {
 });
 
 describe('Basic Configuration Centre', () => {
-  it('shows a single specialist link and does not lose detailed fields in Advanced', async () => {
+  it('keeps unique settings while omitting specialist duplicates in both modes', async () => {
     const data = fixture();
     data.categories.find(row => row.id === 'voice')?.settings.push({
       key: 'voice.provider', label: 'Provider', type: 'string', value: 'mesh', canonical: 'admin.voice',
     });
+    data.categories.push({ id: 'storage', label: 'Storage', settings: [
+      { key: 'storage.provider', label: 'Storage provider', type: 'string', value: 'local', source: 'instance' },
+      { key: 'storage.s3SecretKey', label: 'S3 secret', type: 'secret', set: true },
+    ] });
     backend.settings.mockResolvedValue(data);
-    history.replaceState(null, '', '/admin/settings?area=voice');
-    const view = render(<AdminConfiguration basic />);
-    await view.findByRole('link', { name: 'Manage in Voice and video' });
-    expect(view.getAllByRole('link', { name: 'Manage in Voice and video' })).toHaveLength(1);
+    history.replaceState(null, '', '/admin/settings?area=storage');
+    const view = render(<AdminConfiguration basic credentialsAvailable />);
+    await view.findByRole('link', { name: 'Manage storage credentials' });
+    expect(view.getByLabelText('Storage provider')).toBeTruthy();
+    expect(view.queryByText('S3 secret')).toBeNull();
+    expect(view.queryByText('Saved by an operator')).toBeNull();
+    expect(view.queryByRole('option', { name: 'Voice and video' })).toBeNull();
     expect(view.queryByRole('option', { name: 'Messaging' })).toBeNull();
-    view.rerender(<AdminConfiguration />);
+    view.rerender(<AdminConfiguration credentialsAvailable />);
     const area = view.getByRole('combobox', { name: 'Configuration area' });
+    expect(view.queryByRole('option', { name: 'Voice and video' })).toBeNull();
     fireEvent.change(area, { target: { value: 'messaging' } });
     expect(await view.findByRole('spinbutton', { name: 'Heartbeat' })).toBeTruthy();
   });
+});
+
+it('retains a new backend diagnostic unless an existing editor actually covers its key', async () => {
+  const data = fixture();
+  data.categories.find(row => row.id === 'voice')?.settings.push({
+    key: 'voice.futureDiagnostic', label: 'New relay diagnostic', type: 'string',
+    value: 'server-data-not-yet-reviewed', canonical: 'admin.voice', source: 'environment',
+    locked: true, lockedReason: 'Managed by this host.',
+  });
+  backend.settings.mockResolvedValue(data);
+  history.replaceState(null, '', '/admin/settings?area=voice');
+  const view = render(<AdminConfiguration />);
+  expect(await view.findByText('New relay diagnostic')).toBeTruthy();
+  expect(view.queryByText('Voice enabled')).toBeNull();
+  expect(view.queryByText('server-data-not-yet-reviewed')).toBeNull();
+  expect(view.getByText('Managed by this host.')).toBeTruthy();
 });

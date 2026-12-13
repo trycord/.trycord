@@ -10,7 +10,8 @@ import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
 import { DateLabel, LoadState, PageLink, readable, useRead } from './PageDirectory';
 import { AdminPublicPages } from './AdminPublicPages';
-import { AdminConfiguration } from './AdminConfiguration';
+import { AdminConfiguration, configurationAreaDestination } from './AdminConfiguration';
+import { navigate } from '../platform/router';
 import { AdminAccountEnforcement } from './AdminAccountEnforcement';
 import { AdminCredentials } from './AdminCredentials';
 import { AdminFederation } from './AdminFederation';
@@ -161,6 +162,12 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
   }, [route]);
   const defaultSection = access.data && !hasWorkspace(access.data, workspaces[0]) &&
     hasWorkspace(access.data, workspaces[1]) ? 'trust' : 'overview';
+  const canonicalEditor = section === 'settings' && !item && access.data && allowed(access.data, 'platform.admin')
+    ? configurationAreaDestination(new URLSearchParams(globalThis.location?.search || '').get('area'))
+    : null;
+  useEffect(() => {
+    if (canonicalEditor) navigate(canonicalEditor, { replace: true });
+  }, [canonicalEditor]);
   const selected: AdminDestination | undefined = sections.find(entry => entry.id === (section || defaultSection));
   const area = workspaceOf(selected);
   const ready = access.data && selected && canOpen(access.data, selected);
@@ -202,7 +209,8 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
             ? 'Update the Trycord backend to enable Service credentials.'
             : 'Your platform role does not grant access to this section.'}</Notice> : null}
           {access.data && !selected ? <Notice tone="bad">This administration address does not exist in this client.</Notice> : null}
-          {ready && access.data && selected && storedLists.current ? <AdminBody
+          {ready && canonicalEditor ? <LoadState waiting="Opening the dedicated editor…" /> : null}
+          {ready && !canonicalEditor && access.data && selected && storedLists.current ? <AdminBody
             key={access.data.userId + '/' + selected.id + '/' + (item || '')}
             identity={access.data} section={selected.id} item={item} presentation={presentation} lists={storedLists.current.views} /> : null}
         </div>
@@ -229,7 +237,7 @@ function AdminBody({ identity, section, item, lists, presentation }: {
   if (section === 'announcements') return <AdminAnnouncements embedded />;
   if (section === 'settings') return <AdminConfiguration basic={presentation === 'basic'} credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
   if (section === 'database') return <DatabaseView />;
-  if (section === 'mail') return <AdminMailSettings credentialsAvailable={presentation === 'basic' && identity.capabilities?.serviceCredentials === true} />;
+  if (section === 'mail') return <AdminMailSettings credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
   if (section === 'voice') return <AdminVoiceSettings basic={presentation === 'basic'} credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
   if (section === 'approvals') return <Approvals />;
   return <PlatformRoles identity={identity} />;
