@@ -10,6 +10,7 @@ import { Button, Card, Notice } from '../ui/primitives';
 import { DateLabel, LoadState, PageLink, readable, useRead } from './PageDirectory';
 import { AdminPublicPages } from './AdminPublicPages';
 import { AdminConfiguration } from './AdminConfiguration';
+import { AdminMailSettings } from './AdminMailSettings';
 import { AdminVoiceSettings } from './AdminVoiceSettings';
 import { IncidentConsole } from './IncidentConsole';
 import './platform-admin.css';
@@ -204,7 +205,7 @@ function AdminBody({ identity, section, item, lists }: { identity: PlatformIdent
   if (section === 'announcements') return <AdminAnnouncements embedded />;
   if (section === 'settings') return <AdminConfiguration />;
   if (section === 'database') return <DatabaseView />;
-  if (section === 'mail') return <MailView />;
+  if (section === 'mail') return <AdminMailSettings />;
   if (section === 'voice') return <AdminVoiceSettings />;
   if (section === 'approvals') return <Approvals />;
   return <PlatformRoles identity={identity} />;
@@ -542,22 +543,6 @@ function DatabaseView() {
       </li>)}</ul> : null}
     </Card>
   </>;
-}
-function MailView() {
-  const resource = useRead(api.mail, []);
-  return <Card title="Current mail configuration">
-    <LoadState waiting={resource.waiting} error={resource.error} retry={resource.retry} />
-    {resource.data ? <>
-      <Definition entries={[
-        ['Mode', words(resource.data.current)],
-        ['Configuration', (resource.data.validation?.ok ?? resource.data.status.ready) ? 'Valid' : 'Needs attention'],
-      ]} />
-      {resource.data.validation?.problems?.length ? <ul className="ta-history">
-        {resource.data.validation.problems.map(note => <li key={note} className="ta-text">{note}</li>)}</ul> : null}
-      <p className="ta-body-copy">A valid configuration does not verify delivery. No test message is sent from this page.</p>
-      <div className="ta-ops-actions"><PageLink to={adminRoute('settings') + '?area=mail'}>Edit mail settings</PageLink></div>
-    </> : null}
-  </Card>;
 }
 function Approvals() {
   const resource = useRead(api.approvals, []);
