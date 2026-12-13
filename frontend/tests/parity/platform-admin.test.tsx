@@ -22,8 +22,35 @@ describe('platform administration', () => {
     render(<PlatformAdmin section="settings" />);
     expect(await screen.findByText('Your platform role does not grant access to this section.')).toBeTruthy();
     expect(settings).not.toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: 'Audit log' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Trust & Safety' }).getAttribute('href')).toBe('/admin/trust');
+    expect(screen.queryByRole('link', { name: 'Instance Admin' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Audit log' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Configuration Centre' })).toBeNull();
+  });
+
+  it('separates Instance Admin shortcuts and moderation queues without changing canonical routes', async () => {
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
+    const overview = vi.spyOn(api, 'overview').mockResolvedValue({
+      users: 12, servers: 2, openReports: 5, openCases: 2, openAppeals: 0, enforcedUsers: 1, activeRestrictions: 1,
+    });
+    const { rerender } = render(<PlatformAdmin />);
+    expect(await screen.findByRole('heading', { name: 'Operations' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Reports' })).toBeNull();
+    expect(overview).not.toHaveBeenCalled();
+    rerender(<PlatformAdmin section="trust" />);
+    expect(await screen.findByRole('heading', { name: 'Trust & Safety overview' })).toBeTruthy();
+    expect((await screen.findByRole('link', { name: /Open reports/ })).getAttribute('href')).toBe('/admin/reports');
+    expect(screen.getByRole('link', { name: 'Audit log' }).getAttribute('href')).toBe('/admin/audit');
+    expect(screen.queryByRole('link', { name: 'Configuration Centre' })).toBeNull();
+  });
+
+  it('opens the Trust & Safety desk by default for a moderation-only role', async () => {
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['platform.audit.view']));
+    const overview = vi.spyOn(api, 'overview');
+    render(<PlatformAdmin />);
+    expect(await screen.findByRole('heading', { name: 'Trust & Safety overview' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Audit log' })).toBeTruthy();
+    expect(overview).not.toHaveBeenCalled();
   });
 
   it('shows only server rows and sends authorized report updates to its real contract', async () => {

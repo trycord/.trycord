@@ -47,7 +47,8 @@ describe('Configuration centre editing', () => {
     const view = render(<AdminConfiguration />);
     const area = await view.findByRole('combobox', { name: 'Configuration area' }) as HTMLSelectElement;
     expect(area.value).toBe('mail');
-    expect(view.getByRole('combobox', { name: 'Delivery mode' })).toBeTruthy();
+    expect(view.getAllByRole('link', { name: 'Manage in Mail' })[0]?.getAttribute('href')).toBe('/admin/mail');
+    expect(view.queryByRole('combobox', { name: 'Delivery mode' })).toBeNull();
     expect(view.queryByLabelText('Auth header name')).toBeNull();
     expect(view.queryByLabelText('SMTP password')).toBeNull();
     expect(view.container.textContent).not.toContain('hidden-authorisation');
@@ -68,6 +69,7 @@ describe('Configuration centre editing', () => {
     backend.resetSetting.mockResolvedValue(initial);
     const view = render(<AdminConfiguration />);
 
+    fireEvent.change(await view.findByRole('combobox', { name: 'Configuration area' }), { target: { value: 'registration' } });
     const registration = await view.findByRole('switch', { name: 'Open registration' });
     fireEvent.click(registration);
     fireEvent.click(view.getByRole('button', { name: 'Save open registration' }));
@@ -99,6 +101,7 @@ describe('Configuration centre editing', () => {
     saved.status.pendingRestart = ['messaging.heartbeatMs'];
     backend.saveSetting.mockResolvedValue(saved);
     const view = render(<AdminConfiguration />);
+    fireEvent.change(await view.findByRole('combobox', { name: 'Configuration area' }), { target: { value: 'messaging' } });
     const input = await view.findByRole('spinbutton', { name: 'Heartbeat' });
     fireEvent.change(input, { target: { value: '3' } });
     expect((view.getByRole('button', { name: 'Save heartbeat' }) as HTMLButtonElement).disabled).toBe(true);
@@ -112,11 +115,15 @@ describe('Configuration centre editing', () => {
     backend.settings.mockResolvedValue(fixture());
     backend.saveSetting.mockResolvedValue(fixture());
     const view = render(<AdminConfiguration />);
+    const area = await view.findByRole('combobox', { name: 'Configuration area' });
+    expect((area as HTMLSelectElement).value).toBe('general');
+    expect(view.queryByRole('switch', { name: 'Open registration' })).toBeNull();
+    expect(view.queryByLabelText('Dashboard deployment')).toBeNull();
+    expect(view.queryByRole('button', { name: 'Reset dashboard deployment' })).toBeNull();
+    fireEvent.change(view.getByRole('searchbox', { name: 'Find settings' }), { target: { value: 'Allowed upload types' } });
     fireEvent.change(await view.findByLabelText('Allowed upload types'), { target: { value: 'text/plain, image/png\napplication/pdf' } });
     fireEvent.click(view.getByRole('button', { name: 'Save allowed upload types' }));
     await waitFor(() => expect(backend.saveSetting).toHaveBeenCalledWith('content.allowedUploadTypes',
       ['text/plain', 'image/png', 'application/pdf'], false));
-    expect(view.queryByLabelText('Dashboard deployment')).toBeNull();
-    expect(view.queryByRole('button', { name: 'Reset dashboard deployment' })).toBeNull();
   });
 });

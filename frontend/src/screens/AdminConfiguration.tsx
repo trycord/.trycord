@@ -87,7 +87,8 @@ function parse(setting: Setting, draft: string | boolean): { value: SettingValue
 }
 
 function canonicalOwner(setting: Setting) {
-  return setting.canonical || (setting.key.startsWith('voice.') ? 'admin.voice' : null);
+  return setting.canonical || (setting.key.startsWith('voice.') ? 'admin.voice'
+    : setting.key.startsWith('mail.') ? 'admin.mail' : null);
 }
 
 function SettingMetadata({ setting, deploymentOnly }: { setting: Setting; deploymentOnly: boolean }) {
@@ -108,13 +109,13 @@ function ReadOnlySetting({ setting, deploymentOnly }: { setting: Setting; deploy
     : value === undefined ? 'Value not displayed' : String(value) || 'Not set';
   // Only link to verified in-app owners. Never follow a server-supplied URL.
   const owner = canonicalOwner(setting);
-  const ownerLink = owner === 'admin.voice' ? '/admin/voice' : null;
+  const ownerLink = owner === 'admin.voice' ? '/admin/voice' : owner === 'admin.mail' ? '/admin/mail' : null;
   return <>
     <div className="ta-config-row-head"><strong>{setting.label}</strong><span className="ta-config-value">{state}</span></div>
     {setting.description ? <p className="ta-config-copy">{setting.description}</p> : null}
     <SettingMetadata setting={setting} deploymentOnly={deploymentOnly} />
     {owner ? <p className="ta-config-copy">{ownerLink
-      ? <Link to={ownerLink}>Manage in Voice and video</Link>
+      ? <Link to={ownerLink}>{owner === 'admin.voice' ? 'Manage in Voice and video' : 'Manage in Mail'}</Link>
       : 'Managed in ' + (setting.canonicalLabel || 'another administration screen') + '.'}</p> : null}
     {deploymentOnly || setting.locked ? <p className="ta-config-copy">
       {setting.lockedReason || 'Change this setting in your deployment configuration.'}
@@ -190,8 +191,10 @@ export function AdminConfiguration() {
   const data = resource.data;
   const current = updated || data;
   const categories = current?.categories || [];
-  const visibleArea = categories.some(category => category.id === selected) ? selected : '';
   const needle = query.trim().toLocaleLowerCase();
+  const explicitlySelected = categories.some(category => category.id === selected) ? selected : '';
+  const defaultArea = categories.find(category => category.id === 'general')?.id || categories[0]?.id || '';
+  const visibleArea = explicitlySelected || (needle || selected === '__all' ? '' : defaultArea);
   const values = new Map(categories.flatMap(category => category.settings.map(setting => [setting.key, setting.value] as const)));
   const visible = categories.filter(category => !visibleArea || category.id === visibleArea).map(category => ({
     ...category,
@@ -235,8 +238,8 @@ export function AdminConfiguration() {
       <Card><div className="ta-config-filter">
         <div className="ui-field">
           <label htmlFor="ta-config-area">Configuration area</label>
-          <select id="ta-config-area" className="ui-input" value={visibleArea} onChange={event => setSelected(event.currentTarget.value)}>
-            <option value="">All areas</option>
+          <select id="ta-config-area" className="ui-input" value={visibleArea || '__all'} onChange={event => setSelected(event.currentTarget.value)}>
+            <option value="__all">All areas</option>
             {categories.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}
           </select>
         </div>
