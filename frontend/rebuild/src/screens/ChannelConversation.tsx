@@ -17,6 +17,8 @@ import { channelEvents, encrypted, mediaUrl, realtime } from '../platform/legacy
 import { placeById, places } from '../platform/places';
 import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
+import { useConversationDraft } from '../features/messages/useConversationDraft';
+import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
 import { MessageTimeline } from '../features/messages/Timeline';
 import { MessageComposer, previewPreference } from '../features/messages/Composer';
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
@@ -89,8 +91,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   const [deleting, setDeleting] = useState<DmMessage | null>(null);
   const [deletePending, setDeletePending] = useState(false);
   const [messages, setMessages] = useState<DmMessage[] | null>(null);
+  const [initialMayHaveMore, setInitialMayHaveMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
+  const { draft, update: updateDraft, clearIfSent } = useConversationDraft('channel', channelId);
   const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
@@ -105,7 +108,6 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   }
   const [typingWho, setTypingWho] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; content: string } | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -130,9 +132,11 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   async function load(): Promise<void> {
     setError(null);
     try {
-      const page = await Api.channelMessages(channelId, { limit: 50 });
+      const page = await Api.channelMessages(channelId, { limit: HISTORY_PAGE });
       const rows = Array.isArray(page) ? page : [];
-      setMessages((await encrypted.readRows(rows, channelId)).map(messageRow));
+      setInitialMayHaveMore(rows.length >= HISTORY_PAGE);
+      const initial = (await encrypted.readRows(rows, channelId)).map(messageRow);
+      setMessages(current => mergeInitialHistory(initial, current));
     } catch (e) {
       setError(message(e));
     }
@@ -208,10 +212,6 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     };
   }, [channelId, sessionState.user?.id]);
 
-  useEffect(() => {
-    const box = scroller.current;
-    if (box) box.scrollTop = box.scrollHeight;
-  }, [messages]);
 
   async function deliver(payload: unknown): Promise<boolean> {
     if (sending) return false;
@@ -231,8 +231,17 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     }
   }
 
+  function beginEdit(entry: DmMessage) {
+    if (!entry.pending && !entry.unreadable && entry.content) setEditing({ id: entry.id, content: entry.content });
+  }
+  function editLatest() {
+    const me = sessionState.user?.id;
+    const entry = me && messages?.slice().reverse().find(row => row.authorId === me && !row.pending && !row.unreadable && !!row.content);
+    if (entry) beginEdit(entry);
+  }
+
   async function send(): Promise<void> {
-    const content = draft.trim();
+    const content = (editing?.content ?? draft).trim();
     if (!content || sending) return;
     if (editing) {
       setSending(true);
@@ -246,7 +255,6 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
           row.id === editing.id ? { ...row, ...messageRow(updated) } : row
         )));
         setEditing(null);
-        setDraft('');
       } catch (e) {
         setError(message(e));
       } finally {
@@ -255,7 +263,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       return;
     }
     if (await deliver({ content })) {
-      setDraft((current) => current.trim() === content ? '' : current);
+      clearIfSent(content);
       setSkipPreview(false);
     }
   }
@@ -331,7 +339,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         </div>
       </header>
 
-      <div className="tb-convo-scroll" ref={scroller}>
+      <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore}
+        fetchOlder={isVoice ? undefined : async (before) => (await encrypted.readRows(
+          await Api.channelMessages(channelId, { before, limit: HISTORY_PAGE }), channelId)).map(messageRow)}>
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
         {isVoice ? (
@@ -364,10 +374,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
                   )));
                 }).catch((e: unknown) => setError(message(e)));
               } : undefined,
-              onEdit: (entry) => {
-                setEditing({ id: entry.id, content: entry.content || '' });
-                setDraft(entry.content || '');
-              },
+              onEdit: beginEdit,
               onDelete: setDeleting,
               onReact: (entry, emoji, active) => {
                 const work = active
@@ -384,15 +391,19 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
             }}
           />
         )}
-      </div>
+      </ConversationHistory>
 
       {isVoice ? null : !canPost ? <p className="tb-composer tb-muted" role="status">
         {permissionError || (permissions ? 'You can read messages here, but you cannot post.' : 'Checking channel permissions…')}
-      </p> : <MessageComposer label={'Message ' + title} value={draft} busy={sending} editing={!!editing}
+      </p> : <MessageComposer label={'Message ' + title} value={editing?.content ?? draft} busy={sending} editing={!!editing} onEditLatest={editLatest}
         skipPreview={skipPreview} onSkipPreview={setSkipPreview} channelBackfill
         onSend={() => void send()} onFile={(file) => void sendFile(file)}
-        onCancel={() => { setEditing(null); setDraft(''); }}
-        onChange={(value) => { setDraft(value); if (value) realtime.channelTyping(channelId); }} />}
+        onCancel={() => setEditing(null)}
+        onChange={(value) => {
+          if (editing) { setEditing({ ...editing, content: value }); return; }
+          updateDraft(value);
+          if (value) realtime.channelTyping(channelId);
+        }} />}
 
       {thread ? <ThreadDialog key={thread} scopeId={channelId} messageId={thread} meId={sessionState.user?.id}
         history={messages} channelBackfill liveVersion={threadVersion(messages, thread)} load={loadThread} post={canPost ? postReply : undefined}

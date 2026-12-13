@@ -1036,3 +1036,16 @@ button.tb-column-link {
 .tb-thread-modal .tb-thread-back { justify-self: start; }
 .tb-thread-modal .tb-thread-flow { overflow: auto; overscroll-behavior: contain; }
 .tb-thread-modal .tb-composer { padding-inline: .5rem; }
+
+/* Conversation history is an independently scrolling region. */
+.tb-convo-history { position: relative; display: grid; min-height: 0; min-width: 0; }
+.tb-conversation.has-thread-panel > .tb-convo-history { grid-column: 1; }
+.tb-convo-history > .tb-convo-scroll { overflow-anchor: none; overscroll-behavior: contain; }
+.tb-history-earlier { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .5rem; min-height: 36px; }
+.tb-jump-latest {
+  position: absolute; z-index: 3; right: 12px; bottom: 12px;
+  background: var(--surface-2); border: 1px solid color-mix(in srgb, var(--brand) 60%, var(--edge));
+  box-shadow: 0 4px 14px #0004;
+}
+.tb-convo-history > .tb-convo-scroll:focus { outline: none; }
+.tb-convo-history > .tb-convo-scroll:focus-visible { outline: 1px solid var(--focus); outline-offset: -2px; }

@@ -161,7 +161,7 @@ function MessageLine({ message, mine, actions }: {
       onSelect: () => actions.onPin?.(message, !message.pinned),
     });
   }
-  const canEdit = mine && actions.onEdit;
+  const canEdit = mine && !message.unreadable && !!message.content && actions.onEdit;
   const canDelete = (mine || actions.canDeleteOthers) && actions.onDelete;
   if (!message.pending && (canEdit || canDelete)) {
     if (items.length) items.push({ separator: true });
@@ -172,6 +172,7 @@ function MessageLine({ message, mine, actions }: {
   return (
     <div
       className="tb-msg-line"
+      data-chat-message={message.id}
       // The right-click menu is the same one the button opens - a shortcut,
       // never the only way to reach it.
       onContextMenu={(event) => {
@@ -273,7 +274,7 @@ function MessageGroup({ messages, meId, actions }: {
   const mine = (message: DmMessage) => !!meId && String(message.authorId) === String(meId);
 
   return (
-    <article className={'tb-msg' + (messages.some((entry) => entry.pending) ? ' is-pending' : '')}>
+    <article className={'tb-msg' + (messages.some((entry) => entry.pending) ? ' is-pending' : '') + (mine(first) ? ' is-self' : '')}>
       <span className="tb-msg-face" aria-hidden="true">
         {avatar
           ? <img className="tb-msg-avatar" src={avatar} alt="" width="34" height="34" />

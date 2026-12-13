@@ -16,6 +16,8 @@ import { dmEvents, encrypted, mediaUrl, realtime } from '../platform/legacy';
 import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { GroupInvitations } from '../features/dms/GroupDialogs';
+import { useConversationDraft } from '../features/messages/useConversationDraft';
+import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
 import { MessageTimeline } from '../features/messages/Timeline';
 import { MessageComposer, previewPreference } from '../features/messages/Composer';
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
@@ -80,11 +82,14 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const sessionState = useStore(session);
   const [dm, setDm] = useState<DmDetail | null>(null);
   const [messages, setMessages] = useState<DmMessage[] | null>(null);
+  const [initialMayHaveMore, setInitialMayHaveMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
+  const { draft, update: updateDraft, clearIfSent } = useConversationDraft('dm', conversationId);
   const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
+  const [deleting, setDeleting] = useState<DmMessage | null>(null);
+  const [deletePending, setDeletePending] = useState(false);
   const [thread, setThread] = useState<string | null>(null);
   const [replyFocus, setReplyFocus] = useState(0);
   const { host: conversation, fits: canDockThread } = useThreadDock();
@@ -96,7 +101,6 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   }
   const [typingWho, setTypingWho] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; content: string } | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
   const lastTyping = useRef(0);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -105,8 +109,10 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
     try {
       const detail = await Api.dm(conversationId);
       setDm(detail);
-      const rows = await encrypted.readRows(detail.messages || [], conversationId);
-      setMessages(rows.map(messageRow));
+      const page = detail.messages || [];
+      setInitialMayHaveMore(page.length >= HISTORY_PAGE);
+      const initial = (await encrypted.readRows(page, conversationId)).map(messageRow);
+      setMessages(current => mergeInitialHistory(initial, current));
       Api.dmRead(conversationId).catch(() => { /* the badge corrects on the next read */ });
     } catch (e) {
       setError(message(e));
@@ -186,10 +192,6 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
     };
   }, [conversationId, sessionState.user?.id]);
 
-  useEffect(() => {
-    const box = scroller.current;
-    if (box) box.scrollTop = box.scrollHeight;
-  }, [messages]);
 
   async function deliver(payload: unknown): Promise<boolean> {
     if (sending) return false;
@@ -213,8 +215,17 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
     }
   }
 
+  function beginEdit(entry: DmMessage) {
+    if (!entry.pending && !entry.unreadable && entry.content) setEditing({ id: entry.id, content: entry.content });
+  }
+  function editLatest() {
+    const me = sessionState.user?.id;
+    const entry = me && messages?.slice().reverse().find(row => row.authorId === me && !row.pending && !row.unreadable && !!row.content);
+    if (entry) beginEdit(entry);
+  }
+
   async function send(): Promise<void> {
-    const content = draft.trim();
+    const content = (editing?.content ?? draft).trim();
     if (!content || sending) return;
     if (editing) {
       setSending(true);
@@ -228,7 +239,6 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
           row.id === editing.id ? { ...row, ...updated } : row
         )));
         setEditing(null);
-        setDraft('');
       } catch (e) {
         setError(message(e));
       } finally {
@@ -237,7 +247,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       return;
     }
     if (await deliver({ content })) {
-      setDraft((current) => current.trim() === content ? '' : current);
+      clearIfSent(content);
       setSkipPreview(false);
     }
   }
@@ -272,6 +282,15 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const loadThread = useCallback((id: string) => Api.dmThread(conversationId, id), [conversationId]);
   const postReply = useCallback((body: unknown) => Api.sendDm(conversationId, body), [conversationId]);
 
+  async function deleteMessage() {
+    if (!deleting || deletePending) return;
+    setDeletePending(true);
+    try {
+      await Api.deleteDm(conversationId, deleting.id);
+      setMessages(previous => (previous || []).filter(row => row.id !== deleting.id));
+    } catch (failure) { setError(message(failure)); }
+    finally { setDeletePending(false); setDeleting(null); }
+  }
   const meId = sessionState.user?.id;
   const title = titleOf(dm);
   const people = (dm?.people || []).map((person) => personName(person)).join(', ');
@@ -290,7 +309,9 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         </div>
       </header>
 
-      <div className="tb-convo-scroll" ref={scroller}>
+      <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore}
+        fetchOlder={async (before) => (await encrypted.readRows(
+          await Api.dmMessages(conversationId, { before, limit: HISTORY_PAGE }), conversationId)).map(messageRow)}>
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
         {messages === null ? (
@@ -313,15 +334,8 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
                   )));
                 }).catch((e: unknown) => setError(message(e)));
               },
-              onEdit: (entry) => {
-                setEditing({ id: entry.id, content: entry.content || '' });
-                setDraft(entry.content || '');
-              },
-              onDelete: (entry) => {
-                Api.deleteDm(conversationId, entry.id).then(() => {
-                  setMessages((previous) => (previous || []).filter((row) => row.id !== entry.id));
-                }).catch((e: unknown) => setError(message(e)));
-              },
+              onEdit: beginEdit,
+              onDelete: setDeleting,
               onReact: (entry, emoji, active) => {
                 const work = active
                   ? Api.unreactDm(conversationId, entry.id, emoji)
@@ -337,14 +351,15 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
             }}
           />
         )}
-      </div>
+      </ConversationHistory>
 
-      <MessageComposer label={'Message ' + title} value={draft} busy={sending} editing={!!editing}
+      <MessageComposer label={'Message ' + title} value={editing?.content ?? draft} busy={sending} editing={!!editing} onEditLatest={editLatest}
         skipPreview={skipPreview} onSkipPreview={setSkipPreview}
         onSend={() => void send()} onFile={(file) => void sendFile(file)}
-        onCancel={() => { setEditing(null); setDraft(''); }}
+        onCancel={() => setEditing(null)}
         onChange={(value) => {
-          setDraft(value);
+          if (editing) { setEditing({ ...editing, content: value }); return; }
+          updateDraft(value);
           const at = Date.now();
           if (at - lastTyping.current > 3000 && value) {
             lastTyping.current = at;
@@ -356,6 +371,11 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         history={messages} liveVersion={threadVersion(messages, thread)} load={loadThread} post={postReply}
         onPosted={(row) => setMessages((previous) => receiveMessage(previous, row))} onClose={closeThread} docked={threadDocked} parentLabel={title} focusRequest={replyFocus} /> : null}
 
+      <Dialog open={!!deleting} title="Delete message" description="This removes the message for everyone in this conversation."
+        onClose={() => { if (!deletePending) setDeleting(null); }} actions={<>
+          <Button tone="quiet" onClick={() => setDeleting(null)} disabled={deletePending}>Cancel</Button>
+          <Button onClick={() => void deleteMessage()} disabled={deletePending}>{deletePending ? 'Deleting…' : 'Delete'}</Button>
+        </>} />
       <Dialog open={pinsOpen} title="Pinned messages" wide onClose={() => setPinsOpen(false)}>
         {pinsOpen ? <PinnedList conversationId={conversationId} /> : null}
       </Dialog>

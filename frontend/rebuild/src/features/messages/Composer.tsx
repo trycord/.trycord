@@ -11,7 +11,7 @@ export function previewPreference(body: unknown, skip: boolean): unknown {
 }
 
 export function MessageComposer({
-  label, value, onChange, onSend, onFile, busy, editing, onCancel, skipPreview, onSkipPreview, channelBackfill, before, focusRequest,
+  label, value, onChange, onSend, onFile, busy, editing, onCancel, skipPreview, onSkipPreview, channelBackfill, before, focusRequest, onEditLatest,
 }: {
   label: string;
   value: string;
@@ -26,6 +26,7 @@ export function MessageComposer({
   channelBackfill?: boolean;
   before?: ReactNode;
   focusRequest?: number;
+  onEditLatest?: () => void;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
@@ -62,6 +63,11 @@ export function MessageComposer({
           value={value} onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Escape' && editing && !busy) { event.preventDefault(); onCancel?.(); }
+            if (event.key === 'ArrowUp' && !value && !editing && !busy && onEditLatest &&
+              !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              onEditLatest();
+            }
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
               // Touch keyboards use Enter for a newline. Send remains explicit.
               if (window.matchMedia?.('(pointer: coarse)').matches) return;
