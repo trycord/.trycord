@@ -10,7 +10,7 @@ test('public landing offers distinct real, equally styled entry points', () => {
   const home = page('home');
   assert.match(home, /class="ember-door" href="\/app\/" data-app-link/);
   assert.match(home, /class="ember-door" href="\/install"/);
-  assert.match(home, /<figcaption>The Trycord web app with sample messages\./);
+  assert.match(home, /<figcaption>[^<]+sample community[^<]+Trycord web app/);
 });
 
 test('docs chapter links have unique static targets without JavaScript', () => {
@@ -65,4 +65,11 @@ test('showcase labels read naturally and optional motion is gated', () => {
   const css = read(path.join(PUBLIC_DIR, 'css', 'workbench.css'));
   assert.match(css, /@media \(prefers-reduced-motion: no-preference\)[\s\S]*?animation: workbench-arrive/);
   assert.match(css, /backdrop-filter: blur\(/);
+});
+
+test('the homepage connects the moderation promise to an actual appeal flow', () => {
+  const home = page('home');
+  assert.match(home, /If a suspension or ban keeps you from signing in, use the action ID/);
+  assert.match(home, /href="\/app\/support\/tickets" data-app-link="support\/tickets">Open moderation appeals/);
+  assert.match(home, /Where it’s enabled, it protects message contents, not all account and operational data/);
 });
