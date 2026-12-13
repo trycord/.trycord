@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Documentation - Trycord</title>
-  <meta name="description" content="How to configure, run and maintain a Trycord instance.">
+  <title>Documentation | Trycord</title>
+  <meta name="description" content="Start using Trycord, control your privacy, or run and maintain an instance.">
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/ember-docs.css">
   <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -116,24 +117,50 @@
       </div>
     </div>
   </header>
-  <main id="main" class="page">
+  <main id="main" class="page ember-docs">
     <div class="wrap">
-      <header class="page-head"><p class="kicker">Docs</p><h1>Running Trycord</h1><p class="lede">Start with the install guide. The pages below cover the parts people usually need next.</p></header>
-      <h2 class="sr-only">Guides</h2>
-      <div class="cards cards--3">
-        <a class="card" href="/install"><h3>Install</h3><p>Dependencies, environment file, database and the first start.</p><span class="text-link">Read it</span></a>
-        <a class="card" href="/features"><h3>Features</h3><p>What the server and clients do, including moderation and the workspace.</p><span class="text-link">Read it</span></a>
-        <a class="card" href="/developers"><h3>Developers</h3><p>API keys, bot applications and webhooks.</p><span class="text-link">Read it</span></a>
-        <a class="card" href="/faq"><h3>Questions</h3><p>Short answers about accounts, hosting and encryption.</p><span class="text-link">Read it</span></a>
-        <a class="card" href="/status"><h3>Instance health</h3><p>The status timeline for this instance.</p><span class="text-link">Read it</span></a>
-        <a class="card" href="/security"><h3>Security</h3><p>Supported versions and how to report a problem privately.</p><span class="text-link">Read it</span></a>
+      <header class="ember-doc-head"><p class="ember-eyebrow">TRYCORD / DOCUMENTATION</p><h1>Find your way into Trycord.</h1><p class="ember-lede">Start as a member, or learn to run the instance your community uses.</p>
+        <div class="ember-actions" role="group" aria-label="Documentation entry points">
+          <a class="ember-door" href="#getting-started"><span>Try Trycord <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><small>Accounts, invites, and communities</small></a>
+          <a class="ember-door" href="/install"><span>Self-host Trycord <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><small>Docker and local verification</small></a>
+        </div>
+      </header>
+      <div class="ember-doc-layout">
+        <nav class="ember-doc-nav" aria-label="On this page">
+          <p>ON THIS PAGE</p><a href="#getting-started">Getting started</a><a href="#your-community">Your community</a><a href="#privacy-and-data">Privacy and data</a><a href="#operating-trycord">Operating Trycord</a><a href="#developers">Developers</a><a href="#get-help">Get help</a>
+        </nav>
+        <div class="ember-doc-body">
+          <section id="getting-started"><p class="ember-eyebrow">01 / MEMBERS</p><h2>Join an instance</h2>
+            <ol>
+              <li><strong>Choose where to sign in.</strong> If someone invited you, open their invitation on the instance that issued it. If you’re exploring, start with the <a href="/instances">instance directory</a> or the <a href="/app/" data-app-link>web app</a>.</li>
+              <li><strong>Create an account on that instance.</strong> Its registration, verification, and approval settings decide what happens next. An account on one independent instance does not automatically sign you into another.</li>
+              <li><strong>Find a community.</strong> Use an invite for a private community or browse the <a href="/communities">public community directory</a>. Adjust notification permissions before joining busy channels.</li>
+            </ol>
+          </section>
+          <section id="your-community"><p class="ember-eyebrow">02 / COMMUNITY OWNERS</p><h2>Set up your community</h2>
+            <p>Create a community, then decide who can join, what invited members can see, and who can moderate. Keep administrator and moderator roles separate from ordinary roles. Check private channels from a regular member account before sharing an invitation.</p>
+            <p>Use channels for conversation. A workspace can keep documents, boards, polls, events and files alongside chat. Features and permissions can differ by client build and instance.</p>
+            <p><a href="/community-guidelines">Community guidelines</a> · <a href="/trust-and-safety">Reporting and appeals</a></p>
+          </section>
+          <section id="privacy-and-data"><p class="ember-eyebrow">03 / PRIVACY</p><h2>Know where your data goes</h2>
+            <p>The instance you join has an operator. Read that instance’s rules and check who runs it before putting sensitive information there. On a self-hosted instance, your operator is responsible for access, retention, files, backups and recovery.</p>
+            <ul><li>Keep account recovery codes somewhere you control. Enable two-step sign-in if your client and instance support it.</li><li>Review profile visibility and notification settings. Check the <a href="/privacy">privacy policy</a> for how this site handles data and account requests.</li><li>Check a specific conversation’s encryption settings before relying on end-to-end encryption. An encrypted conversation does not make all account, delivery, or instance operational data invisible.</li><li>Federation is optional. Before enabling it, read the <a href="/federation-policy">federation policy</a> and review which communities and data your instance can share.</li></ul>
+          </section>
+          <section id="operating-trycord"><p class="ember-eyebrow">04 / OPERATORS</p><h2>Run and maintain an instance</h2>
+            <p><a href="/install">Start with the Docker guide</a>, then verify the database and application are healthy. Back up the database, uploads and instance configuration before updating. Practise a restore against a spare instance before relying on it.</p>
+            <p>For production, choose your domain, configure TLS and ensure the proxy preserves WebSocket upgrades. If your app and API are on separate origins, configure the allowed client origin on the API. Review mail before enabling verification and recovery emails, and verify voice separately from the REST API.</p>
+            <div class="ember-link-row"><a href="https://github.com/trycord/.trycord/blob/main/docs/selfhosting.md">Full self-hosting reference</a><a href="https://github.com/trycord/.trycord/blob/main/docs/backups.md">Backup reference</a><a href="/status">Check instance status</a></div>
+          </section>
+          <section id="developers"><p class="ember-eyebrow">05 / DEVELOPERS</p><h2>Build against documented contracts</h2>
+            <p>Use the versioned developer API for bots and integrations. Start with a scoped credential and a disposable community, then add only the permissions the integration actually needs.</p>
+            <p><a href="/developers">Developer guide</a> · <a href="https://github.com/trycord/.trycord/tree/main/docs/api">Reference and SDK examples</a></p>
+          </section>
+          <section id="get-help"><p class="ember-eyebrow">06 / SUPPORT</p><h2>When something doesn’t work</h2>
+            <p>Start with <a href="/faq">common questions</a> or <a href="/status">instance status</a>. A useful bug report includes the affected instance, client version, what you expected, and the error you saw. Remove tokens, invites, private messages and credentials from logs and screenshots.</p>
+            <p>For a vulnerability, follow the <a href="/security">security reporting instructions</a> rather than posting details publicly.</p>
+          </section>
+        </div>
       </div>
-      <section class="prose" style="margin-top:56px">
-        <h2>Where things live</h2>
-        <p>The server reads its clients from the frontend directory and this website from the public directory. If you move them, set <code>TRYCORD_CLIENT_DIR</code> to the directory that contains <code>index.html</code>. Relative paths are resolved against the backend folder.</p>
-        <h2>Ports and origins</h2>
-        <p>One process serves the API, the gateway, the job worker, the web clients and this site. Put it behind a TLS proxy and add the public origin to <code>CLIENT_ORIGIN</code>.</p>
-      </section>
     </div>
   </main>
   <footer class="site-footer">
@@ -207,5 +234,6 @@
   </footer>
   <script src="/js/public-api.js"></script>
   <script src="/js/site.js"></script>
+  <script defer src="/js/ember-docs.js"></script>
 </body>
 </html>

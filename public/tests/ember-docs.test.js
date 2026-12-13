@@ -1,0 +1,39 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { PUBLIC_DIR, read } = require('./helpers');
+const page = (base) => read(path.join(PUBLIC_DIR, base + '.html'));
+
+test('public landing offers distinct real, equally styled entry points', () => {
+  const home = page('home');
+  assert.match(home, /class="ember-door" href="\/app\/" data-app-link/);
+  assert.match(home, /class="ember-door" href="\/install"/);
+  assert.match(home, /<figcaption>Ember frontend preview shown with sample messages\./);
+});
+
+test('docs chapter links have unique static targets without JavaScript', () => {
+  for (const name of ['documentation', 'install', 'developers', 'faq']) {
+    const html = page(name);
+    const navigation = html.match(/<nav class="ember-doc-nav"[\s\S]*?<\/nav>/);
+    assert.ok(navigation, name);
+    const anchors = [...navigation[0].matchAll(/href="#([^"]+)"/g)].map((hit) => hit[1]);
+    assert.ok(anchors.length >= 4, name);
+    for (const anchor of anchors) assert.equal(html.split('id="' + anchor + '"').length, 2, name + '#' + anchor);
+  }
+});
+
+test('install guide uses current Compose service and health path', () => {
+  const install = page('install');
+  assert.match(install, /cp \.env\.docker\.example \.env/);
+  assert.match(install, /docker compose up -d --force-recreate trycord/);
+  assert.match(install, /curl -fsS http:\/\/localhost:9971\/api\/health/);
+});
+
+test('copy buttons are progressively enhanced and announce failures', () => {
+  const source = read(path.join(PUBLIC_DIR, 'js', 'ember-docs.js'));
+  assert.match(source, /typeof navigator\.clipboard\.writeText !== 'function'/);
+  assert.match(source, /status\.setAttribute\('role', 'status'\)/);
+  assert.match(source, /catch\s*\{\s*status\.textContent = 'Copy is unavailable/);
+});
