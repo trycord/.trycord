@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { CommunityAdminApi, type RoleAccess } from '../../platform/communityAdminApi';
 import type { RoleRow } from '../../platform/pagesApi';
 import { Button, Notice } from '../../ui/primitives';
@@ -31,6 +31,7 @@ export function RoleEditor({ server, role, done, close }: {
   const [color, setColor] = useState(role.color || '');
   const [permissions, setPermissions] = useState(role.permissions || []);
   const [busy, setBusy] = useState(false);
+  const closeDialog = useCallback(() => { if (!busy) close(); }, [busy, close]);
   const [problem, setProblem] = useState('');
   const [deleting, setDeleting] = useState(false);
   const baseline = !!role.is_default;
@@ -60,7 +61,7 @@ export function RoleEditor({ server, role, done, close }: {
     catch (error) { setProblem(readable(error)); }
     finally { setBusy(false); }
   }
-  return <Dialog open wide title={'Manage role: ' + role.name} onClose={() => { if (!busy) close(); }}>
+  return <Dialog open wide title={'Manage role: ' + role.name} onClose={closeDialog}>
     {deleting ? <div className="tp-stack">
       <Notice>Deleting this role removes it from all members. This cannot be undone.</Notice>
       <div className="tp-actions"><Button tone="quiet" disabled={busy} onClick={() => setDeleting(false)}>Keep role</Button>

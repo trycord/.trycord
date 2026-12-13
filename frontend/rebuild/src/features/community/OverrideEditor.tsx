@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { CommunityAdminApi, type OverrideEffect } from '../../platform/communityAdminApi';
 import { Button, Notice } from '../../ui/primitives';
 import { Dialog } from '../../ui/overlays';
@@ -12,6 +12,7 @@ export function OverrideEditor({ server, kind, item, close }: {
   const [selected, setSelected] = useState('');
   const [change, setChange] = useState<OverrideEffect | null>(null);
   const [busy, setBusy] = useState(false);
+  const closeDialog = useCallback(() => { if (!busy) close(); }, [busy, close]);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const permission = selected || result.data?.all[0] || '';
   const effect = result.data?.overrides[permission] || 'inherit';
@@ -25,7 +26,7 @@ export function OverrideEditor({ server, kind, item, close }: {
     } catch (error) { setFeedback({ ok: false, message: readable(error) }); }
     finally { setBusy(false); }
   }
-  return <Dialog open title={'Permission overrides: ' + item.name} onClose={() => { if (!busy) close(); }}>
+  return <Dialog open title={'Permission overrides: ' + item.name} onClose={closeDialog}>
     <div className="tp-stack">
       <p className="tp-description">{kind === 'categories'
         ? 'A category override applies to channels in this category unless a channel overrides it.'

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { CommunityAdminApi } from '../../platform/communityAdminApi';
 import type { ServerMember } from '../../platform/api';
 import type { CommunityDetails, RoleRow } from '../../platform/pagesApi';
@@ -51,6 +51,7 @@ export function MemberManagement({ server, member, info, roles, myId, done, clos
   const [reason, setReason] = useState('');
   const [duration, setDuration] = useState('60');
   const [busy, setBusy] = useState(false);
+  const closeDialog = useCallback(() => { if (!busy) close(); }, [busy, close]);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const assigned = new Set((member.roles || []).map(role => role.id));
   const assignable = roles?.filter(role => !role.is_default && (info.is_owner || (role.position ?? Infinity) < actorRank(roles))) || [];
@@ -79,7 +80,7 @@ export function MemberManagement({ server, member, info, roles, myId, done, clos
       userId: member.id, reason: reason.trim(), ...(minutes !== undefined ? { minutes } : {}),
     }), 'Moderation action saved.', action === 'ban' || action === 'kick');
   }
-  return <Dialog open wide title={'Manage ' + memberLabel(member)} onClose={() => { if (!busy) close(); }}>
+  return <Dialog open wide title={'Manage ' + memberLabel(member)} onClose={closeDialog}>
     <div className="tp-stack">
       {member.timeout_expires_at && clearable ? <Notice>Timed out until <DateLabel value={member.timeout_expires_at} />.</Notice> : null}
       {controls.nickname ? <form className="tp-form-row" onSubmit={(event) => {
@@ -130,6 +131,7 @@ export function ModerationRecords({ server, onClose, canBan }: { server: string;
   const [pending, setPending] = useState<{ id: string; name: string; section: 'bans' | 'warnings' } | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const closeRecords = useCallback(() => { if (!busy) onClose(); }, [busy, onClose]);
   const [notice, setNotice] = useState<{ ok: boolean; label: string } | null>(null);
   const result = useRead(async (signal): Promise<Array<{ id: string; label: string; note?: string; date?: string }>> => {
     if (section === 'bans') return (await CommunityAdminApi.bans(server, signal)).map(row => ({
@@ -154,7 +156,7 @@ export function ModerationRecords({ server, onClose, canBan }: { server: string;
     } catch (error) { setNotice({ ok: false, label: readable(error) }); }
     finally { setBusy(false); }
   }
-  return <Dialog open wide title="Moderation records" onClose={() => { if (!busy) onClose(); }}>
+  return <Dialog open wide title="Moderation records" onClose={closeRecords}>
     <div className="tp-stack">
       <label className="tp-field">Show<select className="ui-input" value={section} disabled={busy} onChange={event => {
         setSection(event.currentTarget.value as typeof section); setPending(null); setNotice(null);
