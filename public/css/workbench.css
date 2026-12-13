@@ -1,24 +1,27 @@
 /* Translucent finishes sit on top of a readable solid base. */
 .workbench-page, .ember-docs {
-  --ember-accent: var(--color-text-primary);
-  --workbench-panel: #24262a;
+  --workbench-panel: #232126;
   --workbench-divider: #ffffff2d;
-  --glass-edge: #ffffff37;
+  --glass-edge: #fff3ef37;
   --glass-top: #ffffff23;
-  --glass-bottom: #ffffff12;
-  --glass-stage: #2b2e33;
-  --glass-sheen: #ffffff33;
-  --glass-shadow: #090a0d45;
+  --glass-bottom: #c5776814;
+  --glass-stage: #2e2429;
+  --glass-warm: #a254493d;
+  --glass-cool: #5055765c;
+  --glass-sheen: #ffddd82e;
+  --glass-shadow: #0c080e45;
 }
 :root[data-theme='light'] :is(.workbench-page, .ember-docs) {
-  --workbench-panel: #f8f9fa;
+  --workbench-panel: #fbf8f6;
   --workbench-divider: #18131925;
   --glass-edge: #ffffffd9;
   --glass-top: #ffffff9b;
   --glass-bottom: #ffffff52;
-  --glass-stage: #e0e2e5;
+  --glass-stage: #eedcd6;
+  --glass-warm: #ee967667;
+  --glass-cool: #b6b7dd8c;
   --glass-sheen: #ffffffa3;
-  --glass-shadow: #12151c26;
+  --glass-shadow: #3a202c26;
 }
 .workbench-page .site-header { background: var(--color-background); }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
@@ -29,17 +32,11 @@
   }
 }
 .workbench-page .site-header .wrap { min-height: 60px; }
-
 .workbench-page .masthead-actions .btn { border-radius: 999px; }
-.workbench-page :is(.masthead-actions, .nav-mobile-actions, .footer-actions) .btn-primary {
-  background: var(--color-text-primary); border-color: var(--color-text-primary);
-  color: var(--color-background);
-}
-.workbench-page :is(.masthead-actions, .nav-mobile-actions, .footer-actions) .btn-primary:hover { opacity: .88; }
 .workbench-page .site-nav .nav-trigger .chevron {
   width: 14px; height: 14px; padding: 0; border: 0; border-radius: 0; background: transparent;
 }
-.ember-workbench { --ember-accent: var(--color-text-primary); background: var(--color-background); }
+.ember-workbench { background: var(--color-background); }
 .workbench-lead { text-align: center; padding: clamp(42px, 7vw, 101px) 0 clamp(32px, 5vw, 60px); }
 .workbench-label { color: var(--color-text-secondary); font-size: .82rem; font-weight: 650; margin: 0 0 14px; }
 .workbench-lead h1 {
@@ -60,12 +57,13 @@
 }
 .workbench-paths .ember-door span { align-items: center; justify-content: center; gap: .55rem; white-space: normal; font-size: .89rem; font-weight: 710; }
 .workbench-paths .ember-door svg { color: currentColor; }
-.workbench-paths .ember-door:hover, .workbench-paths .ember-door:focus-visible { border-color: var(--color-text-secondary); color: var(--ember-ink); }
+.workbench-paths .ember-door:hover, .workbench-paths .ember-door:focus-visible { border-color: var(--color-accent-text); color: var(--ember-ink); }
 .workbench-stage {
   display: grid; place-items: center; position: relative; isolation: isolate; overflow: hidden;
   padding: clamp(14px, 4vw, 54px) clamp(12px, 8.5vw, 125px);
   border: 1px solid var(--workbench-divider); border-radius: clamp(16px, 3vw, 34px);
-  background: var(--glass-stage);
+  background: radial-gradient(ellipse at 12% 14%, var(--glass-warm), transparent 68%),
+    radial-gradient(ellipse at 88% 73%, var(--glass-cool), transparent 70%), var(--glass-stage);
 }
 .workbench-stage::before {
   content: ''; position: absolute; z-index: -1; pointer-events: none; inset: -18%;
@@ -199,16 +197,16 @@
 .workbench-demo-badge {
   display: inline-flex; gap: .36rem; align-items: center;
   padding: .48rem .7rem; min-height: 40px;
-  color: #f5f5f6; background: #24262b; border: 1px solid #ffffff67;
+  color: #fff7f2; background: #211b21; border: 1px solid #fff5e867;
   border-radius: 999px; font-size: .79rem; font-weight: 730;
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .workbench-demo-badge {
-    background: #24262bc9; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    background: #211b21c9; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   }
 }
 .workbench-demo-play[hidden], .workbench-demo-fallback[hidden] { display: none; }
-.workbench-demo-play:is(:hover, :focus-visible) .workbench-demo-badge { background: #34363d; }
+.workbench-demo-play:is(:hover, :focus-visible) .workbench-demo-badge { background: #34212b; }
 .workbench-demo-play svg { width: 1em; height: 1em; }
 .workbench-demo-text h3 { margin: .7rem 0 .25rem; font-size: clamp(1.05rem,2vw,1.25rem); }
 .workbench-demo-text p { margin: 0; line-height: 1.53; color: var(--color-text-secondary); }
