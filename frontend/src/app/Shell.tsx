@@ -793,10 +793,10 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
           <Icon name="bell" size={19} /><span>Alerts</span>
         </Link>
         <button type="button" className="tb-atlas-launch" aria-haspopup="dialog" aria-expanded={drawerOpen}
-          aria-label="Browse Trycord" style={{ '--atlas-lift': -atlasLift.offset + 'px' } as CSSProperties}
+          aria-label="Open Atlas" style={{ '--atlas-lift': -atlasLift.offset + 'px' } as CSSProperties}
           onClick={openAtlas} {...atlasLift.handlers}>
           <span className="tb-atlas-grip" aria-hidden="true" />
-          <Icon name="compass" size={20} /><span>Browse</span>
+          <Icon name="compass" size={20} /><span>Atlas</span>
         </button>
         <Link to="/search" aria-current={pathname === '/search' ? 'page' : undefined}>
           <Icon name="search" size={19} /><span>Search</span>
@@ -805,8 +805,8 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
           <Icon name="settings" size={19} /><span>Settings</span>
         </Link>
       </nav> : null}
-      {!desktop && drawerOpen ? <Dialog open navigation title="Browse Trycord" onClose={closeAtlas}
-        handle={<button type="button" className="tb-atlas-dismiss" aria-label="Close navigation"
+      {!desktop && drawerOpen ? <Dialog open navigation title="Atlas" onClose={closeAtlas}
+        handle={<button type="button" className="tb-atlas-dismiss" aria-label="Close Atlas"
           onClick={closeAtlas} {...atlasLower.handlers}><span className="tb-atlas-grip"
             style={{ '--atlas-lift': Math.min(20, atlasLower.offset / 3) + 'px' } as CSSProperties} aria-hidden="true" /></button>}>
         <div className="tb-mobile-navigation" onClick={event => {
