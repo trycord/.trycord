@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VoiceSeat } from '../src/platform/legacy';
 
@@ -48,7 +48,8 @@ describe('Voice media', () => {
     const video = screen.getByLabelText('Screen shared by Alex') as HTMLVideoElement;
     expect((video.srcObject as MediaStream).getTracks()).toEqual([track]);
     expect(video.muted).toBe(true);
-    fireEvent(track, new Event('mute'));
+    act(() => { track.muted = true; track.dispatchEvent(new Event('mute')); });
+    expect(video.hidden).toBe(true);
     view.rerender(<VoiceScreens seat={seat} />);
     expect(video.srcObject).toBeNull();
   });
