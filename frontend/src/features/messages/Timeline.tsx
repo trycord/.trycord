@@ -10,7 +10,7 @@
 // may do. Media is resolved by the caller, so this module stays free of the
 // platform bridge and can be tested on its own.
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 
 import type { DmAttachment, DmMessage } from '../../platform/api';
 import { Icon } from '../../ui/Icon';
@@ -50,9 +50,11 @@ function readableDay(key: string): string {
   return new Date(key).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
-function timeOf(message: DmMessage): string {
+function timeOf(message: DmMessage, compact = false): string {
   const date = stampOf(message);
-  return date ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  return date ? date.toLocaleTimeString([], compact
+    ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+    : { hour: 'numeric', minute: '2-digit' }) : '';
 }
 
 function menuPoint(x: number, y: number) {
@@ -134,9 +136,10 @@ function Attachment({ attachment, resolveMedia }: {
 
 // One line inside a container. It carries its own actions, because each line
 // is a message even when they share a face.
-function MessageLine({ message, mine, actions }: {
+function MessageLine({ message, mine, continuation, actions }: {
   message: DmMessage;
   mine: boolean;
+  continuation: boolean;
   actions: TimelineActions;
 }) {
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; kind: 'actions' | 'reactions' } | null>(null);
@@ -172,7 +175,7 @@ function MessageLine({ message, mine, actions }: {
 
   return (
     <div
-      className="tb-msg-line"
+      className={'tb-msg-line' + (continuation ? ' tb-msg-line--continued' : '') + (message.pending ? ' is-pending' : '')}
       data-chat-message={message.id}
       tabIndex={-1}
       // The right-click menu is the same one the button opens - a shortcut,
@@ -183,6 +186,10 @@ function MessageLine({ message, mine, actions }: {
         setMenuAt({ ...menuPoint(event.clientX, event.clientY), kind: 'actions' });
       }}
     >
+      {continuation && message.createdAt ? (
+        <time className="tb-msg-continuation-time" dateTime={message.createdAt}
+          title={stampOf(message)?.toLocaleString()}>{timeOf(message, true)}</time>
+      ) : null}
       {message.threadRootId && actions.onThread ? <button type="button" className="tb-thread-link"
         onClick={() => actions.onThread?.(message)}><Icon name="message" size={13} /> Part of a thread</button> : null}
       {message.unreadable ? (
@@ -265,6 +272,7 @@ function MessageGroup({ messages, meId, actions }: {
   actions: TimelineActions;
 }) {
   const first = messages[0] as DmMessage;
+  const authorLabel = useId();
   const [avatar, setAvatar] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -276,7 +284,7 @@ function MessageGroup({ messages, meId, actions }: {
   const mine = (message: DmMessage) => !!meId && String(message.authorId) === String(meId);
 
   return (
-    <article className={'tb-msg' + (messages.some((entry) => entry.pending) ? ' is-pending' : '')}>
+    <div className="tb-msg" role="group" aria-labelledby={authorLabel}>
       <span className="tb-msg-face" aria-hidden="true">
         {avatar
           ? <img className="tb-msg-avatar" src={avatar} alt="" width="34" height="34" />
@@ -284,16 +292,18 @@ function MessageGroup({ messages, meId, actions }: {
       </span>
       <div className="tb-msg-main">
         <div className="tb-msg-head">
-          <span className="tb-msg-author">{first.authorName || 'Someone'}</span>
+          <span className="tb-msg-author" id={authorLabel}>{first.authorName || 'Someone'}</span>
           {first.authorIsBot ? <span className="tb-msg-bot">BOT</span> : null}
           {first.createdAt ? <time className="tb-msg-time" dateTime={first.createdAt}
             title={stampOf(first)?.toLocaleString()}>{timeOf(first)}</time> : null}
         </div>
-        {messages.map((message) => (
-          <MessageLine key={message.id} message={message} mine={mine(message)} actions={actions} />
-        ))}
+        <div className="tb-msg-chain">
+          {messages.map((message, index) => (
+            <MessageLine key={message.id} message={message} mine={mine(message)} continuation={index > 0} actions={actions} />
+          ))}
+        </div>
       </div>
-    </article>
+    </div>
   );
 }
 
@@ -329,9 +339,11 @@ export function MessageTimeline({ messages, meId, actions = {}, hideDaySeparator
     const previous = group[group.length - 1];
     const previousAt = previous ? stampOf(previous) : null;
     const at = stampOf(message);
-    const close = !!previous
+    const gap = previousAt && at ? at.getTime() - previousAt.getTime() : -1;
+    const close = !!previous && !!message.authorId
       && String(previous.authorId) === String(message.authorId)
-      && !!previousAt && !!at && at.getTime() - previousAt.getTime() < GROUP_WINDOW_MS;
+      && (previous.threadRootId ?? null) === (message.threadRootId ?? null)
+      && gap >= 0 && gap < GROUP_WINDOW_MS;
     if (close) group.push(message);
     else { flush(); group = [message]; }
   }

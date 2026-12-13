@@ -434,13 +434,33 @@ button.tb-column-link {
   padding: var(--msg-pad-y) 6px var(--msg-pad-y) 4px;
   min-width: 0;
 }
-.tb-msg.is-pending { opacity: .6; }
+.tb-msg-line.is-pending { opacity: .6; }
+.tb-msg-chain { display: grid; grid-template-columns: minmax(0, 1fr); }
 .tb-msg-line {
   position: relative;
   padding: 1px 6px 1px 0;
   border-radius: var(--radius-sm);
   min-width: 0;
 }
+.tb-msg-line--continued { padding-block: 0; }
+.tb-msg-line--continued > .tb-msg-text { margin-block-start: 0; }
+.tb-msg-continuation-time {
+  position: absolute;
+  inset-inline-end: calc(100% + 6px);
+  inset-block-start: .25em;
+  max-width: 37px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+}
+@media (hover: hover) {
+  .tb-msg-line--continued:hover .tb-msg-continuation-time { opacity: 1; }
+}
+.tb-msg-line--continued:focus-within .tb-msg-continuation-time { opacity: 1; }
 .tb-msg-line:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); }
 .tb-msg-face { width: 34px; flex: none; display: flex; justify-content: center; padding-top: 2px; }
 .tb-msg-avatar {

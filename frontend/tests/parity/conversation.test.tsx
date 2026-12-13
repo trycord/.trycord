@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, within } from '@testing-library/react';
 
 import { Api } from '../../src/platform/api';
 import { MessageTimeline } from '../../src/features/messages/Timeline';
@@ -47,6 +47,44 @@ describe('the message timeline', () => {
     // by one author is merged rather than stacked as separate blocks.
     expect(view.container.querySelectorAll('.tb-msg').length).toBe(2);
     expect(view.container.querySelectorAll('.tb-msg-line').length).toBe(3);
+  });
+
+  it('gives each continuation its own timestamp, pending state and actions', () => {
+    const edits: string[] = [];
+    const view = render(<MessageTimeline meId="u1" messages={[
+      row({ id: 'a', createdAt: '2026-12-10T12:00:00' }),
+      row({ id: 'b', createdAt: '2026-12-10T12:02:00', content: 'Second line' }),
+      row({ id: 'c', createdAt: '2026-12-10T12:03:00', content: 'Third line', pending: true }),
+    ]} actions={{ onEdit: message => edits.push(message.id) }} />);
+    const group = view.getByRole('group', { name: 'Ada' });
+    const chain = group.querySelector('.tb-msg-chain')!;
+    const rows = Array.from(chain.children) as HTMLElement[];
+    const [, second, third] = rows;
+    expect(rows.map(el => el.dataset.chatMessage)).toEqual(['a', 'b', 'c']);
+    expect(second?.querySelector('time')?.dateTime).toBe('2026-12-10T12:02:00');
+    expect(second?.classList.contains('tb-msg-line--continued')).toBe(true);
+    expect(group.classList.contains('is-pending')).toBe(false);
+    expect(second?.classList.contains('is-pending')).toBe(false);
+    expect(third?.classList.contains('is-pending')).toBe(true);
+    fireEvent.click(within(second!).getByRole('button', { name: 'More actions for this message' }));
+    fireEvent.click(view.getByRole('menuitem', { name: 'Edit message' }));
+    expect(edits).toEqual(['b']);
+  });
+
+  it('starts fresh groups after an intervening sender, a pause, a new day or a thread boundary', () => {
+    const view = render(<MessageTimeline hideDaySeparators messages={[
+      row({ id: 'a', createdAt: '2026-12-10T23:40:00' }),
+      row({ id: 'b', authorId: 'u2', authorName: 'Lin', createdAt: '2026-12-10T23:41:00' }),
+      row({ id: 'c', createdAt: '2026-12-10T23:42:00' }),
+      row({ id: 'd', createdAt: '2026-12-10T23:47:00' }),
+      row({ id: 'e', createdAt: '2026-12-10T23:48:00', threadRootId: 'root' }),
+      row({ id: 'f', createdAt: '2026-12-10T23:49:00', threadRootId: 'root' }),
+      row({ id: 'g', createdAt: '2026-12-10T23:59:00', threadRootId: 'root' }),
+      row({ id: 'h', createdAt: '2026-12-11T00:01:00', threadRootId: 'root' }),
+    ]} />);
+    expect(view.getAllByRole('group').map(group => Array.from(
+      group.querySelectorAll<HTMLElement>('[data-chat-message]'), el => el.dataset.chatMessage,
+    ))).toEqual([['a'], ['b'], ['c'], ['d'], ['e', 'f'], ['g'], ['h']]);
   });
 
   it('offers only the actions it was handed', () => {
