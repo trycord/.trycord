@@ -52,7 +52,7 @@ export function matchRoute(patterns: readonly string[], pathname: string): Route
 // The installed bundle uses an existing app prefix so refresh and new tabs
 // keep working without changing the server or displacing public documents.
 const compatHome = new Set([
-  'collections', 'communities', 'developer', 'federation', 'instances', 'search', 'status', 'you',
+  'collections', 'communities', 'developer', 'extensions', 'federation', 'instances', 'search', 'status', 'you',
   'support', 'terms', 'privacy',
 ]);
 

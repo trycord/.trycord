@@ -42,6 +42,7 @@ const SETTINGS_GROUPS: ReadonlyArray<{
     sections: [
       { to: '/settings/appearance', title: 'Appearance', icon: 'palette' },
       { to: '/settings/themes', title: 'Theme tools', icon: 'image' },
+      { to: '/settings/extensions', title: 'Extensions', icon: 'package' },
       { to: '/settings/language', title: 'Language', icon: 'globe' },
       { to: '/settings/backend', title: 'Connection', icon: 'server' },
       { to: '/settings/updates', title: 'Updates', icon: 'package' },

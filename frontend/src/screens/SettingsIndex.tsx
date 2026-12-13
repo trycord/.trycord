@@ -15,6 +15,7 @@ const PORTED = [
     text: 'Change your password and manage signed-in devices.',
   },
   { to: '/settings/encryption', title: 'Encryption', text: 'Registered devices, safety numbers and encrypted key recovery.' },
+  { to: '/settings/extensions', title: 'Extensions', text: 'Review packages, permissions and workflow runs.' },
   { to: '/settings/themes', title: 'Theme tools', text: 'Build, import and export a personal colour palette.' },
   {
     to: '/settings/privacy',

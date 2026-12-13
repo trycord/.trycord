@@ -37,6 +37,7 @@ const PublicDocument = lazy(() => import('../screens/AccountAccess').then((m) =>
 const Profile = lazy(() => import('../screens/ProfilePages').then((m) => ({ default: m.Profile })));
 const ProfileSettings = lazy(() => import('../screens/ProfilePages').then((m) => ({ default: m.ProfileSettings })));
 const CommunityOverview = lazy(() => import('../screens/CommunityOverview').then((m) => ({ default: m.CommunityOverview })));
+const ExtensionsConsole = lazy(() => import('../screens/ExtensionsConsole').then(m => ({ default: m.ExtensionsConsole })));
 const EncryptionSettings = lazy(() => import('../screens/EncryptionSettings').then(m => ({ default: m.EncryptionSettings })));
 const ThemePackages = lazy(() => import('../screens/ThemePackages').then(m => ({ default: m.ThemePackages })));
 const CommunityChannels = lazy(() => import('../screens/ChannelPages').then((m) => ({ default: m.CommunityChannels })));
@@ -68,7 +69,7 @@ function boot(): Promise<void> {
 const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/verify-email/:token',
   ...WORKSPACE_ROUTES,
   '/discover', '/status', '/support', '/legal/:doc', '/terms', '/privacy',
-  '/developer', '/developer/:section', '/federation', '/instances',
+  '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/servers/new',
   '/server/:id/members', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
   '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
@@ -143,6 +144,7 @@ export function App() {
   }
   if (!signedIn) return <SignIn />;
   if (path === '/login') return <Shell><Home user={state.user} /></Shell>;
+  if (path === '/extensions' || path === '/settings/extensions') return inside(<ExtensionsConsole />);
   if (path === '/search') return inside(<Search />);
   if ((path === '/federation' || path === '/instances') && !match?.rest.length) return inside(<ContinuumDirectory />);
   if ((path === '/developer' || path === '/developer/:section') && !match?.rest.length) {
