@@ -47,9 +47,11 @@ export function SignIn() {
   function finish(answer: SessionAnswer): void {
     signIn(answer);
     const current = currentPath();
-    // Direct invitation URLs remain in this app after the gate. Never take a
-    // raw redirect target from a sign-in query or send a session in the URL.
-    navigate(/^\/invite\/[A-Za-z0-9-]{3,24}$/.test(current) ? current : '/');
+    // Known in-app routes can continue after the gate. Never take a raw
+    // redirect target from the query string or send a session in the URL.
+    const resume = /^\/invite\/[A-Za-z0-9-]{3,24}$/.test(current)
+      || /^\/developer(?:\/(?:keys|applications|webhooks))?$/.test(current);
+    navigate(resume ? current : '/', { replace: true });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
