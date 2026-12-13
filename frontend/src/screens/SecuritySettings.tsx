@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 
 import { Api, type SessionRow } from '../platform/api';
 import { navigate } from '../platform/router';
-import { applyToken, signOut } from '../platform/session';
+import { applyToken, clearLocalSession } from '../platform/session';
+import { Dialog } from '../ui/overlays';
 import { TwoStepSettings } from './TwoStepSettings';
 import { Button, Card, Notice, TextField } from '../ui/primitives';
 
@@ -23,6 +24,7 @@ function SessionsCard() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [confirmAll, setConfirmAll] = useState(false);
 
   async function load(): Promise<void> {
     setError(null);
@@ -39,6 +41,7 @@ function SessionsCard() {
   }, []);
 
   async function act(key: string, work: () => Promise<unknown>, done?: string): Promise<void> {
+    if (busy) return;
     setBusy(key);
     setError(null);
     setNote(null);
@@ -54,6 +57,7 @@ function SessionsCard() {
   }
 
   async function endOthers(): Promise<void> {
+    if (busy) return;
     setBusy('others');
     setError(null);
     setNote(null);
@@ -72,14 +76,16 @@ function SessionsCard() {
   }
 
   async function endAll(): Promise<void> {
+    if (busy) return;
     setBusy('all');
     setError(null);
     try {
       await Api.revokeAllSessions();
-      await signOut();
-      navigate('/login');
+      clearLocalSession();
+      navigate('/login', { replace: true });
     } catch (e) {
       setError(message(e));
+      setConfirmAll(false);
       setBusy(null);
     }
   }
@@ -89,7 +95,8 @@ function SessionsCard() {
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {note ? <Notice tone="good">{note}</Notice> : null}
       {rows === null ? (
-        <p className="tb-muted" role="status">Reading your sessions…</p>
+        error ? <Button tone="quiet" onClick={() => void load()}>Try again</Button>
+          : <p className="tb-muted" role="status">Reading your sessions…</p>
       ) : rows.length === 0 ? (
         <p className="tb-muted">No sessions were listed.</p>
       ) : (
@@ -106,7 +113,8 @@ function SessionsCard() {
               {row.jti && !row.current ? (
                 <Button
                   tone="quiet"
-                  disabled={busy === row.jti}
+                  disabled={!!busy}
+                  aria-label={'End session: ' + (row.label || row.userAgent || 'A device')}
                   onClick={() => void act(row.jti as string,
                     () => Api.revokeSession(row.jti as string),
                     'That session is ended.')}
@@ -119,33 +127,51 @@ function SessionsCard() {
         </ul>
       )}
       <div className="tb-form-actions">
-        <Button tone="quiet" disabled={busy === 'others'} onClick={() => void endOthers()}>
+        <Button tone="quiet" disabled={!!busy} onClick={() => void endOthers()}>
           {busy === 'others' ? 'Ending…' : 'Sign out other sessions'}
         </Button>
-        <Button tone="danger" disabled={busy === 'all'} onClick={() => void endAll()}>
+        <Button tone="danger" disabled={!!busy} onClick={() => { setError(null); setConfirmAll(true); }}>
           {busy === 'all' ? 'Ending…' : 'Sign out everywhere'}
         </Button>
       </div>
+      <Dialog open={confirmAll} title="Sign out everywhere?"
+        description="This ends every session for this account, including this device."
+        onClose={() => { if (!busy) setConfirmAll(false); }}
+        actions={<>
+          <Button tone="quiet" disabled={!!busy} onClick={() => setConfirmAll(false)}>Cancel</Button>
+          <Button tone="danger" disabled={!!busy} onClick={() => void endAll()}>
+            {busy === 'all' ? 'Signing out…' : 'Sign out everywhere'}
+          </Button>
+        </>} />
     </Card>
   );
 }
 
-function PasswordCard() {
+function PasswordCard({ onChanged }: { onChanged: () => void }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   async function save(): Promise<void> {
+    if (busy || !current || !next || !confirmation) return;
+    if (next !== confirmation) { setNote(null); setError('The new passwords do not match.'); return; }
     setBusy(true);
     setError(null);
     setNote(null);
     try {
-      await Api.changePassword({ currentPassword: current, newPassword: next });
+      const answer = await Api.changePassword({ currentPassword: current, newPassword: next });
+      // A successful change retires even the token making this request.
+      const replacement = typeof answer?.token === 'string' && answer.token ? answer.token : null;
+      if (replacement) applyToken(replacement);
+      onChanged();
       setCurrent('');
       setNext('');
-      setNote('The password is changed. Other sessions were ended by the server.');
+      setConfirmation('');
+      setNote(replacement ? 'Password changed. Your current session is still signed in.'
+        : 'Password changed. If this instance ended your session, sign in again.');
     } catch (e) {
       setError(message(e));
     } finally {
@@ -174,8 +200,10 @@ function PasswordCard() {
           onChange={(event) => setNext(event.target.value)}
           required
         />
+        <TextField label="Confirm new password" type="password" autoComplete="new-password"
+          value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required />
         <div className="tb-form-actions">
-          <Button type="submit" disabled={busy || !current || !next}>
+          <Button type="submit" disabled={busy || !current || !next || !confirmation}>
             {busy ? 'Changing…' : 'Change the password'}
           </Button>
         </div>
@@ -185,6 +213,7 @@ function PasswordCard() {
 }
 
 export function SecuritySettings() {
+  const [sessionRevision, setSessionRevision] = useState(0);
   return (
     <main className="tb-page">
       <header className="tb-page-head">
@@ -195,8 +224,8 @@ export function SecuritySettings() {
         </div>
       </header>
       <TwoStepSettings />
-      <SessionsCard />
-      <PasswordCard />
+      <SessionsCard key={sessionRevision} />
+      <PasswordCard onChanged={() => setSessionRevision(value => value + 1)} />
     </main>
   );
 }

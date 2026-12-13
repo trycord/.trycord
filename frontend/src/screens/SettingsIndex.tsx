@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { Icon } from '../ui/Icon';
 import { Link } from '../ui/Link';
-import { Card } from '../ui/primitives';
+import { Button, Card, TextField } from '../ui/primitives';
 
 const PORTED = [
   { to: '/settings/profile', title: 'Profile', text: 'Change your name, status, bio and profile images.' },
@@ -44,7 +45,25 @@ const PORTED = [
   },
 ] as const;
 
+const keywords: Record<string, string> = {
+  '/settings/profile': 'bio nickname avatar banner status presence',
+  '/settings/security': 'password authenticator mfa 2fa two step session recovery codes devices',
+  '/settings/encryption': 'e2ee end to end key backup devices',
+  '/settings/privacy': 'delete export block appeal visibility data',
+  '/settings/notifications': 'mute mention alerts quiet hours',
+  '/settings/appearance': 'font scale contrast dark light motion color colour density',
+  '/settings/themes': 'palette custom css import export colours',
+  '/settings/backend': 'instance server address self hosted',
+  '/settings/updates': 'windows releases desktop app version',
+};
+
 export function SettingsIndex() {
+  const [query, setQuery] = useState('');
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const visible = PORTED.filter(entry => {
+    const index = [entry.title, entry.text, keywords[entry.to]].filter(Boolean).join(' ').toLowerCase();
+    return words.every(word => index.includes(word));
+  });
   return (
     <main className="tb-page tb-settings-index">
       <header className="tb-page-head">
@@ -56,8 +75,13 @@ export function SettingsIndex() {
       </header>
 
       <Card title="Sections">
-        <ul className="tb-list tb-setting-tiles">
-          {PORTED.map((entry) => (
+        <div className="tb-stack">
+          <TextField label="Find a setting" id="settings-filter" type="search" value={query} maxLength={100}
+            placeholder="Try password, notifications, or theme" onChange={(event) => setQuery(event.currentTarget.value)} />
+          {words.length ? <p className="tb-muted" role="status">{visible.length === 0 ? 'No matching settings.' : visible.length === 1 ? '1 matching section.' : visible.length + ' matching sections.'}</p> : null}
+          {words.length && visible.length === 0 ? <div><Button tone="quiet" onClick={() => setQuery('')}>Clear search</Button></div> : null}
+          {visible.length ? <ul className="tb-list tb-setting-tiles">
+          {visible.map((entry) => (
             <li key={entry.to}>
               <Link className="tb-setting-tile" to={entry.to}>
                 <span className="tb-setting-tile-copy">
@@ -68,7 +92,8 @@ export function SettingsIndex() {
               </Link>
             </li>
           ))}
-        </ul>
+          </ul> : null}
+        </div>
       </Card>
     </main>
   );

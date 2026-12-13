@@ -607,7 +607,7 @@ export const Api = {
     request<{ token?: string; user?: SessionUser }>('POST', '/api/auth/sessions/revoke-others'),
   revokeAllSessions: () => request<unknown>('POST', '/api/auth/sessions/revoke-all'),
   changePassword: (body: { currentPassword: string; newPassword: string }) =>
-    request<unknown>('POST', '/api/auth/change-password', { body }),
+    request<{ token: string }>('POST', '/api/auth/change-password', { body }),
   twoFactorStatus: () => request<{ enabled: boolean }>('GET', '/api/auth/2fa/status'),
   twoFactorSetup: (password: string) =>
     request<{ secret: string }>('POST', '/api/auth/2fa/setup', { body: { password } }),

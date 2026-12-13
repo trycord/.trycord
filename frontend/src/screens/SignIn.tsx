@@ -10,6 +10,7 @@ import { Button, Notice, TextField } from '../ui/primitives';
 import { requestNativeInstancePicker, runningInNativeShell } from '../features/native/instanceBridge';
 import { ConnectionSelector } from '../features/connection/ConnectionSelector';
 import { AuthFrame } from './AuthFrame';
+import { AuthPasswordField } from './AuthPasswordField';
 import { AuthChallenge } from './AuthChallenge';
 
 function describeError(error: unknown): string {
@@ -80,8 +81,8 @@ export function SignIn() {
       {error ? <Notice tone="bad">{error}</Notice> : null}
       <TextField label="Username or email" value={username}
         onChange={(event) => setUsername(event.target.value)} autoComplete="username"
-        autoCapitalize="off" autoCorrect="off" spellCheck={false} required />
-      <TextField label="Password" type="password" value={password}
+        autoCapitalize="off" autoCorrect="off" spellCheck={false} disabled={busy} required />
+      <AuthPasswordField label="Password" value={password} disabled={busy}
         onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
       <div className="tc-auth-form-actions">
         <Link to="/forgot">Forgot password?</Link>

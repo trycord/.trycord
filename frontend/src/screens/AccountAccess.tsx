@@ -6,6 +6,7 @@ import { signIn } from '../platform/session';
 import { Button, Card, Notice, TextField } from '../ui/primitives';
 import { Link } from '../ui/Link';
 import { AuthFrame } from './AuthFrame';
+import { AuthPasswordField } from './AuthPasswordField';
 import { AuthChallenge } from './AuthChallenge';
 import { LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
 
@@ -127,22 +128,22 @@ export function AccountAccess({ mode, token }: { mode: 'register' | 'forgot' | '
       {register ? <>
         <TextField label="Username" autoComplete="username" value={username}
           autoCapitalize="off" autoCorrect="off" spellCheck={false}
-          maxLength={32} minLength={2} pattern="[A-Za-z0-9_.]+" required onChange={(event) => setUsername(event.currentTarget.value)} />
+          disabled={busy} maxLength={32} minLength={2} pattern="[A-Za-z0-9_.]+" required onChange={(event) => setUsername(event.currentTarget.value)} />
         <TextField label="Display name" hint="Optional" autoComplete="nickname" value={displayName}
-          maxLength={32} onChange={(event) => setDisplayName(event.currentTarget.value)} />
+          disabled={busy} maxLength={32} onChange={(event) => setDisplayName(event.currentTarget.value)} />
       </> : null}
       {register || forgot ? <TextField label="Email" type="email" autoComplete="email" value={email}
         hint={register ? 'Used for verification and account recovery. Some instances require it.' : undefined}
-        required={!register} onChange={(event) => setEmail(event.currentTarget.value)} /> : null}
-      {register || reset ? <TextField label={reset ? 'New password' : 'Password'}
-        type="password" autoComplete="new-password" value={password}
+        disabled={busy} required={!register} onChange={(event) => setEmail(event.currentTarget.value)} /> : null}
+      {register || reset ? <AuthPasswordField label={reset ? 'New password' : 'Password'}
+        disabled={busy} autoComplete="new-password" value={password}
         required onChange={(event) => setPassword(event.currentTarget.value)} /> : null}
-      {reset ? <TextField label="Confirm password" type="password" autoComplete="new-password" value={confirmation}
+      {reset ? <AuthPasswordField label="Confirm password" disabled={busy} autoComplete="new-password" value={confirmation}
         required onChange={(event) => setConfirmation(event.currentTarget.value)} /> : null}
       {register ? <>
         <LoadState waiting={legal.waiting} error={legal.error} retry={legal.retry} />
         {legal.data ? <fieldset className="tc-auth-legal"><legend>Terms and privacy</legend>
-          <label><input type="checkbox" checked={accepted} required onChange={(event) => setAccepted(event.currentTarget.checked)} />
+          <label><input type="checkbox" checked={accepted} disabled={busy} required onChange={(event) => setAccepted(event.currentTarget.checked)} />
             <span>I accept the <PaperLink name="terms" /> and <PaperLink name="privacy" />.</span></label>
           <small>Terms v{legal.data.termsVersion} · Privacy v{legal.data.privacyVersion}</small>
         </fieldset> : null}
