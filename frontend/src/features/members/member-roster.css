@@ -1,0 +1,29 @@
+/* These are shapes and text hierarchy only; keep the active theme's palette. */
+.tb-roster-summary { display: flex; justify-content: center; gap: .95rem; align-items: center; color: var(--text-dim); font-size: .75rem; }
+.tb-roster-summary > span { display: inline-flex; gap: .3rem; align-items: center; }
+.tb-roster-caption { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.tb-roster-group { display: grid; gap: .25rem; }
+.tb-roster-group > h3 { margin-inline: .5rem; font-weight: 650; }
+.tb-roster-group .tb-list { gap: .1rem; }
+.tb-roster-group .tb-member { padding: 0 .22rem 0 0; gap: .15rem; }
+.tb-roster-person { display: flex; align-items: center; gap: .6rem; padding: .23rem .35rem; min-width: 0; flex: 1; background: none; border: 0; border-radius: var(--radius-sm); color: var(--text); text-align: start; font: inherit; cursor: pointer; touch-action: pan-y; }
+.tb-roster-person .tb-member-name { min-width: 0; }
+.tb-roster-avatar { flex: none; display: grid; position: relative; }
+.tb-roster-avatar .tb-member-face { width: 32px; height: 32px; }
+.tb-roster-avatar .tb-presence { position: absolute; box-sizing: content-box; bottom: -1px; inset-inline-end: -1px; border: 2px solid var(--surface); width: 8px; height: 8px; }
+.tb-roster-badge { flex: none; display: inline-flex; color: var(--brand); }
+.tb-roster-bot { font-size: .62rem; font-weight: 700; border: 1px solid var(--edge); border-radius: var(--radius-sm); padding-inline: .22rem; }
+@media (hover: hover) {
+  .tb-roster-more { opacity: 0; }
+  .tb-member:is(:hover, :focus-within) .tb-roster-more { opacity: 1; }
+}
+.tb-person-card { display: grid; overflow: hidden; border: 1px solid var(--edge); border-radius: var(--radius-md, 12px); }
+.tb-person-banner { min-height: 82px; height: 82px; background: var(--surface-2); }
+.tb-person-banner img { width: 100%; height: 100%; object-fit: cover; }
+.tb-person-card-content { display: grid; gap: .3rem; padding: 0 1rem 1rem; }
+.tb-person-identity { display: flex; align-items: center; gap: .8rem; margin-block-start: -24px; }
+.tb-person-identity .tb-roster-avatar .tb-member-face { width: 58px; height: 58px; border: 3px solid var(--surface); font-size: 1.15rem; }
+.tb-person-identity .tb-roster-avatar .tb-presence { width: 11px; height: 11px; }
+.tb-person-status { position: relative; align-self: end; padding: .26rem .55rem; background: var(--surface-2); border: 1px solid var(--edge); border-radius: 999px; overflow-wrap: anywhere; font-size: .75rem; }
+.tb-person-card-name { font-size: 1.22rem; }
+.tb-person-bio { margin-block: .4rem; white-space: pre-wrap; overflow-wrap: anywhere; }

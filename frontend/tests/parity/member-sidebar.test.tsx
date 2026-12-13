@@ -13,22 +13,30 @@ afterEach(() => {
 });
 
 describe('the member sidebar', () => {
-  it('reads the real member page and says presence in words', async () => {
+  it('keeps names single-line and uses the highest colored role plus privacy-aware presence', async () => {
     Api.serverMembers = async () => ({
       items: [
-        { id: 'u1', username: 'ada', display_name: 'Ada', presence: 'online', is_owner: true },
-        { id: 'u2', username: 'lin', nickname: 'Lin', presence: 'dnd' },
+        { id: 'u1', username: 'ada', nickname: 'ada', display_name: 'Ada', is_owner: true },
+        { id: 'u2', username: 'lin', nickname: 'Lin', roles: [
+          { name: 'No color' }, { name: 'Steward', color: '#b67cee' }, { name: 'Helper', color: '#fb9022' },
+        ] },
+        { id: 'u3', username: 'rui', display_name: 'Rui', presence: 'online' },
       ],
-      total: 2,
+      total: 3,
       hasMore: false,
     });
+    Api.memberPresence = async () => ({ u1: 'online', u2: 'dnd', u3: null });
 
     const view = render(<MemberSidebar serverId="s1" channelId="c1" />);
-    expect(await view.findByText('Ada')).toBeTruthy();
-    expect(view.getByText('2 members')).toBeTruthy();
-    expect(view.getByLabelText('Online')).toBeTruthy();
-    expect(view.getByLabelText('Do not disturb')).toBeTruthy();
-    expect(view.getByText('owner')).toBeTruthy();
+    expect(await view.findByRole('img', { name: 'Online', exact: true })).toBeTruthy();
+    expect(view.getByRole('img', { name: 'Do not disturb' })).toBeTruthy();
+    expect(view.getByTitle('Community owner')).toBeTruthy();
+    expect(view.getByText('Ada')).toBeTruthy();
+    expect(view.getByText('Lin').style.color).toBe('rgb(182, 124, 238)');
+    expect(view.queryByText('Steward')).toBeNull();
+    expect(view.queryByText('@lin')).toBeNull();
+    expect(view.getByRole('region', { name: 'Other members' }).textContent).toContain('Rui');
+    expect(view.getByRole('button', { name: 'View member Rui' }).querySelector('.tb-presence')).toBeNull();
   });
 
   it('narrows on the server rather than in the browser', async () => {

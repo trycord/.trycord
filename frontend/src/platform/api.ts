@@ -277,6 +277,7 @@ export interface ServerMember {
   timeout_expires_at?: string | null;
   isOwner?: boolean;
   is_owner?: boolean;
+  is_bot?: boolean;
   roles?: Array<{ id?: string; name?: string; color?: string | null; position?: number }>;
 }
 
@@ -481,6 +482,9 @@ export const Api = {
     return request<ServerMemberPage>('GET', '/api/servers/' + encodeURIComponent(id)
       + '/members' + (query ? '?' + query : ''));
   },
+
+  memberPresence: (ids: string[]) =>
+    request<Record<string, string | null>>('GET', '/api/users/presence?ids=' + encodeURIComponent(ids.join(','))),
 
   friends: () => request<FriendPerson[]>('GET', '/api/friends'),
   friendRequests: () => request<FriendRequests>('GET', '/api/friends/requests'),

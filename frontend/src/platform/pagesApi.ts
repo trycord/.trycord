@@ -28,6 +28,9 @@ export interface ProfileRow extends SessionUser {
   presence?: string | null;
   isBot?: boolean;
   relation?: string;
+  blockedByViewer?: boolean;
+  mutualFriendCount?: number;
+  sharedCommunities?: Array<{ id: string; name: string }>;
 }
 export interface NotificationRow {
   id: string;

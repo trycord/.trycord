@@ -75,6 +75,7 @@ export const realtime = realtimeModule as unknown as RealtimeSurface;
 // The cast is the bridge boundary: the module is JavaScript, and these five
 // names are the ones its DM frames use.
 const events = (realtimeModule as unknown as { EVENTS: Record<string, string> }).EVENTS;
+export const presenceEvent = events.PRESENCE ?? 'presence';
 export const dmEvents = {
   message: events.DM_MESSAGE,
   updated: events.DM_MESSAGE_UPDATED,
