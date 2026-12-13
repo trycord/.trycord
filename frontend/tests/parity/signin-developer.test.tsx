@@ -42,6 +42,8 @@ describe('signing in from the public bot portal', () => {
     ['/app/home/developer/webhooks', '/app/home/developer/webhooks'],
     ['/app/invite/test-123', '/app/invite/test-123'],
     ['/app/login?next=https://example.com', '/app/'],
+    ['/app/two-step', '/app/settings/security#setting-two-step'],
+    ['/app/login?next=%2Fapp%2Ftwo-step', '/app/settings/security#setting-two-step'],
     ['/app/login?next=%2Fsupport%2Ftickets', '/app/home/support/tickets'],
     ['/app/home/developer/not-a-section', '/app/'],
   ])('continues %s only if it is a supported internal screen', async (entry, expected) => {
@@ -61,7 +63,7 @@ describe('signing in from the public bot portal', () => {
       fireEvent.change(getByLabelText('Password'), { target: { value: 'test-only' } });
       fireEvent.click(getByRole('button', { name: 'Sign in' }));
       await waitFor(() => expect(backend.signIn).toHaveBeenCalledOnce());
-      expect(location.pathname + location.search).toBe(expected);
+      expect(location.pathname + location.search + location.hash).toBe(expected);
     } finally {
       base.remove();
       compat.remove();

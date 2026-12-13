@@ -6,7 +6,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 
 import { backendUrl, chooseHealthyBackend, loadStaticConfig } from '../platform/config';
 import { setSharedBackend } from '../platform/legacy';
-import { matchRoute, usePathname } from '../platform/router';
+import { matchRoute, navigate, TWO_STEP_ENTRY, TWO_STEP_SETTINGS, usePathname } from '../platform/router';
 import { bootSession, session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { WORKSPACE_ROUTES, type WorkspacePattern } from '../platform/workspaceRoutes';
@@ -75,7 +75,7 @@ function boot(): Promise<void> {
   return bootPromise;
 }
 
-const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/verify-email/:token', '/reset-password', '/verify-email',
+const ROUTES = [TWO_STEP_ENTRY, '/login', '/register', '/forgot', '/reset-password/:token', '/verify-email/:token', '/reset-password', '/verify-email',
   ...WORKSPACE_ROUTES,
   ...FEDERATED_ROUTES,
   '/discover', '/status', '/support', '/support/tickets', '/legal/:doc', '/terms', '/privacy',
@@ -85,6 +85,11 @@ const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/ve
   '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
   '/c/:slug', '/settings/profile', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
   '/settings/encryption', '/settings/themes', '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
+
+function TwoStepSetupEntry() {
+  useEffect(() => { navigate(TWO_STEP_SETTINGS, { replace: true }); }, []);
+  return <p className="tb-boot" role="status">Opening security settings…</p>;
+}
 
 function NotPorted() {
   return <Page group="Workspace" title="Page not available" summary="That page may have moved. Go back home or search Trycord for what you need.">
@@ -159,6 +164,7 @@ export function App() {
     </Suspense>;
   }
   if (!signedIn) return <SignIn sessionIssue={state.error || undefined} />;
+  if (path === TWO_STEP_ENTRY) return <TwoStepSetupEntry />;
   if (path === '/login') return <Shell><Home user={state.user} /></Shell>;
   const settingsScreen = (screen: ReactNode, settingsPath = path || canonical) => (
     <Shell><SettingsSurface path={settingsPath}>

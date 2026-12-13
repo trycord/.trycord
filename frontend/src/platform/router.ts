@@ -76,11 +76,15 @@ export function logicalPath(pathname: string, mount = clientMount()): string {
   return withoutMount === '/index.html' || withoutMount === '/client.html' ? '/' : withoutMount;
 }
 
+// Keep the legacy setup entry, but use the one modern enrollment editor.
+export const TWO_STEP_ENTRY = '/two-step';
+export const TWO_STEP_SETTINGS = '/settings/security#setting-two-step';
+
 // Compatibility for public sign-in links without accepting arbitrary returns.
 export function loginReturnPath(value: string) {
   if (!/^\/[A-Za-z0-9_/-]*$/.test(value) || value.includes('//')) return null;
   const path = logicalPath(value.replace(/\/$/, '') || '/');
-  if (isBotInstallPath(path) || path === '/' || path === '/support' || path === '/support/tickets' || /^\/(?:home|dms|friends|developer|server|invite|settings|admin|communities|notifications)(?:\/[A-Za-z0-9_-]+)*$/.test(path)) {
+  if (isBotInstallPath(path) || path === TWO_STEP_ENTRY || path === '/' || path === '/support' || path === '/support/tickets' || /^\/(?:home|dms|friends|developer|server|invite|settings|admin|communities|notifications)(?:\/[A-Za-z0-9_-]+)*$/.test(path)) {
     return path;
   }
   return null;
