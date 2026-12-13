@@ -1,0 +1,41 @@
+.tc-native-launch {
+  display: grid;
+  place-items: center;
+  min-block-size: 100dvh;
+  padding: clamp(1rem, 5vw, 2.5rem);
+  background: var(--canvas-deep);
+  color: var(--text);
+}
+.tc-native-launch-panel {
+  display: grid;
+  gap: var(--space-5);
+  inline-size: min(100%, 28rem);
+  padding: clamp(1.25rem, 5vw, 2rem);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+.tc-native-launch-brand { display: flex; align-items: center; gap: .75rem; font-weight: 720; font-size: 1.15rem; }
+.tc-native-launch-brand img { display: block; }
+.tc-native-launch-panel h1 { margin: 0 0 .45rem; line-height: 1.16; font-size: clamp(1.3rem, 4vw, 1.75rem); overflow-wrap: anywhere; }
+.tc-native-launch-panel p { margin: 0; color: var(--text-dim); line-height: 1.5; overflow-wrap: anywhere; }
+.tc-native-launch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.tc-native-launch-actions button { min-block-size: 44px; }
+.tc-native-launch-track {
+  overflow: hidden;
+  block-size: 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.tc-native-launch-track span { display: block; inline-size: 36%; block-size: 100%; background: var(--brand); border-radius: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  .tc-native-launch-panel { animation: tc-native-launch-enter 300ms ease-out both; }
+  .tc-native-launch-panel[data-phase='ready'] { animation: tc-native-launch-exit 400ms 250ms ease-in both; }
+  .tc-native-launch-track span { animation: tc-native-launch-sweep 1.3s ease-in-out infinite; }
+}
+@keyframes tc-native-launch-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes tc-native-launch-exit { from { opacity: 1; } to { opacity: 0; } }
+@keyframes tc-native-launch-sweep { from { transform: translateX(-100%); } to { transform: translateX(280%); } }
+@media (prefers-reduced-motion: reduce) {
+  .tc-native-launch-track span { inline-size: 100%; opacity: .46; }
+}
