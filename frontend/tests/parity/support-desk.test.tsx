@@ -56,6 +56,36 @@ describe('instance support desk', () => {
     });
   });
 
+  it('keeps form text and moves focus to the submission error', async () => {
+    readToken.mockReturnValue('instance-session');
+    request.mockImplementation((method) => method === 'POST'
+      ? Promise.reject(new Error('test failure')) : Promise.resolve([]));
+    render(<SupportDesk />);
+    await screen.findByText('No tickets here.');
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Draft subject' } });
+    fireEvent.change(screen.getByLabelText('What happened?'), { target: { value: 'My draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit ticket' }));
+    const summary = await screen.findByRole('alert');
+    expect(document.activeElement).toBe(summary);
+    expect((screen.getByLabelText('What happened?') as HTMLTextAreaElement).value).toBe('My draft');
+  });
+
+  it('provides a direct appeals destination and never reads appeals from the staff ticket queue', async () => {
+    request.mockResolvedValue([]);
+    render(<StaffSupportDesk canWrite={false} />);
+    expect(screen.getByRole('link', { name: 'Open Appeals queue' }).getAttribute('href')).toBe('/admin/appeals');
+    await screen.findByText('No tickets here.');
+    expect(request.mock.calls.map(call => call[1])).toEqual(['/api/support/staff/tickets?offset=0']);
+  });
+
+  it('honors direct appeal section links and leaves the separate support section available', () => {
+    history.replaceState(null, '', '/support/tickets#support-appeals');
+    readToken.mockReturnValue(null);
+    render(<SupportDesk />);
+    expect(document.activeElement?.id).toBe('support-appeals');
+    expect(screen.getByRole('link', { name: 'Support tickets' }).getAttribute('href')).toBe('#support-tickets');
+  });
+
   it('sends staff replies with the currently read revision and intended resulting state', async () => {
     request.mockImplementation((method, path) => {
       if (method === 'POST') return Promise.resolve({ ...detail, revision: 2, status: 'WAITING_FOR_YOU' });
