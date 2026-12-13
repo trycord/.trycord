@@ -77,11 +77,12 @@ function describe() {
 
   for (const key of provider.secrets) {
     const stored = settings.secretStored(key);
+    const fromEnv = settings.isLoaded() && settings.source(key) === 'environment';
     configured.secrets[key] = {
-      set: !!stored,
-      readable: stored ? secrets.readable('mail:' + key, stored) : null,
+      set: fromEnv || !!stored,
+      readable: fromEnv ? true : (stored ? secrets.readable('mail:' + key, stored) : null),
       // Never the value, only where a change to it would have to be made.
-      source: settings.isLoaded() && settings.source(key) === 'environment' ? 'environment' : (stored ? 'instance' : 'none'),
+      source: fromEnv ? 'environment' : (stored ? 'instance' : 'none'),
     };
   }
 
@@ -102,13 +103,7 @@ function describe() {
 // unreadable row is treated as absent, which surfaces as a configuration problem the
 // administrator can see rather than as a failure inside a provider.
 function secretValue(key) {
-  const stored = settings.secretStored ? settings.secretStored(key) : null;
-  if (!stored) return null;
-  try {
-    return secrets.decrypt('mail:' + key, stored);
-  } catch {
-    return null;
-  }
+  return settings.secretValue(key);
 }
 
 // Nothing is cached inside this module: the provider is resolved per send and the
@@ -136,11 +131,10 @@ async function send({ to, subject, text, html, kind }) {
 
   try {
     const out = await provider.sendMessage(cfg, { to, subject, text, html });
-    console.log('[mail] sent kind=' + label + ' mode=' + current + ' to=' + to + (out.id ? ' id=' + out.id : ''));
+    console.log('[mail] sent kind=' + label + ' mode=' + current);
     return { delivered: true, captured: false, mode: current, id: out.id || null };
   } catch (e) {
-    console.log('[mail] failed kind=' + label + ' mode=' + current + ' to=' + to
-      + ' error=' + ((e && e.message) || String(e)).slice(0, 120));
+    console.log('[mail] failed kind=' + label + ' mode=' + current);
     throw new Error('email delivery failed: ' + ((e && e.message) || String(e)).slice(0, 200));
   }
 }

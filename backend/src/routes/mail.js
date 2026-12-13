@@ -15,8 +15,6 @@ const adminGuard = require('../middleware/adminGuard');
 const settings = require('../services/settings');
 const mail = require('../services/mail');
 const secrets = require('../services/secrets');
-const db = require('../db');
-const { now, uuid } = require('../util');
 
 const router = express.Router();
 router.use(adminGuard);
@@ -80,7 +78,8 @@ router.put('/secrets/:key', rateLimit({ windowMs: 60000, max: 30 }), wrap(async 
   }
 
   try {
-    await settings.save({ [key]: value }, req.user.id);
+    const saved = await settings.save({ [key]: value }, req.user.id);
+    if (!saved.ok) return fail(res, 'VALIDATION_ERROR', saved.problems.join('; '), 400);
   } catch (e) {
     if (e && e.code === 'CONFLICT') return fail(res, 'CONFLICT', e.message, 409);
     throw e;
@@ -110,11 +109,13 @@ router.delete('/secrets/:key', rateLimit({ windowMs: 60000, max: 30 }), wrap(asy
       'that credential comes from the deployment environment and cannot be removed here', 403);
   }
 
-  await db.run('DELETE FROM instance_settings WHERE `key` = ?', [key]);
-  await require('../services/audit').record(
-    req.user.id, 'clear_secret', 'instance', key, null
-  );
-  await settings.load(true);
+  try {
+    const saved = await settings.save({ [key]: null }, req.user.id);
+    if (!saved.ok) return fail(res, 'VALIDATION_ERROR', saved.problems.join('; '), 400);
+  } catch (e) {
+    if (e && e.code === 'CONFLICT') return fail(res, 'CONFLICT', e.message, 409);
+    throw e;
+  }
 
   res.json({ ok: true, key, set: false, source: settings.source(key) });
 }));

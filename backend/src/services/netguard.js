@@ -439,6 +439,7 @@ async function assertPublicHost(host, options = {}) {
 
 module.exports = {
   forbiddenHost,
+  guardedLookup,
   validateOrigin,
   resolvesToPrivate,
   fetchJson,

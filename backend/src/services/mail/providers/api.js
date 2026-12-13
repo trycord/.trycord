@@ -238,14 +238,7 @@ module.exports = {
 
     const res = await this.makeRequest(cfg, message);
     if (res.status < 200 || res.status >= 300) {
-      let detail = '';
-      try {
-        const parsed = JSON.parse(res.body);
-        detail = String(parsed.message || parsed.error || parsed.detail || '').slice(0, 200);
-      } catch {
-        detail = String(res.body || '').trim().slice(0, 200);
-      }
-      throw new Error('the provider answered ' + res.status + (detail ? ': ' + detail : ''));
+      throw new Error('the provider refused the message (HTTP ' + res.status + ')');
     }
 
     let id = null;

@@ -385,7 +385,7 @@ async function boot(options = {}) {
       features: {
         publicDiscovery: features.current.communityDiscovery,
         uploads: features.current.uploads,
-        email: mail.mode() === 'smtp',
+        email: mail.mode() !== 'disabled' && mail.describe().ready,
       },
     });
   });

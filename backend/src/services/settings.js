@@ -447,7 +447,8 @@ const SCHEMA = [
   {
     key: 'mail.mode', env: 'MAIL_MODE', type: 'string', default: 'disabled',
     category: 'mail', label: 'Delivery mode',
-    description: 'smtp sends through a relay, api posts JSON to an HTTPS endpoint, disabled sends nothing. Nothing is sent until this is set.',
+    description: 'Select SMTP, a custom HTTP API, DeoMail, Resend, or disable email.',
+    allowed: require('./mail/registry').MODES,
     live: true, consequential: true,
   },
   {
@@ -736,6 +737,8 @@ const SCHEMA = [
 const SECRETS = new Set([
   'mail.smtpPassword',
   'mail.apiKey',
+  'mail.deomailApiKey',
+  'mail.resendApiKey',
   'storage.s3SecretKey',
   'voice.sfuAppSecret',
   'voice.turnCredential',
@@ -791,6 +794,14 @@ const SECRET_META = {
     label: 'API key',
     category: 'mail',
     description: 'The credential for the mail API. Stored encrypted and never shown again.',
+  },
+  'mail.deomailApiKey': {
+    env: 'MAIL_DEOMAIL_API_KEY', label: 'DeoMail API key', category: 'mail',
+    description: 'Sending credential, stored encrypted and never returned.',
+  },
+  'mail.resendApiKey': {
+    env: 'MAIL_RESEND_API_KEY', label: 'Resend API key', category: 'mail',
+    description: 'Sending credential, stored encrypted and never returned.',
   },
   'storage.s3SecretKey': {
     env: 'S3_SECRET_ACCESS_KEY',
@@ -1253,6 +1264,21 @@ async function save(entries, adminId, options) {
     const w = pending(key);
     return w ? w.value : store.values[key];
   };
+  const mailModeAfter = after('mail.mode');
+  if (mailModeAfter === 'deomail' || mailModeAfter === 'resend') {
+    const provider = require('./mail/registry').providerFor(mailModeAfter);
+    if (['mail.mode', 'mail.from', ...provider.secrets].some(pending)) {
+      const check = provider.validateConfig({
+        get: after,
+        getSecret(key) {
+          const write = pending(key);
+          if (!write) return secretValue(key);
+          return write.clear ? null : secrets.decrypt('mail:' + key, write.value);
+        },
+      });
+      if (!check.ok) return { ok: false, problems: check.problems };
+    }
+  }
   const voiceOnAfter = after('voice.enabled') === true;
   const voiceWasOn = store.values['voice.enabled'] === true;
   const voiceProviderAfter = String(after('voice.provider') || 'mesh');
