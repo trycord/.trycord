@@ -7,6 +7,7 @@ import { EmojiImage } from '../features/community/CommunityEmoji';
 import { hasGrant } from '../features/community/RoleEditor';
 import { Api } from '../platform/api';
 import { loadPlaces } from '../platform/places';
+import { CommunityProfilePreview } from '../features/community/CommunitySettingsLayout';
 import { CommunityLinks } from './CommunityPages';
 import { LoadState, Page, readable, useRead } from './PageDirectory';
 
@@ -81,7 +82,8 @@ export function CommunityMedia({ serverId, kind }: { serverId: string; kind: 'em
           </li>)}
         </ul> : null}
       </Card>
-    </> : info.data ? mayManage ? (['icon', 'banner'] as const).map(slot => {
+    </> : info.data ? <div className="tc-settings-profile-grid"><div className="tc-settings-profile-edit">
+    {mayManage ? (['icon', 'banner'] as const).map(slot => {
       const current = slot === 'icon' ? info.data?.icon_url : info.data?.banner_url;
       return <Card key={slot} title={slot === 'icon' ? 'Community icon' : 'Community banner'}>
         <div className="tb-stack">
@@ -95,7 +97,9 @@ export function CommunityMedia({ serverId, kind }: { serverId: string; kind: 'em
           {current ? <Button tone="quiet" disabled={busy} onClick={() => { setError(''); setRemove(slot); }}><Icon name="trash" /> Remove {slot}</Button> : null}
         </div>
       </Card>;
-    }) : <Notice>Only community managers can change the icon or banner.</Notice> : null}
+    }) : <Notice>Only community managers can change the icon or banner.</Notice>}
+    </div><CommunityProfilePreview community={info.data} draft={{ name: info.data.name, description: info.data.description || '' }} />
+    </div> : null}
     {remove ? <Dialog open title={'Remove ' + (typeof remove === 'string' ? 'the community ' + remove : ':' + remove.name + ':') + '?'}
       description={isEmoji ? 'Existing messages keep the shortcode as text.' : 'The community will use its fallback artwork.'}
       onClose={() => { if (!busy) { setRemove(null); setError(''); } }}

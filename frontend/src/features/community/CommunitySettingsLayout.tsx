@@ -1,0 +1,114 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Icon } from '../../ui/Icon';
+import { Link } from '../../ui/Link';
+import { PagesApi, communityRoute } from '../../platform/pagesApi';
+import type { ServerSummary } from '../../platform/api';
+import { mediaUrl } from '../../platform/legacy';
+import { LoadState, useRead } from '../../screens/PageDirectory';
+import { hasGrant } from './RoleEditor';
+import './community-settings.css';
+
+const groups = [
+  { title: 'Community', pages: [
+    { key: 'overview', name: 'Community profile', icon: 'settings' },
+    { key: 'branding', name: 'Icon & banner', icon: 'image', grants: ['MANAGE_SERVER'] },
+    { key: 'emojis', name: 'Custom emojis', icon: 'smile', grants: ['MANAGE_SERVER'] },
+    { key: 'onboarding', name: 'Getting started', icon: 'book', grants: ['MANAGE_SERVER'] },
+  ] },
+  { title: 'People & structure', pages: [
+    { key: 'members', name: 'Members', icon: 'users' },
+    { key: 'roles', name: 'Roles', icon: 'shield' },
+    { key: 'channels', name: 'Channels', icon: 'hash' },
+    { key: 'categories', name: 'Categories', icon: 'folder' },
+    { key: 'invites', name: 'Invites', icon: 'link', grants: ['MANAGE_INVITES'] },
+  ] },
+  { title: 'Safety', pages: [
+    { key: 'blocked-terms', name: 'Blocked terms', icon: 'shield', grants: ['MANAGE_SERVER'] },
+  ] },
+] as const;
+
+export function communitySettingsHref(server: string, page = 'overview') {
+  return communityRoute(server) + '/settings' + (page === 'overview' ? '' : '/' + page);
+}
+
+export function CommunitySettingsLayout({ serverId, selected, children }: {
+  serverId: string; selected: string; children: ReactNode;
+}) {
+  const section = useRead((signal) => PagesApi.community(serverId, signal), [serverId]);
+  const home = communityRoute(serverId);
+  const title = groups.flatMap(({ pages }) => [...pages]).find(page => page.key === selected)?.name
+    || (selected === 'memory' ? 'Community memory' : 'Community settings');
+  const navigation = (close?: () => void) => <nav aria-label="Community settings sections" className="tc-settings-navigation">
+    {groups.map(group => {
+      const pages = group.pages.filter(page => !('grants' in page) || page.grants.some(grant => hasGrant(section.data, grant)));
+      return pages.length ? <div className="tc-settings-nav-group" key={group.title}>
+        <h2>{group.title}</h2>
+        {pages.map(page => <Link key={page.key} to={communitySettingsHref(serverId, page.key)} onClick={close}
+          aria-current={page.key === selected ? 'page' : undefined}>
+          <Icon name={page.icon} size={15} />{page.name}
+        </Link>)}
+      </div> : null;
+    })}
+    {selected === 'memory' ? <div className="tc-settings-nav-group"><h2>Resources</h2>
+      <Link to={communitySettingsHref(serverId, 'memory')} onClick={close} aria-current="page"><Icon name="bookmark" size={15} />Community memory</Link>
+    </div> : null}
+  </nav>;
+  const [disclosure, setDisclosure] = useState(false);
+  return <div className="tc-server-settings">
+    <aside className="tc-settings-sidebar">
+      <Link to={home} className="tc-settings-back"><Icon name="chevron-left" size={16} /> Back to community</Link>
+      <div className="tc-settings-sidebar-title">
+        <p>Community settings</p><strong>{section.data?.name || 'Trycord'}</strong>
+      </div>
+      {section.error ? <LoadState error={section.error} retry={section.retry} /> : null}
+      <div className="tc-settings-desktop-navigation">{navigation()}</div>
+      <details className="tc-settings-mobile-navigation" open={disclosure}
+        onToggle={event => setDisclosure(event.currentTarget.open)}>
+        <summary>{title}<Icon name="chevron-down" size={16} /></summary>
+        {navigation(() => setDisclosure(false))}
+      </details>
+    </aside>
+    <main className="tc-settings-main" aria-label="Community settings editor">{children}</main>
+  </div>;
+}
+
+export interface CommunityPreviewDraft { name: string; description: string; isPublic?: boolean; discoverable?: boolean }
+
+function useMedia(address?: string | null) {
+  const [load, setLoad] = useState<{ source: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!address) return;
+    let active = true;
+    void mediaUrl(address).then(url => {
+      if (active && url) setLoad({ source: address, url });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [address]);
+  return load?.source === address ? load?.url || undefined : undefined;
+}
+
+export function CommunityProfilePreview({ community, draft }: {
+  community: ServerSummary; draft: CommunityPreviewDraft;
+}) {
+  const banner = useMedia(community.banner_url);
+  const icon = useMedia(community.icon_url);
+  const name = draft.name.trim() || 'Unnamed community';
+  return <aside className="tc-settings-preview" aria-label="Live community preview">
+    <div className="tc-settings-preview-title"><Icon name="eye" size={16} /><strong>Community preview</strong></div>
+    <article className="tc-preview-card">
+      <div className="tc-preview-cover">{banner ? <img src={banner} alt="" /> : null}</div>
+      <div className="tc-preview-body">
+        <span className="tc-preview-mark" aria-hidden="true">{icon ? <img src={icon} alt="" /> : [...name][0]?.toUpperCase()}</span>
+        <h2>{name}</h2>
+        {draft.description.trim() ? <p>{draft.description.trim()}</p> : <p className="tc-preview-empty">No description yet.</p>}
+        <div className="tc-preview-metadata">
+          {typeof draft.isPublic === 'boolean' ? <span>{draft.isPublic ? 'Public community' : 'Private community'}</span> : null}
+          {draft.isPublic && draft.discoverable ? <span>Listed in Discover</span> : null}
+          {typeof community.member_count === 'number' ? <span>{community.member_count} {community.member_count === 1 ? 'member' : 'members'}</span> : null}
+        </div>
+      </div>
+    </article>
+    <p className="tc-preview-explainer">Preview updates as you make changes. Save to publish them.</p>
+  </aside>;
+}
+

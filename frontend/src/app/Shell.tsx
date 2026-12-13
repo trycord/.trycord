@@ -18,6 +18,7 @@ import { Link } from '../ui/Link';
 import { Dialog, Menu } from '../ui/overlays';
 import { Icon } from '../ui/Icon';
 import { StageToolbarTarget } from './StageToolbar';
+import './server-header.css';
 import mark from '../../assets/trycord-assets/app/favicon.svg';
 
 // The product's settings hierarchy, with only the sections whose screens
@@ -348,6 +349,9 @@ function channelIcon(type?: string): string {
 // The channels of one community, grouped by the categories the server sent.
 // A category collapses; the state is this visit's, not a stored preference.
 function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: string }) {
+  const [serverMenu, setServerMenu] = useState<{ x: number; y: number; origin: HTMLButtonElement } | null>(null);
+  const [serverCopy, setServerCopy] = useState('');
+  const [serverInfo, setServerInfo] = useState<{ address: string; details: ServerSummary } | null>(null);
   const [branding, setBranding] = useState<{ id: string; url: string } | null>(null);
   const [tree, setTree] = useState<ChannelTree | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -357,17 +361,23 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
   const [muteBusy, setMuteBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const state = useStore(places);
-  const server = state.servers.find((entry) => String(entry.id) === String(serverId));
+  const server = state.servers.find((entry) => String(entry.id) === String(serverId))
+    || (serverInfo?.address === serverId ? serverInfo.details : undefined);
+  const communityPath = '/server/' + encodeURIComponent(serverId);
+  const grants = (permission: string) => !!(server?.is_owner || server?.permissions?.includes('*') || server?.permissions?.includes(permission));
   useEffect(() => {
     let live = true;
     async function readBanner() {
-      const address = server?.banner_url || (await Api.server(serverId)).banner_url;
+      const summary = server || await Api.server(serverId);
+      if (live && !server) setServerInfo({ address: serverId, details: summary });
+      const address = summary.banner_url;
       const url = address ? await mediaUrl(address) : null;
       if (live) setBranding(url ? { id: serverId, url } : null);
     }
     void readBanner().catch(() => { if (live) setBranding(null); });
     return () => { live = false; };
   }, [serverId, server?.banner_url]);
+  useEffect(() => { setServerMenu(null); setServerCopy(''); }, [pathname]);
 
 
   useEffect(() => {
@@ -452,14 +462,45 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
 
   return (
     <>
-      <Link className={'tb-column-place tb-community-banner' + (branding?.id === serverId ? ' has-banner' : '')} to={'/server/' + serverId}>
+      <button type="button" className={'tb-column-place tb-community-banner tb-server-header' + (branding?.id === serverId ? ' has-banner' : '')}
+        aria-label={(server?.name || 'Community') + ' menu'} aria-haspopup="menu" aria-expanded={!!serverMenu}
+        onClick={(event) => {
+          const origin = event.currentTarget;
+          const rect = origin.getBoundingClientRect();
+          setMenu(null); setServerMenu(previous => previous ? null : { x: rect.left, y: rect.bottom + 5, origin }); setServerCopy('');
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          const origin = event.currentTarget;
+          origin.focus({ preventScroll: true });
+          setMenu(null); setServerMenu({ x: event.clientX, y: event.clientY, origin }); setServerCopy('');
+        }}>
         {branding?.id === serverId ? <img className="tb-community-banner-img" src={branding.url} alt="" onError={() => setBranding(null)} /> : null}
         <span className="tb-column-place-face" aria-hidden="true">
           {server ? <CommunityMark server={server} /> : '?'}
         </span>
         <span className="tb-column-place-name">{server ? server.name : 'This community'}</span>
-        <Icon name="chevron-right" size={14} />
-      </Link>
+        <Icon name="chevron-down" size={14} />
+      </button>
+      {serverMenu ? <Menu x={serverMenu.x} y={serverMenu.y} returnFocus={serverMenu.origin} onClose={() => setServerMenu(null)}
+        label={(server?.name || 'Community') + ' actions'} items={[
+          { label: 'Community overview', icon: <Icon name="home" />, onSelect: () => navigate(communityPath) },
+          { label: 'Member directory', icon: <Icon name="users" />, onSelect: () => navigate(communityPath + '/members') },
+          ...(['MANAGE_SERVER', 'MANAGE_ROLES', 'MANAGE_CHANNELS', 'MANAGE_INVITES'].some(grants) ? [
+            { label: 'Community settings', icon: <Icon name="settings" />, onSelect: () => navigate(communityPath + '/settings') },
+          ] : []),
+          ...(grants('MANAGE_INVITES') ? [
+            { label: 'Manage invites', icon: <Icon name="link" />, onSelect: () => navigate(communityPath + '/settings/invites') },
+          ] : []),
+          { separator: true },
+          { label: 'Copy community link', icon: <Icon name="link" />, onSelect: () => {
+            setActionError(null);
+            const copy = copyAppLink(communityPath);
+            if (!copy) setActionError('Clipboard access is not available.');
+            else void copy.then(() => setServerCopy('Community link copied.')).catch(() => setActionError('The community link could not be copied.'));
+          } },
+        ]} /> : null}
+      {serverCopy ? <p className="tb-column-note" role="status">{serverCopy}</p> : null}
       <Link className={'tb-column-link' + (pathname.startsWith('/server/' + serverId + '/workspace') ? ' is-current' : '')}
         to={'/server/' + serverId + '/workspace'}>
         <Icon name="layers" size={15} /><span>Workspace</span>

@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { CommunityProfilePreview, type CommunityPreviewDraft } from '../features/community/CommunitySettingsLayout';
 import { FileMemberReport } from '../features/community/FileMemberReport';
 import { MemberManagement, ModerationRecords, canModerate, memberControls } from '../features/community/MemberManagement';
 import { OverrideEditor } from '../features/community/OverrideEditor';
@@ -104,10 +105,11 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
   </Page>;
 }
 
-function CommunityForm({ initialName = '', initialDescription = '', submit, label, publicState }: {
+function CommunityForm({ initialName = '', initialDescription = '', submit, label, publicState, preview }: {
   initialName?: string; initialDescription?: string; label: string;
   submit: (entry: { name: string; description: string; isPublic?: boolean; isDiscoverable?: boolean }) => Promise<void>;
   publicState?: { isPublic: boolean; isDiscoverable: boolean };
+  preview?: (draft: CommunityPreviewDraft) => ReactNode;
 }) {
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
@@ -129,7 +131,7 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
     } catch (error) { setProblem(readable(error)); }
     finally { setBusy(false); }
   }
-  return <form className="tp-stack" onSubmit={(event) => void save(event)}>
+  const form = <form className="tp-stack" onSubmit={(event) => void save(event)}>
     <label className="tp-field">Community name<input className="ui-input" value={name} onChange={(event) => setName(event.currentTarget.value)}
       required minLength={2} maxLength={60} /></label>
     <label className="tp-field">Description<textarea className="ui-input" rows={4} value={description}
@@ -146,6 +148,10 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
     {problem ? <Notice tone="bad">{problem}</Notice> : saved ? <Notice tone="good">Saved.</Notice> : null}
     <div><Button type="submit" disabled={busy || name.trim().length < 2}>{busy ? 'Saving…' : label}</Button></div>
   </form>;
+  return preview ? <div className="tc-settings-profile-grid">
+    <Card title="Profile details">{form}</Card>
+    {preview({ name, description, isPublic, discoverable: isDiscoverable })}
+  </div> : form;
 }
 
 export function NewCommunity() {
@@ -159,23 +165,22 @@ export function NewCommunity() {
 }
 export function CommunitySettings({ serverId }: { serverId: string }) {
   const result = useRead((signal) => PagesApi.community(serverId, signal), [serverId]);
-  const permitted = result.data?.is_owner || result.data?.permissions?.includes('MANAGE_SERVER');
-  return <Page group="Community" title="Community settings" summary="Update the community’s identity and how it can be found.">
-    <CommunityLinks serverId={serverId} selected="/settings" showManage={!!permitted} />
+  const permitted = hasGrant(result.data, 'MANAGE_SERVER');
+  const profile = result.data;
+  return <Page group="Community settings" title="Community profile" summary="Update the community’s identity and how it can be found.">
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
-    {result.data ? permitted ? <><div className="tp-actions">
-      <Link to={communityRoute(serverId) + '/settings/branding'} className="ui-button ui-button--quiet tp-link">Icon and banner</Link>
-      <Link to={communityRoute(serverId) + '/emojis'} className="ui-button ui-button--quiet tp-link">Manage emojis</Link>
-      <Link to={communityRoute(serverId) + '/settings/onboarding'} className="ui-button ui-button--quiet tp-link">Onboarding settings</Link>
-      <Link to={communityRoute(serverId) + '/settings/blocked-terms'} className="ui-button ui-button--quiet tp-link">Blocked terms</Link>
-    </div><Card title={result.data.name}>
-      <CommunityForm key={result.data.id} initialName={result.data.name} initialDescription={result.data.description || ''}
-        publicState={{ isPublic: !!result.data.is_public, isDiscoverable: !!result.data.is_discoverable }} label="Save changes"
-        submit={async (entry) => {
-          await PagesApi.updateCommunity(serverId, entry);
-          void loadPlaces(true);
-        }} />
-    </Card></> : <Notice>Only people who can manage this community can change its settings.</Notice> : null}
+    {profile ? permitted ? <CommunityForm key={profile.id} initialName={profile.name} initialDescription={profile.description || ''}
+      publicState={{ isPublic: !!profile.is_public, isDiscoverable: !!profile.is_discoverable }} label="Save changes"
+      preview={draft => <CommunityProfilePreview community={profile} draft={draft} />}
+      submit={async (entry) => {
+        await PagesApi.updateCommunity(serverId, entry);
+        void loadPlaces(true);
+      }} /> : <div className="tc-settings-profile-grid">
+      <Notice>Only people who can manage this community can change its settings.</Notice>
+      <CommunityProfilePreview community={profile} draft={{
+        name: profile.name, description: profile.description || '', isPublic: !!profile.is_public, discoverable: !!profile.is_discoverable,
+      }} />
+    </div> : null}
   </Page>;
 }
 
@@ -271,7 +276,10 @@ export function CommunityStructure({ serverId, selected }: { serverId: string; s
         };
         return (
         <li className="tp-result" key={row.id}>
-          <div className="tp-result-body"><strong>{row.name}</strong>
+          <div className="tp-result-body">
+            {role ? <strong className="tc-role-chip"><span aria-hidden="true"
+              style={typeof (row as RoleRow).color === 'string' && /^#[0-9a-f]{6}$/i.test((row as RoleRow).color!)
+                ? { backgroundColor: (row as RoleRow).color! } : undefined} />{row.name}</strong> : <strong>{row.name}</strong>}
             {'permissions' in row && Array.isArray(row.permissions) && row.permissions.length
               ? <p className="tp-meta">{row.permissions.map((permission: string) => permission.replaceAll('_', ' ').toLowerCase()).join(' · ')}</p> : null}
           </div>

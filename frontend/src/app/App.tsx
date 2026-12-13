@@ -49,6 +49,7 @@ const CommunityChannels = lazy(() => import('../screens/ChannelPages').then((m) 
 const PinnedMessages = lazy(() => import('../screens/ChannelPages').then((m) => ({ default: m.PinnedMessages })));
 const CommunityInvites = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.CommunityInvites })));
 const CommunityMembers = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.CommunityMembers })));
+const CommunitySettingsLayout = lazy(() => import('../features/community/CommunitySettingsLayout').then((m) => ({ default: m.CommunitySettingsLayout })));
 const CommunitySettings = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.CommunitySettings })));
 const CommunityStructure = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.CommunityStructure })));
 const JoinInvite = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.JoinInvite })));
@@ -189,21 +190,24 @@ export function App() {
   if (path === '/server/:id/onboarding') return inside(<CommunityOnboarding key={pathname} serverId={match?.params.id || ''} manage={false} />);
   if (path === '/server/:id/memory') return inside(<CommunityMemory key={pathname} serverId={match?.params.id || ''} />);
   if (path === '/server/:id/emojis') return inside(<CommunityMedia key={match?.params.id} serverId={match?.params.id || ''} kind="emojis" />);
-  if (path === '/server/:id/settings/:section') {
+  if (path === '/server/:id/settings' || path === '/server/:id/settings/:section') {
     const id = match?.params.id || '';
-    const section = match?.params.section || '';
-    if (section === 'memory') return inside(<CommunityMemory key={pathname} serverId={id} />);
-    if (section === 'blocked-terms') return inside(<CommunityBlockedTerms key={pathname} serverId={id} />);
-    if (section === 'onboarding') return inside(<CommunityOnboarding key={pathname} serverId={id} manage />);
-    if (section === 'emojis' || section === 'branding') return inside(<CommunityMedia key={pathname} serverId={id} kind={section} />);
-    if (section === 'overview') return inside(<CommunitySettings key={id} serverId={id} />);
-    if (section === 'channels') return inside(<CommunityChannels key={id} serverId={id} />);
-    if (section === 'members') return inside(<CommunityMembers key={id} serverId={id} />);
-    if (section === 'invites') return inside(<CommunityInvites key={id} serverId={id} />);
-    if (section === 'roles' || section === 'categories') return inside(<CommunityStructure key={pathname} serverId={id} selected={section} />);
+    const section = match?.params.section || 'overview';
+    let screen: ReactNode;
+    if (section === 'memory') screen = <CommunityMemory key={pathname} serverId={id} />;
+    if (section === 'blocked-terms') screen = <CommunityBlockedTerms key={pathname} serverId={id} />;
+    if (section === 'onboarding') screen = <CommunityOnboarding key={pathname} serverId={id} manage />;
+    if (section === 'emojis' || section === 'branding') screen = <CommunityMedia key={pathname} serverId={id} kind={section} />;
+    if (section === 'overview') screen = <CommunitySettings key={id} serverId={id} />;
+    if (section === 'channels') screen = <CommunityChannels key={id} serverId={id} />;
+    if (section === 'members') screen = <CommunityMembers key={id} serverId={id} />;
+    if (section === 'invites') screen = <CommunityInvites key={id} serverId={id} />;
+    if (section === 'roles' || section === 'categories') screen = <CommunityStructure key={pathname} serverId={id} selected={section} />;
+    if (screen) return <Suspense fallback={<p className="tb-boot" role="status">Opening community settings…</p>}>
+      <CommunitySettingsLayout key={id} serverId={id} selected={section}>{screen}</CommunitySettingsLayout>
+    </Suspense>;
   }
   if (path === '/server/:id/members') return inside(<CommunityMembers key={match?.params.id} serverId={match?.params.id || ''} />);
-  if (path === '/server/:id/settings') return inside(<CommunitySettings key={match?.params.id} serverId={match?.params.id || ''} />);
   if (path === '/server/:id/invites') return inside(<CommunityInvites key={match?.params.id} serverId={match?.params.id || ''} />);
   if (path === '/server/:id/roles' || path === '/server/:id/categories') {
     return inside(<CommunityStructure key={pathname} serverId={match?.params.id || ''} selected={path.endsWith('/roles') ? 'roles' : 'categories'} />);
