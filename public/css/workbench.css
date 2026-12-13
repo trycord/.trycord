@@ -36,7 +36,8 @@
 .workbench-page .site-nav .nav-trigger .chevron {
   width: 14px; height: 14px; padding: 0; border: 0; border-radius: 0; background: transparent;
 }
-.ember-workbench { background: var(--color-background); }
+/* The landing shares the same background as the public docs and portal. */
+.ember-workbench { background: transparent; }
 .workbench-lead { text-align: center; padding: clamp(42px, 7vw, 101px) 0 clamp(32px, 5vw, 60px); }
 .workbench-label { color: var(--color-text-secondary); font-size: .82rem; font-weight: 650; margin: 0 0 14px; }
 .workbench-lead h1 {

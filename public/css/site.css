@@ -30,10 +30,28 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; }
+/* A single warmer reflection across the public canvas, fading before
+   the reading area. No imagery, noise overlay or animated background. */
+:root {
+  --site-ground: #101113;
+  --site-floor: #16171a;
+  --site-reflection: #48271f;
+  --site-glancing-light: #24252b;
+}
+:root[data-theme="light"] {
+  --site-ground: #f5f2ee;
+  --site-floor: #fbf8f3;
+  --site-reflection: #f3ddd1;
+  --site-glancing-light: #eee9e5;
+}
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--color-background);
+  background:
+    radial-gradient(ellipse at 82% 4%, var(--site-reflection), transparent 49%) top / 100% min(66rem, 88vh) no-repeat,
+    radial-gradient(ellipse at 0% 40%, var(--site-glancing-light), transparent 55%) top / 100% min(76rem, 106vh) no-repeat,
+    linear-gradient(var(--site-floor), var(--site-ground) 64rem) top / 100% 65rem no-repeat,
+    var(--site-ground);
   color: var(--color-text-primary);
   font: 500 16px/1.6 var(--font-sans);
   -webkit-font-smoothing: antialiased;
