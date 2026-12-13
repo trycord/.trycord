@@ -1,0 +1,29 @@
+.tam-view { min-width: 0; }
+.tam-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(13rem, 19rem); gap: 1rem; align-items: start; }
+.tam-grid > *, .tam-grid .ui-card { min-width: 0; }
+.tam-muted, .tam-field p { color: var(--text-dim); line-height: 1.5; font-size: .85rem; overflow-wrap: anywhere; }
+.tam-grid .ui-card-body { display: grid; gap: .85rem; }
+.tam-grid .ui-card-body > *, .tam-field p { margin: 0; }
+.tam-form fieldset { display: grid; gap: 1rem; border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.tam-form legend { font-weight: 650; margin-bottom: .45rem; padding: 0; }
+.tam-options { display: flex; flex-wrap: wrap; gap: .45rem; }
+.tam-section { min-width: 0; border-top: 1px solid var(--edge); padding-top: .9rem; display: grid; gap: .75rem; }
+.tam-section > * { margin: 0; }
+.tam-section h3 { font-size: 1rem; }
+.tam-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .8rem 1rem; }
+.tam-field { display: grid; align-content: start; gap: .35rem; min-width: 0; }
+.tam-field label, .tam-field strong { font-size: .88rem; font-weight: 650; }
+.tam-field input { min-width: 0; }
+.tam-field input[type='checkbox'] { justify-self: start; }
+.tam-section details { border: 1px solid var(--edge); border-radius: var(--radius-md); padding: .65rem .75rem; }
+.tam-section summary { cursor: pointer; font-weight: 600; }
+.tam-section details[open] .tam-fields { margin-top: .8rem; }
+.tam-facts { display: grid; gap: .65rem; }
+.tam-facts dt { color: var(--text-dim); font-size: .78rem; }
+.tam-facts dd { margin: .15rem 0 0; overflow-wrap: anywhere; }
+.tam-problems { padding-inline-start: 1.15rem; overflow-wrap: anywhere; }
+@media (max-width: 900px) { .tam-grid { grid-template-columns: minmax(0, 1fr); } }
+.tam-test { border-top: 1px solid var(--edge); padding-top: .75rem; }
+.tam-test summary { cursor: pointer; font-weight: 650; }
+.tam-test .tam-field { margin-top: .6rem; }
+.tam-recipient { overflow-wrap: anywhere; }
