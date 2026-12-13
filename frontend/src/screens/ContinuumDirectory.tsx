@@ -2,24 +2,9 @@ import { useState } from 'react';
 import { ContinuumApi as Continuum, type FederatedPlace } from '../platform/developerApi';
 import { Button, Card, Notice, TextField } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
-import { DateLabel, LoadState, Page, readable, useRead } from './PageDirectory';
+import { FederatedConversation } from '../features/federation/FederatedConversation';
+import { LoadState, Page, readable, useRead } from './PageDirectory';
 import './developer-console.css';
-
-function RelayedHistory({place}: {place: FederatedPlace}) {
-  const history = useRead(signal => Continuum.messages(place, signal), [place.originInstanceId, place.originCommunityId]);
-  return <Card title={'Relayed history · ' + place.name} footer={<Button tone="quiet" onClick={history.retry}>Refresh history</Button>}>
-    <p className="tp-description">This is a local copy. The origin instance controls membership and permissions.</p>
-    <LoadState {...history} empty={history.data?.length === 0 ? 'No relayed messages are available.' : undefined} />
-    {history.data?.map(row => <article key={row.id} className="td-row">
-      <div>
-        <strong>{row.author_display_name || row.author_username || 'Remote member'}</strong>
-        <span className="tp-description"> · {place.channels?.find(channel => channel.id === row.origin_channel_id)?.name || 'Remote channel'}</span>
-        <p className="td-relay-text">{row.deleted ? 'Message removed by its origin.' : row.content || 'No text content.'}</p>
-      </div>
-      <DateLabel value={row.created_at} />
-    </article>)}
-  </Card>;
-}
 
 export function ContinuumDirectory() {
   const result = useRead(Continuum.communities, []);
@@ -58,7 +43,7 @@ export function ContinuumDirectory() {
       {place.description ? <p>{place.description}</p> : null}
       {!!place.channels?.length ? <ul className="tp-description">{place.channels.map(channel => <li key={channel.id}>{channel.name} · {channel.type}</li>)}</ul> : null}
     </Card>)}
-    {active ? <RelayedHistory key={active.id} place={active} /> : null}
+    {active ? <FederatedConversation key={JSON.stringify([active.originInstanceId, active.originCommunityId])} place={active} /> : null}
     <Dialog open={!!confirm} onClose={() => setConfirm(null)}
       title={confirm?.relationship === 'joined' ? 'Leave federated community?' : 'Join federated community?'}
       description={confirm?.relationship === 'joined' ? 'This stops your account following this community. The origin receives a membership event.' : 'Your instance sends a membership event to the origin. The remote instance decides what you can do.'}

@@ -85,6 +85,7 @@ describe('Continuum reader', () => {
   it('filters a local directory, requests joining after confirmation and reads server-gated relayed content', async () => {
     vi.spyOn(Continuum, 'communities').mockResolvedValueOnce([remote]).mockResolvedValue([{...remote, relationship: 'joined'}]);
     const membership = vi.spyOn(Continuum, 'membership').mockResolvedValue({});
+    vi.spyOn(Continuum, 'outgoing').mockResolvedValue([]);
     const history = vi.spyOn(Continuum, 'messages').mockResolvedValue([{id: 'row', author_display_name: 'Member', origin_channel_id: 'general', content: 'Relayed text'}]);
     render(<ContinuumDirectory />);
     expect(await screen.findByText('Remote Studio')).toBeTruthy();

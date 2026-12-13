@@ -44,15 +44,31 @@ type Delivery = {id: string; status: string; statusCode?: number; eventType?: st
 export type FederatedPlace = {
   id: string; originInstanceId: string; originCommunityId: string; name: string; description?: string;
   originName?: string; originUrl?: string; relationship: string;
-  channels?: {id: string; name: string; type: string}[];
+  channels?: {id: string; name: string; type: string; canPost?: boolean}[];
 };
-type RelayedMessage = {
+export type RelayedMessage = {
   id: string; author_username?: string; author_display_name?: string; content?: string; created_at?: string;
   origin_channel_id?: string; origin_message_id?: string; deleted?: boolean;
+};
+export type OutgoingRelay = {
+  id: string; origin_channel_id: string; content?: string; created_at?: string; edited_at?: string;
+  state: string; reason?: string; deleted?: boolean; published?: boolean;
 };
 const remote = (place: FederatedPlace) => '/api/continuum/communities/' + id(place.originInstanceId) + '/' + id(place.originCommunityId);
 export const ContinuumApi = {
   communities: (signal: AbortSignal) => request<FederatedPlace[]>('GET', '/api/continuum/federated', {signal}),
   messages: (place: FederatedPlace, signal: AbortSignal) => request<RelayedMessage[]>('GET', remote(place) + '/messages?limit=40', {signal}),
+  outgoing: (place: FederatedPlace, signal: AbortSignal) =>
+    request<OutgoingRelay[]>('GET', '/api/continuum/outgoing?' + new URLSearchParams({
+      instance_id: place.originInstanceId, community_id: place.originCommunityId,
+    }).toString(), {signal}),
+  post: (place: FederatedPlace, channel: string, content: string, replyToId?: string) =>
+    request<OutgoingRelay>('POST', remote(place) + '/channels/' + id(channel) + '/messages', {
+      body: {content, ...(replyToId ? {replyToId} : {})},
+    }),
+  editOutgoing: (message: string, content: string) =>
+    request<OutgoingRelay>('PATCH', '/api/continuum/outgoing/' + id(message), {body: {content}}),
+  deleteOutgoing: (message: string) =>
+    request<{ok: boolean}>('DELETE', '/api/continuum/outgoing/' + id(message)),
   membership: (place: FederatedPlace, join: boolean) => request('POST', remote(place) + (join ? '/join' : '/leave')),
 };
