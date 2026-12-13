@@ -68,7 +68,7 @@ function AnnouncementEditor({ entry, onClose, onDone }: { entry: Announcement | 
   </Dialog>;
 }
 
-export function AdminAnnouncements() {
+export function AdminAnnouncements({ embedded = false }: { embedded?: boolean } = {}) {
   const list = useResource(AnnouncementApi.all);
   const [editing, setEditing] = useState<Announcement | null | undefined>(undefined);
   const [removing, setRemoving] = useState<Announcement | null>(null);
@@ -83,9 +83,10 @@ export function AdminAnnouncements() {
     catch (failure) { setError(errorText(failure)); }
     finally { setBusy(null); }
   }
-  return <div className="tb-page tb-account-surface">
-    <SurfaceHeader kicker="Instance admin" title="Announcements" lede="Manage notices shown to members of this instance."
-      actions={list.value ? <Button onClick={() => setEditing(null)}>New announcement</Button> : undefined} />
+  return <div className={embedded ? 'tb-account-surface ta-announcements' : 'tb-page tb-account-surface'}>
+    {embedded ? <div className="ta-section-actions">{list.value ? <Button onClick={() => setEditing(null)}>New announcement</Button> : null}</div>
+      : <SurfaceHeader kicker="Instance admin" title="Announcements" lede="Manage notices shown to members of this instance."
+        actions={list.value ? <Button onClick={() => setEditing(null)}>New announcement</Button> : undefined} />}
     {list.pending ? <Notice>Loading announcements…</Notice>
       : inaccessible ? <Notice tone="bad">Only platform administrators can manage announcements.</Notice>
       : list.error ? <LoadFailure error={list.error} onRetry={list.reload} />

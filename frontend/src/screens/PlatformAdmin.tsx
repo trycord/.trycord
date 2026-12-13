@@ -1,32 +1,39 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { adminRoute, allowed, platformAdminApi as api, type AdminRecord, type AdminSection, type DetailSection,
-  type ListSection, type PlatformIdentity, type Setting } from '../platform/platformAdminApi';
+  type ListSection, type PlatformAssignment, type PlatformIdentity, type Setting } from '../platform/platformAdminApi';
+import { Icon } from '../ui/Icon';
+import { AdminAnnouncements } from '../features/account-surfaces/Announcements';
+import mark from '../../assets/trycord-assets/app/favicon.svg';
 import { Link } from '../ui/Link';
 import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
-import { DateLabel, LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
+import { DateLabel, LoadState, PageLink, readable, useRead } from './PageDirectory';
 import { AdminPublicPages } from './AdminPublicPages';
 import { IncidentConsole } from './IncidentConsole';
 import './platform-admin.css';
 
 const sections = [
-  { id: 'overview', name: 'Instance overview', permission: 'platform.overview', group: 'Instance' },
-  { id: 'settings', name: 'Configuration Centre', permission: 'platform.admin', group: 'Instance' },
-  { id: 'incidents', name: 'Operational notices', permission: 'platform.admin', group: 'Instance' },
-  { id: 'pages', name: 'Public pages', permission: 'platform.admin', group: 'Instance' },
-  { id: 'database', name: 'Database', permission: 'platform.admin', group: 'Instance' },
-  { id: 'mail', name: 'Mail', permission: 'platform.admin', group: 'Instance' },
-  { id: 'voice', name: 'Voice infrastructure', permission: 'platform.admin', group: 'Instance' },
-  { id: 'users', name: 'People', permission: 'platform.users.view', group: 'Trust & Safety' },
-  { id: 'communities', name: 'Communities', permission: 'platform.communities.view', group: 'Trust & Safety' },
-  { id: 'reports', name: 'Reports', permission: 'platform.reports.view', group: 'Trust & Safety' },
-  { id: 'cases', name: 'Cases', permission: 'platform.cases.view', group: 'Trust & Safety' },
-  { id: 'appeals', name: 'Appeals', permission: 'platform.appeals.view', group: 'Trust & Safety' },
-  { id: 'audit', name: 'Audit log', permission: 'platform.audit.view', group: 'Trust & Safety' },
-  { id: 'approvals', name: 'Approvals', permission: 'platform.approvals.manage', group: 'Administration' },
-  { id: 'gdpr', name: 'Data requests', permission: 'platform.gdpr.manage', group: 'Administration' },
-  { id: 'roles', name: 'Platform roles', permission: 'platform.admin', group: 'Administration' },
+  { id: 'overview', name: 'Instance overview', icon: 'home', permission: 'platform.overview', group: 'Workspace', summary: 'See what needs attention across this instance.' },
+  { id: 'reports', name: 'Reports', icon: 'flag', permission: 'platform.reports.view', group: 'Trust & Safety', summary: 'Review submitted reports and their linked cases.' },
+  { id: 'cases', name: 'Cases', icon: 'layers', permission: 'platform.cases.view', group: 'Trust & Safety', summary: 'Track investigations, review decisions, and staff notes.' },
+  { id: 'appeals', name: 'Appeals', icon: 'message', permission: 'platform.appeals.view', group: 'Trust & Safety', summary: 'Review requests to reconsider moderation decisions.' },
+  { id: 'audit', name: 'Audit log', icon: 'clock', permission: 'platform.audit.view', group: 'Trust & Safety', summary: 'Review instance activity and verify the audit chain.' },
+  { id: 'users', name: 'People', icon: 'user', permission: 'platform.users.view', group: 'Governance', summary: 'Find accounts and review their instance records.' },
+  { id: 'communities', name: 'Communities', icon: 'users', permission: 'platform.communities.view', group: 'Governance', summary: 'Review community membership totals and enforcement status.' },
+  { id: 'approvals', name: 'Approvals', icon: 'check', permission: 'platform.approvals.manage', group: 'Governance', summary: 'Review registrations that need administrator approval.' },
+  { id: 'gdpr', name: 'Data requests', icon: 'lock', permission: 'platform.gdpr.manage', group: 'Governance', summary: 'Review account data and privacy requests.' },
+  { id: 'roles', name: 'Platform roles', icon: 'shield', permission: 'platform.admin', group: 'Governance', summary: 'See who holds instance privileges and what each role can do.' },
+  { id: 'settings', name: 'Configuration Centre', icon: 'settings', permission: 'platform.admin', group: 'Operations', summary: 'See effective settings, where they come from, and what needs a restart.' },
+  { id: 'database', name: 'Database', icon: 'database', permission: 'platform.admin', group: 'Operations', summary: 'Check the active database connection and available host backups.' },
+  { id: 'mail', name: 'Mail', icon: 'mail', permission: 'platform.admin', group: 'Operations', summary: 'Inspect the instance’s mail configuration and validation.' },
+  { id: 'voice', name: 'Voice infrastructure', icon: 'mic', permission: 'platform.admin', group: 'Operations', summary: 'Review the configuration used for voice services.' },
+  { id: 'incidents', name: 'Operational notices', icon: 'activity', permission: 'platform.admin', group: 'Publishing', summary: 'Maintain incidents and notices shown on the public status timeline.' },
+  { id: 'pages', name: 'Public pages', icon: 'book', permission: 'platform.admin', group: 'Publishing', summary: 'Review drafts and publish the pages visitors see.' },
+  { id: 'announcements', name: 'Announcements', icon: 'bell', permission: 'platform.admin', group: 'Publishing', summary: 'Post and manage notices shown inside Trycord.' },
 ] as const;
+const adminGroups = ['Workspace', 'Trust & Safety', 'Governance', 'Operations', 'Publishing'] as const;
+type AdminDestination = (typeof sections)[number];
+
 const listSections: readonly ListSection[] = ['users', 'communities', 'reports', 'cases', 'appeals', 'audit', 'gdpr'];
 const detailSections: readonly DetailSection[] = ['users', 'communities', 'reports', 'cases', 'appeals'];
 const caseStatuses = ['OPEN', 'UNDER_REVIEW', 'ASSIGNED', 'ESCALATED', 'RESOLVED', 'DISMISSED'];
@@ -58,33 +65,82 @@ function list(row: unknown, key: string): AdminRecord[] {
 function words(value: string) { return value.replaceAll('_', ' ').toLowerCase().replace(/^./, c => c.toUpperCase()); }
 function itemTitle(section: ListSection, row: AdminRecord) { return str(row, ...titles[section]) || row.id; }
 
-function AdminNav({ identity, current }: { identity: PlatformIdentity; current: AdminSection }) {
+function AdminNav({ identity, current }: { identity: PlatformIdentity; current?: AdminSection }) {
   return <nav className="ta-nav" aria-label="Administration sections">
-    {(['Instance', 'Trust & Safety', 'Administration'] as const).map(group => {
+    {adminGroups.map(group => {
       const shown = sections.filter(entry => entry.group === group && allowed(identity, entry.permission));
       if (!shown.length) return null;
       return <div key={group} className="ta-nav-group"><span>{group}</span>
         {shown.map(entry => <Link key={entry.id} to={adminRoute(entry.id)}
-          aria-current={entry.id === current ? 'page' : undefined}>{entry.name}</Link>)}
-        {group === 'Instance' && allowed(identity, 'platform.admin') ? <Link to="/admin/announcements">Announcements</Link> : null}
+          aria-current={entry.id === current ? 'page' : undefined}><Icon name={entry.icon} size={16} /><span>{entry.name}</span></Link>)}
       </div>;
     })}
   </nav>;
 }
 
+function AdminMasthead({ identity }: { identity: PlatformIdentity | null }) {
+  return <header className="ta-masthead">
+    <Link className="ta-brandlink" to="/admin">
+      <img src={mark} width={32} height={32} alt="" />
+      <span><strong>Trycord</strong><small>Instance administration</small></span>
+    </Link>
+    <div className="ta-mast-actions">
+      {identity ? <span className="ta-admin-role"><Icon name="shield" size={14} />{identity.roleLabel}</span> : null}
+      <Link to="/status" className="ta-exit" aria-label="Service status"><Icon name="activity" size={16} /><span>Status</span></Link>
+      <Link to="/home" className="ta-exit"><Icon name="arrow-left" size={16} /><span>Back to Trycord</span></Link>
+    </div>
+  </header>;
+}
+
 export function PlatformAdmin({ section, item }: { section?: string; item?: string }) {
   const access = useRead(api.identity, []);
-  const selected = sections.find(entry => entry.id === (section || 'overview'));
-  const permissionError = !access.waiting && !access.error && access.data && selected && !allowed(access.data, selected.permission);
-  return <Page group="Administration" title={selected?.name || 'Administration'} summary={access.data?.roleLabel || 'Manage this Trycord instance.'}
-    actions={<PageLink to="/status">Service status</PageLink>}>
-    <LoadState waiting={access.waiting} error={access.error} retry={access.retry} />
-    {access.data && selected ? <AdminNav identity={access.data} current={selected.id} /> : null}
-    {permissionError ? <Notice tone="bad">Your platform role does not grant access to this section.</Notice> : null}
-    {access.data && !selected ? <Notice tone="bad">This administration address does not exist in this client.</Notice> : null}
-    {access.data && selected && allowed(access.data, selected.permission)
-      ? <AdminBody key={selected.id + '/' + (item || '')} identity={access.data} section={selected.id} item={item} /> : null}
-  </Page>;
+  const route = (section || 'overview') + '/' + (item || '');
+  const previous = useRef(route);
+  const main = useRef<HTMLElement>(null);
+  const [wide, setWide] = useState(() => globalThis.matchMedia?.('(min-width: 861px)').matches ?? true);
+  useEffect(() => {
+    const media = globalThis.matchMedia?.('(min-width: 861px)');
+    const change = () => setWide(!!media?.matches);
+    media?.addEventListener?.('change', change);
+    return () => media?.removeEventListener?.('change', change);
+  }, []);
+  useEffect(() => {
+    if (previous.current === route) return;
+    previous.current = route;
+    main.current?.focus({ preventScroll: true });
+    if (window.scrollY > 0) window.scrollTo({ top: 0 });
+  }, [route]);
+  const selected: AdminDestination | undefined = sections.find(entry => entry.id === (section || 'overview'));
+  const ready = access.data && selected && allowed(access.data, selected.permission);
+  return <div className="ta-console">
+    <a className="ta-skip" href="#admin-main">Skip to administration content</a>
+    <AdminMasthead identity={access.data} />
+    <div className="ta-frame">
+      {access.data ? <aside className="ta-sidebar">
+        <p className="ta-sidebar-caption">Control centre</p>
+        <details className="ta-mobile-nav" key={wide ? 'desktop' : route} open={wide || undefined}>
+          <summary><Icon name="layers" size={16} /><span>Sections</span><strong>{selected?.name || 'Administration'}</strong></summary>
+          <AdminNav identity={access.data} current={selected?.id} />
+        </details>
+      </aside> : null}
+      <main ref={main} className="ta-main" id="admin-main" tabIndex={-1} aria-labelledby="admin-title">
+        <header className="ta-page-head">
+          <div className="ta-section-icon"><Icon name={selected?.icon || 'shield'} size={25} /></div>
+          <div>
+            <p className="ta-breadcrumb">{selected?.group || 'Instance administration'}{item ? ' / Record' : ''}</p>
+            <h1 id="admin-title">{selected?.name || 'Administration'}</h1>
+            <p className="ta-lede">{selected?.summary || 'Manage this Trycord instance.'}</p>
+          </div>
+        </header>
+        <div className="ta-content">
+          <LoadState waiting={access.waiting ? 'Checking platform access…' : false} error={access.error} retry={access.retry} />
+          {access.data && selected && !ready ? <Notice tone="bad">Your platform role does not grant access to this section.</Notice> : null}
+          {access.data && !selected ? <Notice tone="bad">This administration address does not exist in this client.</Notice> : null}
+          {ready && access.data && selected ? <AdminBody key={selected.id + '/' + (item || '')} identity={access.data} section={selected.id} item={item} /> : null}
+        </div>
+      </main>
+    </div>
+  </div>;
 }
 
 function AdminBody({ identity, section, item }: { identity: PlatformIdentity; section: AdminSection; item?: string }) {
@@ -95,13 +151,14 @@ function AdminBody({ identity, section, item }: { identity: PlatformIdentity; se
     return <AdminDetail identity={identity} section={section as DetailSection} id={item} />;
   }
   if (listSections.includes(section as ListSection)) return <AdminList identity={identity} section={section as ListSection} />;
-  if (section === 'overview') return <Overview />;
+  if (section === 'overview') return <Overview identity={identity} />;
+  if (section === 'announcements') return <AdminAnnouncements embedded />;
   if (section === 'settings') return <Configuration />;
   if (section === 'database') return <DatabaseView />;
   if (section === 'mail') return <MailView />;
   if (section === 'voice') return <VoiceView />;
   if (section === 'approvals') return <Approvals />;
-  return <PlatformRoles />;
+  return <PlatformRoles identity={identity} />;
 }
 
 function Definition({ entries }: { entries: [string, ReactNode][] }) {
@@ -111,36 +168,72 @@ function Definition({ entries }: { entries: [string, ReactNode][] }) {
 function RecordList({ rows, section }: { rows: AdminRecord[]; section: ListSection }) {
   if (!rows.length) return null;
   const detail = detailSections.includes(section as DetailSection);
-  return <ul className="tp-result-list">
+  return <ul className="ta-record-list">
     {rows.map(row => {
       const primary = itemTitle(section, row);
       const state = str(row, 'status', 'enforcement', 'enforcementState');
       const context = str(row, 'targetType', 'target_type', 'category', 'actorName', 'actor_name', 'requestType');
       const time = str(row, 'createdAt', 'created_at', 'requestedAt', 'updated_at');
-      return <li key={row.id} className="tp-result"><div className="tp-result-body">
-        <div className="tp-result-header">{detail ? <Link className="tb-list-link" to={adminRoute(section, row.id)}>{primary}</Link> : <strong>{primary}</strong>}
-          <DateLabel value={time} /></div>
-        {state || context ? <p className="tp-meta">{[context && words(context), state && words(state)].filter(Boolean).join(' · ')}</p> : null}
-        {section === 'audit' && str(row, 'reason') ? <p className="tp-description ta-text">{str(row, 'reason')}</p> : null}
-        {section === 'users' && str(row, 'username') && primary !== str(row, 'username') ? <p className="tp-meta">@{str(row, 'username')}</p> : null}
-      </div></li>;
+      const tone = ['OPEN', 'UNDER_REVIEW', 'ASSIGNED', 'ESCALATED', 'INVESTIGATING'].includes(state.toUpperCase()) ? 'pending'
+        : ['BANNED', 'SUSPENDED', 'REMOVED', 'DENIED'].includes(state.toUpperCase()) ? 'attention'
+          : ['RESOLVED', 'APPROVED', 'CLEAR'].includes(state.toUpperCase()) ? 'done' : 'neutral';
+      const subline = section === 'users' && str(row, 'username') && primary !== str(row, 'username')
+        ? '@' + str(row, 'username') : context && words(context);
+      const content = <>
+        <span className="ta-record-icon"><Icon name={sections.find(entry => entry.id === section)?.icon || 'book'} size={17} /></span>
+        <span className="ta-record-label"><strong>{primary}</strong>
+          {subline ? <span>{subline}</span> : null}
+          {section === 'audit' && str(row, 'reason') ? <span className="ta-text">{str(row, 'reason')}</span> : null}
+        </span>
+        <span className="ta-record-meta">{state ? <span className="ta-state" data-tone={tone}>{words(state)}</span> : null}
+          <DateLabel value={time} /></span>
+        {detail ? <Icon name="chevron-right" size={14} /> : null}
+      </>;
+      return <li key={row.id}>{detail
+        ? <Link className="ta-record" to={adminRoute(section, row.id)} aria-label={primary}>{content}</Link>
+        : <div className="ta-record">{content}</div>}</li>;
     })}
   </ul>;
 }
 
+const queueCards = [
+  ['openReports', 'Open reports', 'reports', 'flag', 'Review submitted reports'],
+  ['openCases', 'Open cases', 'cases', 'layers', 'Continue investigations'],
+  ['openAppeals', 'Open appeals', 'appeals', 'message', 'Review pending decisions'],
+] as const;
 const counters = [
   ['users', 'People'], ['servers', 'Communities'], ['enforcedUsers', 'Restricted accounts'],
-  ['openReports', 'Open reports'], ['openCases', 'Open cases'], ['openAppeals', 'Open appeals'], ['activeRestrictions', 'Active restrictions'],
+  ['activeRestrictions', 'Active restrictions'],
 ] as const;
-function Overview() {
+function Overview({ identity }: { identity: PlatformIdentity }) {
   const data = useRead(api.overview, []);
+  const queues = queueCards.filter(([, , section]) => allowed(identity, sections.find(entry => entry.id === section)!.permission));
+  const operational = sections.filter(entry => ['settings', 'incidents', 'pages'].includes(entry.id) && allowed(identity, entry.permission));
   return <>
     <LoadState waiting={data.waiting} error={data.error} retry={data.retry} />
-    {data.data ? <><Card title="At a glance"><Definition entries={counters.map(([key, label]) => [label, data.data?.[key]])} /></Card>
-      {data.data.recentAudit ? <Card title="Recent audit activity">
-        <RecordList rows={data.data.recentAudit} section="audit" />
-        {!data.data.recentAudit.length ? <LoadState empty="No audit activity yet." /> : null}
-      </Card> : null}</> : null}
+    {data.data && queues.length ? <section className="ta-overview-area" aria-labelledby="admin-queues">
+      <div className="ta-overview-heading"><h2 id="admin-queues">Needs review</h2><span>Trust &amp; Safety</span></div>
+      <div className="ta-queues">{queues.map(([key, label, section, glyph, hint]) =>
+        <Link key={key} className="ta-metric" to={adminRoute(section)}>
+          <span className="ta-metric-head"><Icon name={glyph} size={18} /><Icon name="external" size={15} /></span>
+          <strong>{data.data?.[key]?.toLocaleString() ?? '—'}</strong><span>{label}</span><small>{hint}</small>
+        </Link>)}</div>
+    </section> : null}
+    {data.data ? <div className="ta-overview-grid">
+      <div className="ta-overview-stack">
+        {allowed(identity, 'platform.audit.view') && data.data.recentAudit ? <Card title="Recent audit activity"
+          footer={<PageLink to={adminRoute('audit')}>Open audit log</PageLink>}>
+          <RecordList rows={data.data.recentAudit} section="audit" />
+          {!data.data.recentAudit.length ? <LoadState empty="No audit activity yet." /> : null}
+        </Card> : null}
+      </div>
+      <div className="ta-overview-stack">
+        <Card title="Instance totals"><Definition entries={counters.map(([key, label]) => [label, data.data?.[key]?.toLocaleString()])} /></Card>
+        {operational.length ? <Card title="Operator shortcuts"><div className="ta-shortcuts">
+          {operational.map(entry => <Link key={entry.id} to={adminRoute(entry.id)}><Icon name={entry.icon} size={17} /><span>{entry.name}</span><Icon name="chevron-right" size={14} /></Link>)}
+        </div></Card> : null}
+      </div>
+    </div> : null}
   </>;
 }
 
@@ -341,19 +434,34 @@ function AppealDecision({ id, onSave }: { id: string; onSave: () => void }) {
 
 function Configuration() {
   const resource = useRead(api.settings, []);
+  const [selected, setSelected] = useState('');
+  const [query, setQuery] = useState('');
+  const needle = query.trim().toLocaleLowerCase();
+  const shown = resource.data?.categories.filter(category => !selected || selected === category.id)
+    .map(category => ({ ...category, settings: category.settings.filter(setting => !needle ||
+      [category.label, setting.key, setting.label, setting.description].some(value => value?.toLocaleLowerCase().includes(needle))) }))
+    .filter(category => category.settings.length) || [];
   return <>
     <LoadState waiting={resource.waiting} error={resource.error} retry={resource.retry} />
     {resource.data ? <>
       {resource.data.status.pendingRestart?.length ? <Notice tone="info">Saved settings waiting for restart: {resource.data.status.pendingRestart.join(', ')}.</Notice> : null}
       {resource.data.envAuthority?.enabled ? <Notice tone="info">Deployment environment authority is enabled. Check where each change is written before saving.</Notice> : null}
-      {resource.data.categories.map(category => <Card title={category.label} key={category.id}>
+      <Card><div className="ta-config-toolbar">
+        <label className="tp-field">Configuration area<select className="ui-input" value={selected} onChange={event => setSelected(event.target.value)}>
+          <option value="">All areas</option>
+          {resource.data.categories.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}
+        </select></label>
+        <label className="tp-field">Find settings<input className="ui-input" type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      </div></Card>
+      {shown.length === 0 ? <LoadState empty="No settings match this filter." /> : null}
+      {shown.map(category => <Card title={category.label} key={category.id}>
         <ul className="ta-settings">{category.settings.map(setting => <li key={setting.key}>
           {(setting.key === 'instance.name' || setting.key === 'instance.description') && !setting.locked && !setting.consequential && !setting.canonical && typeof setting.value === 'string'
             ? <IdentityField key={setting.value} setting={setting} keyName={setting.key} initial={setting.value} onSave={resource.retry} />
             : <SettingLine setting={setting} />}
         </li>)}</ul>
       </Card>)}
-      {resource.data.deploymentOnly?.length ? <Card title="Managed by the deployment">
+      {!selected && !needle && resource.data.deploymentOnly?.length ? <Card title="Managed by the deployment">
         <ul className="ta-history">{resource.data.deploymentOnly.map(item => <li key={item}><strong>{item}</strong></li>)}</ul></Card> : null}
     </> : null}
   </>;
@@ -466,18 +574,82 @@ function Approvals() {
     </Dialog>
   </Card>;
 }
-function PlatformRoles() {
+function PlatformRoles({ identity }: { identity: PlatformIdentity }) {
   const resource = useRead(api.roles, []);
+  const [query, setQuery] = useState('');
+  const [lookup, setLookup] = useState('');
+  const [candidate, setCandidate] = useState<{ id: string; label: string; current?: string } | null>(null);
+  const [role, setRole] = useState('');
+  const [remove, setRemove] = useState<PlatformAssignment | null>(null);
+  const [result, setResult] = useState('');
+  const users = useRead(signal => lookup ? api.list('users', { q: lookup, limit: 10 }, signal) : Promise.resolve([]), [lookup]);
+  const operation = useOperation(resource.retry);
+  function choose(id: string, label: string, current?: string) {
+    setCandidate({ id, label, current }); setRole(current || ''); setResult('');
+  }
+  const picked = resource.data?.roles.find(option => option.name === role);
   return <>
     <LoadState waiting={resource.waiting} error={resource.error} retry={resource.retry} />
     {resource.data ? <>
-      <Card title="Role catalogue"><ul className="ta-history">{resource.data.roles.map(role => <li key={role.name}>
-        <strong>{role.label}</strong><p className="tp-description">{role.description}</p>
-        <p className="tp-meta">{role.permissions.includes('*') ? 'All platform permissions' : role.permissions.length + ' platform permissions'}</p>
+      <Card title="Assigned roles">
+        {result ? <Notice tone="good">{result}</Notice> : null}
+        <ul className="ta-history">{resource.data.admins.map(member => <li key={member.userId} className="ta-approval">
+          <div><strong>{member.displayName || member.username || member.userId}</strong>
+            <p className="tp-meta">{member.username ? '@' + member.username + ' · ' : ''}{member.roleLabel}</p></div>
+          {member.userId !== identity.userId ? <div className="tp-actions">
+            <Button tone="quiet" onClick={() => choose(member.userId, member.username || member.userId, member.role)}>Change role</Button>
+            <Button tone="quiet" onClick={() => { setRemove(member); setResult(''); }}>Remove access</Button>
+          </div> : <span className="tp-meta">Your account</span>}
+        </li>)}</ul>
+        <form className="ta-config-toolbar" onSubmit={(event) => { event.preventDefault(); setLookup(query.trim()); }}>
+          <label className="tp-field">Find an account to assign<input className="ui-input" type="search" value={query}
+            onChange={event => setQuery(event.target.value)} required maxLength={100} /></label>
+          <Button type="submit" disabled={!query.trim()}>Find account</Button>
+        </form>
+        {lookup ? <LoadState waiting={users.waiting} error={users.error} retry={users.retry}
+          empty={users.data?.length === 0 ? 'No matching accounts.' : undefined} /> : null}
+        {lookup && !!users.data?.length ? <ul className="ta-history">{users.data.map(person => {
+          const member = resource.data?.admins.find(entry => entry.userId === person.id);
+          const username = str(person, 'username');
+          return <li className="ta-approval" key={person.id}><span>{username ? '@' + username : person.id}</span>
+            {person.id !== identity.userId ? <Button tone="quiet" onClick={() => choose(person.id, username || person.id, member?.role)}>
+              {member ? 'Change role' : 'Assign role'}</Button> : <span className="tp-meta">Your account</span>}
+          </li>;
+        })}</ul> : null}
+      </Card>
+      <Card title="Role catalogue"><ul className="ta-history">{resource.data.roles.map(option => <li key={option.name}>
+        <strong>{option.label}</strong><p className="tp-description">{option.description}</p>
+        <p className="tp-meta">{option.permissions.includes('*') ? 'All platform permissions' : option.permissions.length + ' platform permissions'}</p>
       </li>)}</ul></Card>
-      <Card title="Assigned roles"><ul className="ta-history">{resource.data.admins.map(member => <li key={member.userId}>
-        <strong>{member.displayName || member.username || member.userId}</strong><p className="tp-meta">{member.roleLabel}</p>
-      </li>)}</ul></Card>
+      {candidate ? <Dialog open title="Assign platform role" description={'Set instance-wide permissions for @' + candidate.label + '.'}
+        onClose={() => { if (!operation.pending) setCandidate(null); }}>
+        <form className="ta-stack" onSubmit={(event) => {
+          event.preventDefault();
+          if (!picked || role === candidate.current) return;
+          void operation.run(async () => {
+            await api.assignRole(candidate.id, role);
+            setResult('Assigned ' + picked.label + ' to @' + candidate.label + '.');
+            setCandidate(null);
+          });
+        }}>
+          <label className="tp-field">Platform role<select className="ui-input" value={role} onChange={event => setRole(event.target.value)} required>
+            <option value="">Choose a role</option>
+            {resource.data.roles.map(option => <option key={option.name} value={option.name}>{option.label}</option>)}
+          </select></label>
+          {picked ? <p className="tp-meta">{picked.description}</p> : null}
+          {operation.problem ? <Notice tone="bad">{operation.problem}</Notice> : null}
+          <Button type="submit" disabled={operation.pending || !picked || role === candidate.current}>{operation.pending ? 'Saving…' : 'Confirm role'}</Button>
+        </form>
+      </Dialog> : null}
+      {remove ? <Dialog open title="Remove platform access?" description={'This removes ' + remove.roleLabel + ' access for @' + (remove.username || remove.userId) + '.'}
+        onClose={() => { if (!operation.pending) setRemove(null); }}>
+        {operation.problem ? <Notice tone="bad">{operation.problem}</Notice> : null}
+        <Button tone="danger" disabled={operation.pending} onClick={() => void operation.run(async () => {
+          await api.removeRole(remove.userId);
+          setResult('Removed platform access for @' + (remove.username || remove.userId) + '.');
+          setRemove(null);
+        })}>{operation.pending ? 'Removing…' : 'Confirm removal'}</Button>
+      </Dialog> : null}
     </> : null}
   </>;
 }

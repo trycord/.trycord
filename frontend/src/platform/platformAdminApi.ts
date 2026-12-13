@@ -1,9 +1,9 @@
 import { request } from './api';
 
-export type PlatformIdentity = { userId: string; role: string; roleLabel: string; permissions: string[] };
+export type PlatformIdentity = { userId: string; username?: string; displayName?: string; role: string; roleLabel: string; permissions: string[] };
 export type AdminRecord = { id: string; [key: string]: unknown };
 export type AdminSection = 'overview' | 'users' | 'communities' | 'reports' | 'cases' | 'appeals' | 'audit'
-  | 'approvals' | 'gdpr' | 'roles' | 'settings' | 'database' | 'mail' | 'voice' | 'incidents' | 'pages';
+  | 'approvals' | 'gdpr' | 'roles' | 'settings' | 'database' | 'mail' | 'voice' | 'incidents' | 'pages' | 'announcements';
 export type ListSection = Extract<AdminSection, 'users' | 'communities' | 'reports' | 'cases' | 'appeals' | 'audit' | 'gdpr'>;
 export type DetailSection = Extract<ListSection, 'users' | 'communities' | 'reports' | 'cases' | 'appeals'>;
 type ListFilters = { q?: string; state?: string; status?: string; action?: string; offset?: number; limit: number };
@@ -18,7 +18,8 @@ type Database = { source?: string; dialect?: string; runtime?: { connected?: boo
 type Backups = { backups: Array<{ name: string; bytes?: number; size?: number; createdAt?: string; modifiedAt?: string; writtenAt?: string }> };
 type Mail = { current: string; status: { ready: boolean; problems?: string[] }; validation?: { ok: boolean; problems?: string[] } };
 type Overview = Record<'users' | 'servers' | 'enforcedUsers' | 'openReports' | 'openCases' | 'openAppeals' | 'activeRestrictions', number> & { recentAudit?: AdminRecord[] };
-type Roles = { roles: { name: string; label: string; description: string; permissions: string[] }[]; admins: Array<{ userId: string; username?: string; displayName?: string; roleLabel: string }> };
+export type PlatformAssignment = { userId: string; username?: string; displayName?: string; role: string; roleLabel: string };
+type Roles = { roles: { name: string; label: string; description: string; permissions: string[] }[]; admins: PlatformAssignment[] };
 type AuditVerification = { valid: boolean; checked: number; legacy: number; brokenAt?: string | null; reason?: string | null };
 
 const root = '/api/admin';
@@ -55,6 +56,9 @@ export const platformAdminApi = {
   verifyAudit: () => request<AuditVerification>('GET', root + '/audit/verify'),
   approvals: (signal?: AbortSignal) => request<{ enabled: boolean; pending: AdminRecord[] }>('GET', root + '/approvals', { signal }),
   roles: (signal?: AbortSignal) => request<Roles>('GET', root + '/roles', { signal }),
+  assignRole: (userId: string, role: string) =>
+    request<PlatformAssignment>('POST', root + '/roles', { body: { userId, role } }),
+  removeRole: (userId: string) => request('DELETE', root + '/roles/' + encodeURIComponent(userId)),
   settings: (signal?: AbortSignal) => request<Settings>('GET', root + '/settings', { signal }),
   saveIdentity: (key: 'instance.name' | 'instance.description', value: string) =>
     request<{ changed: string[]; status: ConfigStatus }>('PUT', root + '/settings', { body: { [key]: value } }),

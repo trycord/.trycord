@@ -22,7 +22,6 @@ import { SignIn } from '../screens/SignIn';
 import { Shell } from './Shell';
 import { Dialog } from '../ui/overlays';
 import { Page, PageLink, Discover, Search, Inbox, PlacesDirectory, ServiceStatus, You } from '../screens/PageDirectory';
-import { AdminAnnouncements } from '../features/account-surfaces/Announcements';
 
 const AppearanceSettings = lazy(() => import('../screens/AppearanceSettings').then(m => ({ default: m.AppearanceSettings })));
 const ConnectionSettings = lazy(() => import('../screens/ConnectionSettings').then(m => ({ default: m.ConnectionSettings })));
@@ -168,9 +167,12 @@ export function App() {
     return inside(<WorkspacePage key={pathname} pattern={path as WorkspacePattern}
       server={match.params.id || ''} item={match.params.item} card={match.params.card} viewerId={state.user?.id || ''} />);
   }
-  if (path === '/admin/announcements') return inside(<AdminAnnouncements />);
-  if ((path === '/admin' || path === '/admin/:section' || path === '/admin/:section/:id') && !match?.rest.length) {
-    return inside(<PlatformAdmin key={pathname} section={match?.params.section === 'servers' ? 'communities' : match?.params.section} item={match?.params.id} />);
+  if ((path === '/admin' || path === '/admin/announcements' || path === '/admin/:section' || path === '/admin/:section/:id') && !match?.rest.length) {
+    const section = path === '/admin/announcements' ? 'announcements'
+      : match?.params.section === 'servers' ? 'communities' : match?.params.section;
+    return <Suspense fallback={<p className="tb-boot" role="status">Opening administration…</p>}>
+      <PlatformAdmin section={section} item={match?.params.id} />
+    </Suspense>;
   }
   if (path === '/collections' || path === '/collections/:collectionId') {
     const id = match?.params.collectionId || new URLSearchParams(location.search).get('id') || undefined;
