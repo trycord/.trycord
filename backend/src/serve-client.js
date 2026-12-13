@@ -67,6 +67,8 @@ const CLEAN_PAGES = [
   { route: '/licenses', file: 'licenses.html', editable: true },
 ];
 
+const MODERN_CLIENT_MARKER = '<meta name="trycord-auth" content="app"';
+
 // Where the built client might be, in the order it is tried.
 //
 // An explicit location first, so a deployment that arranges its files its own way does
@@ -75,18 +77,20 @@ const CLEAN_PAGES = [
 // started node" is not where the server lives.
 function candidatePaths(serverDir, asked) {
   const out = [];
-  if (asked) out.push(path.resolve(serverDir, '..', asked));
+  if (asked) {
+    const root = path.resolve(serverDir, '..', asked);
+    out.push(path.join(root, 'dist'), root);
+  }
   out.push(
+    path.join(serverDir, '..', '..', 'frontend', 'dist'),
+    // Container images copy the built tree here, without the source tree.
     path.join(serverDir, '..', '..', 'frontend'),
-    path.join(serverDir, '..', 'client'),
-    path.join(serverDir, '..', '..', 'trycord-desktop', 'client'),
     // A build output copied alongside the server, which is how a single directory
     // deployment ends up arranged.
     path.join(serverDir, '..', '..', 'dist', 'app'),
     path.join(serverDir, '..', 'dist', 'app'),
-    path.join(serverDir, '..', 'public', 'app'),
   );
-  return out;
+  return [...new Set(out)];
 }
 
 // Where a request arrived from, as a bare origin (scheme + host + port), or
@@ -189,7 +193,18 @@ function mountClient(app, opts) {
 
   for (const candidate of candidatePaths(serverDir, asked)) {
     tried.push(candidate);
-    if (!fs.existsSync(path.join(candidate, 'index.html'))) continue;
+    let index;
+    try { index = fs.readFileSync(path.join(candidate, 'index.html'), 'utf8'); }
+    catch (err) {
+      if (err.code === 'ENOENT' || err.code === 'ENOTDIR') continue;
+      throw err;
+    }
+    // The source checkout and the older Electron package have their own
+    // index.html. Neither is the web rework, even if an old env names it.
+    if (!index.includes(MODERN_CLIENT_MARKER)) {
+      console.warn('[warn] ignoring non-current web client at ' + candidate);
+      continue;
+    }
 
     // index.html carries the hosted mount in its <base href> and reaches its assets
     // through relative URLs. Rewriting it here, at the one place the document is
@@ -317,7 +332,11 @@ function mountClient(app, opts) {
     // directory into a 301 to its slash form, and a redirect on a deep link is another
     // hop that can lose the mount.
     if (appMount) {
-      app.get(appMount + '/', (req, res) => sendIndex(appMount, res, () => {}));
+      app.get([appMount + '/', appMount + '/index.html'], (req, res, next) => {
+        if (req.path === appMount + '/') return sendIndex(appMount, res, next);
+        const query = req.originalUrl.slice(req.path.length);
+        return res.set('Cache-Control', 'no-store').redirect(302, appMount + '/' + query);
+      });
       // Before the mount's static handler: Express is first-match-wins, so the order is
       // what decides whether the repointed file or the shipped one is served.
       app.get(appMount + '/backend.json', sendBackendJson('backend.json'));
@@ -329,6 +348,7 @@ function mountClient(app, opts) {
     if (allowClientStaticBackend) allowClientStaticBackend(candidate);
     return candidate;
   }
+  console.warn('[warn] no built Trycord web client found; run npm run build in frontend/ or set TRYCORD_CLIENT_DIR to a built tree. Tried: ' + tried.join(', '));
 }
 
 // Mount the developer portal at /applications/
@@ -452,7 +472,7 @@ function mountPublicSite(app, opts) {
     const modern = authClient?.();
     if (!modern) return done(null);
     fs.readFile(path.join(modern, 'index.html'), 'utf8', (err, html) =>
-      done(!err && html.includes('<meta name="trycord-auth" content="app"') ? html : null));
+      done(!err && html.includes(MODERN_CLIENT_MARKER) ? html : null));
   };
   // Raw filenames bypassed published revisions via express.static. Keep
   // bookmarks working but let each document's clean route own the rendering.
@@ -466,12 +486,18 @@ function mountPublicSite(app, opts) {
   if (fs.existsSync(path.join(publicDir, 'developers', 'index.html'))) {
     app.get('/developers/index.html', alias('/developers/'));
   }
-  app.use(express.static(publicDir, {
+  const siteFiles = express.static(publicDir, {
     index: false,
     setHeaders(res) {
       res.setHeader('Cache-Control', 'no-cache');
     },
-  }));
+  });
+  app.use((req, res, next) => {
+    // A previous static deployment may have left its own public/app tree.
+    // The public site's asset handler must never compete with the web client.
+    if (appMount && (req.path === appMount || req.path.startsWith(appMount + '/'))) return next();
+    return siteFiles(req, res, next);
+  });
 
   const injectOriginMeta = (html, req, route) => {
     const origin = siteOrigin(req);

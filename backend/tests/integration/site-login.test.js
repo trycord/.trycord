@@ -14,7 +14,7 @@ const assert = require('node:assert/strict');
 const { startInstance, registerUser } = require('../helpers/instance');
 
 test('the public sign-in page issues a session the app can use', async (t) => {
-  const instance = await startInstance({ jobs: false });
+  const instance = await startInstance({ jobs: false, client: false });
   t.after(() => instance.stop());
 
   const page = await fetch(instance.baseUrl + '/login');

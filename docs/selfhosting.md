@@ -527,9 +527,15 @@ cd /opt/trycord
 ### 3. Install dependencies
 
 ```bash
+cd /opt/trycord/frontend
+npm ci
+npm run build
 cd /opt/trycord/backend
 npm ci --omit=dev
 ```
+
+Rebuild `frontend/dist` after pulling frontend updates. The web server does
+not fall back to the old source or Electron client if the build is missing.
 
 ### 4. Configure
 
@@ -694,6 +700,9 @@ Server B runs a second process from the same checkout. It needs no database
 configuration, no mail, no uploads directory:
 
 ```bash
+cd /opt/trycord/frontend
+npm ci
+npm run build
 cd /opt/trycord/backend
 npm ci --omit=dev
 TRYCORD_API_URL=https://api.example.com npm run start:frontend
@@ -716,7 +725,7 @@ TRYCORD_APP_MOUNT=/app
 
 `TRYCORD_APP_MOUNT` is only needed if a proxy strips a prefix before the
 request arrives, or you want B to serve the app under a prefix itself. The
-public site is served from the same tree as always; if B has no `frontend/`
+public site is served from the same tree as always; if B has no `frontend/dist`
 build alongside it, it says so at boot instead of serving 404s silently.
 
 `/health` answers there too, and reports `role: frontend`. There is no

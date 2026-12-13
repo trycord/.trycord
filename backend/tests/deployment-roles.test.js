@@ -226,16 +226,14 @@ test('a mounted deployment answers auth deep links on the mount instead of redir
     assert.ok(html.includes('<base href="/app/'), route + ' is stamped with the mount');
   }
 
-  // The public site owns the sign-in door at the origin root. The mount still
-  // answers the application's own auth documents, which is what an edge alias
-  // of /login into /app/login lands on; neither answer redirects to the other.
+  // Both entry points use the same rebuilt auth shell. Neither redirects to
+  // the other, so the edge can alias /login to /app/login without a loop.
   const root = await fetch(instance.baseUrl + '/login', { redirect: 'manual' });
   assert.equal(root.status, 200);
   assert.equal(root.headers.get('location'), null);
   const rootHtml = String(await root.text());
-  assert.match(rootHtml, /data-login-form/, 'the public site owns the sign-in address');
-  assert.equal(rootHtml.includes('<base href'), false,
-    'the site sign-in page is not the application shell');
+  assert.match(rootHtml, /<meta name="trycord-auth" content="app"/);
+  assert.match(rootHtml, /<base href="\/app\/"/);
 });
 
 test('a named API origin outranks the serving origin in the client\u2019s backend.json', async (t) => {
@@ -258,7 +256,7 @@ test('a named API origin outranks the serving origin in the client\u2019s backen
 });
 
 test('the frontend server serves the client and the site and points them at the API', async (t) => {
-  const instance = await startFrontendInstance();
+  const instance = await startFrontendInstance({ TRYCORD_APP_MOUNT: '/app' });
   t.after(() => instance.stop());
 
   // The public site owns the origin root when it is present, and its pages
@@ -272,7 +270,10 @@ test('the frontend server serves the client and the site and points them at the 
   // rewritten like any other deployment of the same tree.
   const app = await fetch(instance.baseUrl + '/home');
   assert.equal(app.status, 200);
-  assert.ok(String(await app.text()).includes('<base href'), '/home is the app shell');
+  const shell = await app.text();
+  assert.match(shell, /<meta name="trycord-auth" content="app"/, '/home is the rebuilt shell');
+  assert.equal(await (await fetch(instance.baseUrl + '/app/')).text(), shell,
+    'the split frontend serves the exact same build at its app mount');
 
   const json = await fetch(instance.baseUrl + '/backend.json');
   assert.equal(json.status, 200);
