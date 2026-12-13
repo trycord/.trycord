@@ -29,10 +29,11 @@ export interface DialogProps {
   onClose: () => void;
   wide?: boolean;
   navigation?: boolean;
+  mobileProfile?: boolean;
   handle?: ReactNode;
 }
 
-export function Dialog({ open, title, description, children, actions, onClose, wide, navigation, handle }: DialogProps) {
+export function Dialog({ open, title, description, children, actions, onClose, wide, navigation, mobileProfile, handle }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -92,7 +93,7 @@ export function Dialog({ open, title, description, children, actions, onClose, w
   // Like menus, dialogs cannot be fixed to a scroller or a frosted pane:
   // backdrop-filter makes that ancestor a containing block.
   return createPortal(
-    <div className={'ui-dialog-veil' + (navigation ? ' ui-dialog-veil--navigation' : '')} onMouseDown={onVeil}>
+    <div className={'ui-dialog-veil' + (navigation ? ' ui-dialog-veil--navigation' : '') + (mobileProfile ? ' ui-dialog-veil--mobile-profile' : '')} onMouseDown={onVeil}>
       <div
         ref={panel}
         className={'ui-dialog' + (wide ? ' ui-dialog--wide' : '')}

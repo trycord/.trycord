@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type CSSProperties } from 'react';
 import { EarnedProfileBadges, ProfileTags } from '../profiles/ProfileBadges';
 import { Music } from '../music/Music';
 import { type ServerMember } from '../../platform/api';
@@ -8,6 +8,9 @@ import { Dialog } from '../../ui/overlays';
 import { Button, Notice, TextField } from '../../ui/primitives';
 import { Link } from '../../ui/Link';
 import './community-member-profile.css';
+import '../profiles/profile-sheet.css';
+
+const memberDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 function useProfileImage(path?: string | null) {
   const [value, setValue] = useState<{ path: string; url: string | null } | null>(null);
@@ -37,6 +40,8 @@ export function CommunityMemberProfile({ serverId, member, viewerId, editingAtSt
   const banner = useProfileImage(profile?.global?.bannerUrl);
   const avatar = useProfileImage(profile?.global?.avatarUrl);
   const cardName = profile?.nickname || profile?.global?.displayName || profile?.username || 'Community profile';
+  const joined = member.joined_at && Number.isFinite(Date.parse(member.joined_at)) ? member.joined_at : null;
+  const roles = (member.roles ?? []).filter(role => role.name);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -76,7 +81,7 @@ export function CommunityMemberProfile({ serverId, member, viewerId, editingAtSt
     finally { setBusy(false); }
   }
 
-  return <Dialog open title={editing && own ? 'Edit community profile' : 'Community profile'} onClose={() => {
+  return <Dialog open mobileProfile title={editing && own ? 'Edit community profile' : 'Community profile'} onClose={() => {
     if (!busy) onClose();
   }}>
     {error ? <Notice tone="bad">{error}</Notice> : null}
@@ -121,13 +126,22 @@ export function CommunityMemberProfile({ serverId, member, viewerId, editingAtSt
             <p>{profile.bio || profile.global?.bio}</p>
           </> : <p className="tb-muted">No bio shared.</p>}
         </section>
-        {member.roles?.length ? <div className="tc-member-profile-roles" aria-label="Community roles">
-          {member.roles.filter(role => role.name).map((role, index) =>
-            <span key={role.id || index}>{role.name}</span>)}
+        {joined ? <section className="tc-profile-sheet-only tc-member-profile-about" aria-label="Community membership">
+          <h4>Community member since</h4>
+          <time dateTime={joined}>{memberDate.format(new Date(joined))}</time>
+        </section> : null}
+        {roles.length ? <div className="tc-member-profile-roles" aria-label="Community roles" role="group">
+          <h4 className="tc-profile-sheet-only">Community roles</h4>
+          {roles.map((role, index) =>
+            <span key={role.id || index} style={role.color && /^#[0-9a-f]{6}$/i.test(role.color)
+              ? { '--tc-profile-role-color': role.color } as CSSProperties : undefined}>{role.name}</span>)}
         </div> : null}
         {profile.global ? <Music key={member.id} scope="profile" owner={member.id} /> : null}
         <div className="tc-member-profile-actions">
-          {own ? <Button onClick={beginEdit}>Edit community profile</Button> : null}
+          {own ? <>
+            <Button onClick={beginEdit}>Edit community profile</Button>
+            <Link className="ui-button ui-button--quiet tc-profile-sheet-only" to="/settings/profile" onClick={onClose}>Edit global profile</Link>
+          </> : null}
           {!own && onMessage ? <Button disabled={busy} onClick={() => void message()}>{busy ? 'Opening…' : 'Message'}</Button> : null}
           {profile.global ? <Link to={'/users/' + encodeURIComponent(member.id)} onClick={onClose}>View global profile</Link> : null}
         </div>

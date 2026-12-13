@@ -280,6 +280,7 @@ export interface ServerMember {
   avatar_url?: string | null;
   avatarUrl?: string | null;
   presence?: string | null;
+  joined_at?: string | null;
   timeout_expires_at?: string | null;
   isOwner?: boolean;
   is_owner?: boolean;

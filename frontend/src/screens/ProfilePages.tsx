@@ -11,6 +11,7 @@ import { session } from '../platform/session';
 import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
 import './people-panels.css';
+import '../features/profiles/profile-sheet.css';
 import { DateLabel, LoadState, PageLink, readable, useRead } from './PageDirectory';
 
 function ProfilePhoto({ src, kind, name }: { src?: string | null; kind: 'avatar' | 'banner'; name: string }) {
@@ -27,12 +28,15 @@ function ProfilePhoto({ src, kind, name }: { src?: string | null; kind: 'avatar'
   </span>;
 }
 
-export function Profile({ userId, viewerId }: { userId: string; viewerId: string }) {
+export function Profile({ userId, viewerId, onClose }: { userId: string; viewerId: string; onClose?: () => void }) {
   const result = useRead((signal) => PagesApi.profile(userId, signal), [userId]);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const user = result.data;
   const own = userId === viewerId;
+  const shownPresence = user?.presence === 'online' ? 'Available' : user?.presence === 'idle' ? 'Away'
+    : user?.presence === 'dnd' ? 'Do not disturb' : user?.presence === 'offline' ? 'Offline'
+      : own && user?.presence === 'invisible' ? 'Appear offline' : null;
   const [reporting, setReporting] = useState(false);
   const [blocking, setBlocking] = useState(false);
   const closeBlock = useCallback(() => setBlocking(false), []);
@@ -54,13 +58,16 @@ export function Profile({ userId, viewerId }: { userId: string; viewerId: string
           <ProfilePhoto src={user.avatarUrl} kind="avatar" name={user.displayName || user.username} />
           <div className="p9-profile-name">
             <h1 className="tb-title">{user.displayName || user.username}</h1>
-            <p className="tb-muted">@{user.username}</p>
+            <p className="tb-muted">@{user.username}{onClose && shownPresence ? <span className="tc-profile-sheet-presence">{shownPresence}</span> : null}</p>
           </div>
+          {onClose && user.statusText ? <p className="p9-profile-status">{user.statusText}</p> : null}
+          {onClose ? <EarnedProfileBadges values={user.earnedBadges} /> : null}
           <div className="p9-profile-actions">
             {own ? <PageLink to="/settings/profile">Edit profile</PageLink> : null}
             {!own && user.relation === 'friend' ? <Button disabled={busy} onClick={() => void act(async () => {
               const dm = await Api.createDm(user.id);
               navigate('/dms/' + encodeURIComponent(dm.id));
+              onClose?.();
             })}>Message</Button> : null}
             {!own && user.relation === 'none' ? <Button disabled={busy} onClick={() => void act(async () => {
               const answer = await Api.sendFriendRequest(user.id);
@@ -73,12 +80,21 @@ export function Profile({ userId, viewerId }: { userId: string; viewerId: string
       </header>
       {feedback ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.text}</Notice> : null}
       <Card title="About">
-        {user.statusText ? <p className="p9-profile-status">{user.statusText}</p> : null}
+        {!onClose && user.statusText ? <p className="p9-profile-status">{user.statusText}</p> : null}
         <p className="tp-description p9-profile-bio">{user.bio || 'No bio yet.'}</p>
-        <EarnedProfileBadges values={user.earnedBadges} />
+        {!onClose ? <EarnedProfileBadges values={user.earnedBadges} /> : null}
         <ProfileTags values={user.profileTags ?? user.profileBadges} />
         {user.createdAt ? <p className="tp-meta p9-profile-joined">Joined <DateLabel value={user.createdAt} /></p> : null}
       </Card>
+      {onClose && (typeof user.mutualFriendCount === 'number' && user.mutualFriendCount > 0 || !!user.sharedCommunities?.length)
+        ? <Card title="In common">
+          <ul className="tc-profile-sheet-connections">
+            {typeof user.mutualFriendCount === 'number' && user.mutualFriendCount > 0 ? <li>
+              {user.mutualFriendCount} mutual {user.mutualFriendCount === 1 ? 'friend' : 'friends'}
+            </li> : null}
+            {user.sharedCommunities?.map(community => <li key={community.id}>{community.name}<span>Shared community</span></li>)}
+          </ul>
+        </Card> : null}
     </> : null}
     {user ? <Music key={user.id} scope="profile" owner={user.id} /> : null}
     {user && !own ? <div role="group" aria-label="Privacy and safety actions" className="tb-form-actions p9-profile-safety">
@@ -96,6 +112,7 @@ export function Profile({ userId, viewerId }: { userId: string; viewerId: string
           try {
             await Api.blockUser(user.id);
             navigate('/settings/privacy');
+            onClose?.();
           } finally { closeBlock(); }
         })}>Block person</Button>
       </>} />
