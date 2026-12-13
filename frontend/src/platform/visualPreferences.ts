@@ -10,7 +10,7 @@ export const VISUAL_OPTIONS = {
 
 type VisualOptions = { [K in keyof typeof VISUAL_OPTIONS]: (typeof VISUAL_OPTIONS)[K][number] };
 export type VisualPreferences = VisualOptions & { glassTransparency: number };
-export const GLASS_TRANSPARENCY_MAX = 25;
+export const GLASS_TRANSPARENCY_MAX = 80;
 export const DEFAULT_VISUAL: VisualPreferences = {
   accent: 'ember', font: 'trycord', text: 'normal', motion: 'system',
   contrast: 'standard', panels: 'soft', icons: 'standard', glassTransparency: 14,

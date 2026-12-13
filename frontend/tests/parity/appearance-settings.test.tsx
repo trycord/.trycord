@@ -64,6 +64,7 @@ describe('the appearance screen', () => {
     expect(document.documentElement.dataset.visualPanels).toBe('custom');
     expect(document.documentElement.style.getPropertyValue('--glass-custom-coverage')).toBe('78%');
     expect(slider.getAttribute('aria-valuetext')).toBe('22% transparent');
+    expect(view.container.querySelector('.tc-glass-swatch')?.getAttribute('aria-hidden')).toBe('true');
     expect(localStorage.getItem('trycord.appearance.visual.v2')).toContain('"glassTransparency":22');
     fireEvent.change(view.getByLabelText('Panel surfaces'), { target: { value: 'solid' } });
     expect(view.queryByRole('slider')).toBeNull();
@@ -80,7 +81,7 @@ describe('the appearance screen', () => {
     }));
     localStorage.setItem('trycord.appearance.theme', 'light');
     const view = render(<AppearanceSettings />);
-    expect((view.getByRole('slider') as HTMLInputElement).value).toBe('25');
+    expect((view.getByRole('slider') as HTMLInputElement).value).toBe('80');
     expect((view.getByLabelText('Interface contrast') as HTMLSelectElement).value).toBe('high');
     expect((view.getByLabelText('Choose colour mode') as HTMLSelectElement).value).toBe('light');
     expect((view.getByLabelText('Panel surfaces') as HTMLSelectElement).value).toBe('custom');

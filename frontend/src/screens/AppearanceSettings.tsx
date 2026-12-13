@@ -47,9 +47,11 @@ function VisualSettings() {
       {values.panels === 'custom' ? <label className="ui-field tc-glass-adjust">
         <span className="ui-field-label">Glass transparency</span>
         <input type="range" min={0} max={GLASS_TRANSPARENCY_MAX} value={values.glassTransparency}
-          aria-label="Glass transparency" aria-valuetext={values.glassTransparency + '% transparent'}
+          aria-label="Glass transparency" aria-valuetext={values.glassTransparency + '% transparent'} aria-describedby="tc-glass-coverage-note"
           onChange={event => set({ ...values, glassTransparency: event.currentTarget.valueAsNumber })} />
-        <span className="ui-field-hint">{values.glassTransparency}% transparent · applied to panel backgrounds, not text.</span>
+        <span className="tc-glass-swatch" aria-hidden="true" />
+        <span className="ui-field-hint" id="tc-glass-coverage-note">{values.glassTransparency}% transparent · applied to panel backgrounds, not text.</span>
+        <span className="ui-field-hint tc-glass-override">Your accessibility or data-saving preference keeps panels solid. This adjustment is saved for later.</span>
       </label> : null}
     </SettingsPanel>
     <AdvancedSettings title="Accent and accessibility">

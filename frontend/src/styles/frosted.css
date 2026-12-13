@@ -37,21 +37,27 @@
    top-right ambient light and selected controls, not on every pane. */
 :root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]):where(:not([data-theme="light"])) {
   --glass-preset-coverage: 72%;
-  --glass-base: color-mix(in srgb, var(--canvas-deep) 82%, var(--surface));
-  --glass-light: color-mix(in srgb, var(--text) 4%, transparent);
+  --glass-charcoal: color-mix(in srgb, var(--canvas-deep) 92%, black);
+  --glass-base: color-mix(in srgb, var(--glass-charcoal) 90%, var(--surface));
+  --glass-light: color-mix(in srgb, var(--text) 3%, transparent);
   --glass-film: linear-gradient(160deg, var(--glass-light), transparent 68%);
   --glass-edge: color-mix(in srgb, var(--edge) 87%, transparent);
   --glass-line: color-mix(in srgb, var(--text) 7%, transparent);
   --glass-depth: 0 12px 32px color-mix(in srgb, var(--canvas-deep) 55%, transparent);
   --glass-ambient: color-mix(in srgb, var(--brand) 13%, var(--canvas-deep));
-  --glass-reflected: color-mix(in srgb, var(--text) 5%, var(--canvas-deep));
-  --glass-inset: color-mix(in srgb, var(--canvas-deep) 66%, transparent);
-  --glass-tile: color-mix(in srgb, var(--canvas-deep) 51%, transparent);
+  --glass-reflected: color-mix(in srgb, var(--text) 4%, var(--glass-charcoal));
+  --glass-inset: color-mix(in srgb, var(--glass-charcoal) 68%, transparent);
+  --glass-tile: color-mix(in srgb, var(--glass-charcoal) 51%, transparent);
   --glass-tile-hover: color-mix(in srgb, var(--surface-2) 28%, var(--glass-tile));
   --glass-accent: color-mix(in srgb, var(--brand) 21%, transparent);
   --glass-accent-hover: color-mix(in srgb, var(--brand) 30%, transparent);
   --glass-accent-edge: color-mix(in srgb, var(--brand) 57%, var(--edge));
   --glass-popover: color-mix(in srgb, var(--glass-base) max(88%, var(--glass-coverage)), transparent);
+}
+
+:root[data-visual-panels="custom"]:not([data-visual-contrast="high"]) {
+  --glass-tile: color-mix(in srgb, var(--glass-base) var(--glass-coverage), transparent);
+  --glass-tile-hover: color-mix(in srgb, var(--surface-2) 28%, var(--glass-tile));
 }
 
 /* Narrow panes on desktop only. No compounded blur on touch layouts or
@@ -83,7 +89,7 @@
 }
 :root:not([data-theme="light"]):is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) body {
   background: radial-gradient(ellipse at 86% 6%, var(--glass-ambient), transparent 49%),
-    radial-gradient(ellipse at 8% 82%, var(--glass-reflected), transparent 43%), var(--canvas-deep);
+    radial-gradient(ellipse at 8% 82%, var(--glass-reflected), transparent 43%), var(--glass-charcoal);
 }
 
 :root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"])
@@ -166,3 +172,23 @@
 }
 .tc-glass-adjust { margin-block-start: .75rem; }
 .tc-glass-adjust input { min-block-size: 44px; max-inline-size: 26rem; inline-size: 100%; accent-color: var(--brand); }
+.tc-glass-swatch {
+  display: block;
+  max-inline-size: 26rem;
+  block-size: 24px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(105deg, var(--canvas) 34%, var(--brand) 35% 64%, var(--canvas) 65%);
+}
+.tc-glass-swatch::before {
+  content: '';
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--glass-fill, var(--surface));
+}
+.tc-glass-override { display: none; }
+:root:is([data-visual-contrast="high"], [data-visual-glass-quality="low"]) .tc-glass-override { display: block; }
+@media (prefers-reduced-transparency: reduce), (prefers-reduced-data: reduce), (forced-colors: active) {
+  .tc-glass-override { display: block; }
+}

@@ -26,7 +26,7 @@ test('fresh and unrelated-only preferences default to Frosted; legacy explicit c
 test('the 0–25 slider clamps, stores independently of the preset, and does not reset other preferences', () => {
   account('custom', { density: 'comfortable' });
   rememberSurface('custom');
-  assert.equal(rememberGlassTransparency(99).glassTransparency, 25);
+  assert.equal(rememberGlassTransparency(99).glassTransparency, 80);
   assert.equal(rememberGlassTransparency(-2).glassTransparency, 0);
   assert.equal(rememberGlassTransparency(18.9).glassTransparency, 19);
   rememberSurface('solid');
