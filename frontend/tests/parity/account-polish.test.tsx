@@ -16,6 +16,7 @@ vi.mock('../../src/screens/TwoStepSettings', () => ({ TwoStepSettings: () => nul
 
 import { SecuritySettings } from '../../src/screens/SecuritySettings';
 import { SettingsIndex } from '../../src/screens/SettingsIndex';
+import { AppearanceSettings } from '../../src/screens/AppearanceSettings';
 import { SignIn } from '../../src/screens/SignIn';
 
 afterEach(() => {
@@ -32,8 +33,14 @@ describe('account polish', () => {
     expect(view.getByRole('status').textContent).toBe('No matching settings.');
     fireEvent.click(view.getByRole('button', { name: 'Clear search' }));
     expect(view.getAllByRole('link')).toHaveLength(6);
-    fireEvent.click(view.getByRole('button', { name: 'Advanced' }));
-    expect(view.getAllByRole('link')).toHaveLength(11);
+    expect(view.queryByRole('group', { name: 'Settings view' })).toBeNull();
+    fireEvent.click(view.getByRole('link', { name: /Appearance/ }));
+    expect(location.pathname).toBe('/settings/appearance');
+    view.unmount();
+    const appearance = render(<AppearanceSettings />);
+    fireEvent.click(appearance.getByRole('button', { name: 'Advanced' }));
+    appearance.unmount();
+    expect(render(<SettingsIndex />).getAllByRole('link')).toHaveLength(11);
   });
 
   it('lets the reader reveal the password without submitting the sign-in form', () => {
