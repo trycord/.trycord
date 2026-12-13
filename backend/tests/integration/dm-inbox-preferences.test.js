@@ -68,3 +68,22 @@ test('DM inbox preferences are private, persist, and never hide messages', async
   assert.ok(notices.some(row => row.type === 'dm' && row.reference_id === id));
   assert.ok(notices.some(row => row.type === 'reply' && row.reference_id === after.data.id));
 });
+
+test('the inbox carries a group’s real uploaded avatar for its members', async (t) => {
+  const instance = await startInstance();
+  t.after(() => instance.stop());
+  const owner = await registerUser(instance, 'dm_group_owner');
+  const member = await registerUser(instance, 'dm_group_member');
+  const group = await owner.post('/api/dms/groups', { name: 'Group inbox', userIds: [member.user.id] });
+  assert.equal(group.status, 201, JSON.stringify(group.data));
+  const id = group.data.id;
+  const form = new FormData();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==', 'base64');
+  form.append('file', new Blob([png], { type: 'image/png' }), 'group.png');
+  const saved = await owner.post('/api/dms/' + id + '/avatar', form);
+  assert.equal(saved.status, 201, JSON.stringify(saved.data));
+  const row = (await member.get('/api/dms')).data.find(chat => chat.id === id);
+  const detail = (await member.get('/api/dms/' + id)).data;
+  assert.ok(row.isGroup && row.avatarUrl);
+  assert.equal(row.avatarUrl, detail.avatarUrl);
+});

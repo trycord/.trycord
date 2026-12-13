@@ -106,6 +106,7 @@ function shape(conv, peer, lastMessage, unreadCount, extra) {
     // it has no single peer, because naming one of its members as "the
     // person you are talking to" would be a lie about a group of five.
     name: more.name || null,
+    avatarUrl: more.avatarUrl || null,
     isGroup: !!more.isGroup,
     memberCount: more.memberCount || 0,
     members: more.members || undefined,
