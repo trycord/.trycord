@@ -16,8 +16,9 @@ const e2ee = require('../e2ee');
 const { publicPeer, visibleConversation, shape } = require('./conversation');
 const { history } = require('./history');
 const groups = require('./groups');
+const { shapePreferences } = require('./preferences');
 
-// Everyone the user chats with, most-recently-active first.
+// Pinned chats first, then the most recently active conversations.
 async function listMine(userId) {
   const memberships = await db.all(
     `SELECT m.*, c.updated_at, c.created_at AS conv_created, c.name AS conv_name,
@@ -102,10 +103,12 @@ async function listMine(userId) {
         avatarUrl: m.conv_avatar || null,
         ownerId: m.conv_owner || null,
         role: m.role || 'member',
+        ...shapePreferences(m),
       }
     );
   });
-  out.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  out.sort((a, b) => Number(b.pinned) - Number(a.pinned)
+    || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
   return out;
 }
 
@@ -151,6 +154,7 @@ async function detail(userId, conversationId, opts) {
     memberCount: people.length,
     myRole,
     permissions: groups.permissions(myRole, group),
+    ...shapePreferences(seen.member),
     people: people.map((person) => ({
       id: person.id, username: person.username, displayName: person.displayName,
       avatarUrl: person.avatarUrl || null, role: person.role,

@@ -180,6 +180,8 @@ const LEGACY_ALTERS = [
   ['dm_conversations', 'owner_id', 'ALTER TABLE dm_conversations ADD COLUMN owner_id VARCHAR(64)'],
   ['dm_conversations', 'avatar_url', 'ALTER TABLE dm_conversations ADD COLUMN avatar_url VARCHAR(512)'],
   ['dm_members', 'role', "ALTER TABLE dm_members ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'member'"],
+  ['dm_members', 'inbox_pinned', 'ALTER TABLE dm_members ADD COLUMN inbox_pinned INTEGER NOT NULL DEFAULT 0'],
+  ['dm_members', 'inbox_muted', 'ALTER TABLE dm_members ADD COLUMN inbox_muted INTEGER NOT NULL DEFAULT 0'],
   // F1/F2 community overhaul: persisted role colors, bot identity, timeouts.
   ['users', 'is_bot', 'ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0'],
   ['roles', 'color', 'ALTER TABLE roles ADD COLUMN color VARCHAR(16)'],
@@ -301,6 +303,8 @@ const MYSQL_ADD = [
   ['dm_conversations', 'owner_id', 'ALTER TABLE dm_conversations ADD COLUMN owner_id VARCHAR(64)'],
   ['dm_conversations', 'avatar_url', 'ALTER TABLE dm_conversations ADD COLUMN avatar_url VARCHAR(512)'],
   ['dm_members', 'role', "ALTER TABLE dm_members ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'member'"],
+  ['dm_members', 'inbox_pinned', 'ALTER TABLE dm_members ADD COLUMN inbox_pinned INTEGER NOT NULL DEFAULT 0'],
+  ['dm_members', 'inbox_muted', 'ALTER TABLE dm_members ADD COLUMN inbox_muted INTEGER NOT NULL DEFAULT 0'],
   ['users', 'is_bot', 'ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0'],
   ['roles', 'color', 'ALTER TABLE roles ADD COLUMN color VARCHAR(16)'],
   ['server_members', 'timeout_expires_at', 'ALTER TABLE server_members ADD COLUMN timeout_expires_at VARCHAR(64)'],

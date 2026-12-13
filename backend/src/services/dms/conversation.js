@@ -100,6 +100,8 @@ function shape(conv, peer, lastMessage, unreadCount, extra) {
     peer,
     lastMessage: lastMessage || null,
     unreadCount: unreadCount || 0,
+    pinned: more.pinned === true,
+    muted: more.muted === true,
     // A conversation of more than two people is a group. It has a name, and
     // it has no single peer, because naming one of its members as "the
     // person you are talking to" would be a lie about a group of five.

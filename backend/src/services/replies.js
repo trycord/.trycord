@@ -36,6 +36,12 @@ async function notifyReply({ kind, scopeId, rootId, replyId, authorId }) {
         [scopeId, target]
       );
       if (muted) return null;
+    } else {
+      const row = await db.get(
+        'SELECT inbox_muted FROM dm_members WHERE conversation_id = ? AND user_id = ?',
+        [scopeId, target]
+      );
+      if (!row || Number(row.inbox_muted) === 1) return null;
     }
     const { notification, held } = await notifications.create(target, 'reply', authorId, replyId);
     return { userId: target, notification, held };

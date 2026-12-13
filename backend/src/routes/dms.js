@@ -8,6 +8,7 @@ const { fail, serviceError } = require('../errors');
 const db = require('../db');
 const reactions = require('../services/reactions');
 const dms = require('../services/dms');
+const inboxPreferences = require('../services/dms/preferences');
 const threads = require('../services/threads');
 const replies = require('../services/replies');
 const privacy = require('../services/privacy');
@@ -72,6 +73,13 @@ router.get('/', async (req, res, next) => {
   try {
     res.json(await withPresence(await dms.listMine(req.user.id), req.user.id));
   } catch (e) { next(e); }
+});
+
+// PATCH /api/dms/:id/preferences — settings belong only to the caller.
+router.patch('/:id/preferences', auth.requireVerified, rateLimit({ windowMs: 60000, max: 45, key: 'dm-inbox-preferences' }), async (req, res, next) => {
+  try {
+    res.json(await inboxPreferences.update(req.user.id, req.params.id, req.body));
+  } catch (e) { serviceError(res, e); }
 });
 
 // POST /api/dms { userId } — get-or-create (idempotent, race-safe).
@@ -292,8 +300,9 @@ router.post('/:id/messages', auth.requireVerified, rateLimit({ windowMs: 60000, 
     // on reconnect). Online members already got the realtime event.
     // A deduped retry must not produce a second notification.
     if (!msg.deduped) {
+      const muted = await inboxPreferences.mutedMembers(req.params.id).catch(() => null);
       for (const id of members) {
-        if (String(id) === String(req.user.id)) continue;
+        if (String(id) === String(req.user.id) || !muted || muted.has(String(id))) continue;
         try {
           if (gateway.isOnline && gateway.isOnline(id)) continue;
           const { notification, held } = await notifications.create(id, 'dm', req.user.id, req.params.id);
