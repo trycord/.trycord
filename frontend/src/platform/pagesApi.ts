@@ -23,7 +23,10 @@ export interface DiscoveryRow extends ServerSummary { channel_count?: number; is
 export type PresenceChoice = 'online' | 'idle' | 'dnd' | 'invisible';
 export interface ProfileRow extends SessionUser {
   bio?: string | null;
+  profileTags?: string[];
+  /** Deprecated field on older instances. Carries interest tags, not earned badges. */
   profileBadges?: string[];
+  earnedBadges?: string[];
   statusText?: string | null;
   avatarUrl?: string | null;
   bannerUrl?: string | null;
@@ -77,7 +80,7 @@ export const PagesApi = {
   me: (signal?: AbortSignal) => request<ProfileRow>('GET', '/api/users/me', { signal }),
   setPresence: (status: PresenceChoice) =>
     request<{ status: PresenceChoice }>('PATCH', '/api/users/me/presence', { body: { status } }),
-  updateProfile: (body: { displayName: string; bio: string; statusText: string } | { profileBadges: string[] }) =>
+  updateProfile: (body: { displayName: string; bio: string; statusText: string } | { profileTags: string[] } | { profileBadges: string[] }) =>
     request<ProfileRow>('PATCH', '/api/users/me', { body }),
   profilePhoto: (kind: 'avatar' | 'banner', file: File | null) => {
     const path = '/api/users/me/' + kind;

@@ -1,6 +1,6 @@
 import { AdvancedSettings, SettingsPage, SettingsPanel } from '../features/settings/SettingsSurface';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ProfileBadges, ProfileBadgeEditor } from '../features/profiles/ProfileBadges';
+import { EarnedProfileBadges, ProfileTags, ProfileTagEditor } from '../features/profiles/ProfileBadges';
 import { Music } from '../features/music/Music';
 import { ReportDialog } from '../features/reports/ReportDialog';
 import { Api } from '../platform/api';
@@ -75,7 +75,8 @@ export function Profile({ userId, viewerId }: { userId: string; viewerId: string
       <Card title="About">
         {user.statusText ? <p className="p9-profile-status">{user.statusText}</p> : null}
         <p className="tp-description p9-profile-bio">{user.bio || 'No bio yet.'}</p>
-        <ProfileBadges values={user.profileBadges} />
+        <EarnedProfileBadges values={user.earnedBadges} />
+        <ProfileTags values={user.profileTags ?? user.profileBadges} />
         {user.createdAt ? <p className="tp-meta p9-profile-joined">Joined <DateLabel value={user.createdAt} /></p> : null}
       </Card>
     </> : null}
@@ -187,7 +188,12 @@ function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () =>
       {fileActions('avatar', initial.avatarUrl)}
       {fileActions('banner', initial.bannerUrl)}
     </SettingsPanel>
-    <AdvancedSettings title="Interest badges"><ProfileBadgeEditor initial={initial.profileBadges} /></AdvancedSettings>
+    {Array.isArray(initial.earnedBadges) ? <SettingsPanel id="earned-badges" title="Earned badges">
+      <p className="tp-meta">Trycord awards these automatically. The anniversary badge appears after one year on this instance. Earned badges follow your profile visibility.</p>
+      {initial.earnedBadges.includes('one-year') ? <EarnedProfileBadges values={initial.earnedBadges} /> : <p className="tp-meta">You haven’t earned a badge yet.</p>}
+    </SettingsPanel> : null}
+    <AdvancedSettings title="Interest tags"><ProfileTagEditor initial={initial.profileTags ?? initial.profileBadges}
+      legacy={!Array.isArray(initial.profileTags) && Array.isArray(initial.profileBadges)} /></AdvancedSettings>
     {feedback ? <Notice tone={feedback.good ? 'good' : 'bad'}>{feedback.text}</Notice> : null}
   </div>;
 }

@@ -9,7 +9,8 @@ const enforcement = require('../services/enforcement');
 const privacy = require('../services/privacy');
 const presenceService = require('../services/presence');
 const uploads = require('../services/uploads');
-const profileBadges = require('../services/profileBadges');
+const profileTags = require('../services/profileBadges');
+const { earnedProfileBadges } = require('../services/earnedProfileBadges');
 const events = require('../services/events');
 const { singleImage } = require('../middleware/upload');
 const { escapeLike } = require('../util');
@@ -23,13 +24,16 @@ const router = express.Router();
 router.use(auth);
 
 function publicUser(row) {
+  const tags = profileTags.read(row.profile_badges);
   return {
     id: row.id,
     username: row.username,
     displayName: row.display_name,
     createdAt: row.created_at,
     bio: row.bio || null,
-    profileBadges: profileBadges.read(row.profile_badges),
+    profileTags: tags,
+    profileBadges: tags, // Deprecated interest-tag alias for older clients. Never earned badges.
+    earnedBadges: earnedProfileBadges(row),
     avatarUrl: row.avatar_url || null,
     bannerUrl: row.banner_url || null,
     statusText: row.status_text || null,
@@ -107,6 +111,9 @@ router.patch('/me', async (req, res, next) => {
   try {
     const body = req.body || {};
     const out = {};
+    if ('earnedBadges' in body || 'earned_badges' in body) {
+      return fail(res, 'VALIDATION_ERROR', 'Earned badges cannot be edited.');
+    }
 
     if ('displayName' in body) {
       const displayName = String(body.displayName || '').trim();
@@ -125,9 +132,9 @@ router.patch('/me', async (req, res, next) => {
       if (st.length > 64) return fail(res, 'VALIDATION_ERROR', 'status must be 64 characters or fewer');
       out.status_text = st || null;
     }
-    if ('profileBadges' in body) {
+    if ('profileTags' in body || 'profileBadges' in body) {
       let selected;
-      try { selected = profileBadges.validate(body.profileBadges); }
+      try { selected = profileTags.validate('profileTags' in body ? body.profileTags : body.profileBadges); }
       catch (error) { return fail(res, error.code, error.message); }
       out.profile_badges = selected.length ? JSON.stringify(selected) : null;
     }

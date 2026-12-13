@@ -6,7 +6,7 @@ export interface CommunityProfile {
   username: string;
   nickname: string | null;
   bio: string | null;
-  global: { displayName: string; bio: string | null; avatarUrl: string | null; bannerUrl: string | null; statusText: string | null; profileBadges?: string[] } | null;
+  global: { displayName: string; bio: string | null; avatarUrl: string | null; bannerUrl: string | null; statusText: string | null; profileTags?: string[]; profileBadges?: string[]; earnedBadges?: string[] } | null;
 }
 export interface CommunityProfileDraft { nickname: string | null; bio: string | null }
 const path = (server: string, user: string) => '/api/servers/' + encodeURIComponent(server)

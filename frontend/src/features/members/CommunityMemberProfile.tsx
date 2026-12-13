@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ProfileBadges } from '../profiles/ProfileBadges';
+import { EarnedProfileBadges, ProfileTags } from '../profiles/ProfileBadges';
 import { Music } from '../music/Music';
 import { type ServerMember } from '../../platform/api';
 import { CommunityProfilesApi, type CommunityProfile } from '../../platform/communityProfiles';
@@ -110,7 +110,10 @@ export function CommunityMemberProfile({ serverId, member, viewerId, editingAtSt
           <div><h3>{cardName}</h3><span className="tb-muted">@{profile.username}</span></div>
         </div>
         {profile.global?.statusText ? <p className="tc-member-profile-status">{profile.global.statusText}</p> : null}
-        {profile.global ? <ProfileBadges values={profile.global.profileBadges} label="Global interest badges" /> : null}
+        {profile.global ? <>
+          <EarnedProfileBadges values={profile.global.earnedBadges} />
+          <ProfileTags values={profile.global.profileTags ?? profile.global.profileBadges} label="Global interest tags" />
+        </> : null}
         <section className="tc-member-profile-about" aria-label="About me">
           <h4>About me</h4>
           {profile.bio || profile.global?.bio ? <>

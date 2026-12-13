@@ -23,3 +23,11 @@
 .tp-profile-badge-option[data-selected=true] { border-color: var(--brand); }
 .tp-profile-badge-option:has(input:disabled) { cursor: default; opacity: .73; }
 .tp-profile-badge-option input { margin-inline: 0 .1rem; accent-color: var(--brand); }
+
+.tp-profile-earned { display: flex; flex-wrap: wrap; list-style: none; gap: .45rem; margin: .55rem 0; padding: 0; }
+.tp-profile-earned-badge {
+  display: inline-flex; align-items: center; gap: .42rem; padding: .3rem .6rem; border-radius: .55rem;
+  color: var(--text); background: color-mix(in srgb, var(--brand) 13%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--brand) 48%, var(--edge)); font-weight: 650;
+}
+.tp-profile-earned-badge > span { color: var(--brand); }
