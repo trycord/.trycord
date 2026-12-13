@@ -31,3 +31,13 @@ The manually triggered **Native shell preview builds** workflow targets all five
 ## Signed desktop updates
 
 Preview builds omit release keys and skip the update check. To opt in on Windows, Linux, and macOS, compile with both `TRYCORD_UPDATE_ENDPOINT` (an official HTTPS release manifest) and `TRYCORD_UPDATE_PUBLIC_KEY` (the Tauri verification public key). Build the release's updater artifacts with `bundle.createUpdaterArtifacts` enabled and the matching private signing key in the release build environment. The private key never goes in the app, repository, or instance settings. A self-hosted instance cannot supply or override update URLs or keys. Android and iOS continue to use their store to install updates.
+
+## Windows installer artifact
+
+Run **Package Trycord for Windows** from `main` in GitHub Actions. The job
+builds the dispatched commit as a Windows x64 NSIS installer and uploads
+`trycord-windows-x64-<version>` under the run's **Artifacts**. Extract the
+downloaded ZIP and run `Trycord_<version>_x64-setup.exe`; the ZIP also contains
+its SHA-256 checksum. This is an unsigned debug build for testing (Windows may
+warn about an unrecognized publisher), not a public release or a signed
+auto-update. No tag or release is created.

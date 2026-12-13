@@ -1,0 +1,92 @@
+name: Package Trycord for Windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Validate source and product version
+        id: product
+        shell: pwsh
+        run: |
+          $sha = git rev-parse HEAD
+          if ($sha -cne $env:GITHUB_SHA) { throw "Unexpected source revision: $sha" }
+          $version = (Get-Content trycord-desktop/package.json -Raw | ConvertFrom-Json).version
+          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$') {
+            throw "Unexpected desktop product version: $version"
+          }
+          $backend = (Get-Content backend/package.json -Raw | ConvertFrom-Json).version
+          $shell = (Get-Content native/tauri/package.json -Raw | ConvertFrom-Json).version
+          $config = Get-Content native/tauri/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $metadata = cargo metadata --locked --no-deps --format-version 1 --manifest-path native/tauri/src-tauri/Cargo.toml | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to read Rust package metadata' }
+          $rust = ($metadata.packages | Where-Object name -eq 'trycord-shell').version
+          if ($backend -cne $version -or $shell -cne $version -or $config.version -cne $version -or $rust -cne $version) {
+            throw "Version mismatch: product=$version backend=$backend shell=$shell bundle=$($config.version) Rust=$rust"
+          }
+          if ($config.productName -cne 'Trycord') { throw 'Unexpected installer product name' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "filename=Trycord_${version}_x64-setup.exe" >> $env:GITHUB_OUTPUT
+
+      - name: Install bundled client dependencies
+        run: npm ci --prefix frontend
+      - name: Install shell dependencies
+        run: npm ci --prefix native/tauri
+      - name: Test Rust instance handling
+        run: cargo test --locked --manifest-path native/tauri/instance-core/Cargo.toml
+      - name: Build unsigned x64 NSIS installer
+        working-directory: native/tauri
+        run: npm run tauri -- build --debug --ci --no-sign --bundles nsis -- --locked
+
+      - name: Verify installer Windows metadata and hash
+        id: installer
+        shell: pwsh
+        env:
+          EXPECTED_FILENAME: ${{ steps.product.outputs.filename }}
+          EXPECTED_VERSION: ${{ steps.product.outputs.version }}
+        run: |
+          $dir = 'native/tauri/src-tauri/target/debug/bundle/nsis'
+          $installers = @(Get-ChildItem -LiteralPath $dir -File -Filter '*.exe')
+          if ($installers.Count -ne 1 -or $installers[0].Name -cne $env:EXPECTED_FILENAME) {
+            throw "Expected one NSIS installer named $env:EXPECTED_FILENAME"
+          }
+          $installer = $installers[0]
+          $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($installer.FullName)
+          if ($info.ProductName -cne 'Trycord' -or
+              $info.ProductVersion -cne $env:EXPECTED_VERSION -or
+              $info.FileVersion -cne $env:EXPECTED_VERSION) {
+            throw "Installer PE metadata is not the expected product and version: $($info.ProductName) $($info.ProductVersion) $($info.FileVersion)"
+          }
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Set-Content -LiteralPath "$dir/$($installer.Name).sha256" -Encoding ascii
+          "directory=$dir" >> $env:GITHUB_OUTPUT
+          @(
+            "Trycord Windows x64, unsigned debug build"
+            ""
+            "- Source: $env:GITHUB_SHA"
+            "- Installer: $($installer.Name)"
+            "- SHA-256: $hash"
+          ) >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trycord-windows-x64-${{ steps.product.outputs.version }}
+          path: |
+            ${{ steps.installer.outputs.directory }}/${{ steps.product.outputs.filename }}
+            ${{ steps.installer.outputs.directory }}/${{ steps.product.outputs.filename }}.sha256
+          if-no-files-found: error
