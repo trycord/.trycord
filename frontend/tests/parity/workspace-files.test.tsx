@@ -90,4 +90,19 @@ describe('workspace file transport', () => {
     })));
     await expect(WorkspaceFilesApi.download('test', 'file')).rejects.toThrow('did not return a file');
   });
+
+  it('can download without newer AbortSignal APIs and still honors cancellation', async () => {
+    setApiUrl('https://instance.test');
+    writeToken('synthetic-session');
+    vi.stubGlobal('AbortSignal', class {});
+    const fetch = vi.fn((_url: string, init: RequestInit) => init.signal?.aborted
+      ? Promise.reject(new Error('aborted'))
+      : Promise.resolve(new Response('file bytes', { headers: { 'Content-Type': 'text/plain' } })));
+    vi.stubGlobal('fetch', fetch);
+    expect(await (await WorkspaceFilesApi.download('test', 'file')).text()).toBe('file bytes');
+    const caller = new AbortController();
+    caller.abort();
+    await expect(WorkspaceFilesApi.download('test', 'file', caller.signal)).rejects.toThrow('could not be downloaded');
+    expect(fetch.mock.calls[1]?.[1].signal?.aborted).toBe(true);
+  });
 });

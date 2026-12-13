@@ -1,4 +1,5 @@
 import { ApiError, request } from './api';
+import { abortDeadline } from './abortDeadline';
 import { backendUrl } from './config';
 import { communityRoute } from './pagesApi';
 import { readToken } from './token';
@@ -38,35 +39,36 @@ async function download(server: string, id: string, signal?: AbortSignal): Promi
   if (!token) throw new ApiError('AUTH_REQUIRED', 'Sign in again before downloading this file.', 401);
   // Only the configured instance receives the bearer. Neither the file row's
   // suggested URL nor a redirect can change where the request goes.
-  const timeout = AbortSignal.timeout(90_000);
-  let response: Response;
+  const deadline = abortDeadline(90_000, signal);
   try {
-    response = await fetch(origin + byId(server, id) + '/download', {
-      headers: { Authorization: 'Bearer ' + token, Accept: '*/*' },
-      credentials: 'omit',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    });
-  } catch {
-    throw new ApiError('DOWNLOAD_UNAVAILABLE', 'The file could not be downloaded. Check your connection and try again.', 0);
-  }
-  if (!response.ok) {
-    const json: { error?: { code?: string; message?: string } } | null = await response.json().catch(() => null);
-    throw new ApiError(json?.error?.code || 'DOWNLOAD_UNAVAILABLE',
-      json?.error?.message || 'The instance did not make this file available.', response.status);
-  }
-  if (/^(text\/html|application\/json)\b/i.test(response.headers.get('Content-Type') || '')
-      && !response.headers.get('Content-Disposition')) {
-    // Don't hand the reader a sign-in or SPA fallback document as their file.
-    // Cross-origin instances may not expose Content-Disposition via CORS.
-    throw new ApiError('DOWNLOAD_UNAVAILABLE', 'The instance did not return a file to download.', response.status);
-  }
-  try {
-    const blob = await response.blob();
-    return blob.slice(0, blob.size, 'application/octet-stream');
-  } catch {
-    throw new ApiError('DOWNLOAD_UNAVAILABLE', 'The download stopped before the file was ready. Try again.', 0);
+    let response: Response;
+    try {
+      response = await fetch(origin + byId(server, id) + '/download', {
+        headers: { Authorization: 'Bearer ' + token, Accept: '*/*' },
+        credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+        signal: deadline.signal,
+      });
+    } catch {
+      throw new ApiError('DOWNLOAD_UNAVAILABLE', 'The file could not be downloaded. Check your connection and try again.', 0);
+    }
+    if (!response.ok) {
+      const json: { error?: { code?: string; message?: string } } | null = await response.json().catch(() => null);
+      throw new ApiError(json?.error?.code || 'DOWNLOAD_UNAVAILABLE',
+        json?.error?.message || 'The instance did not make this file available.', response.status);
+    }
+    if (/^(text\/html|application\/json)\b/i.test(response.headers.get('Content-Type') || '')
+        && !response.headers.get('Content-Disposition')) {
+      // Do not save an SPA or sign-in fallback as a file.
+      throw new ApiError('DOWNLOAD_UNAVAILABLE', 'The instance did not return a file to download.', response.status);
+    }
+    try {
+      const blob = await response.blob();
+      return blob.slice(0, blob.size, 'application/octet-stream');
+    } catch {
+      throw new ApiError('DOWNLOAD_UNAVAILABLE', 'The download stopped before the file was ready. Try again.', 0);
+    }
+  } finally {
+    deadline.close();
   }
 }
 

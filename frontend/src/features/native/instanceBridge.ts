@@ -1,3 +1,5 @@
+import { abortDeadline } from '../../platform/abortDeadline';
+
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
 export type NativeProgressChannel = { onmessage: (event: unknown) => void };
@@ -52,22 +54,26 @@ export function instanceConnectionOrigin() {
 }
 
 export async function verifyNativeWebAccess(address: string, expectedId: string): Promise<void> {
-  let response: Response;
+  const deadline = abortDeadline(8000);
   try {
-    response = await fetch(address + '/api/instance', {
-      credentials: 'omit', redirect: 'error', cache: 'no-store',
-      signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    });
-  } catch {
-    // The Rust probe has already verified the real instance, but only the
-    // renderer can check the access policy the operator has configured.
-    throw new Error('Trycord answered, but sign-in is blocked from this app. Ask the operator to allow ' +
-      instanceConnectionOrigin() + ' in CLIENT_ORIGIN.');
-  }
-  if (!response.ok) throw new Error('The instance rejected its web connection. The app did not switch.');
-  const publicInfo = await response.json() as { instanceId?: string };
-  if (publicInfo.instanceId !== expectedId) {
-    throw new Error('The app received a different instance identity. The app did not switch.');
+    let response: Response;
+    try {
+      response = await fetch(address + '/api/instance', {
+        credentials: 'omit', redirect: 'error', cache: 'no-store',
+        signal: deadline.signal, headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      });
+    } catch {
+      // The Rust probe verifies the instance; only the renderer can check its web access.
+      throw new Error('Trycord answered, but sign-in is blocked from this app. Ask the operator to allow ' +
+        instanceConnectionOrigin() + ' in CLIENT_ORIGIN.');
+    }
+    if (!response.ok) throw new Error('The instance rejected its web connection. The app did not switch.');
+    const publicInfo = await response.json() as { instanceId?: string };
+    if (publicInfo.instanceId !== expectedId) {
+      throw new Error('The app received a different instance identity. The app did not switch.');
+    }
+  } finally {
+    deadline.close();
   }
 }
 
