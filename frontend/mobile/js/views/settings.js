@@ -98,7 +98,7 @@ async function security(host) {
                 const result = await Api.changeRecoveryEmail({ newEmail: email.value.trim(), currentPassword: password.value });
                 if (!result.ok) throw new Error('The instance did not confirm the request. Try again.');
                 recoveryCard.querySelector('[data-recovery-result]')?.remove();
-                recoveryCard.appendChild(el('p', { role: 'status', class: 'm-muted', 'data-recovery-result': '' },
+                recoveryCard.appendChild(el('p', { role: 'status', class: 'm-row__note', 'data-recovery-result': '' },
                   'Check the requested inbox for a verification link. Your recovery email stays the same until you open it.'));
               } finally { password.value = ''; }
             });
