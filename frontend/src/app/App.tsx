@@ -43,6 +43,7 @@ const EncryptionSettings = lazy(() => import('../screens/EncryptionSettings').th
 const ThemePackages = lazy(() => import('../screens/ThemePackages').then(m => ({ default: m.ThemePackages })));
 const CommunityBlockedTerms = lazy(() => import('../screens/CommunityBlockedTerms').then(m => ({ default: m.CommunityBlockedTerms })));
 const CommunityOnboarding = lazy(() => import('../screens/CommunityOnboarding').then(m => ({ default: m.CommunityOnboarding })));
+const CommunityMemory = lazy(() => import('../screens/CommunityMemory').then(m => ({ default: m.CommunityMemory })));
 const CommunityMedia = lazy(() => import('../screens/CommunityMedia').then(m => ({ default: m.CommunityMedia })));
 const CommunityChannels = lazy(() => import('../screens/ChannelPages').then((m) => ({ default: m.CommunityChannels })));
 const PinnedMessages = lazy(() => import('../screens/ChannelPages').then((m) => ({ default: m.PinnedMessages })));
@@ -75,7 +76,7 @@ const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/ve
   '/discover', '/status', '/support', '/legal/:doc', '/terms', '/privacy',
   '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/servers/new',
-  '/server/:id/members', '/server/:id/emojis', '/server/:id/onboarding', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
+  '/server/:id/members', '/server/:id/memory', '/server/:id/emojis', '/server/:id/onboarding', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
   '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
   '/c/:slug', '/settings/profile', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
   '/settings/encryption', '/settings/themes', '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
@@ -183,10 +184,12 @@ export function App() {
   }
   if (path === '/server/:id/channels') return inside(<CommunityChannels key={match?.params.id} serverId={match?.params.id || ''} />);
   if (path === '/server/:id/onboarding') return inside(<CommunityOnboarding key={pathname} serverId={match?.params.id || ''} manage={false} />);
+  if (path === '/server/:id/memory') return inside(<CommunityMemory key={pathname} serverId={match?.params.id || ''} />);
   if (path === '/server/:id/emojis') return inside(<CommunityMedia key={match?.params.id} serverId={match?.params.id || ''} kind="emojis" />);
   if (path === '/server/:id/settings/:section') {
     const id = match?.params.id || '';
     const section = match?.params.section || '';
+    if (section === 'memory') return inside(<CommunityMemory key={pathname} serverId={id} />);
     if (section === 'blocked-terms') return inside(<CommunityBlockedTerms key={pathname} serverId={id} />);
     if (section === 'onboarding') return inside(<CommunityOnboarding key={pathname} serverId={id} manage />);
     if (section === 'emojis' || section === 'branding') return inside(<CommunityMedia key={pathname} serverId={id} kind={section} />);

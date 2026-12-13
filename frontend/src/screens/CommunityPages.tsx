@@ -19,6 +19,7 @@ import { DateLabel, LoadState, Page, readable, useRead } from './PageDirectory';
 export const communitySections = [
   { path: '/members', label: 'Members' },
   { path: '/emojis', label: 'Emojis' },
+  { path: '/memory', label: 'Memory' },
   { path: '/onboarding', label: 'Getting started' },
   { path: '/channels', label: 'Channels' },
   { path: '/roles', label: 'Roles' },

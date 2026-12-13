@@ -1,0 +1,3 @@
+.tb-memory-list { gap: .55rem; margin-block-start: .8rem; }
+.tb-memory-list .tb-setting-tile { width: 100%; text-align: start; cursor: pointer; }
+.tb-memory-body { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -21,7 +21,7 @@ assert that any frontend action works.
 
 ## Next native gaps
 
-- **Community operations:** revisioned Community Memory, scoped member notes,
+- **Community operations:** Community Memory writes and history (read restored; stock SQLite is missing the revisions table), scoped member notes,
   ownership transfer and export; several integration and moderation controls
   remain in the classic UI or are only partly exposed in React.
 - **Instance operations:** public-page editor, provider settings, operator role

@@ -464,6 +464,10 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
         to={'/server/' + serverId + '/workspace'}>
         <Icon name="layers" size={15} /><span>Workspace</span>
       </Link>
+      <Link className={'tb-column-link' + (pathname === '/server/' + serverId + '/memory' ? ' is-current' : '')}
+        to={'/server/' + serverId + '/memory'}>
+        <Icon name="bookmark" size={15} /><span>Memory</span>
+      </Link>
       {actionError ? <p className="tb-column-note" role="alert">{actionError}</p> : null}
       {error ? <p className="tb-column-note">{error}</p>
         : tree === null ? <p className="tb-column-note" role="status">Reading the channels…</p>
