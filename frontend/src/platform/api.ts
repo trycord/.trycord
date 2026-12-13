@@ -470,6 +470,7 @@ export const Api = {
     request<SessionAnswer>('POST', '/api/auth/2fa/verify', { body, auth: false }),
   logout: () => request<unknown>('POST', '/api/auth/logout'),
   me: () => request<SessionUser>('GET', '/api/users/me'),
+  recoveryEmailAccount: (signal?: AbortSignal) => request<{ email?: string | null; emailVerified?: boolean }>('GET', '/api/users/me', { signal }),
   servers: () => request<ServerSummary[]>('GET', '/api/servers'),
   server: (id: string) => request<ServerSummary>('GET', '/api/servers/' + encodeURIComponent(id)),
 
@@ -619,6 +620,8 @@ export const Api = {
   revokeAllSessions: () => request<unknown>('POST', '/api/auth/sessions/revoke-all'),
   changePassword: (body: { currentPassword: string; newPassword: string }) =>
     request<{ token: string }>('POST', '/api/auth/change-password', { body }),
+  changeRecoveryEmail: (body: { currentPassword: string; newEmail: string }) =>
+    request<{ ok: boolean }>('POST', '/api/auth/change-email', { body }),
   twoFactorStatus: () => request<{ enabled: boolean }>('GET', '/api/auth/2fa/status'),
   twoFactorSetup: (password: string) =>
     request<{ secret: string }>('POST', '/api/auth/2fa/setup', { body: { password } }),

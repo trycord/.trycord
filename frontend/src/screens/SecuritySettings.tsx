@@ -2,6 +2,7 @@ import { SettingsPanel, SettingsPage } from '../features/settings/SettingsSurfac
 // Password changes revoke other sessions through the server.
 
 import { useEffect, useState } from 'react';
+import { useResource } from '../features/account-surfaces/shared';
 
 import { Api, type SessionRow } from '../platform/api';
 import { navigate } from '../platform/router';
@@ -213,10 +214,65 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
   );
 }
 
+function RecoveryEmailCard() {
+  const account = useResource(Api.recoveryEmailAccount);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+
+  async function submit() {
+    if (busy || !email.trim() || !password) return;
+    setError(null);
+    setSent(false);
+    setBusy(true);
+    try {
+      const result = await Api.changeRecoveryEmail({ newEmail: email.trim(), currentPassword: password });
+      if (!result.ok) throw new Error('The instance did not confirm the request. Try again.');
+      setSent(true);
+      setEmail('');
+    } catch (failure) {
+      setError(message(failure));
+    } finally {
+      setPassword('');
+      setBusy(false);
+    }
+  }
+
+  return <SettingsPanel id="recovery-email" title="Recovery email"
+    description="Use a verified address to reset your password. This address is not shown on your profile.">
+    {account.pending ? <p role="status">Reading recovery email…</p> : null}
+    {account.error ? <Notice tone="bad">{message(account.error)}</Notice> : null}
+    {account.value ? <dl className="tb-stack">
+      <div><dt className="tb-muted">Current recovery email</dt>
+        <dd style={{ marginInlineStart: 0 }}>{account.value.email || (account.value.email === null ? 'Not set' : 'Not reported by this instance')}
+          {account.value.email ? <span className="tb-muted"> · {account.value.emailVerified ? 'Verified' : 'Not verified'}</span> : null}</dd>
+      </div>
+    </dl> : null}
+    {error ? <Notice tone="bad">{error}</Notice> : null}
+    {sent ? <Notice tone="good">Check the requested inbox for a verification link. Your recovery email stays the same until you open it.</Notice> : null}
+    <form className="tb-form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+      <TextField id="recovery-email-address" label="New recovery email" type="email" autoComplete="email" maxLength={254}
+        hint="To verify an existing unverified address, enter that address again." value={email} required
+        onChange={event => setEmail(event.currentTarget.value)} />
+      <TextField id="recovery-email-password" label="Current password" type="password" autoComplete="current-password"
+        value={password} required onChange={event => setPassword(event.currentTarget.value)} />
+      <div className="tb-form-actions">
+        <Button type="submit" disabled={busy || !email.trim() || !password}>
+          {busy ? 'Requesting…' : 'Send verification link'}
+        </Button>
+        <Button tone="quiet" disabled={account.pending} onClick={() => { setSent(false); account.reload(); }}>Refresh address</Button>
+      </div>
+    </form>
+  </SettingsPanel>;
+}
+
 export function SecuritySettings() {
   const [sessionRevision, setSessionRevision] = useState(0);
   return (
-    <SettingsPage title="Security" summary="Protect your sign-in and manage the devices that can access your account." links={[{ id: 'two-step', name: 'Two-step sign-in' }, { id: 'sessions', name: 'Signed-in devices' }, { id: 'password', name: 'Password' }]}>
+    <SettingsPage title="Security" summary="Protect your sign-in and manage the devices that can access your account." links={[{ id: 'recovery-email', name: 'Recovery email' }, { id: 'two-step', name: 'Two-step sign-in' }, { id: 'sessions', name: 'Signed-in devices' }, { id: 'password', name: 'Password' }]}>
+      <RecoveryEmailCard />
       <TwoStepSettings />
       <SessionsCard key={sessionRevision} />
       <PasswordCard onChanged={() => setSessionRevision(value => value + 1)} />

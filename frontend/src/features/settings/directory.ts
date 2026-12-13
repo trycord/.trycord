@@ -1,7 +1,7 @@
 export const SETTINGS_GROUPS = [
   { label: 'Account', entries: [
     { to: '/settings/profile', title: 'Profile', icon: 'users', description: 'Change your name, status, bio and profile images.', keywords: 'nickname avatar banner presence badge music' },
-    { to: '/settings/security', title: 'Security', icon: 'shield', description: 'Protect sign-in and manage signed-in devices.', keywords: 'password authenticator mfa 2fa two step session recovery codes devices' },
+    { to: '/settings/security', title: 'Security', icon: 'shield', description: 'Manage recovery email, sign-in and signed-in devices.', keywords: 'password authenticator mfa 2fa two step session email address recovery codes devices' },
     { to: '/settings/encryption', title: 'Encryption', icon: 'key', description: 'Registered devices, safety numbers and encrypted key recovery.', keywords: 'e2ee end to end key backup devices' },
     { to: '/settings/privacy', title: 'Privacy', icon: 'lock', description: 'Control who can reach you and manage your data, reports and appeals.', keywords: 'delete export block appeal visibility data' },
   ] },

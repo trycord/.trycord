@@ -8,6 +8,7 @@ const Codes = {
   // sign-in instead of blaming the code the reader typed.
   CHALLENGE_EXPIRED: 401,
   BAD_PASSWORD: 400,
+  MAIL_UNAVAILABLE: 503,
   // Login throttling. 429 so a client can show a countdown and so a caller can
   // tell "locked out" from "wrong password" without parsing prose.
   ACCOUNT_LOCKED: 429,

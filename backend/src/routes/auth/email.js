@@ -4,7 +4,7 @@ const router = express.Router();
 
 const auth = require('../../middleware/auth');
 const recovery = require('../../auth/recovery');
-const { fail, serviceError } = require('../../errors');
+const { serviceError } = require('../../errors');
 const rateLimit = require('../../middleware/ratelimit');
 
 // Verifying an address, resending the link, and changing it.
@@ -16,11 +16,11 @@ router.post('/verify-email', rateLimit({ windowMs: 60000, max: 10 }), async (req
   } catch (e) { serviceError(res, e); }
 });
 
-// Request a verification email for a new recovery address (authenticated,
-// so the address can't be probed anonymously).
+// Resend to the already-recorded unverified address. A different address must
+// go through the password-confirmed change-email route.
 router.post('/verify-email/resend', auth, rateLimit({ windowMs: 60000, max: 5 }), async (req, res, next) => {
   try {
-    res.json(await recovery.requestVerification(req.user.id, (req.body || {}).email));
+    res.json(await recovery.resendVerification(req.user.id, (req.body || {}).email));
   } catch (e) { serviceError(res, e); }
 });
 

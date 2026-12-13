@@ -67,7 +67,7 @@ test('the first boot uses the environment provider key and invokes the real test
   assert.equal(requests[0].authorization, 'Bearer test-env-secret');
   assert.deepEqual(requests[0].body.to, ['recipient@example.com']);
   const email = 'owner@example.com';
-  const verifyRequest = await owner.post('/api/auth/verify-email/resend', { email });
+  const verifyRequest = await owner.post('/api/auth/change-email', { newEmail: email, currentPassword: 'correct-horse-battery' });
   assert.equal(verifyRequest.status, 200);
   assert.equal(requests.length, 2);
   assert.deepEqual(requests[1].body.to, [email]);
