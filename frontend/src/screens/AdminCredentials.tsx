@@ -20,6 +20,7 @@ const labels: Record<string, string> = {
   mail: 'Mail', voice: 'Voice', storage: 'Storage', database: 'Database',
   deployment: 'Deployment', auth: 'Authentication', security: 'Security', continuum: 'Continuum',
 };
+const categoryId = (credential: Credential) => credential.category === 'voice-media' ? 'voice' : credential.category;
 const categoryName = (value: string) => labels[value] || value.replace(/[-_.]+/g, ' ').replace(/^./, char => char.toUpperCase());
 
 function state(credential: Credential) {
@@ -54,9 +55,9 @@ function CredentialList({ credentials, item, onCredential }: {
 }) {
   const [action, setAction] = useState<Action | null>(null);
   const [notice, setNotice] = useState('');
-  const categories = [...new Set(credentials.map(credential => credential.category))];
-  const filtered = item ? credentials.filter(credential => credential.category === item) : credentials;
-  const shownCategories = [...new Set(filtered.map(credential => credential.category))];
+  const categories = [...new Set(credentials.map(categoryId))];
+  const filtered = item ? credentials.filter(credential => categoryId(credential) === item) : credentials;
+  const shownCategories = [...new Set(filtered.map(categoryId))];
 
   function saved(action: Action, credential: Credential) {
     onCredential(credential);
@@ -79,7 +80,7 @@ function CredentialList({ credentials, item, onCredential }: {
     </Card>
     {shownCategories.length ? shownCategories.map(category => <Card title={categoryName(category)} key={category}>
       <ul className="tac-list">
-        {filtered.filter(credential => credential.category === category).map(credential => {
+        {filtered.filter(credential => categoryId(credential) === category).map(credential => {
           const writable = credential.canWrite && credential.source !== 'environment';
           const clearable = writable && credential.source === 'instance' && credential.set && credential.canClear !== false;
           return <li className="tac-row" key={credential.key}>

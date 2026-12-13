@@ -6,7 +6,7 @@ import { AdminCredentials } from '../../src/screens/AdminCredentials';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const smtp = { key: 'mail.smtpPassword', label: 'SMTP password', category: 'mail', env: 'SMTP_PASSWORD', source: 'none', set: false, readable: null, canWrite: true };
-const sfu = { key: 'voice.sfu.token', label: 'SFU token', category: 'voice', env: 'VOICE_SFU_TOKEN', source: 'environment', set: true, readable: true, canWrite: false };
+const sfu = { key: 'voice.sfu.token', label: 'SFU token', category: 'voice-media', env: 'VOICE_SFU_TOKEN', source: 'environment', set: true, readable: true, canWrite: false };
 const resend = { key: 'mail.resendApiKey', label: 'Resend API key', category: 'mail', source: 'instance', set: true, readable: true, canWrite: true };
 const storage = { key: 'storage.s3SecretKey', label: 'Storage API key', category: 'storage', source: 'instance', set: true, readable: false, canWrite: true, canClear: false, clearReason: 'In use by storage' };
 
