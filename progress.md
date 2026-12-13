@@ -2498,3 +2498,9 @@ build; headless Chrome renders the app.
 - Ember chat now renders safe, server-returned link previews. Threads dock beside the channel on wide screens and use a focused view on phones. Account and community routes, discovery, search, inbox, collections, and workspace pages use the existing API. Workspace now includes boards and files alongside spaces, documents, events and polls.
 - Verified on disposable local SQLite and independent desktop and 390px mobile Chromium sessions. The channel preview test seeded metadata separately; stock channel generation still has a conversation foreign-key bug. Direct-message preview handling ran through the ordinary queue with deterministic test metadata. No changes were made to backend code, live data or deployment.
 - Full platform admin, federation, extension/developer consoles, richer role/permission and workspace administration, mail completion and live voice remain outside the verified scope. No private preview URL was available in this workspace.
+
+### 3.55 Part 2 — frontend parity expansion
+
+- Restored contextual chat find and existing read-state behavior; forum topic views, channel/category/role and member administration; and permission-scoped platform operation screens. Added account authenticator setup, mandatory enrollment and recovery flows, privacy/account actions and local appearance preferences.
+- Wired developer and Continuum routes, browser voice device controls, role-scoped workspace spaces, revisions, and poll management. Integration is frontend-only. Preserve the existing backend and require route-level verification rather than counting a successful build as complete parity.
+- Open work includes encryption/device management, real outgoing screen/video and multi-party relay validation, remaining legacy admin/community/settings controls, complete federation publishing and work beyond responsive web. No live deployment was changed.
