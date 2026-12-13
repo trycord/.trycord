@@ -140,3 +140,26 @@
 .tb-friend-actions { margin-inline-start: auto; display: flex; align-items: center; gap: .35rem; }
 .tb-friend-actions .tb-tool { width: 35px; height: 35px; }
 @media (pointer: coarse) { .tb-friend-actions .tb-tool { width: 44px; height: 44px; } }
+
+/* The whole Settings tile is a single navigation target, including its
+   supporting text and trailing space. No nested target or JS-only div. */
+.tb-setting-tiles { gap: 7px; }
+.tb-setting-tile {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem;
+  min-height: 58px; padding: 9px 13px;
+  color: var(--text); text-decoration: none; background: var(--surface);
+  border: 1px solid var(--edge); border-radius: var(--radius-md);
+}
+.tb-setting-tile-copy { min-width: 0; display: grid; gap: 3px; }
+.tb-setting-tile-title { font-weight: 720; }
+.tb-setting-tile-description { color: var(--text-dim); font-size: .82rem; overflow-wrap: anywhere; }
+.tb-setting-tile > .ui-icon { color: var(--text-dim); }
+@media (hover: hover) {
+  .tb-setting-tile:hover {
+    background: var(--surface-2); border-color: var(--brand);
+  }
+  .tb-setting-tile:hover > .ui-icon { color: var(--brand); }
+}
+.tb-setting-tile:active { background: var(--surface-2); border-color: var(--brand); }
+.tb-setting-tile:focus-visible { background: var(--surface-2); outline: 2px solid var(--focus); outline-offset: 1px; }
+.tb-setting-tile:focus-visible > .ui-icon { color: var(--brand); }

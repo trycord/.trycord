@@ -4,6 +4,7 @@
 // named so a reader knows where they still are (the current client) instead
 // of meeting a dead entry.
 
+import { Icon } from '../ui/Icon';
 import { Link } from '../ui/Link';
 import { Card } from '../ui/primitives';
 
@@ -61,13 +62,16 @@ export function SettingsIndex() {
       </header>
 
       <Card title="Sections">
-        <ul className="tb-list">
+        <ul className="tb-list tb-setting-tiles">
           {PORTED.map((entry) => (
-            <li key={entry.to} className="tb-list-row">
-              <span className="tb-list-main">
-                <Link className="tb-list-title tb-list-link" to={entry.to}>{entry.title}</Link>
-                <span className="tb-list-sub">{entry.text}</span>
-              </span>
+            <li key={entry.to}>
+              <Link className="tb-setting-tile" to={entry.to}>
+                <span className="tb-setting-tile-copy">
+                  <span className="tb-setting-tile-title">{entry.title}</span>
+                  <span className="tb-setting-tile-description">{entry.text}</span>
+                </span>
+                <Icon name="chevron-right" size={17} />
+              </Link>
             </li>
           ))}
         </ul>
