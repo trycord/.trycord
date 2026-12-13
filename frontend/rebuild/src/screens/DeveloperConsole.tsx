@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { DeveloperApi as Dev, type Bot, type ScopeGroup } from '../platform/developerApi';
+import { DeveloperApi as Dev, type Bot, type Hook, type ScopeGroup } from '../platform/developerApi';
 import { backendUrl } from '../platform/config';
 import { places } from '../platform/places';
 import { useStore } from '../platform/useStore';
@@ -154,18 +154,75 @@ function DeliveryLog({server, hook}: {server: string; hook: string}) {
   </Card>;
 }
 
+function WebhookRegistration({server, hook, actions, done}: {server: string; hook: Hook | null; actions: Actions; done: () => void}) {
+  const types = useRead(Dev.eventTypes, []);
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const [events, setEvents] = useState<string[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    setProblem(null);
+    if (!events.length || (!hook && !name.trim())) return;
+    if (!hook) {
+      try {
+        const target = new URL(url.trim());
+        if (target.protocol !== 'https:' || target.username || target.password) throw new Error();
+      } catch {setProblem('Enter an HTTPS endpoint without embedded login credentials.'); return;}
+    }
+    actions.ask({title: hook ? 'Subscribe this webhook?' : 'Register outgoing webhook?',
+      description: 'The instance will send the selected community events to the receiving service. Only continue if that service is authorised to receive the data.',
+      label: hook ? 'Subscribe' : 'Register webhook',
+      action: async () => {
+        if (hook) await Dev.subscribe(server, hook.id, events);
+        else {
+          const created = await Dev.createHook(server, {name: name.trim(), url: url.trim(), events});
+          actions.show(created.secret || created.webhook.secret || '');
+        }
+        done();
+      }});
+  }
+  return <Card title={hook ? 'New subscription for ' + hook.name : 'New outgoing webhook'}><form className="tp-stack" onSubmit={submit}>
+    {hook ? null : <>
+      <TextField label="Webhook name" value={name} onChange={e => setName(e.target.value)} maxLength={64} required />
+      <TextField label="HTTPS endpoint" value={url} onChange={e => setUrl(e.target.value)} type="url" pattern="https://.+" required />
+    </>}
+    {problem ? <Notice tone="bad">{problem}</Notice> : null}
+    <LoadState {...types} />
+    {types.data ? <fieldset className="td-grants"><legend>Deliver these events</legend>
+      {types.data.types.map(type => <label className="td-scope" key={type}>
+        <input type="checkbox" checked={events.includes(type)} onChange={e => setEvents(e.target.checked ? [...events, type] : events.filter(event => event !== type))}/>
+        <code>{type}</code>
+      </label>)}
+    </fieldset> : null}
+    <div className="tp-actions"><Button type="submit" disabled={actions.busy || !events.length || (!hook && (!name.trim() || !url.trim()))}>Review delivery</Button>
+      <Button tone="quiet" onClick={done}>Cancel</Button></div>
+  </form></Card>;
+}
+
 function Webhooks({server, actions}: {server: string; actions: Actions}) {
   const list = useRead(signal => Dev.hooks(server, signal), [server]);
+  const subscriptions = useRead(signal => Dev.subscriptions(server, signal), [server]);
   const [detail, setDetail] = useState('');
-  return <div className="tp-stack"><Card title="Community webhooks">
+  const [registration, setRegistration] = useState<Hook | null | undefined>();
+  function done() {setRegistration(undefined); list.retry(); subscriptions.retry();}
+  return <div className="tp-stack"><Card title="Community webhooks" footer={list.data ? <Button tone="quiet" onClick={() => setRegistration(null)}>New webhook</Button> : null}>
     <LoadState {...list} empty={list.data?.webhooks.length === 0 ? 'This community has no webhooks.' : undefined} />
-    {list.data?.webhooks.map(hook => <div className="td-row" key={hook.id}><div><strong>{hook.name}</strong><p className="tp-description">{hook.active ? 'Active' : 'Inactive'}</p></div>
-      <div className="tp-actions">
+    {subscriptions.error && list.data ? <LoadState {...subscriptions} /> : null}
+    {list.data?.webhooks.map(hook => <div className="td-row" key={hook.id}><div>
+      <strong>{hook.name}</strong><p className="tp-description">{hook.active ? 'Active' : 'Inactive'}</p>
+      {subscriptions.data?.subscriptions.filter(item => item.webhookId === hook.id).map(item => <div className="td-row" key={item.id}>
+        <code>{item.events.join(', ')}</code>
+        <Button tone="quiet" disabled={actions.busy} onClick={() => actions.ask({title: 'End subscription?', description: 'This endpoint will stop receiving events for this subscription.', label: 'End subscription', danger: true, action: async () => {await Dev.unsubscribe(server, item.id); subscriptions.retry();}})}>Unsubscribe</Button>
+      </div>)}
+    </div><div className="tp-actions">
         <Button tone="quiet" onClick={() => setDetail(detail === hook.id ? '' : hook.id)}>{detail === hook.id ? 'Hide deliveries' : 'Deliveries'}</Button>
+        <Button tone="quiet" disabled={actions.busy} onClick={() => setRegistration(hook)}>Add subscription</Button>
         <Button tone="quiet" disabled={actions.busy} onClick={() => actions.ask({title: 'Rotate signing secret?', description: 'Update the receiving service before trusting future signatures.', label: 'Rotate secret', action: async () => {actions.show((await Dev.rotateHook(server, hook.id)).secret);}})}>Rotate secret</Button>
-        <Button tone="danger" disabled={actions.busy} onClick={() => actions.ask({title: 'Remove webhook?', description: 'Future deliveries to this endpoint will stop.', label: 'Remove webhook', danger: true, action: async () => {await Dev.removeHook(server, hook.id); if (detail === hook.id) setDetail(''); list.retry();}})}>Remove</Button>
-      </div></div>)}
-  </Card>{detail ? <DeliveryLog key={detail} server={server} hook={detail} /> : null}</div>;
+        <Button tone="danger" disabled={actions.busy} onClick={() => actions.ask({title: 'Remove webhook?', description: 'Future deliveries to this endpoint will stop.', label: 'Remove webhook', danger: true, action: async () => {await Dev.removeHook(server, hook.id); if (detail === hook.id) setDetail(''); list.retry(); subscriptions.retry();}})}>Remove</Button>
+    </div></div>)}
+  </Card>{registration !== undefined ? <WebhookRegistration key={registration?.id || 'new'} server={server} hook={registration} actions={actions} done={done} /> : null}
+  {detail ? <DeliveryLog key={detail} server={server} hook={detail} /> : null}</div>;
 }
 
 export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection}) {

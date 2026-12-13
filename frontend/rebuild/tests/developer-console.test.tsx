@@ -39,7 +39,7 @@ describe('Developer console', () => {
   it('asks before revocation and sends it only after confirmation', async () => {
     const revoke = vi.spyOn(Dev, 'revokeKey').mockResolvedValue({});
     render(<DeveloperConsole />);
-    fireEvent.click(await screen.findByRole('button', {name: 'Revoke', exact: true}));
+    fireEvent.click(await screen.findByRole('button', {name: 'Revoke'}));
     expect(revoke).not.toHaveBeenCalled();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Revoke key'}));
     await waitFor(() => expect(revoke).toHaveBeenCalledWith(key.id));
@@ -57,6 +57,28 @@ describe('Developer console', () => {
       expect(read.mock.calls[0]?.[0]).toBe('c');
     } finally {cleanup(); places.set(original);}
   });
+
+  it('uses the instance event vocabulary and confirms external event sharing before saving a webhook', async () => {
+    const original = places.get();
+    places.set({...original, servers: [{id: 'c', name: 'Community'}]});
+    try {
+      vi.spyOn(Dev, 'hooks').mockResolvedValue({webhooks: []});
+      vi.spyOn(Dev, 'subscriptions').mockResolvedValue({subscriptions: []});
+      vi.spyOn(Dev, 'eventTypes').mockResolvedValue({types: ['message.created']});
+      const create = vi.spyOn(Dev, 'createHook').mockResolvedValue({webhook: {id: 'h', name: 'Build notifications', active: true, secret: 'mock-signing-secret'}});
+      render(<DeveloperConsole section="webhooks" />);
+      fireEvent.change(screen.getByLabelText('Community', {selector: 'select'}), {target: {value: 'c'}});
+      fireEvent.click(await screen.findByRole('button', {name: 'New webhook'}));
+      fireEvent.change(screen.getByLabelText('Webhook name'), {target: {value: 'Build notifications'}});
+      fireEvent.change(screen.getByLabelText('HTTPS endpoint'), {target: {value: 'https://receiver.example.test/events'}});
+      fireEvent.click(await screen.findByRole('checkbox', {name: 'message.created'}));
+      fireEvent.click(screen.getByRole('button', {name: 'Review delivery'}));
+      expect(create).not.toHaveBeenCalled();
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Register webhook'}));
+      await waitFor(() => expect(create).toHaveBeenCalledWith('c', {name: 'Build notifications', url: 'https://receiver.example.test/events', events: ['message.created']}));
+      expect(within(await screen.findByRole('dialog', {name: 'One-time credential'})).getByText('mock-signing-secret')).toBeTruthy();
+    } finally {cleanup(); places.set(original);}
+  });
 });
 
 describe('Continuum reader', () => {
@@ -71,7 +93,7 @@ describe('Continuum reader', () => {
     fireEvent.change(screen.getByRole('searchbox'), {target: {value: 'Nearby'}});
     fireEvent.click(screen.getByRole('button', {name: 'Join community'}));
     expect(membership).not.toHaveBeenCalled();
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Join', exact: true}));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Join'}));
     expect(await screen.findByText('Relayed text')).toBeTruthy();
     expect(membership).toHaveBeenCalledWith(remote, true);
     expect(history.mock.calls[0]?.[0]).toMatchObject({id: remote.id, relationship: 'joined'});
