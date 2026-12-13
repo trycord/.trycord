@@ -51,4 +51,35 @@ describe('platform administration', () => {
     expect(screen.queryByText(/never-display/)).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
   });
+
+  it('returns from a report to the same filtered page without exposing the search in a URL', async () => {
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['platform.reports.view']));
+    const records = Array.from({ length: 25 }, (_, i) => ({ id: 'report-' + i, reason: 'Record ' + i }));
+    const load = vi.spyOn(api, 'list').mockResolvedValue(records);
+    vi.spyOn(api, 'detail').mockResolvedValue({ id: 'report-1', reason: 'Record 1' });
+    const { rerender, unmount } = render(<PlatformAdmin section="reports" />);
+    fireEvent.change(await screen.findByLabelText('Report or reporter'), { target: { value: '  private lookup  ' } });
+    fireEvent.change(screen.getByLabelText('State'), { target: { value: 'UNDER_REVIEW' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    await screen.findByRole('link', { name: 'Record 1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(load).toHaveBeenLastCalledWith('reports',
+      { limit: 25, offset: 25, q: 'private lookup', status: 'UNDER_REVIEW' }, expect.any(AbortSignal)));
+    rerender(<PlatformAdmin section="reports" item="report-1" />);
+    expect(await screen.findByRole('link', { name: 'Back to results' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back to results' }).getAttribute('href')).not.toContain('private');
+    rerender(<PlatformAdmin section="reports" />);
+    expect((await screen.findByLabelText('Report or reporter') as HTMLInputElement).value).toBe('private lookup');
+    expect((screen.getByLabelText('State') as HTMLSelectElement).value).toBe('UNDER_REVIEW');
+    expect(screen.getByText('Page 2')).toBeTruthy();
+    await waitFor(() => expect(load).toHaveBeenLastCalledWith('reports',
+      { limit: 25, offset: 25, q: 'private lookup', status: 'UNDER_REVIEW' }, expect.any(AbortSignal)));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    await waitFor(() => expect(load).toHaveBeenLastCalledWith('reports', { limit: 25, offset: 0 }, expect.any(AbortSignal)));
+    fireEvent.change(screen.getByLabelText('Report or reporter'), { target: { value: 'not persisted' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    unmount();
+    render(<PlatformAdmin section="reports" />);
+    expect((await screen.findByLabelText('Report or reporter') as HTMLInputElement).value).toBe('');
+  });
 });

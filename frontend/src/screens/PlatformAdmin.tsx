@@ -33,6 +33,9 @@ const sections = [
 ] as const;
 const adminGroups = ['Workspace', 'Trust & Safety', 'Governance', 'Operations', 'Publishing'] as const;
 type AdminDestination = (typeof sections)[number];
+type AdminListView = { query: string; filter: string; offset: number; showMore: boolean };
+type AdminListMemory = Partial<Record<ListSection, AdminListView>>;
+const defaultListView: AdminListView = { query: '', filter: '', offset: 0, showMore: false };
 
 const listSections: readonly ListSection[] = ['users', 'communities', 'reports', 'cases', 'appeals', 'audit', 'gdpr'];
 const detailSections: readonly DetailSection[] = ['users', 'communities', 'reports', 'cases', 'appeals'];
@@ -94,6 +97,7 @@ function AdminMasthead({ identity }: { identity: PlatformIdentity | null }) {
 
 export function PlatformAdmin({ section, item }: { section?: string; item?: string }) {
   const access = useRead(api.identity, []);
+  const storedLists = useRef<{ owner: string; views: AdminListMemory } | null>(null);
   const route = (section || 'overview') + '/' + (item || '');
   const previous = useRef(route);
   const main = useRef<HTMLElement>(null);
@@ -112,6 +116,10 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
   }, [route]);
   const selected: AdminDestination | undefined = sections.find(entry => entry.id === (section || 'overview'));
   const ready = access.data && selected && allowed(access.data, selected.permission);
+  if (!access.data) storedLists.current = null;
+  else if (storedLists.current?.owner !== access.data.userId) {
+    storedLists.current = { owner: access.data.userId, views: {} };
+  }
   return <div className="ta-console">
     <a className="ta-skip" href="#admin-main">Skip to administration content</a>
     <AdminMasthead identity={access.data} />
@@ -136,21 +144,23 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
           <LoadState waiting={access.waiting ? 'Checking platform access…' : false} error={access.error} retry={access.retry} />
           {access.data && selected && !ready ? <Notice tone="bad">Your platform role does not grant access to this section.</Notice> : null}
           {access.data && !selected ? <Notice tone="bad">This administration address does not exist in this client.</Notice> : null}
-          {ready && access.data && selected ? <AdminBody key={selected.id + '/' + (item || '')} identity={access.data} section={selected.id} item={item} /> : null}
+          {ready && access.data && selected && storedLists.current ? <AdminBody
+            key={access.data.userId + '/' + selected.id + '/' + (item || '')}
+            identity={access.data} section={selected.id} item={item} lists={storedLists.current.views} /> : null}
         </div>
       </main>
     </div>
   </div>;
 }
 
-function AdminBody({ identity, section, item }: { identity: PlatformIdentity; section: AdminSection; item?: string }) {
+function AdminBody({ identity, section, item, lists }: { identity: PlatformIdentity; section: AdminSection; item?: string; lists: AdminListMemory }) {
   if (section === 'pages') return <AdminPublicPages route={item} />;
   if (section === 'incidents') return <IncidentConsole item={item} />;
   if (item) {
     if (!detailSections.includes(section as DetailSection)) return <Notice tone="bad">This section does not have individual record pages.</Notice>;
     return <AdminDetail identity={identity} section={section as DetailSection} id={item} />;
   }
-  if (listSections.includes(section as ListSection)) return <AdminList identity={identity} section={section as ListSection} />;
+  if (listSections.includes(section as ListSection)) return <AdminList identity={identity} section={section as ListSection} memory={lists} />;
   if (section === 'overview') return <Overview identity={identity} />;
   if (section === 'announcements') return <AdminAnnouncements embedded />;
   if (section === 'settings') return <Configuration />;
@@ -237,11 +247,16 @@ function Overview({ identity }: { identity: PlatformIdentity }) {
   </>;
 }
 
-function AdminList({ identity, section }: { identity: PlatformIdentity; section: ListSection }) {
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('');
-  const [applied, setApplied] = useState({ query: '', filter: '', offset: 0 });
-  const [showMore, setShowMore] = useState(false);
+function AdminList({ identity, section, memory }: { identity: PlatformIdentity; section: ListSection; memory: AdminListMemory }) {
+  const [applied, setApplied] = useState(() => memory[section] || defaultListView);
+  const [query, setQuery] = useState(applied.query);
+  const [filter, setFilter] = useState(applied.filter);
+  const showMore = applied.showMore;
+  function apply(next: AdminListView) {
+    // Keep moderation search text in the current console, not in shareable URLs or storage.
+    memory[section] = next;
+    setApplied(next);
+  }
   const pagination = section === 'cases' || section === 'reports';
   const limit = showMore ? 100 : 25;
   const resource = useRead(signal => api.list(section, { limit,
@@ -252,7 +267,10 @@ function AdminList({ identity, section }: { identity: PlatformIdentity; section:
   const filterOptions = statuses[section];
   return <>
     {searchable[section] || filterOptions ? <Card><form className="tp-form-row ta-form" onSubmit={(event) => {
-      event.preventDefault(); setApplied({ query: query.trim(), filter, offset: 0 });
+      event.preventDefault();
+      const clean = query.trim();
+      setQuery(clean);
+      apply({ ...applied, query: clean, filter, offset: 0 });
     }}>
       {searchable[section] ? <label className="tp-field">{searchable[section]}<input className="ui-input"
         value={query} maxLength={100} onChange={event => setQuery(event.target.value)} /></label> : null}
@@ -260,20 +278,23 @@ function AdminList({ identity, section }: { identity: PlatformIdentity; section:
         onChange={event => setFilter(event.target.value)}><option value="">All states</option>
         {filterOptions.map(value => <option key={value} value={value}>{words(value)}</option>)}</select></label> : null}
       <Button type="submit">Apply filters</Button>
+      {query || filter || applied.query || applied.filter ? <Button type="button" tone="quiet" onClick={() => {
+        setQuery(''); setFilter(''); apply(defaultListView);
+      }}>Reset filters</Button> : null}
     </form></Card> : null}
     {section === 'audit' && allowed(identity, 'platform.audit.verify') ? <VerifyAudit /> : null}
     <Card title="Results">
       <LoadState waiting={resource.waiting} error={resource.error} retry={resource.retry}
         empty={resource.data?.length === 0 ? 'No matching records.' : undefined} />
       {resource.data ? <RecordList rows={resource.data} section={section} /> : null}
-      {pagination && (applied.offset > 0 || (resource.data?.length ?? 0) >= limit) ? <nav className="tp-pager" aria-label="Results pages">
+      {pagination ? <nav className="tp-pager" aria-label="Results pages">
         <Button tone="quiet" disabled={applied.offset === 0 || resource.waiting}
-          onClick={() => setApplied({ ...applied, offset: Math.max(0, applied.offset - limit) })}>Previous</Button>
+          onClick={() => apply({ ...applied, offset: Math.max(0, applied.offset - limit) })}>Previous</Button>
         <span>Page {applied.offset / limit + 1}</span>
         <Button tone="quiet" disabled={(resource.data?.length ?? 0) < limit || resource.waiting}
-          onClick={() => setApplied({ ...applied, offset: applied.offset + limit })}>Next</Button>
+          onClick={() => apply({ ...applied, offset: applied.offset + limit })}>Next</Button>
       </nav> : null}
-      {!pagination && !showMore && (resource.data?.length ?? 0) >= limit ? <Button tone="quiet" onClick={() => setShowMore(true)}>Show up to 100</Button> : null}
+      {!pagination && !showMore && (resource.data?.length ?? 0) >= limit ? <Button tone="quiet" onClick={() => apply({ ...applied, showMore: true })}>Show up to 100</Button> : null}
       {!pagination && showMore && (resource.data?.length ?? 0) >= limit ? <p className="tp-meta">Showing the latest 100 matching records.</p> : null}
     </Card>
   </>;
