@@ -60,7 +60,7 @@ function Registry({ admin, catalogue, actions }: { admin: boolean; catalogue: Ca
       <div className="tb-stack">
         {actions.error ? <Notice tone="bad">{actions.error}</Notice> : null}
         <p>{entry.description || entry.id}</p>
-        <p className="tb-muted">Publisher: {entry.author || 'Not specified'} · Review: {entry.reviewStatus || 'Not specified'}</p>
+        <p className="tb-muted">Publisher: {entry.author || 'Not specified'} · Review: {entry.reviewStatus || 'Not specified'} · Signature: {entry.signature?.status || 'Not reported'}</p>
         {entry.trusted ? <Notice tone="bad">Trusted packages run code inside the server process. Only install code you trust with this instance.</Notice> : null}
         {!entry.installable ? <Notice tone="bad">{entry.reason || 'The instance policy does not allow installation.'}</Notice> : null}
         <fieldset className="tb-stack"><legend>Requested permissions</legend>
@@ -92,14 +92,17 @@ function Installed({ catalogue, actions }: { catalogue: Capability[]; actions: A
       const grants = row.grants || [];
       return <Card key={row.id} title={row.name || row.id}>
         <div className="tb-stack">
-          <p>{row.description || row.id}</p><p className="tb-muted">Version {row.version} · {row.state}</p>
+          <p>{row.description || row.id}</p><p className="tb-muted">Version {row.version} · {row.state} · Signature: {row.signature?.status || 'Not reported'}</p>
+          {row.lastError ? <Notice tone="bad">{row.lastError}</Notice> : null}
           {row.trusted ? <Notice tone="bad">Trusted code runs in the server process.</Notice> : null}
           {live ? <>
             <div className="tb-form-actions">
               {enabled ? <Button tone="quiet" disabled={actions.busy}
                 onClick={() => void mutate(() => Api.enable(row.id, false), 'Extension disabled.')}>Disable</Button>
                 : <Button tone="quiet" disabled={actions.busy} onClick={() => actions.ask({
-                  title: 'Enable ' + row.name + '?', description: 'It may run workflows using its current grants.',
+                  title: 'Enable ' + row.name + '?', description: row.trusted
+                    ? 'This enables trusted code that runs inside the server process.'
+                    : 'It may run workflows using its current grants.',
                   label: 'Enable', action: async () => { await Api.enable(row.id, true); list.retry(); },
                 })}>Enable</Button>}
               <Button tone="quiet" disabled={actions.busy} onClick={() => actions.ask({
@@ -203,10 +206,10 @@ function PolicyPane({ actions }: { actions: Action }) {
   return <><LoadState {...policy} />{current ? <PolicyEditor key={JSON.stringify(current)} current={current} update={setSaved} actions={actions} /> : null}</>;
 }
 
-function workflowDraft(row?: Workflow) {
+function workflowDraft(row?: Workflow, admin = false) {
   return JSON.stringify(row ? {
     name: row.name, description: row.description, trigger: row.trigger, conditions: row.conditions,
-    steps: row.steps, grants: row.grants, limits: row.limits, onError: row.onError,
+    steps: row.steps, grants: admin ? row.grants : undefined, limits: row.limits, onError: row.onError,
   } : {
     name: 'Log a test entry', trigger: { type: 'manual' },
     steps: [{ type: 'action', action: 'log', params: { message: 'Test run' } }],
@@ -233,7 +236,7 @@ function Workflows({ admin, viewerId, actions }: { admin: boolean; viewerId?: st
               {allowed(row) ? <>
                 <Button tone="quiet" disabled={actions.busy} aria-label={'Runs for ' + row.name} onClick={() => setPicked(row)}>Runs</Button>
                 {row.source !== 'extension' ? <Button tone="quiet" disabled={actions.busy} aria-label={'Edit ' + row.name}
-                  onClick={() => setEditing({ id: row.id, draft: workflowDraft(row) })}>Edit</Button> : null}
+                  onClick={() => setEditing({ id: row.id, draft: workflowDraft(row, admin) })}>Edit</Button> : null}
                 <Button tone="quiet" disabled={actions.busy}
                   onClick={() => actions.ask({
                     title: (row.state === 'paused' ? 'Resume ' : 'Pause ') + row.name + '?',
@@ -250,7 +253,7 @@ function Workflows({ admin, viewerId, actions }: { admin: boolean; viewerId?: st
     </Card>
     {editing ? <Card title={editing.id ? 'Edit workflow definition' : 'New workflow definition'}>
       <div className="tb-stack">
-        <p className="tb-muted">The instance validates this JSON definition. Saved rules may run on their configured triggers.</p>
+        <p className="tb-muted">The instance validates this JSON definition. Saved rules may run on their configured triggers. Leaving grants out of a member edit keeps the existing permissions.</p>
         <label className="ui-field">Workflow JSON
           <textarea className="ui-input" rows={10} value={editing.draft} maxLength={32768}
             onChange={event => setEditing({ ...editing, draft: event.currentTarget.value })} />

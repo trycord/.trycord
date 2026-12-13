@@ -28,6 +28,8 @@ export interface InstalledEntry {
   trusted?: boolean;
   requestedCapabilities?: string[];
   grants?: string[];
+  signature?: { status?: string };
+  lastError?: string | null;
   versions?: { version: string }[];
 }
 export interface Policy {

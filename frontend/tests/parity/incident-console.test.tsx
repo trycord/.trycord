@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { IncidentConsole, PublicIncidentTimeline } from '../src/screens/IncidentConsole';
-import { incidentsApi, type IncidentRow } from '../src/platform/incidentsApi';
+import { IncidentConsole, PublicIncidentTimeline } from '../../src/screens/IncidentConsole';
+import { incidentsApi, type IncidentRow } from '../../src/platform/incidentsApi';
 
 const record: IncidentRow = { id: 'ops-one', kind: 'incident', status: 'investigating', title: 'Delivery delay', summary: 'Some deliveries are late.',
   body: null, startedAt: '2026-03-01T10:00:00Z', scheduledFor: null, resolvedAt: null, updatedAt: '2026-03-01T10:00:00Z' };
