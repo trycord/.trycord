@@ -12,6 +12,20 @@ export function AuthFrame({ title, summary, children, foot }: {
         <img src={mark} alt="" width="24" height="24" />
         <span>Trycord</span>
       </Link>
+      <aside className="tc-auth-scene" aria-label="About Trycord">
+        <div className="tc-auth-orbit" aria-hidden="true">
+          <div className="tc-auth-orbit-track tc-auth-orbit-outer" />
+          <div className="tc-auth-orbit-track tc-auth-orbit-inner" />
+          <span className="tc-auth-orbit-node tc-auth-orbit-node-first" />
+          <span className="tc-auth-orbit-node tc-auth-orbit-node-last" />
+          <div className="tc-auth-orbit-mark"><img src={mark} alt="" width="72" height="72" /></div>
+        </div>
+        <div className="tc-auth-scene-copy">
+          <span>Make yourself at home</span>
+          <p>Your people.<br />Your place.</p>
+          <small>Open-source communication you can host yourself.</small>
+        </div>
+      </aside>
       <section className="tc-auth-panel" aria-labelledby="tc-auth-title">
         <header className="tc-auth-intro">
           <h1 id="tc-auth-title">{title}</h1>

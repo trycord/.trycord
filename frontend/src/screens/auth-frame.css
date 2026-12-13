@@ -69,3 +69,105 @@
   .tc-auth-shell { gap: 14px; }
   .tc-auth-panel { gap: 20px; border-radius: 16px; }
 }
+
+.tc-auth {
+  background:
+    radial-gradient(ellipse 66rem 40rem at 22% 14%, var(--auth-glow), transparent 68%),
+    radial-gradient(ellipse 38rem 28rem at 86% 96%, var(--auth-glow), transparent 78%),
+    var(--auth-ground);
+}
+.tc-auth-scene { display: none; }
+.tc-auth-panel { position: relative; }
+.tc-auth-panel::before {
+  content: ''; pointer-events: none; position: absolute;
+  inset: -1px 18% auto; height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 68%, transparent), transparent);
+}
+.tc-auth-brand:focus-visible, .tc-auth-help a:focus-visible {
+  outline: 2px solid var(--brand); outline-offset: 4px; border-radius: 3px;
+}
+.tc-auth-intro h1, .tc-auth-intro p { overflow-wrap: anywhere; }
+.tc-auth-form .tc-auth-submit, .tc-auth-next > .ui-button { border-radius: 12px; }
+
+@media (min-width: 880px) {
+  .tc-auth-shell {
+    width: min(100%, 66rem);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
+    grid-template-areas: 'brand brand' 'scene panel' 'help help';
+    gap: 20px clamp(22px, 5vw, 74px);
+    align-items: start;
+  }
+  .tc-auth-brand { grid-area: brand; }
+  .tc-auth-panel { grid-area: panel; align-self: center; }
+  .tc-auth-help { grid-area: help; justify-self: end; }
+  .tc-auth-scene {
+    grid-area: scene; display: grid; align-self: stretch; position: relative;
+    min-height: 28rem; align-content: end; isolation: isolate;
+    overflow: hidden; border: 1px solid var(--edge);
+    border-radius: 30px 30px 30px 10px;
+    background:
+      radial-gradient(ellipse at 56% 37%, var(--auth-glow), transparent 61%),
+      linear-gradient(160deg, var(--auth-panel), var(--auth-ground));
+    box-shadow: inset 0 1px color-mix(in srgb, var(--text) 9%, transparent);
+  }
+  .tc-auth-orbit {
+    position: relative; min-height: 214px; display: grid; place-items: center;
+    overflow: hidden; isolation: isolate;
+    background:
+      linear-gradient(90deg, transparent 49.8%, color-mix(in srgb, var(--brand) 16%, transparent) 50%, transparent 50.2%),
+      linear-gradient(0deg, transparent 49.7%, color-mix(in srgb, var(--brand) 16%, transparent) 50%, transparent 50.3%);
+  }
+  .tc-auth-orbit::before {
+    content: ''; position: absolute; inset: 9% 12%;
+    background:
+      linear-gradient(90deg, color-mix(in srgb, var(--brand) 10%, transparent) 1px, transparent 1px),
+      linear-gradient(color-mix(in srgb, var(--brand) 10%, transparent) 1px, transparent 1px);
+    background-size: 19px 19px;
+    mask-image: radial-gradient(ellipse, #000 18%, transparent 71%);
+    pointer-events: none;
+  }
+  .tc-auth-orbit-track {
+    position: absolute; aspect-ratio: 2.45; border: 1px solid color-mix(in srgb, var(--brand) 44%, transparent);
+    border-radius: 50%; pointer-events: none;
+  }
+  .tc-auth-orbit-outer { width: min(78%, 370px); transform: rotate(-24deg); }
+  .tc-auth-orbit-inner { width: min(62%, 285px); transform: rotate(26deg); opacity: .66; }
+  .tc-auth-orbit-node {
+    position: absolute; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--brand); box-shadow: 0 0 15px var(--brand);
+  }
+  .tc-auth-orbit-node-first { top: 29%; left: 76%; }
+  .tc-auth-orbit-node-last { bottom: 24%; left: 23%; opacity: .62; }
+  .tc-auth-orbit-mark {
+    z-index: 1; display: grid; place-items: center; padding: 14px; border-radius: 25px;
+    background: var(--auth-panel); border: 1px solid var(--auth-rim);
+    box-shadow: inset 0 1px color-mix(in srgb, var(--text) 13%, transparent),
+      0 10px 34px color-mix(in srgb, var(--brand) 22%, transparent);
+  }
+  .tc-auth-orbit-mark img { display: block; }
+  .tc-auth-scene-copy { padding: 4px clamp(24px, 4vw, 44px) 34px; }
+  .tc-auth-scene-copy > span {
+    display: block; color: var(--text-dim); font-size: .73rem; font-weight: 720; letter-spacing: .105em; text-transform: uppercase;
+  }
+  .tc-auth-scene-copy p { margin: 11px 0 12px; color: var(--text); font-weight: 780; letter-spacing: -.075em; font-size: clamp(2.6rem, 5vw, 4.65rem); line-height: .96; }
+  .tc-auth-scene-copy small { color: var(--text-dim); font-size: .84rem; line-height: 1.45; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-visual-motion="reduced"]) .tc-auth-panel { animation: tc-auth-enter 400ms cubic-bezier(.18,.75,.22,1) both; }
+  :root:not([data-visual-motion="reduced"]) .tc-auth-orbit-mark { animation: tc-auth-mark-enter 650ms cubic-bezier(.18,.75,.22,1) both; }
+  :root:not([data-visual-motion="reduced"]) .tc-auth-orbit-node { animation: tc-auth-node-enter 900ms ease-out both; }
+}
+@keyframes tc-auth-enter {
+  from { opacity: .78; transform: translateY(9px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tc-auth-mark-enter {
+  from { opacity: .52; transform: scale(.88) translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tc-auth-node-enter {
+  from { transform: scale(.2); filter: brightness(.8); }
+  62% { transform: scale(1.33); filter: brightness(1.5); }
+  to { transform: scale(1); filter: none; }
+}

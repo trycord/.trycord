@@ -13,6 +13,14 @@ afterEach(() => {
 });
 
 describe('account access', () => {
+  it('keeps the active form named independently of the decorative Ember scene', () => {
+    const view = render(<AccountAccess mode="forgot" />);
+    const scene = view.getByRole('complementary', { name: 'About Trycord' });
+    expect(scene.querySelector('.tc-auth-orbit')?.getAttribute('aria-hidden')).toBe('true');
+    expect(scene.querySelector('button, a, input, [tabindex]')).toBeNull();
+    expect(view.getByRole('region', { name: /password/i }).contains(view.getByLabelText('Email'))).toBe(true);
+  });
+
   it('does not send signup until the current legal versions are accepted', async () => {
     backend.request.mockImplementation(async (method: string, url: string) => {
       if (method === 'GET' && url === '/api/legal') return { termsVersion: '22', privacyVersion: '37' };
