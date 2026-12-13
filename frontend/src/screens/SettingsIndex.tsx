@@ -52,7 +52,7 @@ const PORTED = [
 
 export function SettingsIndex() {
   return (
-    <main className="tb-page">
+    <main className="tb-page tb-settings-index">
       <header className="tb-page-head">
         <div>
           <p className="tb-kicker">Preferences</p>

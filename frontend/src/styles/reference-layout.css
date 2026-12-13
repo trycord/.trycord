@@ -163,3 +163,35 @@
 .tb-setting-tile:active { background: var(--surface-2); border-color: var(--brand); }
 .tb-setting-tile:focus-visible { background: var(--surface-2); outline: 2px solid var(--focus); outline-offset: 1px; }
 .tb-setting-tile:focus-visible > .ui-icon { color: var(--brand); }
+
+/* Settings uses one sheet of smoked glass rather than an opaque panel behind
+   eleven more opaque panels. Keep light, Solid and high contrast intentional. */
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) .tb-settings-index {
+  --settings-glass-fill: color-mix(in srgb, var(--canvas-deep) 74%, transparent);
+  --settings-glass-raised: color-mix(in srgb, var(--surface-2) 28%, var(--settings-glass-fill));
+  --settings-glass-rim: color-mix(in srgb, var(--edge) 80%, transparent);
+  --settings-glass-reflection: linear-gradient(128deg, color-mix(in srgb, var(--text) 4%, transparent), transparent 58%);
+}
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) .tb-settings-index > .ui-card {
+  background:
+    radial-gradient(ellipse at 92% 6%, color-mix(in srgb, var(--brand) 10%, transparent), transparent 50%),
+    radial-gradient(ellipse at 1% 48%, color-mix(in srgb, var(--text) 4%, transparent), transparent 55%),
+    var(--settings-glass-fill);
+  border-color: var(--settings-glass-rim);
+  box-shadow: inset 0 1px var(--glass-line), var(--glass-depth);
+}
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) .tb-settings-index .tb-setting-tile {
+  background: var(--settings-glass-reflection) color-mix(in srgb, var(--canvas-deep) 49%, transparent);
+  border-color: var(--settings-glass-rim);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--text) 6%, transparent);
+}
+@media (hover: hover) {
+  :root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) .tb-settings-index .tb-setting-tile:hover {
+    background: var(--settings-glass-reflection) var(--settings-glass-raised);
+    border-color: var(--glass-accent-edge);
+  }
+}
+:root:not([data-theme="light"])[data-visual-panels="soft"]:not([data-visual-contrast="high"]) .tb-settings-index .tb-setting-tile:is(:active, :focus-visible) {
+  background: var(--settings-glass-reflection) var(--settings-glass-raised);
+  border-color: var(--glass-accent-edge);
+}
