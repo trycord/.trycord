@@ -9,7 +9,11 @@ import { fileURLToPath } from 'node:url';
 
 const publicDir = fileURLToPath(new URL('../', import.meta.url));
 const assets = fileURLToPath(new URL('../../frontend/assets/', import.meta.url));
-const port = 4173;
+const configuredPort = process.env.TRYCORD_STATIC_PREVIEW_PORT || '4173';
+if (!/^\d+$/.test(configuredPort) || Number(configuredPort) < 1 || Number(configuredPort) > 65535) {
+  throw new Error('TRYCORD_STATIC_PREVIEW_PORT must be a port number from 1 to 65535.');
+}
+const port = Number(configuredPort);
 const origin = 'http://127.0.0.1:' + port;
 const mime = new Map([
   ['.html', 'text/html; charset=utf-8'], ['.css', 'text/css; charset=utf-8'],
