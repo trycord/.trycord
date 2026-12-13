@@ -33,9 +33,9 @@ it('probes first, adds only after review, and requires separate trust approval',
   expect(call.mock.calls.every(([method]) => method === 'GET')).toBe(true);
   fireEvent.change(screen.getByLabelText('Local display name'), { target: { value: peer.name } });
   fireEvent.click(screen.getByRole('button', { name: 'Add as pending' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Trust', exact: true }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Trust$/ }));
   expect(call.mock.calls.filter(([method]) => method === 'PATCH')).toEqual([]);
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Trust instance', exact: true }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Trust instance$/ }));
   expect(await screen.findByText('Test peer is now trusted.')).toBeTruthy();
   expect(call.mock.calls.filter(([method]) => method === 'POST' || method === 'PATCH')).toEqual([
     ['POST', '/api/continuum/instances', { body: { id: peer.id, name: peer.name, origin: peer.origin, public_key: doc.public_key } }],
