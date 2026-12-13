@@ -21,6 +21,7 @@ import { useConversationDraft } from '../features/messages/useConversationDraft'
 import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
 import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
 import { useReadPosition } from '../features/messages/ReadPosition';
+import { ForumTopics } from '../features/community/ForumTopics';
 import { MessageTimeline } from '../features/messages/Timeline';
 import { MessageComposer, previewPreference } from '../features/messages/Composer';
 import { liveReactions, messageRow, receiveMessage } from '../features/messages/rows';
@@ -88,6 +89,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   const sessionState = useStore(session);
   const placeState = useStore(places);
   const [channel, setChannel] = useState<ChannelRow | null>(() => channelById(serverId, channelId));
+  const isForum = channel?.type === 'forum';
+  const [forumHistory, setForumHistory] = useState(false);
+  const showingTopics = isForum && !forumHistory;
   const [permissions, setPermissions] = useState<string[] | null>(null);
   const [permissionError, setPermissionError] = useState('');
   const [deleting, setDeleting] = useState<DmMessage | null>(null);
@@ -111,6 +115,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     setReplyFocus((value) => reply ? value + 1 : 0);
   }
   const [typingWho, setTypingWho] = useState<string | null>(null);
+  const [forumRevision, setForumRevision] = useState(0);
   const [editing, setEditing] = useState<{ id: string; content: string } | null>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -150,6 +155,12 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
 
   useEffect(() => {
     realtime.joinChannel(channelId);
+    let forumRefresh: ReturnType<typeof setTimeout> | null = null;
+    const refreshForum = () => {
+      if (!isForum) return;
+      if (forumRefresh) clearTimeout(forumRefresh);
+      forumRefresh = setTimeout(() => setForumRevision(current => current + 1), 500);
+    };
     const keep = (event: unknown) => String(
       (event as { channel_id?: string; channelId?: string }).channel_id
         || (event as { channelId?: string }).channelId || '',
@@ -157,6 +168,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     const offs = [
       realtime.on(channelEvents.message, (event) => {
         if (!keep(event)) return;
+        refreshForum();
         encrypted.readRow(event, channelId)
           .then((row) => setMessages((previous) => {
             const next = messageRow(row);
@@ -166,6 +178,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       }),
       realtime.on(channelEvents.updated, (event) => {
         if (!keep(event)) return;
+        refreshForum();
         encrypted.readRow(event, channelId)
           .then((row) => {
             const next = messageRow(row);
@@ -177,6 +190,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       }),
       realtime.on(channelEvents.deleted, (event) => {
         if (!keep(event)) return;
+        refreshForum();
         const id = (event as { id?: string }).id;
         setMessages((previous) => (previous || []).filter((entry) => entry.id !== id)
           .map((row) => row.threadRootId === id ? { ...row, threadRootId: null } : row));
@@ -212,9 +226,10 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     return () => {
       for (const off of offs) off();
       realtime.leaveChannel();
+      if (forumRefresh) clearTimeout(forumRefresh);
       if (typingTimer.current) clearTimeout(typingTimer.current);
     };
-  }, [channelId, sessionState.user?.id]);
+  }, [channelId, sessionState.user?.id, isForum]);
 
 
   async function deliver(payload: unknown): Promise<boolean> {
@@ -226,6 +241,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       if (!sent) return false;
       const opened = await encrypted.readRow(sent, channelId);
       setMessages((previous) => receiveMessage(previous, messageRow(opened)));
+      if (isForum) setForumRevision(current => current + 1);
       return true;
     } catch (e) {
       setError(message(e));
@@ -292,6 +308,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       if (!sent) return;
       const opened = await encrypted.readRow(sent, channelId);
       setMessages((previous) => receiveMessage(previous, messageRow(opened)));
+      if (isForum) setForumRevision(current => current + 1);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -338,9 +355,11 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       <header className="tb-convo-head">
         <div className="tb-convo-identity">
           <h1 className="tb-convo-title">{channel?.name || 'Channel'}</h1>
-          <p className="tb-convo-sub">{server ? server.name : 'Community'} <span aria-hidden="true">/</span> {isVoice ? 'Voice room' : 'Channel'}</p>
+          <p className="tb-convo-sub">{server ? server.name : 'Community'} <span aria-hidden="true">/</span> {isVoice ? 'Voice room' : isForum ? 'Forum' : 'Channel'}</p>
         </div>
         <div className="tb-convo-actions">
+          {isForum ? <Button tone="quiet" aria-pressed={forumHistory}
+            onClick={() => setForumHistory(current => !current)}>{forumHistory ? 'Topics' : 'Message history'}</Button> : null}
           {onToggleMembers ? (
             <Button
               tone="quiet"
@@ -351,14 +370,14 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
             </Button>
           ) : null}
           {isVoice ? null : <>
-            <Button tone="quiet" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages}>Find</Button>
+            {!showingTopics ? <Button tone="quiet" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages}>Find</Button> : null}
             <Button tone="quiet" onClick={() => setPinsOpen(true)}>Pinned</Button>
           </>}
         </div>
       </header>
 
-      <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore} onFollowingChange={onFollowingChange}
-        fetchOlder={isVoice ? undefined : fetchOlder}>
+      <ConversationHistory rows={showingTopics ? null : messages} setRows={setMessages} initialMayHaveMore={!showingTopics && initialMayHaveMore}
+        onFollowingChange={showingTopics ? undefined : onFollowingChange} fetchOlder={isVoice || showingTopics ? undefined : fetchOlder}>
         {error ? <Notice tone="bad">{error}</Notice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
         {isVoice ? (
@@ -368,6 +387,8 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
             channelName={channel?.name || 'voice'}
             meId={sessionState.user?.id}
           />
+        ) : showingTopics ? (
+          <ForumTopics channel={channelId} revision={String(forumRevision)} open={openThread} />
         ) : messages === null ? (
           <p className="tb-muted" role="status">Reading the channel…</p>
         ) : messages.length === 0 ? (
@@ -412,7 +433,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
 
       {isVoice ? null : !canPost ? <p className="tb-composer tb-muted" role="status">
         {permissionError || (permissions ? 'You can read messages here, but you cannot post.' : 'Checking channel permissions…')}
-      </p> : <MessageComposer label={'Message ' + title} value={editing?.content ?? draft} busy={sending} editing={!!editing} onEditLatest={editLatest}
+      </p> : <MessageComposer label={isForum ? 'Start a topic in ' + title : 'Message ' + title} value={editing?.content ?? draft} busy={sending} editing={!!editing} onEditLatest={editLatest}
         skipPreview={skipPreview} onSkipPreview={setSkipPreview} channelBackfill
         onSend={() => void send()} onFile={(file) => void sendFile(file)}
         onCancel={() => setEditing(null)}
@@ -424,7 +445,10 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
 
       {thread ? <ThreadDialog key={thread} scopeId={channelId} messageId={thread} meId={sessionState.user?.id}
         history={messages} channelBackfill liveVersion={threadVersion(messages, thread)} load={loadThread} post={canPost ? postReply : undefined}
-        onPosted={(row) => setMessages((previous) => receiveMessage(previous, row))} onClose={closeThread} docked={threadDocked} parentLabel={title} focusRequest={replyFocus} /> : null}
+        onPosted={(row) => {
+          setMessages((previous) => receiveMessage(previous, row));
+          if (isForum) setForumRevision(current => current + 1);
+        }} onClose={closeThread} docked={threadDocked} parentLabel={title} focusRequest={replyFocus} /> : null}
 
       <Dialog open={!!deleting} title="Delete message" description="This removes the message for everyone in the channel."
         onClose={() => setDeleting(null)} actions={<>
