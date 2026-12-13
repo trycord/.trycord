@@ -164,6 +164,10 @@ function HomeColumn({ pathname }: { pathname: string }) {
           <span>{entry.title}</span>
         </Link>;
       })}
+      {user?.isAdmin === true ? <Link className={'tb-column-link' + (pathname.startsWith('/admin') && pathname !== '/admin/announcements' ? ' is-current' : '')}
+        to="/admin" aria-current={pathname === '/admin' ? 'page' : undefined}>
+        <Icon name="shield" size={15} /><span>Administration</span>
+      </Link> : null}
       {user?.isAdmin === true ? <Link className={'tb-column-link' + (pathname === '/admin/announcements' ? ' is-current' : '')}
         to="/admin/announcements" aria-current={pathname === '/admin/announcements' ? 'page' : undefined}>
         <Icon name="shield" size={15} /><span>Announcements</span>

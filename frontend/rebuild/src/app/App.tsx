@@ -45,6 +45,7 @@ const CommunityStructure = lazy(() => import('../screens/CommunityPages').then((
 const JoinInvite = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.JoinInvite })));
 const NewCommunity = lazy(() => import('../screens/CommunityPages').then((m) => ({ default: m.NewCommunity })));
 const Collections = lazy(() => import('../features/account-surfaces/Collections').then((m) => ({ default: m.Collections })));
+const PlatformAdmin = lazy(() => import('../screens/PlatformAdmin').then(m => ({ default: m.PlatformAdmin })));
 const DeveloperConsole = lazy(() => import('../screens/DeveloperConsole').then(m => ({ default: m.DeveloperConsole })));
 const ContinuumDirectory = lazy(() => import('../screens/ContinuumDirectory').then(m => ({ default: m.ContinuumDirectory })));
 const WorkspacePage = lazy(() => import('../screens/WorkspacePages').then((m) => ({ default: m.WorkspacePage })));
@@ -65,7 +66,7 @@ const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/ve
   ...WORKSPACE_ROUTES,
   '/discover', '/status', '/support', '/legal/:doc', '/terms', '/privacy',
   '/developer', '/developer/:section', '/federation', '/instances',
-  '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/servers/new',
+  '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/servers/new',
   '/server/:id/members', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
   '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
   '/c/:slug', '/settings/profile', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
@@ -151,6 +152,9 @@ export function App() {
       server={match.params.id || ''} item={match.params.item} card={match.params.card} viewerId={state.user?.id || ''} />);
   }
   if (path === '/admin/announcements') return inside(<AdminAnnouncements />);
+  if ((path === '/admin' || path === '/admin/:section' || path === '/admin/:section/:id') && !match?.rest.length) {
+    return inside(<PlatformAdmin key={pathname} section={match?.params.section} item={match?.params.id} />);
+  }
   if (path === '/collections' || path === '/collections/:collectionId') {
     const id = match?.params.collectionId || new URLSearchParams(location.search).get('id') || undefined;
     return inside(<Collections key={id || 'directory'} collectionId={id} userId={state.user?.id || ''} />);
