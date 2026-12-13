@@ -16,6 +16,7 @@ import { useStore } from '../platform/useStore';
 import { useDirectionalSwipe } from '../ui/useDirectionalSwipe';
 import { Link } from '../ui/Link';
 import { Dialog, Menu } from '../ui/overlays';
+import { keyboardContext } from '../ui/contextTrigger';
 import { Icon } from '../ui/Icon';
 import { StageToolbarTarget } from './StageToolbar';
 import './server-header.css';
@@ -161,6 +162,8 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
             className: 'tb-rail-link tb-rail-community' + (selected ? ' is-current' : ''),
             title: server.name,
             'aria-label': server.name,
+            onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => keyboardContext(event, (anchor) =>
+              setMenu({ ...anchor, serverId: server.id, name: server.name })),
             onContextMenu: (event: MouseEvent<HTMLElement>) => {
               event.preventDefault();
               setMenu({ x: event.clientX, y: event.clientY, serverId: server.id, name: server.name, origin: event.currentTarget });
@@ -295,6 +298,7 @@ function DmsColumn({ pathname }: { pathname: string }) {
           const active = pathname === address;
           return <Link key={dm.id} to={address} className={'tb-column-link tb-dm-side-link' + (active ? ' is-current' : '')}
             title={name} aria-current={active ? 'page' : undefined}
+            onKeyDown={(event) => keyboardContext(event, (anchor) => setMenu({ ...anchor, dm }))}
             onContextMenu={event => {
               event.preventDefault();
               setMenu({ x: event.clientX, y: event.clientY, origin: event.currentTarget, dm });
@@ -349,7 +353,7 @@ function channelIcon(type?: string): string {
 // The channels of one community, grouped by the categories the server sent.
 // A category collapses; the state is this visit's, not a stored preference.
 function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: string }) {
-  const [serverMenu, setServerMenu] = useState<{ x: number; y: number; origin: HTMLButtonElement } | null>(null);
+  const [serverMenu, setServerMenu] = useState<{ x: number; y: number; origin: HTMLElement } | null>(null);
   const [serverCopy, setServerCopy] = useState('');
   const [serverInfo, setServerInfo] = useState<{ address: string; details: ServerSummary } | null>(null);
   const [branding, setBranding] = useState<{ id: string; url: string } | null>(null);
@@ -438,6 +442,7 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
           + (muted.has(String(channel.id)) ? ' is-muted' : '')}
         to={channelPath(channel.id)}
         title={channel.name}
+        onKeyDown={(event) => keyboardContext(event, (anchor) => setMenu({ ...anchor, channel }))}
         onContextMenu={(event) => {
           event.preventDefault();
           event.currentTarget.focus({ preventScroll: true });
@@ -464,6 +469,9 @@ function CommunityColumn({ serverId, pathname }: { serverId: string; pathname: s
     <>
       <button type="button" className={'tb-column-place tb-community-banner tb-server-header' + (branding?.id === serverId ? ' has-banner' : '')}
         aria-label={(server?.name || 'Community') + ' menu'} aria-haspopup="menu" aria-expanded={!!serverMenu}
+        onKeyDown={(event) => keyboardContext(event, (anchor) => {
+          setMenu(null); setServerMenu(anchor); setServerCopy('');
+        })}
         onClick={(event) => {
           const origin = event.currentTarget;
           const rect = origin.getBoundingClientRect();

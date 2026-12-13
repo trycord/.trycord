@@ -15,6 +15,7 @@ import { useEffect, useId, useState, type CSSProperties, type ReactNode } from '
 import type { DmAttachment, DmMessage } from '../../platform/api';
 import { useDirectionalSwipe } from '../../ui/useDirectionalSwipe';
 import { Icon } from '../../ui/Icon';
+import { hasNativeContext, keyboardContext, useContextHold } from '../../ui/contextTrigger';
 import { Menu, type MenuItem } from '../../ui/overlays';
 import { CommunityEmojiPicker, EmojiText, useCommunityEmojis } from '../community/CommunityEmoji';
 import { ReportDialog, type MessageReportScope } from '../reports/ReportDialog';
@@ -150,10 +151,10 @@ function MessageLine({ message, mine, continuation, actions }: {
   const swipe = useDirectionalSwipe('right', replyable ? () => actions.onThread?.(message, true) : undefined, true);
   const [reporting, setReporting] = useState(false);
   const [emojiPicker, setEmojiPicker] = useState(false);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number; kind: 'actions' | 'reactions' } | null>(null);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number; kind: 'actions' | 'reactions'; origin: HTMLElement } | null>(null);
   function openMenu(anchor: HTMLButtonElement, kind: 'actions' | 'reactions') {
     const rect = anchor.getBoundingClientRect();
-    setMenuAt({ x: rect.right - 195, y: rect.bottom + 5, kind });
+    setMenuAt({ x: rect.right - 195, y: rect.bottom + 5, kind, origin: anchor });
   }
 
   const items: MenuItem[] = [];
@@ -187,6 +188,9 @@ function MessageLine({ message, mine, continuation, actions }: {
 
   const react = (emoji: string) => actions.onReact?.(message, emoji,
     message.reactions?.some(reaction => reaction.emoji === emoji && (reaction.me ?? reaction.mine) === true) ?? false);
+  const hasActions = !!(items.length || actions.onReact);
+  const hold = useContextHold(({ origin, x, y }) => setMenuAt({ x, y, origin, kind: 'actions' }),
+    target => hasActions && !hasNativeContext(target) && window.getSelection()?.isCollapsed !== false);
   const reactionItems: MenuItem[] = QUICK_REACTIONS.map(emoji => ({
     label: emoji,
     checked: message.reactions?.some(reaction => reaction.emoji === emoji && (reaction.me ?? reaction.mine) === true) ?? false,
@@ -205,15 +209,18 @@ function MessageLine({ message, mine, continuation, actions }: {
       data-swipe-active={swipe.offset > 0 ? '' : undefined}
       style={swipe.offset > 0 ? { '--reply-shift': swipe.offset + 'px' } as CSSProperties : undefined}
       {...swipe.handlers}
+      {...hold.handlers}
       tabIndex={-1}
-      // The right-click menu is the same one the button opens - a shortcut,
-      // never the only way to reach it.
+      onKeyDown={(event) => {
+        if (hasActions) keyboardContext(event, ({ origin, x, y }) => setMenuAt({ x, y, origin, kind: 'actions' }));
+      }}
       onContextMenu={(event) => {
-        if ((event.target as HTMLElement).closest?.('a')) return;
-        if (!items.length && !actions.onReact) return;
+        if (hasNativeContext(event.target) || window.getSelection()?.isCollapsed === false || !hasActions) return;
         event.preventDefault();
-        event.currentTarget.focus({ preventScroll: true });
-        setMenuAt({ x: event.clientX, y: event.clientY, kind: 'actions' });
+        if (hold.triggered()) return;
+        const origin = event.currentTarget;
+        origin.focus({ preventScroll: true });
+        setMenuAt({ x: event.clientX, y: event.clientY, kind: 'actions', origin });
       }}
     >
       {swipe.offset > 0 && <span className="tb-swipe-reply-icon" aria-hidden="true"><Icon name="reply" size={18} /></span>}
@@ -280,7 +287,8 @@ function MessageLine({ message, mine, continuation, actions }: {
           key={menuAt.kind}
           x={menuAt.x}
           y={menuAt.y}
-          onClose={() => setMenuAt(null)}
+          returnFocus={menuAt.origin}
+          onClose={() => { hold.reset(); setMenuAt(null); }}
           label={menuAt.kind === 'reactions' ? 'React' : 'Message actions'}
           items={menuAt.kind === 'reactions' ? reactionItems : actions.onReact ? [
             { label: 'Add reaction', icon: <Icon name="smile" />, onSelect: () => setMenuAt({ ...menuAt, kind: 'reactions' }) },

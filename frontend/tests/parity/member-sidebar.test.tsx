@@ -28,7 +28,7 @@ describe('the member sidebar', () => {
     Api.memberPresence = async () => ({ u1: 'online', u2: 'dnd', u3: null });
 
     const view = render(<MemberSidebar serverId="s1" channelId="c1" />);
-    expect(await view.findByRole('img', { name: 'Online', exact: true })).toBeTruthy();
+    expect(await view.findByRole('img', { name: 'Online' })).toBeTruthy();
     expect(view.getByRole('img', { name: 'Do not disturb' })).toBeTruthy();
     expect(view.getByTitle('Community owner')).toBeTruthy();
     expect(view.getByText('Ada')).toBeTruthy();

@@ -17,6 +17,7 @@ import { places } from '../../platform/places';
 import { session } from '../../platform/session';
 import { useStore } from '../../platform/useStore';
 import { Icon } from '../../ui/Icon';
+import { keyboardContext, useContextHold } from '../../ui/contextTrigger';
 import { Dialog, Menu, type MenuItem } from '../../ui/overlays';
 import { Button, Notice } from '../../ui/primitives';
 import './member-roster.css';
@@ -82,42 +83,21 @@ function MemberRow({ member, presence, actions, openProfile }: {
 }) {
   const name = memberName(member);
   const ownButton = useRef<HTMLButtonElement>(null);
-  const hold = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(null);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; trigger?: HTMLElement } | null>(null);
-  function stopHold() { if (hold.current?.timer) clearTimeout(hold.current.timer); }
-  useEffect(() => () => { if (hold.current?.timer) clearTimeout(hold.current.timer); }, []);
+  const hold = useContextHold(({ origin, x, y }) => setMenuAt({ x, y, trigger: origin }));
   function openAt(trigger: HTMLElement, x?: number, y?: number) {
     const box = trigger.getBoundingClientRect();
     setMenuAt({ x: x ?? box.left, y: y ?? box.bottom, trigger });
   }
   return <li className="tb-member" onContextMenu={(event) => {
     event.preventDefault();
-    if (hold.current?.fired) return;
+    if (hold.triggered()) return;
     if (ownButton.current) openAt(ownButton.current, event.clientX, event.clientY);
-  }} onKeyDown={(event) => {
-    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
-    event.preventDefault();
-    if (event.target instanceof HTMLElement) openAt(event.target);
-  }}>
+  }} onKeyDown={(event) => keyboardContext(event, ({ origin, x, y }) => setMenuAt({ x, y, trigger: origin }))}>
     <button ref={ownButton} type="button" className="tb-roster-person" aria-label={'View member ' + name}
-      aria-haspopup="dialog"
-      onPointerDown={(event) => {
-        stopHold();
-        hold.current = null;
-        if (event.pointerType !== 'touch' || !event.isPrimary) return;
-        const { clientX: x, clientY: y, currentTarget: trigger } = event;
-        const gesture = { x, y, fired: false, timer: setTimeout(() => {
-          gesture.fired = true;
-          openAt(trigger, x, y);
-        }, 500) };
-        hold.current = gesture;
-      }}
-      onPointerMove={(event) => {
-        if (hold.current && Math.hypot(event.clientX - hold.current.x, event.clientY - hold.current.y) > 10) stopHold();
-      }}
-      onPointerCancel={stopHold} onPointerUp={stopHold}
+      aria-haspopup="dialog" {...hold.handlers}
       onClick={(event) => {
-        if (hold.current?.fired && event.detail !== 0) { hold.current = null; return; }
+        if (hold.triggered() && event.detail !== 0) { hold.reset(); return; }
         openProfile();
       }}>
       <MemberFace member={member} presence={presence} />
@@ -128,7 +108,7 @@ function MemberRow({ member, presence, actions, openProfile }: {
     <button type="button" className="tb-tool tb-roster-more" aria-haspopup="menu" aria-label={'Actions for ' + name}
       onClick={(event) => openAt(event.currentTarget)}><Icon name="more" size={16} /></button>
     {menuAt ? <Menu x={menuAt.x} y={menuAt.y} returnFocus={menuAt.trigger} onClose={() => {
-      hold.current = null;
+      hold.reset();
       setMenuAt(null);
     }} label={name} items={actions} /> : null}
   </li>;
