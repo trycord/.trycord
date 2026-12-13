@@ -11,11 +11,14 @@ function DevicePicker({ label, devices, active, disabled, onSelect }: {
   onSelect: (device: string) => void;
 }) {
   const options = devices.filter(device => device.id && device.id !== 'default');
+  const unavailable = !!active && active !== 'default' && !options.some(device => device.id === active);
+  const value = active === 'default' ? '' : active;
   return <label className="tb-voice-device">
     <span className="ui-field-label">{label}</span>
-    <select className="ui-input" value={options.some(device => device.id === active) ? active : ''}
-      disabled={disabled || !options.length} onChange={event => onSelect(event.target.value)}>
+    <select className="ui-input" value={value}
+      disabled={disabled || (!options.length && !unavailable)} onChange={event => onSelect(event.target.value)}>
       <option value="">System default</option>
+      {unavailable ? <option value={value} disabled>Previously selected device is unavailable</option> : null}
       {options.map(device => <option key={device.id} value={device.id}>{device.label}</option>)}
     </select>
   </label>;
@@ -35,7 +38,7 @@ export function VoiceDevices({ seat, run, pending }: {
           disabled={pending} onSelect={device => run(() => voiceSession.setOutputDevice(device))} />
         : <p className="tb-muted">This browser uses its system speaker setting.</p>}
     </div>
-    <div className="tb-inline">
+    <div className="tb-voice-actions">
       <Button tone="quiet" disabled={pending} onClick={() => run(() => voiceSession.refreshDevices())}>Refresh devices</Button>
       {seat.listenOnly ? <Button tone="quiet" disabled={pending} onClick={() => run(() => voiceSession.enableMic())}>Enable microphone</Button> : null}
     </div>

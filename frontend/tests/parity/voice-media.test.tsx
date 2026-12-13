@@ -37,6 +37,15 @@ describe('Voice media', () => {
     expect((screen.getByLabelText('Microphone') as HTMLSelectElement).disabled).toBe(true);
   });
 
+  it('does not silently display System default when a selected device goes missing', () => {
+    render(<VoiceDevices seat={{ ...seat, inputDeviceId: 'unplugged', inputs: [] }} run={work => void work()} pending={false} />);
+    const mic = screen.getByLabelText('Microphone') as HTMLSelectElement;
+    expect(mic.value).toBe('unplugged');
+    expect(mic.selectedOptions[0]?.textContent).toBe('Previously selected device is unavailable');
+    fireEvent.change(mic, { target: { value: '' } });
+    expect(calls.setInputDevice).toHaveBeenCalledWith('');
+  });
+
   it('uses the remote stream on a muted inline player and detaches it when removed', () => {
     const track = Object.assign(new EventTarget(), { readyState: 'live', muted: false });
     vi.stubGlobal('MediaStream', class {

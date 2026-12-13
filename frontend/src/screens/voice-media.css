@@ -11,3 +11,25 @@
 .tb-voice-video { width: 100%; max-height: 28rem; background: var(--canvas); border-radius: var(--radius-md); }
 
 .tb-voice-disconnect { margin-inline-start: auto; }
+
+.tb-voice-room { width: min(100%, 55rem); margin-inline: auto; }
+.tb-voice-room > * { min-width: 0; }
+.tb-voice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tb-voice-actions > button, .tb-voice-disconnect { min-height: 44px; }
+.tb-voice-device-grid + .tb-voice-actions { margin-top: 12px; }
+.tb-voice-device select { min-height: 44px; }
+.tb-voice-roster .tb-member { min-height: 46px; }
+.tb-voice-roster .tb-member-name, .tb-voice-roster .tb-member-sub {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tb-voice-screen figcaption { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .tb-voice-actions > button { flex: 1 1 9rem; }
+}
+
+.tb-voice-actions > button[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 13%, var(--surface));
+  color: var(--text);
+}
