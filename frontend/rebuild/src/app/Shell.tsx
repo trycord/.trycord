@@ -1,12 +1,6 @@
-// The workspace, kept from the product and improved: a rail of places, the
-// column that belongs to the open place, and the stage. The inspector is a
-// fourth region the stage may fill when a page has something to say beside it.
-//
-// The rail is the communities strip; the column is the navigation beside the
-// page - channels of a community, the sections of settings, the places of
-// home. A link exists only when its screen exists.
-
-import { useEffect, useState, type ReactNode } from 'react';
+// A persistent workspace bar holds the brand, named communities, and global
+// destinations. The column below it is local to the current page.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 
@@ -55,19 +49,31 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
 }
 
-function Rail({ pathname, menuOpen, onOpenColumn }: { pathname: string; menuOpen: boolean; onOpenColumn: () => void }) {
+function WorkspaceBar({ pathname, menuOpen, onOpenColumn }: { pathname: string; menuOpen: boolean; onOpenColumn: () => void }) {
   const state = useStore(places);
   const community = matchRoute(['/server/:id'], pathname);
   const isHome = pathname === '/' || pathname === '/home';
   const isSettings = pathname === '/settings' || pathname.startsWith('/settings/');
   const [menu, setMenu] = useState<{ x: number; y: number; serverId: string; name: string } | null>(null);
+  const activeCommunity = community?.params.id;
+  const placeStrip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = placeStrip.current;
+    const active = strip?.querySelector<HTMLElement>('.is-current');
+    if (!strip || !active) return;
+    const bounds = strip.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.left < bounds.left || tab.right > bounds.right) {
+      strip.scrollLeft += tab.left - bounds.left - (bounds.width - tab.width) / 2;
+    }
+  }, [activeCommunity, state.servers]);
 
   return (
     <nav className="tb-rail" aria-label="Your places">
       <Link className={'tb-rail-link' + (isHome ? ' is-current' : '')} to="/" aria-label="Home" title="Home">
-        <img src={mark} alt="" width="22" height="22" />
+        <img src={mark} alt="" width="22" height="22" /><span className="tb-bar-wordmark">Trycord</span>
       </Link>
-      <div className="tb-rail-sep" role="separator" />
+      <div ref={placeStrip} className="tb-bar-places">
       {state.servers.map((server) => (
         <Link
           key={server.id}
@@ -75,12 +81,13 @@ function Rail({ pathname, menuOpen, onOpenColumn }: { pathname: string; menuOpen
           to={'/server/' + server.id}
           title={server.name}
           aria-label={server.name}
+          aria-current={activeCommunity === server.id ? 'location' : undefined}
           onContextMenu={(event) => {
             event.preventDefault();
             setMenu({ x: event.clientX, y: event.clientY, serverId: server.id, name: server.name });
           }}
         >
-          {String(server.name || '?').slice(0, 1).toUpperCase()}
+          <span className="tb-bar-glyph" aria-hidden="true">{String(server.name || '?').slice(0, 1).toUpperCase()}</span><span className="tb-bar-community">{server.name}</span>
         </Link>
       ))}
       {state.status === 'loading' ? <span className="tb-rail-note" role="status">…</span> : null}
@@ -95,20 +102,22 @@ function Rail({ pathname, menuOpen, onOpenColumn }: { pathname: string; menuOpen
           <Icon name="alert" size={18} />
         </button>
       ) : null}
-      <div className="tb-rail-sep" role="separator" />
+      </div>
+      <div className="tb-bar-tools">
       <Link
         className={'tb-rail-link' + (pathname === '/dms' || pathname.startsWith('/dms/') ? ' is-current' : '')}
         to="/dms" aria-label="Direct messages" title="Direct messages"
       >
-        <Icon name="message" size={18} />
+        <Icon name="message" size={18} /><span className="tb-bar-label">Messages</span>
       </Link>
       <Link className={'tb-rail-link' + (isSettings ? ' is-current' : '')} to="/settings" aria-label="Settings" title="Settings">
-        <Icon name="settings" size={18} />
+        <Icon name="settings" size={18} /><span className="tb-bar-label">Settings</span>
       </Link>
       <button type="button" className="tb-rail-link tb-rail-column-toggle" aria-label="Open section navigation"
         title="Open section navigation" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={onOpenColumn}>
         <Icon name="menu" size={18} />
       </button>
+      </div>
       {menu ? (
         <Menu
           x={menu.x}
@@ -387,7 +396,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
 
   return (
     <div className={'tb-workspace' + (inspector ? ' has-inspector' : '')}>
-      <Rail pathname={pathname} menuOpen={drawerOpen} onOpenColumn={() => setDrawerPath(pathname)} />
+      <WorkspaceBar pathname={pathname} menuOpen={drawerOpen} onOpenColumn={() => setDrawerPath(pathname)} />
       <aside className="tb-column" aria-label="This place">
         <div className="tb-column-body">
           <Column pathname={pathname} />

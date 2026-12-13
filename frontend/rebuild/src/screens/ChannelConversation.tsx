@@ -322,8 +322,8 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     <main ref={conversation} className={'tb-conversation' + (threadDocked ? ' has-thread-panel' : '')}>
       <header className="tb-convo-head">
         <div className="tb-convo-identity">
-          <h1 className="tb-convo-title">{title}</h1>
-          <p className="tb-convo-sub">{server ? server.name : 'This community'}</p>
+          <h1 className="tb-convo-title">{channel?.name || 'Channel'}</h1>
+          <p className="tb-convo-sub">{server ? server.name : 'Community'} <span aria-hidden="true">/</span> {isVoice ? 'Voice room' : 'Channel'}</p>
         </div>
         <div className="tb-convo-actions">
           {onToggleMembers ? (

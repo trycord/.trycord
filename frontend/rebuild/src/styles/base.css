@@ -1037,7 +1037,72 @@ button.tb-column-link {
 .tb-thread-modal .tb-thread-flow { overflow: auto; overscroll-behavior: contain; }
 .tb-thread-modal .tb-composer { padding-inline: .5rem; }
 
-/* Conversation history is an independently scrolling region. */
+/* Ember workspace bar: named places, no vertical avatar strip. */
+.tb-workspace {
+  --tb-bar-height: 58px;
+  grid-template-columns: minmax(188px, 218px) minmax(0, 1fr);
+  grid-template-rows: var(--tb-bar-height) minmax(0, 1fr);
+}
+.tb-workspace.has-inspector { grid-template-columns: minmax(188px, 218px) minmax(0, 1fr) 248px; }
+.tb-rail {
+  z-index: 15; grid-column: 1 / -1; height: var(--tb-bar-height);
+  min-width: 0; overflow: visible; display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto; gap: clamp(6px, 2vw, 22px);
+  padding: 0 clamp(10px, 2vw, 24px); border-right: 0; border-bottom: 1px solid var(--edge);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--brand) 8%, var(--canvas-deep)), var(--canvas-deep) 46%);
+}
+.tb-rail-link {
+  display: inline-flex; gap: 8px; align-items: center; justify-content: center;
+  min-height: 36px; width: auto; height: auto; background: transparent;
+  white-space: nowrap; padding: 4px 10px; border-radius: 7px; border: 1px solid transparent;
+}
+.tb-rail-link:hover, .tb-rail-link.is-current { border-radius: 7px; }
+.tb-rail-link.is-current::before { left: 9px; right: 9px; bottom: -3px; top: auto; width: auto; height: 2px; transform: none; border-radius: 2px; }
+.tb-rail > .tb-rail-link { padding-inline: 5px 10px; color: var(--text); }
+.tb-bar-wordmark { font-weight: 850; letter-spacing: -.025em; font-size: 15px; }
+.tb-bar-places { display: flex; align-items: center; gap: 7px; overflow-x: auto; min-width: 0; height: 100%; scrollbar-width: thin; }
+.tb-bar-places .tb-rail-link { max-width: 13rem; }
+.tb-bar-community { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-bar-glyph {
+  display: grid; place-items: center; width: 21px; height: 21px; flex: none;
+  border-radius: 5px; background: color-mix(in srgb, var(--brand) 12%, var(--surface-2));
+  color: var(--brand); font-size: 11px; font-weight: 800;
+}
+.tb-bar-tools { display: flex; gap: 3px; }
+.tb-column, .tb-inspector { top: var(--tb-bar-height); height: calc(100dvh - var(--tb-bar-height)); }
+.tb-column { background: color-mix(in srgb, var(--canvas) 34%, var(--surface)); }
+.tb-stage .tb-conversation { height: calc(100dvh - var(--tb-bar-height)); background: var(--canvas); }
+.tb-convo-head { padding: 11px clamp(12px, 2.4vw, 26px); min-height: 63px; }
+.tb-convo-identity { display: flex; flex-direction: column-reverse; gap: 1px; }
+.tb-convo-title { font-size: 19px; letter-spacing: -.018em; }
+.tb-convo-sub { font-size: 10px; letter-spacing: .075em; text-transform: uppercase; }
+.tb-convo-scroll > .tb-timeline { width: min(100%, 56rem); margin-inline: auto; gap: 7px; }
+.tb-convo-scroll .tb-msg {
+  border-inline-start: 2px solid var(--edge);
+  border-radius: 0 7px 7px 0; padding-inline: 10px 6px;
+  background: color-mix(in srgb, var(--surface) 36%, transparent);
+}
+.tb-convo-scroll .tb-msg.is-self { border-inline-start-color: color-mix(in srgb, var(--brand) 55%, var(--edge)); }
+.tb-convo-scroll .tb-msg-avatar { border-radius: 8px; }
+.tb-thread-dock { border-inline-start: 1px solid color-mix(in srgb, var(--brand) 30%, var(--edge)); }
+@media (max-width: 1100px) {
+  .tb-workspace.has-inspector { grid-template-columns: minmax(188px, 218px) minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .tb-workspace, .tb-workspace.has-inspector { --tb-bar-height: 52px; grid-template-columns: minmax(0, 1fr); }
+  .tb-bar-tools .tb-bar-label { display: none; }
+  .tb-bar-tools .tb-rail-link { width: 37px; min-height: 39px; padding: 4px; }
+  .tb-convo-head { min-height: 54px; }
+  .tb-convo-title { font-size: 17px; }
+}
+@media (max-width: 500px) {
+  .tb-rail { padding-inline: 6px; gap: 5px; }
+  .tb-rail > .tb-rail-link { padding-inline: 4px; }
+  .tb-bar-wordmark { display: none; }
+  .tb-bar-places .tb-rail-link { max-width: 11rem; gap: 5px; padding-inline: 6px; }
+}
+
+/* Conversation history is an independently scrolling, centered Ember ledger. */
 .tb-convo-history { position: relative; display: grid; min-height: 0; min-width: 0; }
 .tb-conversation.has-thread-panel > .tb-convo-history { grid-column: 1; }
 .tb-convo-history > .tb-convo-scroll { overflow-anchor: none; overscroll-behavior: contain; }
@@ -1047,5 +1112,22 @@ button.tb-column-link {
   background: var(--surface-2); border: 1px solid color-mix(in srgb, var(--brand) 60%, var(--edge));
   box-shadow: 0 4px 14px #0004;
 }
+.tb-convo-scroll .tb-msg { display: block; position: relative; padding-inline: 12px 9px; }
+.tb-convo-scroll .tb-msg-face { position: absolute; left: 12px; padding-top: 0; width: 23px; }
+.tb-convo-scroll .tb-msg-avatar { height: 23px; width: 23px; border-radius: 6px; font-size: 11px; }
+.tb-convo-scroll .tb-msg-head { min-height: 25px; padding-inline-start: 31px; align-items: center; }
+.tb-convo-scroll .tb-msg-time { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.tb-convo-scroll .tb-msg-line { padding-block-start: 3px; }
+
+
 .tb-convo-history > .tb-convo-scroll:focus { outline: none; }
 .tb-convo-history > .tb-convo-scroll:focus-visible { outline: 1px solid var(--focus); outline-offset: -2px; }
+.tb-conversation > .tb-message-composer > .tb-composer {
+  width: min(calc(100% - 24px), 56rem); margin: 0 auto 10px;
+  padding: 5px; background: var(--surface); border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.tb-conversation > .tb-message-composer > .tb-composer .tb-composer-input { background: var(--canvas); }
+@media (max-width: 500px) {
+  .tb-conversation > .tb-message-composer > .tb-composer { width: calc(100% - 14px); margin-bottom: 6px; }
+}
