@@ -1,0 +1,71 @@
+/* Authentication is one quiet surface, independent of the app shell. */
+.tc-auth {
+  --auth-ground: color-mix(in srgb, var(--canvas-deep) 85%, var(--canvas));
+  --auth-panel: color-mix(in srgb, var(--surface) 44%, var(--canvas-deep));
+  --auth-input: color-mix(in srgb, var(--canvas-deep) 62%, var(--surface));
+  --auth-rim: color-mix(in srgb, var(--edge) 72%, var(--text));
+  --auth-glow: color-mix(in srgb, var(--brand) 13%, transparent);
+  background: radial-gradient(ellipse 66rem 41rem at 61% 0, var(--auth-glow), transparent 68%), var(--auth-ground);
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: clamp(24px, 5vw, 64px) max(16px, env(safe-area-inset-right)) clamp(24px, 5vw, 64px) max(16px, env(safe-area-inset-left));
+}
+:root[data-theme="light"] .tc-auth {
+  --auth-ground: var(--canvas);
+  --auth-panel: var(--surface);
+  --auth-input: color-mix(in srgb, var(--canvas) 82%, var(--surface));
+  --auth-glow: color-mix(in srgb, var(--brand) 9%, transparent);
+}
+.tc-auth-shell { width: min(100%, 30rem); display: grid; gap: 18px; }
+.tc-auth-brand {
+  display: inline-flex; align-items: center; gap: 10px; justify-self: start;
+  color: var(--text); font-size: 15px; font-weight: 780; letter-spacing: -.025em; text-decoration: none;
+  padding: 2px 6px 2px 0;
+}
+.tc-auth-panel {
+  min-width: 0; display: grid; gap: 24px;
+  padding: clamp(20px, 5.3vw, 36px);
+  border: 1px solid var(--auth-rim); border-radius: 20px;
+  background: linear-gradient(154deg, color-mix(in srgb, var(--text) 5%, transparent), transparent 62%), var(--auth-panel);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--text) 8%, transparent), 0 18px 54px #0002;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root:not([data-visual-contrast="high"]) .tc-auth-panel {
+    background: linear-gradient(154deg, color-mix(in srgb, var(--text) 5%, transparent), transparent 62%),
+      color-mix(in srgb, var(--auth-panel) 87%, transparent);
+    backdrop-filter: blur(16px) saturate(112%);
+    -webkit-backdrop-filter: blur(16px) saturate(112%);
+  }
+}
+:root[data-visual-contrast="high"] .tc-auth-panel { border-color: var(--edge); }
+.tc-auth-intro { display: grid; gap: 8px; }
+.tc-auth-intro h1 {
+  margin: 0; font-size: clamp(26px, 6vw, 37px); font-weight: 760; line-height: 1.12; letter-spacing: -.042em;
+}
+.tc-auth-intro p { margin: 0; color: var(--text-dim); max-width: 42ch; }
+.tc-auth-form { display: grid; gap: 16px; }
+.tc-auth-form .ui-input { min-width: 0; width: 100%; min-height: 44px; font-size: 16px; background: var(--auth-input); }
+.tc-auth-form .ui-button { min-height: 44px; }
+.tc-auth-form .ui-notice { margin: 0; overflow-wrap: anywhere; }
+.tc-auth-submit { width: 100%; }
+.tc-auth-form-actions, .tc-auth-next, .tc-auth-help { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; }
+.tc-auth-form-actions { justify-content: space-between; }
+.tc-auth-next { border-top: 1px solid var(--edge); padding-top: 17px; }
+.tc-auth-next p { margin: 0; color: var(--text-dim); }
+.tc-auth-help { gap: 6px 18px; }
+.tc-auth-help a { color: var(--text-dim); }
+.tc-auth-help a:hover { color: var(--text); }
+.tc-auth-legal { min-width: 0; display: grid; gap: 6px; border: 0; margin: 0; padding: 0; }
+.tc-auth-legal legend { font-weight: 650; margin-bottom: 5px; padding: 0; }
+.tc-auth-legal label { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 9px; }
+.tc-auth-legal input { inline-size: 17px; block-size: 17px; margin: 0; align-self: start; accent-color: var(--brand); }
+.tc-auth-legal small { color: var(--text-dim); }
+.tc-auth a { overflow-wrap: anywhere; }
+.tc-auth .ui-notice, .tc-auth .ui-field-note { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .tc-auth { place-items: start center; }
+  .tc-auth-shell { gap: 14px; }
+  .tc-auth-panel { gap: 20px; border-radius: 16px; }
+}

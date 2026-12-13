@@ -71,7 +71,7 @@ function boot(): Promise<void> {
   return bootPromise;
 }
 
-const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/verify-email/:token',
+const ROUTES = ['/login', '/register', '/forgot', '/reset-password/:token', '/verify-email/:token', '/reset-password', '/verify-email',
   ...WORKSPACE_ROUTES,
   '/discover', '/status', '/support', '/legal/:doc', '/terms', '/privacy',
   '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/federation', '/instances',
@@ -145,9 +145,12 @@ export function App() {
   if (path === '/support' || path === '/terms' || path === '/privacy' || path === '/legal/:doc') {
     return inside(<PublicDocument name={path === '/legal/:doc' ? match?.params.doc || '' : path.slice(1)} />);
   }
-  if (path === '/register' || path === '/forgot' || path === '/reset-password/:token' || path === '/verify-email/:token') {
-    const mode = path === '/register' ? 'register' : path === '/forgot' ? 'forgot' : path === '/reset-password/:token' ? 'reset' : 'verify';
-    return inside(<AccountAccess key={mode} mode={mode} token={match?.params.token} />);
+  if (path === '/register' || path === '/forgot' || path === '/reset-password/:token' || path === '/verify-email/:token' || path === '/reset-password' || path === '/verify-email') {
+    const mode = path === '/register' ? 'register' : path === '/forgot' ? 'forgot' : path?.startsWith('/reset-password') ? 'reset' : 'verify';
+    const token = match?.params.token;
+    return <Suspense fallback={<p className="tb-boot" role="status">Opening account access…</p>}>
+      <AccountAccess key={mode + ':' + (token || '')} mode={mode} token={token} />
+    </Suspense>;
   }
   if (!signedIn) return <SignIn />;
   if (path === '/login') return <Shell><Home user={state.user} /></Shell>;

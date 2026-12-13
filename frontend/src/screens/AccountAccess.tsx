@@ -1,9 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { request, type SessionAnswer } from '../platform/api';
+import { request, type MfaChallenge, type SessionAnswer } from '../platform/api';
 import { backendUrl } from '../platform/config';
-import { navigate } from '../platform/router';
+import { navigate, routeHref } from '../platform/router';
 import { signIn } from '../platform/session';
-import { Button, Card, Notice } from '../ui/primitives';
+import { Button, Card, Notice, TextField } from '../ui/primitives';
+import { Link } from '../ui/Link';
+import { AuthFrame } from './AuthFrame';
+import { AuthChallenge } from './AuthChallenge';
 import { LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
 
 type Legal = { termsVersion: string; privacyVersion: string; updated?: string };
@@ -61,6 +64,8 @@ export function AccountAccess({ mode, token }: { mode: 'register' | 'forgot' | '
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [done, setDone] = useState(false);
+  const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
+  function finish(answer: SessionAnswer) { signIn(answer); navigate('/', { replace: true }); }
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || done) return;
@@ -75,7 +80,7 @@ export function AccountAccess({ mode, token }: { mode: 'register' | 'forgot' | '
         if (answer.pendingApproval) {
           setDone(true);
           setMessage({ ok: true, text: 'Account created. You can sign in once an administrator approves it.' });
-        } else { signIn(answer); navigate('/'); }
+        } else finish(answer);
       } else if (mode === 'forgot') {
         const answer = await request<{ message?: string }>('POST', '/api/auth/forgot-password',
           { auth: false, body: { email: email.trim() } });
@@ -84,16 +89,17 @@ export function AccountAccess({ mode, token }: { mode: 'register' | 'forgot' | '
       } else if (mode === 'reset') {
         if (!token) throw new Error('This password reset link is incomplete.');
         if (password !== confirmation) throw new Error('The passwords do not match.');
-        const answer = await request<SessionAnswer>('POST', '/api/auth/reset-password',
+        const answer = await request<SessionAnswer | MfaChallenge>('POST', '/api/auth/reset-password',
           { auth: false, body: { token, newPassword: password, confirmPassword: confirmation } });
-        signIn(answer);
-        history.replaceState(null, '', '/login');
-        navigate('/');
+        setPassword(''); setConfirmation('');
+        history.replaceState(null, '', routeHref('/login'));
+        if ('mfaRequired' in answer) setChallenge(answer);
+        else finish(answer);
       } else {
         if (!token) throw new Error('This verification link is incomplete.');
         await request('POST', '/api/auth/verify-email', { auth: false, body: { token } });
         setDone(true);
-        history.replaceState(null, '', '/login');
+        history.replaceState(null, '', routeHref('/login'));
         setMessage({ ok: true, text: 'Email verified. You can now sign in.' });
       }
     } catch (error) { setMessage({ ok: false, text: readable(error) }); }
@@ -102,42 +108,50 @@ export function AccountAccess({ mode, token }: { mode: 'register' | 'forgot' | '
   const register = mode === 'register';
   const reset = mode === 'reset';
   const verify = mode === 'verify';
+  const forgot = mode === 'forgot';
+  const missingToken = (reset || verify) && !token;
   const title = register ? 'Create an account' : reset ? 'Reset password' : verify ? 'Verify email' : 'Forgot password';
-  return <Page group="Account access" title={title}
-    summary={register ? 'Join this Trycord instance.' : verify ? 'Confirm the email address linked to your account.' : 'Recover access to your Trycord account.'}
-    actions={<PageLink to="/login">Back to sign in</PageLink>}>
-    <Card>
-      {message ? <Notice tone={message.ok ? 'good' : 'bad'}>{message.text}</Notice> : null}
-      {!done ? <form className="tp-stack" onSubmit={(event) => void submit(event)}>
-        {register ? <>
-          <label className="tp-field">Username<input className="ui-input" autoComplete="username" value={username}
-            maxLength={32} minLength={2} pattern="[A-Za-z0-9_.]+" required onChange={(event) => setUsername(event.currentTarget.value)} /></label>
-          <label className="tp-field">Display name <span className="tp-meta">Optional</span>
-            <input className="ui-input" autoComplete="nickname" value={displayName} maxLength={32}
-              onChange={(event) => setDisplayName(event.currentTarget.value)} /></label>
-        </> : null}
-        {register || mode === 'forgot' ? <label className="tp-field">Email
-          {register ? <span className="tp-meta">Used to verify and recover your account. Some instances require it.</span> : null}
-          <input className="ui-input" type="email" autoComplete="email" value={email} required={!register}
-            onChange={(event) => setEmail(event.currentTarget.value)} /></label> : null}
-        {register || reset ? <label className="tp-field">{reset ? 'New password' : 'Password'}
-          <input className="ui-input" type="password" autoComplete="new-password" value={password}
-            required onChange={(event) => setPassword(event.currentTarget.value)} /></label> : null}
-        {reset ? <label className="tp-field">Confirm password
-          <input className="ui-input" type="password" autoComplete="new-password" value={confirmation}
-            required onChange={(event) => setConfirmation(event.currentTarget.value)} /></label> : null}
-        {register ? <>
-          <LoadState waiting={legal.waiting} error={legal.error} retry={legal.retry} />
-          {legal.data ? <fieldset className="tp-fieldset"><legend>Terms and privacy</legend>
-            <label><input type="checkbox" checked={accepted} required onChange={(event) => setAccepted(event.currentTarget.checked)} />
-              {' '}I accept the <PaperLink name="terms" /> and <PaperLink name="privacy" />.</label>
-            <span className="tp-meta">Terms v{legal.data.termsVersion} · Privacy v{legal.data.privacyVersion}</span>
-          </fieldset> : null}
-        </> : null}
-        <div><Button type="submit" disabled={busy || (register && (!accepted || !legal.data?.termsVersion || !legal.data.privacyVersion))}>
-          {busy ? 'Working…' : register ? 'Create account' : reset ? 'Reset password' : verify ? 'Verify email' : 'Send reset link'}
-        </Button></div>
-      </form> : null}
-    </Card>
-  </Page>;
+  if (challenge) return <AuthFrame title="Two-step sign-in"
+    summary="Your password has been changed. Complete your second factor to sign in.">
+    <AuthChallenge challenge={challenge} onSuccess={finish} onBack={() => navigate('/login', { replace: true })} />
+  </AuthFrame>;
+
+  return <AuthFrame title={title} summary={register ? 'Join this Trycord instance.'
+    : forgot ? 'Enter the email address linked to your account.'
+    : verify ? 'Confirm the email address linked to your account.'
+    : 'Choose a new password for this Trycord instance.'}
+    foot={<Link to="/login">Back to sign in</Link>}>
+    {missingToken ? <Notice tone="bad">{reset ? 'This password reset link is incomplete.' : 'This verification link is incomplete.'}</Notice> : null}
+    {message && done ? <Notice tone="good">{message.text}</Notice> : null}
+    {!done && !missingToken ? <form className="tc-auth-form" onSubmit={(event) => void submit(event)} aria-busy={busy}>
+      {message && !message.ok ? <Notice tone="bad">{message.text}</Notice> : null}
+      {register ? <>
+        <TextField label="Username" autoComplete="username" value={username}
+          autoCapitalize="off" autoCorrect="off" spellCheck={false}
+          maxLength={32} minLength={2} pattern="[A-Za-z0-9_.]+" required onChange={(event) => setUsername(event.currentTarget.value)} />
+        <TextField label="Display name" hint="Optional" autoComplete="nickname" value={displayName}
+          maxLength={32} onChange={(event) => setDisplayName(event.currentTarget.value)} />
+      </> : null}
+      {register || forgot ? <TextField label="Email" type="email" autoComplete="email" value={email}
+        hint={register ? 'Used for verification and account recovery. Some instances require it.' : undefined}
+        required={!register} onChange={(event) => setEmail(event.currentTarget.value)} /> : null}
+      {register || reset ? <TextField label={reset ? 'New password' : 'Password'}
+        type="password" autoComplete="new-password" value={password}
+        required onChange={(event) => setPassword(event.currentTarget.value)} /> : null}
+      {reset ? <TextField label="Confirm password" type="password" autoComplete="new-password" value={confirmation}
+        required onChange={(event) => setConfirmation(event.currentTarget.value)} /> : null}
+      {register ? <>
+        <LoadState waiting={legal.waiting} error={legal.error} retry={legal.retry} />
+        {legal.data ? <fieldset className="tc-auth-legal"><legend>Terms and privacy</legend>
+          <label><input type="checkbox" checked={accepted} required onChange={(event) => setAccepted(event.currentTarget.checked)} />
+            <span>I accept the <PaperLink name="terms" /> and <PaperLink name="privacy" />.</span></label>
+          <small>Terms v{legal.data.termsVersion} · Privacy v{legal.data.privacyVersion}</small>
+        </fieldset> : null}
+      </> : null}
+      <Button className="tc-auth-submit" type="submit"
+        disabled={busy || (register && (!accepted || !legal.data?.termsVersion || !legal.data.privacyVersion))}>
+        {busy ? 'Working…' : register ? 'Create account' : reset ? 'Reset password' : verify ? 'Verify email' : 'Send reset link'}
+      </Button>
+    </form> : null}
+  </AuthFrame>;
 }
