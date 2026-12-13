@@ -4,14 +4,25 @@ import { cleanup, fireEvent, render, within } from '@testing-library/react';
 
 import { setSettingsPresentation, SETTINGS_PRESENTATION_KEY } from '../../src/features/settings/presentation';
 import { SettingsIndex } from '../../src/screens/SettingsIndex';
+import { session } from '../../src/platform/session';
 
 afterEach(() => {
   cleanup();
+  session.set({ status: 'signed-out', user: null, error: null });
   localStorage.clear();
   history.replaceState(null, '', '/');
 });
 
 describe('the settings index', () => {
+  it('keeps Administration discoverable only with a server-confirmed platform role', () => {
+    for (const isAdmin of [false, true]) {
+      session.set({ status: 'signed-in', error: null, user: { id: 'alice', username: 'alice', displayName: 'Alice', isAdmin } });
+      const view = render(<SettingsIndex />);
+      const shortcut = view.queryByRole('link', { name: /Administration/ });
+      expect(shortcut?.getAttribute('href') ?? null).toBe(isAdmin ? '/admin' : null);
+      view.unmount();
+    }
+  });
   it('links only the sections whose screens exist', () => {
     setSettingsPresentation('advanced');
     const view = render(<SettingsIndex />);

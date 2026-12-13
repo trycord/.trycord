@@ -197,7 +197,7 @@ const HOME_LINKS = [
   { to: '/developer', title: 'Developer', icon: 'code' },
   { to: '/federation', title: 'Federation', icon: 'globe', aliases: ['/instances'] },
 ];
-function HomeColumn({ pathname }: { pathname: string }) {
+function HomeColumn({ pathname, adminShortcut = true }: { pathname: string; adminShortcut?: boolean }) {
   const { user } = useStore(session);
   return (
     <>
@@ -212,7 +212,7 @@ function HomeColumn({ pathname }: { pathname: string }) {
           <span>{entry.title}</span>
         </Link>;
       })}
-      {user?.isAdmin === true ? <Link className={'tb-column-link' + (pathname.startsWith('/admin') ? ' is-current' : '')}
+      {adminShortcut && user?.isAdmin === true ? <Link className={'tb-column-link' + (pathname.startsWith('/admin') ? ' is-current' : '')}
         to="/admin" aria-current={pathname === '/admin' ? 'page' : undefined}>
         <Icon name="shield" size={15} /><span>Administration</span>
       </Link> : null}
@@ -619,7 +619,7 @@ function CommunityColumn({ serverId, pathname, visible }: { serverId: string; pa
   );
 }
 
-function Column({ pathname, visible = true }: { pathname: string; visible?: boolean }) {
+function Column({ pathname, visible = true, adminShortcut = true }: { pathname: string; visible?: boolean; adminShortcut?: boolean }) {
   if (federatedLocation(pathname)) return <FederatedColumn pathname={pathname} />;
   const community = matchRoute(['/server/:id'], pathname);
   if (community) return <CommunityColumn key={community.params.id} serverId={community.params.id || ''} pathname={pathname} visible={visible} />;
@@ -631,7 +631,7 @@ function Column({ pathname, visible = true }: { pathname: string; visible?: bool
   if (pathname === '/dms' || pathname.startsWith('/dms/') || pathname === '/friends') {
     return <DmsColumn pathname={pathname} />;
   }
-  return <HomeColumn pathname={pathname} />;
+  return <HomeColumn pathname={pathname} adminShortcut={adminShortcut} />;
 }
 
 export function Shell({ children, inspector }: { children: ReactNode; inspector?: ReactNode }) {
@@ -808,7 +808,10 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
             setAtlasPath(currentCommunity && path === '/server/' + currentCommunity.params.id ? null : path);
           }} />
           <div className="tb-mobile-column-body" key={scope}>
-            <Column pathname={scope} />
+            {sessionState.user?.isAdmin === true ? <Link to="/admin" className="tb-column-link">
+              <Icon name="shield" size={17} /><span>Administration</span>
+            </Link> : null}
+            <Column pathname={scope} adminShortcut={false} />
             {seat.joined ? <div className="tb-atlas-voice" aria-label="Active voice controls">
               <button type="button" className="tb-tool" disabled={seat.listenOnly}
                 aria-label={seat.muted ? 'Unmute microphone' : 'Mute microphone'} aria-pressed={seat.muted}

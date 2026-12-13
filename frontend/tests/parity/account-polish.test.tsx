@@ -11,7 +11,9 @@ vi.mock('../../src/platform/api', () => ({ Api: {
 }, ApiError: Error }));
 vi.mock('../../src/platform/session', () => ({
   applyToken: backend.applyToken, clearLocalSession: backend.clearLocalSession, signIn: vi.fn(),
+  session: { subscribe: () => () => {}, get: () => signedOut },
 }));
+const signedOut = { status: 'signed-out', user: null, error: null };
 vi.mock('../../src/screens/TwoStepSettings', () => ({ TwoStepSettings: () => null }));
 
 import { SecuritySettings } from '../../src/screens/SecuritySettings';
