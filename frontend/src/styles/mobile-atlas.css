@@ -59,8 +59,9 @@
   .tb-atlas-dismiss .tb-atlas-grip { width: 42px; height: 4px; transform: translateY(var(--atlas-lift, 0px)); }
   .ui-dialog-veil--navigation .ui-dialog-close { min-height: 44px; min-width: 44px; }
   .tb-mobile-navigation {
-    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 9px;
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: 8px;
   }
+  .tb-atlas-intro { margin: 0 0 2px; color: var(--text-dim); font-size: .79rem; line-height: 1.4; }
   .tb-mobile-navigation .tb-rail--embedded {
     height: auto; flex-direction: row; gap: 5px; padding: 5px; align-items: center; background: transparent;
   }
@@ -73,6 +74,14 @@
   .tb-atlas-voice .tb-tool { width: 44px; height: 44px; }
 
   .tb-convo-scroll { overflow-x: hidden; }
+  /* One visible 44px action instead of a second toolbar beneath every line. */
+  .tb-msg-line.has-tools { min-height: 44px; padding-inline-end: 45px; }
+  .tb-msg-line .tb-msg-tools:not(:empty) {
+    position: absolute; inset: 0 0 auto auto; border: 0; padding: 0;
+    background: transparent; opacity: 1; pointer-events: auto;
+  }
+  .tb-msg-line .tb-msg-tools .tb-tool { width: 44px; height: 44px; }
+  .tb-msg-line .tb-msg-tools .tb-reaction-shortcut { display: none; }
   .tb-msg-line[data-swipe-reply] { touch-action: pan-y pinch-zoom; }
   .tb-msg-line[data-swipe-active] { transform: translateX(var(--reply-shift, 0px)); }
   .tb-swipe-reply-icon {

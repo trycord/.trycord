@@ -578,6 +578,9 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
     <div className={'tb-workspace' + (inspector ? ' has-inspector' : '') + (columnVisible ? '' : ' hides-column')}>
       <WorkspaceBar pathname={pathname} menuOpen={drawerOpen} columnVisible={columnVisible}
         onOpenColumn={openAtlas} onToggleColumn={() => setColumnVisible(value => !value)} stageTarget={setStageTarget} />
+      {/* Do not mount invisible desktop navigation on phones. Its data reads,
+          realtime subscriptions and community artwork belong to the open Atlas. */}
+      {desktop ? <>
       <PlaceRail pathname={pathname} />
       <aside className="tb-column" aria-label="This place">
         <div className="tb-column-body"><Column pathname={pathname} /></div>
@@ -656,11 +659,12 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
             />
           ) : null}
       </footer>
+      </> : null}
       <main className="tb-stage" id="stage"><StageToolbarTarget.Provider value={desktop ? stageTarget : null}>
         {children}
       </StageToolbarTarget.Provider></main>
       {inspector ? <aside className="tb-inspector" aria-label="Details">{inspector}</aside> : null}
-      <nav className="tb-thumb-dock" aria-label="Mobile shortcuts">
+      {!desktop ? <nav className="tb-thumb-dock" aria-label="Mobile shortcuts">
         <Link to="/dms" aria-current={/^\/(dms|friends)(\/|$)/.test(pathname) ? 'location' : undefined}>
           <Icon name="message" size={19} /><span>Messages</span>
         </Link>
@@ -679,8 +683,8 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
         <Link to="/settings" aria-current={/^\/(settings|account)(\/|$)/.test(pathname) ? 'location' : undefined}>
           <Icon name="settings" size={19} /><span>Settings</span>
         </Link>
-      </nav>
-      {drawerOpen ? <Dialog open navigation title="Atlas" onClose={closeAtlas}
+      </nav> : null}
+      {!desktop && drawerOpen ? <Dialog open navigation title="Atlas" onClose={closeAtlas}
         handle={<button type="button" className="tb-atlas-dismiss" aria-label="Close Atlas navigation"
           onClick={closeAtlas} {...atlasLower.handlers}><span className="tb-atlas-grip"
             style={{ '--atlas-lift': Math.min(20, atlasLower.offset / 3) + 'px' } as CSSProperties} aria-hidden="true" /></button>}>
@@ -689,6 +693,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
           const link = (event.target as Element).closest('a[href]');
           if (link?.getAttribute('href') === routeHref(pathname)) closeAtlas();
         }}>
+          <p className="tb-atlas-intro">Pick a community to see its channels before you switch.</p>
           <PlaceRail pathname={scope} embedded onPreview={path => {
             const currentCommunity = matchRoute(['/server/:id'], pathname);
             setAtlasPath(currentCommunity && path === '/server/' + currentCommunity.params.id ? null : path);

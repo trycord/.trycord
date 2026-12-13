@@ -193,7 +193,7 @@ function MessageLine({ message, mine, continuation, actions }: {
   ));
   return (
     <div
-      className={'tb-msg-line' + (continuation ? ' tb-msg-line--continued' : '') + (message.pending ? ' is-pending' : '')}
+      className={'tb-msg-line' + (continuation ? ' tb-msg-line--continued' : '') + (message.pending ? ' is-pending' : '') + (items.length || actions.onReact ? ' has-tools' : '')}
       data-chat-message={message.id}
       data-swipe-reply={replyable ? '' : undefined}
       data-swipe-active={swipe.offset > 0 ? '' : undefined}
@@ -204,7 +204,7 @@ function MessageLine({ message, mine, continuation, actions }: {
       // never the only way to reach it.
       onContextMenu={(event) => {
         if ((event.target as HTMLElement).closest?.('a')) return;
-        if (!items.length) return;
+        if (!items.length && !actions.onReact) return;
         event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
         setMenuAt({ x: event.clientX, y: event.clientY, kind: 'actions' });
@@ -258,11 +258,11 @@ function MessageLine({ message, mine, continuation, actions }: {
       <div className="tb-msg-tools">
         {actions.onReact ? (
           <button
-            type="button" className="tb-tool" aria-label="React to this message"
+            type="button" className="tb-tool tb-reaction-shortcut" aria-label="React to this message"
             aria-haspopup="menu" onClick={(event) => openMenu(event.currentTarget, 'reactions')}
           ><Icon name="smile" size={15} /></button>
         ) : null}
-        {items.length ? (
+        {items.length || actions.onReact ? (
           <button
             type="button" className="tb-tool" aria-label="More actions for this message"
             aria-haspopup="menu" onClick={(event) => openMenu(event.currentTarget, 'actions')}
@@ -271,11 +271,15 @@ function MessageLine({ message, mine, continuation, actions }: {
       </div>
       {menuAt ? (
         <Menu
+          key={menuAt.kind}
           x={menuAt.x}
           y={menuAt.y}
           onClose={() => setMenuAt(null)}
           label={menuAt.kind === 'reactions' ? 'React' : 'Message actions'}
-          items={menuAt.kind === 'reactions' ? reactionItems : items}
+          items={menuAt.kind === 'reactions' ? reactionItems : actions.onReact ? [
+            { label: 'Add reaction', icon: <Icon name="smile" />, onSelect: () => setMenuAt({ ...menuAt, kind: 'reactions' }) },
+            ...(items.length ? [{ separator: true }, ...items] : []),
+          ] : items}
         />
       ) : null}
       {emojiPicker ? <CommunityEmojiPicker reaction onClose={() => setEmojiPicker(false)} onPick={token => {
