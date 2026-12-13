@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from '../ui/Link';
 import mark from '../../assets/trycord-assets/app/favicon.svg';
 import './auth-frame.css';
@@ -6,6 +6,7 @@ import './auth-frame.css';
 export function AuthFrame({ title, summary, children, foot }: {
   title: string; summary: string; children: ReactNode; foot?: ReactNode;
 }) {
+  const [orbitPaused, setOrbitPaused] = useState(false);
   return <main className="tc-auth">
     <div className="tc-auth-shell">
       <Link to="/" className="tc-auth-brand" aria-label="Trycord home">
@@ -13,13 +14,14 @@ export function AuthFrame({ title, summary, children, foot }: {
         <span>Trycord</span>
       </Link>
       <aside className="tc-auth-scene" aria-label="About Trycord">
-        <div className="tc-auth-orbit" aria-hidden="true">
-          <div className="tc-auth-orbit-track tc-auth-orbit-outer" />
-          <div className="tc-auth-orbit-track tc-auth-orbit-inner" />
-          <span className="tc-auth-orbit-node tc-auth-orbit-node-first" />
-          <span className="tc-auth-orbit-node tc-auth-orbit-node-last" />
+        <div className="tc-auth-orbit" aria-hidden="true" data-paused={orbitPaused}>
+          <div className="tc-auth-orbit-track tc-auth-orbit-outer"><span className="tc-auth-orbit-node tc-auth-orbit-node-first" /></div>
+          <div className="tc-auth-orbit-track tc-auth-orbit-inner"><span className="tc-auth-orbit-node tc-auth-orbit-node-last" /></div>
           <div className="tc-auth-orbit-mark"><img src={mark} alt="" width="72" height="72" /></div>
         </div>
+        <button type="button" className="tc-auth-orbit-toggle" onClick={() => setOrbitPaused(paused => !paused)}>
+          {orbitPaused ? 'Resume animation' : 'Pause animation'}
+        </button>
         <div className="tc-auth-scene-copy">
           <span>Make yourself at home</span>
           <p>Your people.<br />Your place.</p>
