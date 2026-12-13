@@ -15,6 +15,7 @@ import {
 import { dmEvents, encrypted, mediaUrl, realtime } from '../platform/legacy';
 import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
+import { notifyInboxChanged } from '../features/dms/changeSignal';
 import { GroupInvitations } from '../features/dms/GroupDialogs';
 import { useConversationDraft } from '../features/messages/useConversationDraft';
 import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
@@ -306,7 +307,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
 
   const last = messages?.at(-1);
   const onFollowingChange = useReadPosition(last?.id ?? null, !searchOpen && !pinsOpen && !thread,
-    () => Api.dmRead(conversationId));
+    async () => { await Api.dmRead(conversationId); notifyInboxChanged(); });
 
   return (
     <main ref={conversation} className={'tb-conversation' + (threadDocked ? ' has-thread-panel' : '')}>

@@ -8,6 +8,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { onInboxChanged } from '../features/dms/changeSignal';
 import { NewGroupDialog } from '../features/dms/GroupDialogs';
 import { dmEvents, realtime } from '../platform/legacy';
 import { Api, type DmInvitation, type DmSummary } from '../platform/api';
@@ -69,7 +70,17 @@ export function DirectMessages() {
       if ((event as { userId?: string }).userId === session.get().user?.id) refresh();
     });
     const offReconnect = realtime.on('open', refresh);
-    return () => { ++sequence.current; clearTimeout(timer); offInvite(); offConversation(); offMessage(); offRead(); offReconnect(); };
+    const offLocal = onInboxChanged(refresh);
+    function refreshVisible() { if (document.visibilityState === 'visible') refresh(); }
+    const interval = setInterval(refreshVisible, 20_000);
+    window.addEventListener('focus', refreshVisible);
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => {
+      ++sequence.current; clearTimeout(timer); clearInterval(interval);
+      offInvite(); offConversation(); offMessage(); offRead(); offReconnect(); offLocal();
+      window.removeEventListener('focus', refreshVisible);
+      document.removeEventListener('visibilitychange', refreshVisible);
+    };
   }, []);
 
   async function answer(invite: DmInvitation, accept: boolean): Promise<void> {
