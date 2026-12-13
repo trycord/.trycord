@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { ReportDialog } from '../features/reports/ReportDialog';
 import { Api } from '../platform/api';
 import { mediaUrl, syncLegacyAccount } from '../platform/legacy';
 import { PagesApi, type PresenceChoice, type ProfileRow } from '../platform/pagesApi';
@@ -28,6 +29,7 @@ export function Profile({ userId, viewerId }: { userId: string; viewerId: string
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const user = result.data;
   const own = userId === viewerId;
+  const [reporting, setReporting] = useState(false);
   const [blocking, setBlocking] = useState(false);
   const closeBlock = useCallback(() => setBlocking(false), []);
   async function act(run: () => Promise<void>) {
@@ -61,7 +63,10 @@ export function Profile({ userId, viewerId }: { userId: string; viewerId: string
     </Card> : null}
     {user && !own ? <div className="tb-form-actions">
       <Button tone="quiet" onClick={() => setBlocking(true)} disabled={busy}>Block this person</Button>
+      <Button tone="quiet" onClick={() => setReporting(true)} disabled={busy}>Report this person</Button>
     </div> : null}
+    {user && !own && reporting ? <ReportDialog target={{ targetType: 'user', targetId: user.id }}
+      title={'Report ' + (user.displayName || user.username)} close={() => setReporting(false)} /> : null}
     <Dialog open={blocking} title="Block this person?"
       description="This removes the friendship and pending friend requests, and limits contact. You can unblock them in Privacy settings."
       onClose={closeBlock} actions={<>

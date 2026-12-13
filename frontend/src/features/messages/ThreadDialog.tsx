@@ -4,12 +4,13 @@ import { encrypted, mediaUrl } from '../../platform/legacy';
 import { Button, Notice } from '../../ui/primitives';
 import { Icon } from '../../ui/Icon';
 import { Dialog } from '../../ui/overlays';
+import type { MessageReportScope } from '../reports/ReportDialog';
 import { MessageTimeline } from './Timeline';
 import { messageRow } from './rows';
 import { MessageComposer, previewPreference } from './Composer';
 
 export function ThreadDialog({
-  scopeId, messageId, meId, history, channelBackfill, liveVersion, load, post, onPosted, onClose, docked, parentLabel, focusRequest,
+  scopeId, messageId, meId, history, channelBackfill, liveVersion, load, post, onPosted, onClose, docked, parentLabel, focusRequest, reportScope,
 }: {
   scopeId: string;
   messageId: string;
@@ -18,6 +19,7 @@ export function ThreadDialog({
   docked?: boolean;
   parentLabel?: string;
   focusRequest?: number;
+  reportScope?: MessageReportScope;
   history?: DmMessage[] | null;
   channelBackfill?: boolean;
   load: (messageId: string) => Promise<MessageThread>;
@@ -75,7 +77,7 @@ export function ThreadDialog({
 
   const count = thread?.replies.length ?? 0;
   const summary = thread ? count + (count === 1 ? ' reply' : ' replies') : 'Reading thread';
-  const actions = { resolveMedia: mediaUrl };
+  const actions = { resolveMedia: mediaUrl, reportScope };
   const flow = (
     <div className="tb-thread-flow">
       {error ? <Notice tone="bad">{error}</Notice> : null}

@@ -17,6 +17,7 @@ import { useDirectionalSwipe } from '../../ui/useDirectionalSwipe';
 import { Icon } from '../../ui/Icon';
 import { Menu, type MenuItem } from '../../ui/overlays';
 import { CommunityEmojiPicker, EmojiText, useCommunityEmojis } from '../community/CommunityEmoji';
+import { ReportDialog, type MessageReportScope } from '../reports/ReportDialog';
 import { MessageEmbeds } from './Embeds';
 import { MessageText } from './MessageText';
 
@@ -25,6 +26,7 @@ const QUICK_REACTIONS = ['👍', '❤️', '🔥', '🎉', '👀'];
 
 export interface TimelineActions {
   canDeleteOthers?: boolean;
+  reportScope?: MessageReportScope;
   onPin?: (message: DmMessage, pinned: boolean) => void;
   onDelete?: (message: DmMessage) => void;
   onEdit?: (message: DmMessage) => void;
@@ -146,6 +148,7 @@ function MessageLine({ message, mine, continuation, actions }: {
   const custom = useCommunityEmojis();
   const replyable = !message.pending && !!actions.onThread && !!actions.canReplyInThread;
   const swipe = useDirectionalSwipe('right', replyable ? () => actions.onThread?.(message, true) : undefined, true);
+  const [reporting, setReporting] = useState(false);
   const [emojiPicker, setEmojiPicker] = useState(false);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; kind: 'actions' | 'reactions' } | null>(null);
   function openMenu(anchor: HTMLButtonElement, kind: 'actions' | 'reactions') {
@@ -170,6 +173,9 @@ function MessageLine({ message, mine, continuation, actions }: {
       icon: <Icon name={message.pinned ? 'pin-off' : 'pin'} />,
       onSelect: () => actions.onPin?.(message, !message.pinned),
     });
+  }
+  if (actions.reportScope && message.authorId && !mine && !message.pending) {
+    items.push({ label: 'Report message', icon: <Icon name="flag" />, onSelect: () => setReporting(true) });
   }
   const canEdit = mine && !message.unreadable && !!message.content && actions.onEdit;
   const canDelete = (mine || actions.canDeleteOthers) && actions.onDelete;
@@ -282,6 +288,9 @@ function MessageLine({ message, mine, continuation, actions }: {
           ] : items}
         />
       ) : null}
+      {reporting && actions.reportScope ? <ReportDialog title="Report message"
+        target={{ ...actions.reportScope, targetId: message.id }} encrypted={message.encrypted}
+        close={() => setReporting(false)} /> : null}
       {emojiPicker ? <CommunityEmojiPicker reaction onClose={() => setEmojiPicker(false)} onPick={token => {
         setEmojiPicker(false);
         react(token);

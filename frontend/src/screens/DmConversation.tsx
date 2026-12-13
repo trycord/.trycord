@@ -353,6 +353,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
             actions={{
               resolveMedia: mediaUrl,
               onThread: openThread,
+              reportScope: { targetType: 'dm' },
               canReplyInThread: true,
               onPin: (entry, pinned) => {
                 const work = pinned ? Api.pinDm(conversationId, entry.id) : Api.unpinDm(conversationId, entry.id);
@@ -395,7 +396,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
           }
         }} />
 
-      {thread ? <ThreadDialog key={thread} scopeId={conversationId} messageId={thread} meId={meId}
+      {thread ? <ThreadDialog reportScope={{ targetType: 'dm' }} key={thread} scopeId={conversationId} messageId={thread} meId={meId}
         history={messages} liveVersion={threadVersion(messages, thread)} load={loadThread} post={postReply}
         onPosted={(row) => setMessages((previous) => receiveMessage(previous, row))} onClose={closeThread} docked={threadDocked} parentLabel={title} focusRequest={replyFocus} /> : null}
 

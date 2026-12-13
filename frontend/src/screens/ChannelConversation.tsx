@@ -400,6 +400,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
               canDeleteOthers,
               resolveMedia: mediaUrl,
               onThread: openThread,
+              reportScope: { targetType: 'message', serverId },
               canReplyInThread: canPost,
               onPin: pinAllowed ? (entry, pinned) => {
                 const work = pinned
@@ -442,7 +443,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
           if (value) realtime.channelTyping(channelId);
         }} />}
 
-      {thread ? <ThreadDialog key={thread} scopeId={channelId} messageId={thread} meId={sessionState.user?.id}
+      {thread ? <ThreadDialog reportScope={{ targetType: 'message', serverId }} key={thread} scopeId={channelId} messageId={thread} meId={sessionState.user?.id}
         history={messages} channelBackfill liveVersion={threadVersion(messages, thread)} load={loadThread} post={canPost ? postReply : undefined}
         onPosted={(row) => {
           setMessages((previous) => receiveMessage(previous, row));
