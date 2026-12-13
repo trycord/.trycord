@@ -29,9 +29,10 @@ export interface DialogProps {
   onClose: () => void;
   wide?: boolean;
   navigation?: boolean;
+  handle?: ReactNode;
 }
 
-export function Dialog({ open, title, description, children, actions, onClose, wide, navigation }: DialogProps) {
+export function Dialog({ open, title, description, children, actions, onClose, wide, navigation, handle }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -100,6 +101,7 @@ export function Dialog({ open, title, description, children, actions, onClose, w
         aria-label={title}
         tabIndex={-1}
       >
+        {handle}
         <div className="ui-dialog-head">
           <h2 className="ui-dialog-title">{title}</h2>
           <button type="button" className="ui-dialog-close" aria-label="Close" onClick={onClose}>

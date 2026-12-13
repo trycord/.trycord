@@ -1,6 +1,6 @@
 // A persistent workspace bar holds the brand, named communities, and global
 // destinations. The column below it is local to the current page.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 
@@ -13,6 +13,7 @@ import { loadPlaces, places } from '../platform/places';
 import { matchRoute, navigate, routeHref, usePathname } from '../platform/router';
 import { session, signOut } from '../platform/session';
 import { useStore } from '../platform/useStore';
+import { useDirectionalSwipe } from '../ui/useDirectionalSwipe';
 import { Link } from '../ui/Link';
 import { Dialog, Menu } from '../ui/overlays';
 import { Icon } from '../ui/Icon';
@@ -120,7 +121,9 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggl
   );
 }
 
-function PlaceRail({ pathname, embedded = false }: { pathname: string; embedded?: boolean }) {
+function PlaceRail({ pathname, embedded = false, onPreview }: {
+  pathname: string; embedded?: boolean; onPreview?: (path: string) => void;
+}) {
   const state = useStore(places);
   const activeId = matchRoute(['/server/:id'], pathname)?.params.id;
   const [menu, setMenu] = useState<{ x: number; y: number; serverId: string; name: string; origin: HTMLElement } | null>(null);
@@ -150,17 +153,26 @@ function PlaceRail({ pathname, embedded = false }: { pathname: string; embedded?
           to="/" aria-label="Home" title="Home" aria-current={pathname === '/' || pathname === '/home' ? 'page' : undefined}>
           <Icon name="home" size={19} />
         </Link>
-        {state.servers.map(server => (
-          <Link key={server.id} className={'tb-rail-link tb-rail-community' + (activeId === server.id ? ' is-current' : '')}
-            to={'/server/' + server.id} title={server.name} aria-label={server.name}
-            aria-current={activeId === server.id ? 'location' : undefined}
-            onContextMenu={(event) => {
+        {state.servers.map(server => {
+          const selected = activeId === server.id;
+          const path = '/server/' + server.id;
+          const shared = {
+            className: 'tb-rail-link tb-rail-community' + (selected ? ' is-current' : ''),
+            title: server.name,
+            'aria-label': server.name,
+            onContextMenu: (event: MouseEvent<HTMLElement>) => {
               event.preventDefault();
               setMenu({ x: event.clientX, y: event.clientY, serverId: server.id, name: server.name, origin: event.currentTarget });
-            }}>
-            <CommunityMark server={server} />
-          </Link>
-        ))}
+            },
+          };
+          return onPreview
+            ? <button key={server.id} type="button" {...shared} aria-pressed={selected} onClick={() => onPreview(path)}>
+              <CommunityMark server={server} />
+            </button>
+            : <Link key={server.id} to={path} {...shared} aria-current={selected ? 'location' : undefined}>
+              <CommunityMark server={server} />
+            </Link>;
+        })}
         {state.status === 'loading' ? <span className="tb-rail-note" role="status" aria-label="Loading communities">…</span> : null}
         {state.status === 'failed' ? <button type="button" className="tb-rail-link tb-rail-link--retry"
           title="Retry loading communities" aria-label="Retry loading communities" onClick={() => void loadPlaces(true)}>
@@ -531,6 +543,12 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
   const seat = voiceSession.current();
   const [drawerPath, setDrawerPath] = useState<string | null>(null);
   const drawerOpen = drawerPath === pathname;
+  const [atlasPath, setAtlasPath] = useState<string | null>(null);
+  const scope = atlasPath ?? pathname;
+  const openAtlas = () => { setAtlasPath(null); setDrawerPath(pathname); };
+  const closeAtlas = () => { setDrawerPath(null); setAtlasPath(null); };
+  const atlasLift = useDirectionalSwipe('up', drawerOpen ? undefined : openAtlas);
+  const atlasLower = useDirectionalSwipe('down', drawerOpen ? closeAtlas : undefined);
   const [columnVisible, setColumnVisible] = useState(true);
   useEffect(() => { setDrawerPath(null); }, [pathname]);
   useEffect(() => {
@@ -559,7 +577,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
   return (
     <div className={'tb-workspace' + (inspector ? ' has-inspector' : '') + (columnVisible ? '' : ' hides-column')}>
       <WorkspaceBar pathname={pathname} menuOpen={drawerOpen} columnVisible={columnVisible}
-        onOpenColumn={() => setDrawerPath(pathname)} onToggleColumn={() => setColumnVisible(value => !value)} stageTarget={setStageTarget} />
+        onOpenColumn={openAtlas} onToggleColumn={() => setColumnVisible(value => !value)} stageTarget={setStageTarget} />
       <PlaceRail pathname={pathname} />
       <aside className="tb-column" aria-label="This place">
         <div className="tb-column-body"><Column pathname={pathname} /></div>
@@ -642,11 +660,49 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
         {children}
       </StageToolbarTarget.Provider></main>
       {inspector ? <aside className="tb-inspector" aria-label="Details">{inspector}</aside> : null}
-      {drawerOpen ? <Dialog open navigation title="Section navigation" onClose={() => setDrawerPath(null)}>
-        <div className="tb-mobile-navigation">
-          <PlaceRail pathname={pathname} embedded />
-          <div className="tb-mobile-column-body">
-            <Column pathname={pathname} />
+      <nav className="tb-thumb-dock" aria-label="Mobile shortcuts">
+        <Link to="/dms" aria-current={/^\/(dms|friends)(\/|$)/.test(pathname) ? 'location' : undefined}>
+          <Icon name="message" size={19} /><span>Messages</span>
+        </Link>
+        <Link to="/notifications" aria-current={pathname === '/notifications' ? 'page' : undefined}>
+          <Icon name="bell" size={19} /><span>Inbox</span>
+        </Link>
+        <button type="button" className="tb-atlas-launch" aria-haspopup="dialog" aria-expanded={drawerOpen}
+          aria-label="Open Atlas navigation" style={{ '--atlas-lift': -atlasLift.offset + 'px' } as CSSProperties}
+          onClick={openAtlas} {...atlasLift.handlers}>
+          <span className="tb-atlas-grip" aria-hidden="true" />
+          <Icon name="compass" size={20} /><span>Atlas</span>
+        </button>
+        <Link to="/search" aria-current={pathname === '/search' ? 'page' : undefined}>
+          <Icon name="search" size={19} /><span>Search</span>
+        </Link>
+        <Link to="/settings" aria-current={/^\/(settings|account)(\/|$)/.test(pathname) ? 'location' : undefined}>
+          <Icon name="settings" size={19} /><span>Settings</span>
+        </Link>
+      </nav>
+      {drawerOpen ? <Dialog open navigation title="Atlas" onClose={closeAtlas}
+        handle={<button type="button" className="tb-atlas-dismiss" aria-label="Close Atlas navigation"
+          onClick={closeAtlas} {...atlasLower.handlers}><span className="tb-atlas-grip"
+            style={{ '--atlas-lift': Math.min(20, atlasLower.offset / 3) + 'px' } as CSSProperties} aria-hidden="true" /></button>}>
+        <div className="tb-mobile-navigation" onClick={event => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          const link = (event.target as Element).closest('a[href]');
+          if (link?.getAttribute('href') === routeHref(pathname)) closeAtlas();
+        }}>
+          <PlaceRail pathname={scope} embedded onPreview={path => {
+            const currentCommunity = matchRoute(['/server/:id'], pathname);
+            setAtlasPath(currentCommunity && path === '/server/' + currentCommunity.params.id ? null : path);
+          }} />
+          <div className="tb-mobile-column-body" key={scope}>
+            <Column pathname={scope} />
+            {seat.joined ? <div className="tb-atlas-voice" aria-label="Active voice controls">
+              <button type="button" className="tb-tool" disabled={seat.listenOnly}
+                aria-label={seat.muted ? 'Unmute microphone' : 'Mute microphone'} aria-pressed={seat.muted}
+                onClick={() => voiceSession.setMuted(!seat.muted)}><Icon name={seat.muted ? 'mic-off' : 'mic'} size={18} /></button>
+              <button type="button" className="tb-tool"
+                aria-label={seat.deafened ? 'Turn listening back on' : 'Deafen'} aria-pressed={seat.deafened}
+                onClick={() => voiceSession.setDeafened(!seat.deafened)}><Icon name={seat.deafened ? 'headphones-off' : 'headphones'} size={18} /></button>
+            </div> : null}
             <button type="button" className="tb-column-link" disabled={leaving} onClick={() => void leave()}>
               <Icon name="logout" size={15} />{leaving ? 'Signing out…' : 'Sign out'}
             </button>

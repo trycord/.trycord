@@ -10,9 +10,10 @@
 // may do. Media is resolved by the caller, so this module stays free of the
 // platform bridge and can be tested on its own.
 
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 
 import type { DmAttachment, DmMessage } from '../../platform/api';
+import { useDirectionalSwipe } from '../../ui/useDirectionalSwipe';
 import { Icon } from '../../ui/Icon';
 import { Menu, type MenuItem } from '../../ui/overlays';
 import { CommunityEmojiPicker, EmojiText, useCommunityEmojis } from '../community/CommunityEmoji';
@@ -143,6 +144,8 @@ function MessageLine({ message, mine, continuation, actions }: {
   actions: TimelineActions;
 }) {
   const custom = useCommunityEmojis();
+  const replyable = !message.pending && !!actions.onThread && !!actions.canReplyInThread;
+  const swipe = useDirectionalSwipe('right', replyable ? () => actions.onThread?.(message, true) : undefined, true);
   const [emojiPicker, setEmojiPicker] = useState(false);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number; kind: 'actions' | 'reactions' } | null>(null);
   function openMenu(anchor: HTMLButtonElement, kind: 'actions' | 'reactions') {
@@ -192,6 +195,10 @@ function MessageLine({ message, mine, continuation, actions }: {
     <div
       className={'tb-msg-line' + (continuation ? ' tb-msg-line--continued' : '') + (message.pending ? ' is-pending' : '')}
       data-chat-message={message.id}
+      data-swipe-reply={replyable ? '' : undefined}
+      data-swipe-active={swipe.offset > 0 ? '' : undefined}
+      style={swipe.offset > 0 ? { '--reply-shift': swipe.offset + 'px' } as CSSProperties : undefined}
+      {...swipe.handlers}
       tabIndex={-1}
       // The right-click menu is the same one the button opens - a shortcut,
       // never the only way to reach it.
@@ -203,6 +210,7 @@ function MessageLine({ message, mine, continuation, actions }: {
         setMenuAt({ x: event.clientX, y: event.clientY, kind: 'actions' });
       }}
     >
+      {swipe.offset > 0 && <span className="tb-swipe-reply-icon" aria-hidden="true"><Icon name="reply" size={18} /></span>}
       {continuation && message.createdAt ? (
         <time className="tb-msg-continuation-time" dateTime={message.createdAt}
           title={stampOf(message)?.toLocaleString()}>{timeOf(message, true)}</time>
