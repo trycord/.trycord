@@ -4,9 +4,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 
-import { Api, type ChannelRow, type ChannelTree, type FriendPerson, type ServerSummary } from '../platform/api';
+import { Api, type ChannelRow, type ChannelTree, type DmSummary, type ServerSummary } from '../platform/api';
 import { loadChannels } from '../platform/channels';
-import { mediaUrl } from '../platform/legacy';
+import { conversationName } from '../features/dms/preview';
+import { onInboxChanged } from '../features/dms/changeSignal';
+import { dmEvents, mediaUrl, realtime } from '../platform/legacy';
 import { loadPlaces, places } from '../platform/places';
 import { matchRoute, navigate, routeHref, usePathname } from '../platform/router';
 import { session, signOut } from '../platform/session';
@@ -84,6 +86,36 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggl
     || (entry.to !== '/' && pathname.startsWith(entry.to + '/')));
   const context = currentPlace?.name || (isDm ? 'Messages' : isSettings ? 'Settings' : currentEntry?.title || 'Workspace');
   const contextIcon = currentPlace ? 'layers' : isDm ? 'message' : isSettings ? 'settings' : currentEntry?.icon || 'grid';
+  return (
+    <header className="tb-command" aria-label="Command bar">
+      <Link to="/dms" className="tb-command-brand" aria-label="Direct messages" title="Direct messages"
+        aria-current={isDm ? 'location' : undefined}>
+        <img src={mark} alt="" width="22" height="22" /><span>Trycord</span>
+      </Link>
+      <div className="tb-command-scope">
+        <span className="tb-command-context" title={context}><Icon name={contextIcon} size={13} /><span>{context}</span></span>
+      </div>
+      <div className="tb-bar-tools">
+        <Link className="tb-command-action" to="/search" aria-label="Search" title="Search"
+          aria-current={pathname === '/search' ? 'page' : undefined}><Icon name="search" size={18} /></Link>
+        <Link className="tb-command-action" to="/notifications" aria-label="Inbox" title="Inbox"
+          aria-current={pathname === '/notifications' ? 'page' : undefined}><Icon name="bell" size={18} /></Link>
+        <Link className="tb-command-action" to="/settings" aria-label="Settings" title="Settings"
+          aria-current={isSettings ? 'location' : undefined}><Icon name="settings" size={18} /></Link>
+        <button type="button" className="tb-command-action tb-command-desktop-toggle"
+          aria-label="Toggle section navigation" title="Toggle section navigation" aria-expanded={columnVisible}
+          onClick={onToggleColumn}><Icon name="sidebar" size={18} /></button>
+        <button type="button" className="tb-command-action tb-command-mobile-toggle"
+          aria-label="Open section navigation" title="Open section navigation" aria-haspopup="dialog"
+          aria-expanded={menuOpen} onClick={onOpenColumn}><Icon name="sidebar" size={18} /></button>
+      </div>
+    </header>
+  );
+}
+
+function PlaceRail({ pathname, embedded = false }: { pathname: string; embedded?: boolean }) {
+  const state = useStore(places);
+  const activeId = matchRoute(['/server/:id'], pathname)?.params.id;
   const [menu, setMenu] = useState<{ x: number; y: number; serverId: string; name: string; origin: HTMLElement } | null>(null);
   const placeStrip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -99,37 +131,18 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggl
   useEffect(() => setMenu(null), [pathname]);
 
   return <>
-    <header className="tb-command" aria-label="Command bar">
-      <span className="tb-command-brand">
-        <img src={mark} alt="Trycord" width="22" height="22" /><span aria-hidden="true">Trycord</span>
-      </span>
-      <div className="tb-command-scope">
-        <span className="tb-command-context" title={context}><Icon name={contextIcon} size={13} /><span>{context}</span></span>
-      </div>
-      <div className="tb-bar-tools">
-        <Link className="tb-command-action" to="/search" aria-label="Search" title="Search"
-          aria-current={pathname === '/search' ? 'page' : undefined}><Icon name="search" size={18} /></Link>
-        <Link className="tb-command-action" to="/dms" aria-label="Direct messages" title="Direct messages"
-          aria-current={isDm ? 'location' : undefined}><Icon name="message" size={18} /></Link>
-        <Link className="tb-command-action" to="/notifications" aria-label="Inbox" title="Inbox"
-          aria-current={pathname === '/notifications' ? 'page' : undefined}><Icon name="bell" size={18} /></Link>
-        <Link className="tb-command-action" to="/settings" aria-label="Settings" title="Settings"
-          aria-current={isSettings ? 'location' : undefined}><Icon name="settings" size={18} /></Link>
-        <button type="button" className="tb-command-action tb-command-desktop-toggle"
-          aria-label="Toggle section navigation" title="Toggle section navigation" aria-expanded={columnVisible}
-          onClick={onToggleColumn}><Icon name="sidebar" size={18} /></button>
-        <button type="button" className="tb-command-action tb-command-mobile-toggle"
-          aria-label="Open section navigation" title="Open section navigation" aria-haspopup="dialog"
-          aria-expanded={menuOpen} onClick={onOpenColumn}><Icon name="sidebar" size={18} /></button>
-      </div>
-    </header>
-    <nav className="tb-rail" aria-label="Your places">
-      <Link className={'tb-rail-link' + (pathname === '/' || pathname === '/home' ? ' is-current' : '')}
-        to="/" aria-label="Home" title="Home" aria-current={pathname === '/' || pathname === '/home' ? 'page' : undefined}>
-        <Icon name="home" size={19} />
+    <nav className={'tb-rail' + (embedded ? ' tb-rail--embedded' : ' tb-rail--desktop')} aria-label="Your places">
+      <Link className={'tb-rail-link tb-rail-trycord' + (/^\/(dms|friends)(\/|$)/.test(pathname) ? ' is-current' : '')}
+        to="/dms" aria-label="Direct messages" title="Direct messages"
+        aria-current={/^\/(dms|friends)(\/|$)/.test(pathname) ? 'location' : undefined}>
+        <img src={mark} width={22} height={22} alt="" />
       </Link>
       <span className="tb-rail-sep" aria-hidden="true" />
       <div ref={placeStrip} className="tb-bar-places">
+        <Link className={'tb-rail-link' + (pathname === '/' || pathname === '/home' ? ' is-current' : '')}
+          to="/" aria-label="Home" title="Home" aria-current={pathname === '/' || pathname === '/home' ? 'page' : undefined}>
+          <Icon name="home" size={19} />
+        </Link>
         {state.servers.map(server => (
           <Link key={server.id} className={'tb-rail-link tb-rail-community' + (activeId === server.id ? ' is-current' : '')}
             to={'/server/' + server.id} title={server.name} aria-label={server.name}
@@ -202,54 +215,77 @@ function HomeColumn({ pathname }: { pathname: string }) {
   );
 }
 
-// The conversation area's column: the people this account has friended, each
-// one a press away from their conversation. The list is the server's.
+// The local column lists actual conversations, rather than creating a new DM
+// from a friend every time the reader chooses an existing thread.
 function DmsColumn({ pathname }: { pathname: string }) {
-  const [friends, setFriends] = useState<FriendPerson[] | null>(null);
+  const [conversations, setConversations] = useState<DmSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-
+  const [menu, setMenu] = useState<{ x: number; y: number; origin: HTMLElement; dm: DmSummary } | null>(null);
   useEffect(() => {
     let live = true;
-    Api.friends()
-      .then((rows) => { if (live) setFriends(Array.isArray(rows) ? rows : []); })
-      .catch((e: unknown) => { if (live) setError(message(e)); });
-    return () => { live = false; };
-  }, []);
-
-  async function open(friend: FriendPerson): Promise<void> {
-    try {
-      const dm = await Api.createDm(friend.id);
-      navigate('/dms/' + dm.id);
-    } catch (e) {
-      setError(message(e));
+    let version = 0;
+    async function read() {
+      const current = ++version;
+      try {
+        const rows = await Api.dms();
+        if (live && current === version) {
+          setConversations(Array.isArray(rows) ? rows.slice().sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')) : []);
+          setError(null);
+        }
+      } catch (e) { if (live && current === version) setError(message(e)); }
     }
-  }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function refresh() { clearTimeout(timer); timer = setTimeout(() => void read(), 240); }
+    void read();
+    const offLocal = onInboxChanged(refresh);
+    const offConversation = realtime.on(dmEvents.conversation, refresh);
+    const offMessage = realtime.on(dmEvents.message, refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      live = false; clearTimeout(timer); offLocal(); offConversation(); offMessage();
+      window.removeEventListener('focus', refresh);
+    };
+  }, [pathname]);
+  useEffect(() => setMenu(null), [pathname]);
 
-  return (
-    <>
-      <p className="tb-column-title">Messages</p>
-      <Link className={'tb-column-link' + (pathname === '/dms' ? ' is-current' : '')} to="/dms">
-        <span>All conversations</span>
-      </Link>
-      <Link className={'tb-column-link' + (pathname === '/friends' ? ' is-current' : '')} to="/friends">
-        <span>Friends</span>
-      </Link>
-      <p className="tb-column-title">Friends</p>
-      {error ? <p className="tb-column-note">{error}</p>
-        : friends === null ? <p className="tb-column-note" role="status">Reading your friends…</p>
-          : friends.length === 0 ? <p className="tb-column-note">No friends yet.</p>
-            : friends.map((friend) => (
-              <button
-                key={friend.id}
-                type="button"
-                className="tb-column-link tb-column-person"
-                onClick={() => void open(friend)}
-              >
-                <span>{friend.displayName || friend.username}</span>
-              </button>
-            ))}
-    </>
-  );
+  return <>
+    <p className="tb-column-title">Messages</p>
+    <Link className={'tb-column-link' + (pathname === '/dms' ? ' is-current' : '')}
+      to="/dms" aria-current={pathname === '/dms' ? 'page' : undefined}>
+      <Icon name="message" size={15} /><span>All conversations</span>
+    </Link>
+    <Link className={'tb-column-link' + (pathname === '/friends' ? ' is-current' : '')}
+      to="/friends" aria-current={pathname === '/friends' ? 'page' : undefined}>
+      <Icon name="users" size={15} /><span>Friends</span>
+    </Link>
+    <p className="tb-column-title">Recent conversations</p>
+    {error ? <p className="tb-column-note" role="alert">{error}</p> : null}
+    {conversations === null && !error ? <p className="tb-column-note" role="status">Reading conversations…</p>
+      : conversations?.length === 0 ? <p className="tb-column-note">No conversations yet.</p>
+        : conversations?.map(dm => {
+          const address = '/dms/' + dm.id;
+          const name = conversationName(dm);
+          const active = pathname === address;
+          return <Link key={dm.id} to={address} className={'tb-column-link tb-dm-side-link' + (active ? ' is-current' : '')}
+            title={name} aria-current={active ? 'page' : undefined}
+            onContextMenu={event => {
+              event.preventDefault();
+              setMenu({ x: event.clientX, y: event.clientY, origin: event.currentTarget, dm });
+            }}>
+            <span className="tb-dm-side-face" aria-hidden="true">
+              {dm.isGroup ? <Icon name="users" size={13} /> : Array.from(name)[0]?.toUpperCase() || '?'}
+            </span>
+            <span className="tb-channel-name">{name}</span>
+            {!!dm.unreadCount && !active ? <span className="tb-dm-side-unread" aria-label={dm.unreadCount + ' unread messages'}>
+              {dm.unreadCount > 99 ? '99+' : dm.unreadCount}
+            </span> : null}
+          </Link>;
+        })}
+    {menu ? <Menu x={menu.x} y={menu.y} returnFocus={menu.origin} label={conversationName(menu.dm)} onClose={() => setMenu(null)} items={[
+      { label: 'Open conversation', icon: <Icon name="message" />, onSelect: () => navigate('/dms/' + menu.dm.id) },
+      { label: 'Copy link', icon: <Icon name="link" />, onSelect: () => { void copyAppLink('/dms/' + menu.dm.id)?.catch(() => {}); } },
+    ]} /> : null}
+  </>;
 }
 
 function SettingsColumn({ pathname }: { pathname: string }) {
@@ -485,6 +521,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
     <div className={'tb-workspace' + (inspector ? ' has-inspector' : '') + (columnVisible ? '' : ' hides-column')}>
       <WorkspaceBar pathname={pathname} menuOpen={drawerOpen} columnVisible={columnVisible}
         onOpenColumn={() => setDrawerPath(pathname)} onToggleColumn={() => setColumnVisible(value => !value)} />
+      <PlaceRail pathname={pathname} />
       <aside className="tb-column" aria-label="This place">
         <div className="tb-column-body">
           <Column pathname={pathname} />
@@ -553,11 +590,14 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
       {inspector ? <aside className="tb-inspector" aria-label="Details">{inspector}</aside> : null}
       {drawerOpen ? <div className="tb-mobile-column">
         <Dialog open title="Section navigation" onClose={() => setDrawerPath(null)}>
-          <div className="tb-mobile-column-body">
-            <Column pathname={pathname} />
-            <button type="button" className="tb-column-link" disabled={leaving} onClick={() => void leave()}>
-              {leaving ? 'Signing out…' : 'Sign out'}
-            </button>
+          <div className="tb-mobile-navigation">
+            <PlaceRail pathname={pathname} embedded />
+            <div className="tb-mobile-column-body">
+              <Column pathname={pathname} />
+              <button type="button" className="tb-column-link" disabled={leaving} onClick={() => void leave()}>
+                <Icon name="logout" size={15} />{leaving ? 'Signing out…' : 'Sign out'}
+              </button>
+            </div>
           </div>
         </Dialog>
       </div> : null}

@@ -16,6 +16,8 @@ import { dmEvents, encrypted, mediaUrl, realtime } from '../platform/legacy';
 import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { notifyInboxChanged } from '../features/dms/changeSignal';
+import { navigate } from '../platform/router';
+import { GroupSettings } from '../features/dms/GroupSettings';
 import { GroupInvitations } from '../features/dms/GroupDialogs';
 import { useConversationDraft } from '../features/messages/useConversationDraft';
 import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
@@ -92,6 +94,8 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
   const [pinsOpen, setPinsOpen] = useState(false);
+  const [groupOpen, setGroupOpen] = useState(false);
+  const closeGroup = useCallback(() => setGroupOpen(false), []);
   const [searchOpen, setSearchOpen] = useState(false);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   const [deleting, setDeleting] = useState<DmMessage | null>(null);
@@ -322,7 +326,10 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         </div>
         <div className="tb-convo-actions">
           {dm?.isGroup && dm.permissions?.canAddMembers
-            ? <GroupInvitations conversationId={conversationId} members={dm.people || []} /> : null}
+            ? <GroupInvitations conversationId={conversationId} members={dm.people || dm.members || []}
+              onMembersChanged={() => { notifyInboxChanged(); void Api.dm(conversationId).then(setDm).catch(e => setError(message(e))); }} /> : null}
+          {dm?.isGroup ? <ContextAction icon="settings" label="Group settings"
+            onClick={() => { closeThread(); setGroupOpen(true); }} /> : null}
           <ContextAction icon="search" label="Find" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages} />
           <ContextAction icon="pin" label="Pinned" onClick={() => setPinsOpen(true)} />
         </div>
@@ -394,6 +401,8 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
           <Button tone="quiet" onClick={() => setDeleting(null)} disabled={deletePending}>Cancel</Button>
           <Button onClick={() => void deleteMessage()} disabled={deletePending}>{deletePending ? 'Deleting…' : 'Delete'}</Button>
         </>} />
+      {groupOpen && dm?.isGroup ? <GroupSettings dm={dm} viewerId={sessionState.user?.id}
+        onChanged={setDm} onClose={closeGroup} onLeft={() => navigate('/dms')} /> : null}
       {searchOpen && messages ? <ConversationSearch rows={messages} canLoadEarlier={initialMayHaveMore}
         fetchOlder={fetchOlder} isInHistory={(id) => messages.some((row) => row.id === id)}
         onClose={closeSearch} onOpen={openSearchHit} /> : null}

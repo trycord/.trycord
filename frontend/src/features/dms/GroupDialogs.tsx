@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Api, type DmInvitation, type FriendPerson, type PersonSummary } from '../../platform/api';
 import { dmEvents, realtime } from '../../platform/legacy';
-import { Button, Notice } from '../../ui/primitives';
+import { Button, ContextAction, Notice } from '../../ui/primitives';
 import { Dialog } from '../../ui/overlays';
 
 const personName = (person: PersonSummary) => person.displayName || person.username || 'Someone';
@@ -70,8 +70,8 @@ export function NewGroupDialog({ onCreated, onClose }: {
   </Dialog>;
 }
 
-export function GroupInvitations({ conversationId, members }: {
-  conversationId: string; members: PersonSummary[];
+export function GroupInvitations({ conversationId, members, onMembersChanged }: {
+  conversationId: string; members: PersonSummary[]; onMembersChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const { people, error: fetchError } = useFriends(open);
@@ -107,8 +107,21 @@ export function GroupInvitations({ conversationId, members }: {
     finally { setBusy(false); }
   }
 
+  async function addDirectly(person: FriendPerson) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setAnnouncement('');
+    try {
+      await Api.addDmGroupMember(conversationId, person.id);
+      onMembersChanged();
+      setAnnouncement(personName(person) + ' joined the group.');
+    } catch (failure) { setError(errorText(failure)); }
+    finally { setBusy(false); }
+  }
+
   return <>
-    <Button tone="quiet" onClick={() => setOpen(true)}>Invite</Button>
+    <ContextAction icon="user-plus" label="Invite" onClick={() => setOpen(true)} />
     {open ? <Dialog open title="Invite to group" onClose={() => setOpen(false)}>
       {error || fetchError ? <Notice tone="bad">{error || fetchError}</Notice> : null}
       {announcement ? <p role="status">{announcement}</p> : null}
@@ -122,6 +135,7 @@ export function GroupInvitations({ conversationId, members }: {
               <Button tone="quiet" disabled={busy} onClick={() => void write(person, outgoing)}>
                 {outgoing ? 'Cancel invitation' : 'Send invitation'}
               </Button>
+              {!outgoing ? <Button tone="quiet" disabled={busy} onClick={() => void addDirectly(person)}>Add directly</Button> : null}
             </li>;
           })}
         </ul>}

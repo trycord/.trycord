@@ -110,3 +110,18 @@ section (e.g. analytics, integration and ownership). Account encryption
 management, onboarding and the instance chooser are separate from sign-in
 and are not implemented here. A missing page remains an explicit unavailable
 route, not a fabricated screen or imaginary API.
+
+## Legacy parity tracker
+
+The classic client remains available during the transition. A classic workflow
+is only marked native here when the new client owns the interface and calls
+the existing service; leaving the classic file in the bundle is not parity.
+
+| Workflow | Native state |
+| --- | --- |
+| Community rail, channel/DM navigation and context menus | Native. Verified real destinations, keyboard dismissal, permission-aware actions, and the narrow two-column drawer. The Trycord mark goes to Direct Messages; the sidebar lists real existing conversations. |
+| Group DM settings | Native. Group identity and image, direct addition, role changes, explicit removal and transfer, and leaving use the stock server, including its two-member floor. |
+| Personal themes | Native Frosted Glass/Solid, live device colour mode, preset accents and readability controls. The full legacy theme editor and CSS import/export remain open. |
+| Private messaging | The existing encryption adapter remains in use. Legacy device verification, key recovery and encryption management still need native UI; do not treat the adapter as a replacement for them. |
+| Voice and federation | Incoming media and directory paths do not establish parity for publishing, real peers, operator controls or all voice workflows. |
+| Operators and integrations | Deep infrastructure and account/operator workflows, mail and backup administration, extension screens, and the remaining community analytics, onboarding and ownership paths need separate port and verification. |

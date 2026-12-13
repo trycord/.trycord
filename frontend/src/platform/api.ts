@@ -236,6 +236,9 @@ export interface PersonSummary {
   displayName?: string;
 }
 
+export interface DmGroupPerson extends PersonSummary {
+  role?: 'owner' | 'admin' | 'member';
+}
 export interface DmSummary {
   id: string;
   isGroup?: boolean;
@@ -357,6 +360,8 @@ export interface MessageThread {
 }
 
 export interface DmDetail extends DmSummary {
+  people?: DmGroupPerson[];
+  members?: DmGroupPerson[];
   messages?: DmMessage[];
   permissions?: Record<string, boolean>;
   myRole?: string;
@@ -506,6 +511,25 @@ export const Api = {
     request<DmInvitation>('POST', '/api/dms/' + encodeURIComponent(id) + '/invites', { body: { userId } }),
   cancelDmGroupInvite: (id: string, inviteId: string) =>
     request<DmInvitation>('DELETE', '/api/dms/' + encodeURIComponent(id) + '/invites/' + encodeURIComponent(inviteId)),
+  renameDmGroup: (id: string, name: string) =>
+    request('PATCH', '/api/dms/' + encodeURIComponent(id), { body: { name } }),
+  uploadDmGroupAvatar: (id: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request('POST', '/api/dms/' + encodeURIComponent(id) + '/avatar', { body: form });
+  },
+  removeDmGroupAvatar: (id: string) =>
+    request('DELETE', '/api/dms/' + encodeURIComponent(id) + '/avatar'),
+  addDmGroupMember: (id: string, userId: string) =>
+    request('POST', '/api/dms/' + encodeURIComponent(id) + '/members', { body: { userId } }),
+  removeDmGroupMember: (id: string, userId: string) =>
+    request('DELETE', '/api/dms/' + encodeURIComponent(id) + '/members/' + encodeURIComponent(userId)),
+  leaveDmGroup: (id: string) =>
+    request('DELETE', '/api/dms/' + encodeURIComponent(id) + '/members'),
+  setDmGroupRole: (id: string, userId: string, role: 'admin' | 'member') =>
+    request('PATCH', '/api/dms/' + encodeURIComponent(id) + '/members/' + encodeURIComponent(userId), { body: { role } }),
+  transferDmGroup: (id: string, userId: string) =>
+    request('POST', '/api/dms/' + encodeURIComponent(id) + '/transfer', { body: { userId } }),
   dmInvites: () => request<DmInvitation[]>('GET', '/api/dms/invites'),
   acceptDmInvite: (id: string) =>
     request<{ conversation?: { id?: string } }>('POST', '/api/dms/invites/' + encodeURIComponent(id) + '/accept'),

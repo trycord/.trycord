@@ -8,6 +8,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { conversationName } from '../features/dms/preview';
 import { onInboxChanged } from '../features/dms/changeSignal';
 import { NewGroupDialog } from '../features/dms/GroupDialogs';
 import { dmEvents, realtime } from '../platform/legacy';
@@ -25,11 +26,6 @@ function message(error: unknown): string {
 
 function personName(person?: { displayName?: string; username?: string } | null): string {
   return (person && (person.displayName || person.username)) || 'Someone';
-}
-
-function conversationName(dm: DmSummary): string {
-  if (dm.isGroup) return dm.name || 'A group';
-  return dm.peer ? personName(dm.peer) : 'Direct message';
 }
 
 function lastLine(dm: DmSummary): string {
