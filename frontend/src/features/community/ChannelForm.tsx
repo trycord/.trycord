@@ -51,4 +51,3 @@ export function ChannelForm({ entry, categories, submit, cancel, initialCategory
       <Button type="submit" disabled={busy || !name.trim()}>{busy ? 'Saving…' : entry ? 'Save changes' : 'Create channel'}</Button></div>
   </form>;
 }
-
