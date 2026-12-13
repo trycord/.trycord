@@ -49,11 +49,7 @@ async function checkCloudflare(cfg) {
   try {
     response = await fetch(endpoint + '/apps/' + encodeURIComponent(cfg.appId) + '/sessions/new', {
       method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + secret,
-        'Content-Type': 'application/json',
-      },
-      body: '{}',
+      headers: { Authorization: 'Bearer ' + secret },
     });
   } catch (error) {
     return {
@@ -67,6 +63,10 @@ async function checkCloudflare(cfg) {
   }
   if (!response.ok) {
     return { ok: false, detail: 'Cloudflare answered with HTTP ' + response.status + '.' };
+  }
+  const result = await response.json().catch(() => null);
+  if (typeof result?.sessionId !== 'string' || !result.sessionId.trim()) {
+    return { ok: false, detail: 'Cloudflare did not return a voice session.' };
   }
   return { ok: true, detail: 'Cloudflare accepted the application id and created a session.' };
 }

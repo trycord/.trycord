@@ -44,6 +44,33 @@ function jsonResponse(status, body) {
 }
 
 test('Cloudflare Realtime', async (t) => {
+  await t.test('channel join creates a session without a JSON payload before SDP negotiation', async () => {
+    const { instance, owner, member } = await voiceInstance();
+    t.after(() => instance.stop());
+    await saveSettings(owner, {
+      'voice.provider': 'cloudflare',
+      'voice.cloudflare.appId': 'application-under-test',
+      'voice.cloudflare.appSecret': 'test-application-secret',
+    });
+    const { channelId, joinCode } = await voiceChannel(owner);
+    await joinCommunity(member, joinCode);
+    const stub = stubCloudflare((_, options) => {
+      if (options.body !== undefined || new Headers(options.headers).has('content-type')) {
+        return jsonResponse(400, { errorCode: 'decoding_error', errorDescription: 'Body JSON validation error: sessionDescription' });
+      }
+      return jsonResponse(200, { sessionId: 'joined-session' });
+    });
+    t.after(() => stub.restore());
+
+    const res = await member.post('/api/voice/channels/' + channelId + '/mesh-join', {});
+    assert.equal(res.status, 201, JSON.stringify(res.data));
+    assert.equal(res.data.sessionId, 'joined-session');
+    assert.equal(res.data.provider, 'cloudflare');
+    assert.equal(stub.calls[0].options.method, 'POST');
+    assert.match(stub.calls[0].url, /sessions\/new$/);
+    assert.ok(!JSON.stringify(res.data).includes('test-application-secret'));
+  });
+
   await t.test('a session is refused when the application id is missing', async () => {
     const { instance, owner, member } = await voiceInstance();
     t.after(() => instance.stop());
@@ -101,6 +128,9 @@ test('Cloudflare Realtime', async (t) => {
       'the check called the sessions endpoint: ' + stub.calls[0].url);
     assert.equal(stub.calls[0].options.headers.Authorization, 'Bearer a-secret-that-must-never-be-returned',
       'the check authenticated with the application secret');
+    assert.equal(stub.calls[0].options.body, undefined);
+    assert.equal(new Headers(stub.calls[0].options.headers).has('content-type'), false);
+
   });
 
   await t.test('an endpoint that refuses the credentials is not reported as working', async () => {

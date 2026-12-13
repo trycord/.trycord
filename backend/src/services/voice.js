@@ -54,7 +54,7 @@ async function sfu(method, path, body) {
     method,
     headers: {
       Authorization: 'Bearer ' + creds.appSecret,
-      'Content-Type': 'application/json',
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -365,8 +365,11 @@ async function clearStaleParticipants(channelId) {
 
 // A session on the Cloudflare SFU.
 async function createSession() {
-  const created = await sfu('POST', `/apps/${credentials().appId}/sessions/new`, {});
-  return created && created.sessionId ? created.sessionId : null;
+  const created = await sfu('POST', `/apps/${encodeURIComponent(credentials().appId)}/sessions/new`);
+  if (typeof created?.sessionId !== 'string' || !created.sessionId.trim()) {
+    throw new SfuError(502, 'VOICE_PROVIDER_INVALID_RESPONSE', 'Cloudflare did not return a voice session.');
+  }
+  return created.sessionId;
 }
 
 // The provider has no "delete session" call: a session ends by closing its tracks, and
