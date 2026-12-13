@@ -128,7 +128,7 @@ function ReferenceEditor({ server, space, onDone, onClose }: { server: string; s
         <LoadState waiting={choices.waiting} error={choices.error} retry={choices.retry}
           empty={choices.data?.length === 0 ? 'No visible results.' : undefined} />
         {choices.data?.length ? <label className="tp-field">{kindLabel[kind]}
-          <select className="ui-input" value={target} onChange={event => setTarget(event.target.value)}>
+          <select className="ui-input" aria-label={kindLabel[kind]} value={target} onChange={event => setTarget(event.target.value)}>
             <option value="">Choose one</option>
             {choices.data.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
           </select></label> : null}
