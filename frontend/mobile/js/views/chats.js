@@ -184,28 +184,38 @@ export function renderChats(ctx) {
   }
 
   host.appendChild(hold());
-  const stopInvites = onStore('dm-invites', paint);
-  const stopInbox = onStore('dms', paint);
   let timer;
+  let interval;
+  let stop = [];
   function refreshVisible() {
-    if (document.visibilityState !== 'visible') return;
+    if (!stop.length || document.visibilityState !== 'visible') return;
     clearTimeout(timer);
     timer = setTimeout(() => refreshDms().catch(() => {}), 450);
   }
-  const stopMessage = realtime.on(EVENTS.DM_MESSAGE, refreshVisible);
-  const stopConversation = realtime.on(EVENTS.DM_CONVERSATION_UPDATED, refreshVisible);
-  const stopReconnect = realtime.on('open', refreshVisible);
-  const interval = setInterval(refreshVisible, 20_000);
-  document.addEventListener('visibilitychange', refreshVisible);
+  function mount() {
+    if (!stop.length) {
+      stop = [
+        onStore('dm-invites', paint),
+        onStore('dms', paint),
+        realtime.on(EVENTS.DM_MESSAGE, refreshVisible),
+        realtime.on(EVENTS.DM_CONVERSATION_UPDATED, refreshVisible),
+        realtime.on('open', refreshVisible),
+      ];
+      interval = setInterval(refreshVisible, 20_000);
+      document.addEventListener('visibilitychange', refreshVisible);
+    }
+    return load();
+  }
   return {
     node: host,
     head: { title: 'Messages', actions: [el('a', { class: 'm-bar__btn', href: path('/friends'), 'aria-label': 'Friends' }, icon('user-plus', { size: 21 }))] },
     door: '/dms',
-    onMount: load,
+    onMount: mount,
     cleanup() {
       version += 1; ready = false;
       clearTimeout(timer); clearInterval(interval);
-      stopInvites(); stopInbox(); stopMessage(); stopConversation(); stopReconnect();
+      for (const unsubscribe of stop) unsubscribe();
+      stop = [];
       document.removeEventListener('visibilitychange', refreshVisible);
     },
   };
