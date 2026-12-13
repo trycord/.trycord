@@ -15,11 +15,11 @@ function requireMarket(req, res, next) {
 publicRoutes.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 // Private file import does not expose a public directory or listing, so it
 // remains available to authenticated accounts with public discovery disabled.
-publicRoutes.post('/import/preview', auth, rateLimit({ windowMs: 60000, max: 30 }), (req, res) => {
+publicRoutes.post('/import/preview', auth, rateLimit({ windowMs: 60000, max: 30, key: 'community-template-import-preview' }), (req, res) => {
   try { res.json(templates.importPreview(req.body?.raw)); }
   catch (error) { serviceError(res, error); }
 });
-publicRoutes.post('/import', auth, auth.requireVerified, rateLimit({ windowMs: 60000, max: 10 }), async (req, res) => {
+publicRoutes.post('/import', auth, auth.requireVerified, rateLimit({ windowMs: 60000, max: 10, key: 'community-template-import-create' }), async (req, res) => {
   try { res.status(201).json(await templates.importTemplate(req.user, req.body)); }
   catch (error) { serviceError(res, error); }
 });
