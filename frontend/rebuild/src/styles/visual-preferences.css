@@ -1,0 +1,41 @@
+/* User-selected visual preferences. Defaults keep the canonical Ember tokens. */
+:root[data-visual-accent="teal"] {
+  --brand: #5ee4d0; --brand-hover: #91f1e2; --brand-strong: #38baa7;
+  --brand-ink: #0c2622; --focus: #8df2e2;
+}
+:root[data-theme="light"][data-visual-accent="teal"] {
+  --brand: #126972; --brand-hover: #0c5660; --brand-strong: #0c4e56;
+  --brand-ink: #fff; --focus: #126972;
+}
+:root[data-visual-accent="violet"] {
+  --brand: #d0b1ff; --brand-hover: #e2cbff; --brand-strong: #b98ce8;
+  --brand-ink: #281641; --focus: #e0c3ff;
+}
+:root[data-theme="light"][data-visual-accent="violet"] {
+  --brand: #6936a4; --brand-hover: #57288f; --brand-strong: #4a197b;
+  --brand-ink: #fff; --focus: #6936a4;
+}
+:root[data-visual-font="system"] { --font: system-ui, sans-serif; }
+:root[data-visual-font="mono"] { --font: ui-monospace, Menlo, Consolas, monospace; }
+:root[data-visual-text="large"] { --visual-message-size: 16px; }
+:root[data-visual-text="largest"] { --visual-message-size: 18px; }
+.tb-msg-text, .tb-composer-input { font-size: var(--visual-message-size, inherit); }
+:root[data-visual-contrast="high"] {
+  --edge: #727688; --text: #fff; --text-dim: #e2e4ef;
+}
+:root[data-theme="light"][data-visual-contrast="high"] {
+  --edge: #747888; --text: #15151a; --text-dim: #353642;
+}
+:root[data-visual-panels="soft"]:not([data-visual-contrast="high"]) :is(.tb-column, .tb-inspector, .tb-thread-dock) {
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+}
+:root[data-visual-icons="large"] :is(.tb-rail, .tb-column-link, .tb-convo-actions) .ui-icon > svg {
+  width: 21px; height: 21px;
+}
+:root[data-visual-motion="reduced"] { --motion: 0ms; }
+:root[data-visual-motion="reduced"] :is(*, *::before, *::after) {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}

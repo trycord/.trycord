@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 import { applyTheme, storedTheme, type ThemeChoice } from '../platform/theme';
+import { applyVisualPreferences, DEFAULT_VISUAL, storedVisualPreferences, type VisualPreferences } from '../platform/visualPreferences';
 import { Button, Card } from '../ui/primitives';
 
 const THEMES: ReadonlyArray<readonly [ThemeChoice, string, string]> = [
@@ -15,6 +16,42 @@ const THEMES: ReadonlyArray<readonly [ThemeChoice, string, string]> = [
   ['light', 'Light', 'The same identity on a light ground.'],
   ['system', 'System', 'Follow what this device asks for.'],
 ];
+
+const preferences = {
+  accent: ['Accent colour', { ember: 'Ember orange', teal: 'Sea glass', violet: 'Iris violet' }],
+  font: ['Interface font', { trycord: 'Trycord', system: 'Device default', mono: 'Monospace' }],
+  text: ['Message text size', { normal: 'Normal', large: 'Large', largest: 'Extra large' }],
+  contrast: ['Interface contrast', { standard: 'Standard', high: 'High contrast' }],
+  panels: ['Panel surfaces', { solid: 'Solid', soft: 'Soft transparency' }],
+  icons: ['Navigation icon size', { standard: 'Standard', large: 'Large' }],
+  motion: ['Interface motion', { system: 'Follow device', reduced: 'Reduce motion' }],
+} as const;
+
+function VisualSettings() {
+  const [values, setValues] = useState(storedVisualPreferences);
+  function set(next: VisualPreferences) {
+    setValues(next);
+    applyVisualPreferences(next);
+  }
+  return <Card title="Readability and style">
+    <p className="tb-muted">Changes apply immediately and are saved on this browser only.</p>
+    <div className="tb-stack">
+      {(Object.keys(preferences) as Array<keyof VisualPreferences>).map((key) => {
+        const [label, choices] = preferences[key];
+        return <label className="ui-field" key={key}>
+          <span className="ui-field-label">{label}</span>
+          <select className="ui-input" aria-label={label} value={values[key]}
+            onChange={(event) => set({ ...values, [key]: event.target.value })}>
+            {Object.entries(choices).map(([id, title]) => <option value={id} key={id}>{title}</option>)}
+          </select>
+        </label>;
+      })}
+      <div className="tb-form-actions">
+        <Button tone="quiet" onClick={() => set(DEFAULT_VISUAL)}>Reset readability and style</Button>
+      </div>
+    </div>
+  </Card>;
+}
 
 export function AppearanceSettings() {
   const [theme, setTheme] = useState<ThemeChoice>(storedTheme);
@@ -67,6 +104,7 @@ export function AppearanceSettings() {
         </div>
       </Card>
 
+      <VisualSettings />
       <Card title="Density">
         <div className="tb-stack">
           {DENSITIES.map((value) => (

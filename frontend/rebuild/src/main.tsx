@@ -4,11 +4,14 @@ import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { applyDensity, storedDensity } from './platform/appearance';
 import { applyTheme, storedTheme } from './platform/theme';
+import { applyVisualPreferences, storedVisualPreferences } from './platform/visualPreferences';
 import './styles/tokens.css';
 import './styles/base.css';
+import './styles/visual-preferences.css';
 
 // The reader's density and theme are on the root before the first paint.
 applyDensity(storedDensity());
+applyVisualPreferences(storedVisualPreferences());
 applyTheme(
   storedTheme(),
   document.documentElement,
