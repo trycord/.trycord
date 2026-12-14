@@ -1,12 +1,13 @@
 import { eyeHeight, makeBody, moveBody, pitchLimit, sight, type Body } from '../../../../backend/src/services/voice/relay-motion.mjs';
 export { eyeHeight, pitchLimit };
+import type { RelayQuality } from './RelayGraphics';
 import { defaultRelayMap, relayMap, type Arena } from './relayMaps';
 export type { Arena } from './relayMaps';
-import { drawTagger, operative, type Face, type Tagger, type Vec } from './relayModels';
+import { detailedOperative, drawTagger, operative, type Face, type Tagger, type Vec } from './relayModels';
 export type { Vec } from './relayModels';
 type Box = { x: number; z: number; w: number; d: number; h: number };
 type Target = Vec & { hit: boolean; frost?: boolean; modelYaw?: number; gait?:number };
-export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean };
+export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality };
 export const ROUND_SECONDS = 45;
 export const DRONE_RADIUS = .43;
 export const arenaScale = .025;
@@ -92,10 +93,10 @@ function block(b:Box, accent:string, surface:string):Face[] {
   faces.push({points:[p(x,h,z),p(X,h,z),p(X,h,Z),p(x,h,Z)],normal:p(0,1,0),color:'#89939b'});
   return faces;
 }
-function drone(t: Target):Face[] {
+function drone(t: Target,detailed:boolean):Face[] {
   if (t.hit) return [];
   const {x,y,z}=t,r=DRONE_RADIUS;
-  if(t.modelYaw!==undefined)return operative(x,y-1.55,z,t.modelYaw,!!t.frost,t.gait??0);
+  if(t.modelYaw!==undefined)return (detailed?detailedOperative:operative)(x,y-1.55,z,t.modelYaw,!!t.frost,t.gait??0);
   const corners=[p(x-r,y,z),p(x,y,z-r),p(x+r,y,z),p(x,y,z+r)];
   return corners.flatMap((a,i)=>{
     const b=corners[(i+1)%4]!;
@@ -133,7 +134,7 @@ export function arenaScene(arena: Arena): Face[] {
   return faces;
 }
 function minimap(ctx:CanvasRenderingContext2D, state:State, arena:Arena, width:number) {
-  const w=104,h=w*arena.height/arena.width,s=w/arena.width,x=width-w-12,y=12;
+  const w=Math.round(width*.217),h=w*arena.height/arena.width,s=w/arena.width,x=width-w-width*.025,y=width*.025;
   ctx.fillStyle='#11151ee8';ctx.fillRect(x-4,y-4,w+8,h+8);
   ctx.strokeStyle='#888d9b';ctx.strokeRect(x,y,w,h);
   ctx.fillStyle='#9ca5af';
@@ -152,7 +153,12 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
     const x=v.x-player.x,z=v.z-player.z,y=v.y-player.y,d=x*s+z*c;
     return p(x*c-z*s,y*cp-d*sp,d*cp+y*sp);
   };
-  const seen=[...scene,...state.targets.flatMap(drone)].flatMap(({points,color,normal,details})=>{
+  const meshes=state.targets.flatMap(target=>{
+    const dx=target.x-player.x,dz=target.z-player.z;
+    if((dx*s+dz*c)*cp+(target.y-player.y)*sp<-.85)return [];
+    return drone(target,state.quality==='balanced'&&dx*dx+dz*dz<81);
+  });
+  const seen=[...scene,...meshes].flatMap(({points,color,normal,details})=>{
     const a=points[0]!;
     if(normal&&(player.x-a.x)*normal.x+(player.y-a.y)*normal.y+(player.z-a.z)*normal.z<=0) return [];
     const view=clip(points.map(toCamera));

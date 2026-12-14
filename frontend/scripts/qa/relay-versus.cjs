@@ -120,6 +120,18 @@ const until = async (check, name, timeout=10000) => {
     try {await until(()=>pos(a,b).x-pos(a,a).x<122,'opponents approach the wide corridor');}
     finally {await Promise.all([a.page.keyboard.up('w'),b.page.keyboard.up('w')]);}
     await a.page.waitForTimeout(380);
+    if(process.env.RELAY_DETAIL){
+      const region=a.page.getByRole('region',{name:'Relay · Signal Ring'});
+      const graphics=region.getByRole('combobox',{name:'Graphics'});
+      assert.equal(await region.locator('canvas').getAttribute('width'),'640');
+      await region.screenshot({path:process.env.RELAY_DETAIL.replace('.png','-balanced.png')});
+      await graphics.selectOption('performance');
+      assert.equal(await region.locator('canvas').getAttribute('width'),'480');
+      await a.page.waitForTimeout(200);
+      await region.screenshot({path:process.env.RELAY_DETAIL.replace('.png','-performance.png')});
+      await graphics.selectOption('balanced');
+      await region.locator('canvas').focus();
+    }
     await a.page.keyboard.down('w');
     try {await until(()=>pos(a,b).x-pos(a,a).x<70,'Ember approaches tag range');}
     finally {await a.page.keyboard.up('w');}

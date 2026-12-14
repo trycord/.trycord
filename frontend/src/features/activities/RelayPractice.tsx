@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Notice } from '../../ui/primitives';
 import RelaySurface from './RelaySurface';
+import RelayGraphics, { renderSize, useRelayGraphics } from './RelayGraphics';
+import { PracticeHud } from './RelayHud';
 import RelayTouch, { LandscapePrompt, useRelayTouch, useTouchLook } from './RelayTouch';
 import RelayMapPicker from './RelayMapPicker';
 import RelayTaggerPicker from './RelayTaggerPicker';
@@ -9,7 +11,6 @@ import { defaultRelayMap } from './relayMaps';
 import { arenaScene, fire, newRound, render, step } from './relayEngine';
 import './relay-practice.css';
 
-const WIDTH=480,HEIGHT=270;
 export default function RelayPractice({onClose,standalone=false}:{onClose:()=>void;standalone?:boolean}) {
   const canvas=useRef<HTMLCanvasElement>(null);
   const model=useRef(newRound(undefined,true));
@@ -26,6 +27,8 @@ export default function RelayPractice({onClose,standalone=false}:{onClose:()=>vo
   const lastSummary=useRef({hit:0,total:5,seconds:45,finished:false});
   const [summary,setSummary]=useState(lastSummary.current);
   const ui=useRelayTouch();
+  const [quality,setQuality]=useRelayGraphics();
+  const {width,height}=renderSize(quality);
   const touchLook=useTouchLook((dx,dy)=>{if(running)step(model.current,0,0,0,dx*.009,-dy*.009);});
   useEffect(()=>{if(ui.locked){keys.current.clear();jump.current=false;}},[ui.locked]);
   function touchTag(){canvas.current?.focus({preventScroll:true});fire(model.current);refresh();}
@@ -40,7 +43,7 @@ export default function RelayPractice({onClose,standalone=false}:{onClose:()=>vo
     if(last.hit!==next.hit||last.seconds!==next.seconds||last.finished!==next.finished){lastSummary.current=next;setSummary(next);}
   }
   function start() {
-    model.current=newRound(mapId,enhanced);model.current.tagger=tagger;model.current.state='playing';
+    model.current=newRound(mapId,enhanced);model.current.tagger=tagger;model.current.quality=quality;model.current.state='playing';
     keys.current.clear();jump.current=false;setRunning(true);refresh();canvas.current?.focus();
   }
   async function toggleMouseAim() {
@@ -65,11 +68,11 @@ export default function RelayPractice({onClose,standalone=false}:{onClose:()=>vo
     };
   },[]);
   useEffect(()=>{
-    const node=canvas.current,ctx=node?.getContext('2d');
+    const node=canvas.current,ctx=node?.getContext('2d',{alpha:false});
     if(!node||!ctx){setUnsupported(true);return;}
-    model.current.tagger=tagger;
+    model.current.tagger=tagger;model.current.quality=quality;
     const scene=arenaScene(model.current.arena??defaultRelayMap);
-    render(ctx,model.current,WIDTH,HEIGHT,scene);
+    render(ctx,model.current,width,height,scene);
     if(!running)return;
     let frame=0,last=0;
     const update=(now:number)=>{
@@ -81,19 +84,20 @@ export default function RelayPractice({onClose,standalone=false}:{onClose:()=>vo
           axis('arrowup','arrowdown')*Math.min(dt,.08)*1.65,dt>0&&jump.current);
         if(dt>0)jump.current=false;
         refresh();
-        render(ctx,model.current,WIDTH,HEIGHT,scene);
+        render(ctx,model.current,width,height,scene);
       }
       if(model.current.state==='ended'){if(document.pointerLockElement===node)document.exitPointerLock();setRunning(false);return;}
       frame=requestAnimationFrame(update);
     };
     frame=requestAnimationFrame(update);
     return ()=>cancelAnimationFrame(frame);
-  },[running,mapId,enhanced,tagger,ui.locked]);
+  },[running,mapId,enhanced,tagger,quality,width,height,ui.locked]);
   return <RelaySurface standalone={standalone} title="Relay Practice" description="Solo target practice. It runs on your device; there is no multiplayer match or leaderboard." onClose={onClose}>
     <div className="tc-relay">
       <RelayMapPicker value={mapId} disabled={running} onChange={id=>{model.current=newRound(id,enhanced);setMapId(id);refresh();}}/>
       <div className="tc-relay-toolbar">
         <RelayTaggerPicker value={tagger} onChange={setTagger}/>
+        <RelayGraphics value={quality} onChange={setQuality}/>
         <Button type="button" tone="quiet" disabled={running} aria-pressed={enhanced} onClick={()=>{
           model.current=newRound(mapId,!enhanced);setEnhanced(v=>!v);refresh();
         }}>Enhanced physics</Button>
@@ -101,13 +105,13 @@ export default function RelayPractice({onClose,standalone=false}:{onClose:()=>vo
         <Button type="button" tone="quiet" aria-pressed={retro} onClick={()=>{setRetro(v=>!v);if(running)canvas.current?.focus();}}>Retro filter</Button>
         {running && !ui.touch && typeof document.exitPointerLock==='function' ? <Button type="button" tone="quiet"
           aria-pressed={mouseLocked} onClick={()=>void toggleMouseAim()}>Mouse aim</Button> : null}
-        <span className="tc-relay-hud" aria-label="Score and time">{summary.hit}/{summary.total} targets · {summary.seconds}s</span>
       </div>
+      <PracticeHud {...summary}/>
       {mouseError?<Notice tone="info">Mouse capture is unavailable here. You can still aim with the arrow keys.</Notice>:null}
       {unsupported?<Notice tone="bad">This device could not open the game canvas.</Notice>:null}
       {ui.locked?<LandscapePrompt/>:null}
       <div hidden={ui.locked} className="tc-relay-stage" data-retro={retro?'on':'off'}>
-        <canvas width={WIDTH} height={HEIGHT} ref={canvas} tabIndex={0} aria-label="Practice field" aria-describedby="tc-relay-guide"
+        <canvas width={width} height={height} ref={canvas} tabIndex={0} aria-label="Practice field" aria-describedby="tc-relay-guide"
           onBlur={()=>{keys.current.clear();jump.current=false;}}
           onMouseMove={event=>{
             if(!running || document.pointerLockElement!==canvas.current) return;

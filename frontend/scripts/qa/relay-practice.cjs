@@ -65,6 +65,15 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     assert.equal(await page.evaluate(()=>window.opener===null),true);
     console.log('PASS actual separate window; original voice channel stays open.');
     const canvas=dialog.locator('canvas');
+    const graphics=dialog.getByRole('combobox',{name:'Graphics'});
+    assert.equal(await canvas.getAttribute('width'),'640');
+    await graphics.selectOption('performance');
+    assert.equal(await canvas.getAttribute('width'),'480');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('trycord.relay.graphics')),'performance');
+    await page.reload();
+    await dialog.getByRole('combobox',{name:'Graphics'}).waitFor();
+    assert.equal(await canvas.getAttribute('width'),'480');
+    await dialog.getByRole('combobox',{name:'Graphics'}).selectOption('balanced');
     const tagger=dialog.getByRole('combobox',{name:'Tagger'});
     const models=new Set();
     for(const id of ['sidearm','compact','bullpup','scout','carbine']){
@@ -132,7 +141,8 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
       }
     }
     const closed=page.waitForEvent('close');
-    await dialog.getByRole('button',{name:'Close',exact:true}).click();
+    try { await dialog.getByRole('button',{name:'Close',exact:true}).click(); }
+    catch (error) { if(!page.isClosed())throw error; }
     await closed;
     assert.equal(channelPage.url(),url);
 
@@ -148,6 +158,7 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     assert.ok(await handheld.getByRole('button',{name:'Start practice'}).isDisabled());
     await handheld.setViewportSize({width:844,height:390});
     await handheld.getByRole('button',{name:'Start practice'}).tap();
+    assert.equal(await handheld.getByLabel('Practice field').getAttribute('width'),'480');
     const field=handheld.getByLabel('Practice field');
     await handheld.getByRole('button',{name:'Tag',exact:true}).tap();
     await handheld.getByText(/^1\/5 targets/).waitFor();

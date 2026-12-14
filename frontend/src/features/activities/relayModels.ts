@@ -48,6 +48,64 @@ export function operative(x:number, ground:number, z:number, yaw:number, frost:b
   return mesh;
 }
 
+// Rendering-only shell. The coarse version and the detailed version use the
+// same height, aim point and team markings; neither changes the server hitbox.
+export function detailedOperative(x:number, ground:number, z:number, yaw:number, frost:boolean, gait:number):Face[] {
+  const palette=teams[frost?'frost':'ember'], c=Math.cos(yaw),s=Math.sin(yaw);
+  const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b,z+d*c-a*s);
+  const rotate=(a:number,b:number,d:number)=>point(a*c+d*s,b,d*c-a*s);
+  const mesh:Face[]=[];
+  const shell='#7d8794', mid='#4b5867', shadow='#293340', joint='#293441';
+  function plate(cx:number,y:number,cz:number,width:number,h:number,depth:number,lit:string,dark:string,cap=.04,taper=0){
+    const a=width/2,b=depth/2,u=Math.min(cap,a*.46,b*.46);
+    const outline=[[-a+u,-b],[a-u,-b],[a,-b+u],[a,b-u],[a-u,b],[-a+u,b],[-a,b-u],[-a,-b+u]] as const;
+    const ring=(y0:number,scale:number)=>outline.map(([px,pz])=>position(cx+px*scale,y0,cz+pz*scale));
+    const base=ring(y,1), top=ring(y+h,1-taper);
+    for(let i=0;i<8;i++){
+      const n=(i+1)%8,[sa,sd]=outline[i]!,[ea,ed]=outline[n]!;
+      const ax=ed-sd,az=sa-ea,ay=taper*(ax*sa+az*sd)/h;
+      mesh.push({points:[base[i]!,base[n]!,top[n]!,top[i]!],color:i===0||i===1||i>=5?lit:dark,normal:rotate(ax,ay,az)});
+    }
+    mesh.push({points:top,color:lit,normal:rotate(0,1,0)});
+    mesh.push({points:base,color:dark,normal:rotate(0,-1,0)});
+  }
+  for(const side of [-1,1]){
+    const stride=side*gait*.145,lift=Math.max(0,side*gait)*.055;
+    const leg=side*.147;
+    plate(leg,lift,stride+.058,.227,.118,.41,mid,shadow,.032);
+    plate(leg,lift+.10,stride,.166,.35,.21,shell,shadow,.032,.17);
+    plate(leg,lift+.16,stride+.109,.11,.21,.045,mid,joint,.012,.12);
+    plate(leg,.416,stride*.68,.18,.108,.20,joint,shadow,.024);
+    plate(leg,.427,stride*.68+.105,.148,.085,.081,palette.bright,palette.base,.019,.1);
+    plate(leg,.51,stride*.38,.221,.28,.255,mid,shadow,.042,.08);
+    const handZ=.22-stride*.28;
+    plate(side*.37,.955,.008,.18,.22,.21,joint,shadow,.035);
+    plate(side*(frost ? .365 : .40),1.094,.008,frost ? .20 : .30,.19,.32,palette.bright,palette.base,.068,.20);
+    plate(side*.402,.795,handZ*.48,.163,.18,.172,palette.base,shadow,.045,.18);
+    plate(side*.345,.79,handZ,.154,.13,.215,shell,shadow,.035,.16);
+    plate(side*.29,.81,handZ+.11,.133,.107,.144,joint,shadow,.028);
+  }
+  plate(0,.66,0,.47,.16,.31,mid,shadow,.05);
+  plate(0,.785,.012,.33,.13,.27,joint,shadow,.05);
+  plate(0,.91,.008,.588,.33,.37,palette.base,shadow,.082,.14);
+  plate(0,.943,.178,.382,.234,.106,palette.bright,palette.base,.034,.21);
+  plate(0,1.005,.246,.13,.07,.032,palette.visor,palette.bright,.01);
+  plate(0,.986,-.18,.34,.228,.104,mid,joint,.03);
+  plate(0,1.22,0,.137,.115,.154,joint,shadow,.033);
+  plate(0,1.307,0,.348,.144,.345,mid,shadow,.059,.02);
+  plate(0,1.444,-.012,frost ? .354 : .385,.266,.36,shell,mid,.087,.23);
+  plate(0,1.51,.161,frost ? .306 : .275,frost ? .055 : .079,.049,palette.visor,palette.base,.016,.06);
+  plate(0,1.38,.146,.204,.088,.089,frost?mid:palette.base,shadow,.031,.2);
+  if(frost)plate(-.15,1.59,-.106,.037,.24,.039,palette.bright,shadow,.009);
+  else {
+    plate(-.169,1.435,-.032,.084,.173,.181,palette.base,shadow,.021);
+    plate(.169,1.435,-.032,.084,.173,.181,palette.base,shadow,.021);
+  }
+  plate(.207,.89,.394,.153,.136,.395,mid,shadow,.028);
+  plate(.207,.922,.586,.117,.044,.023,palette.visor,palette.bright,.009);
+  return mesh;
+}
+
 type Poly = { tint:string; points:readonly number[] };
 const poly=(tint:string,...points:number[]):Poly=>({tint,points});
 // Original stylized silhouettes: the carbine has a raised bridge and broad

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { realtime } from '../../platform/legacy';
 import { Button, Notice } from '../../ui/primitives';
 import RelaySurface from './RelaySurface';
+import RelayGraphics, { renderSize, useRelayGraphics } from './RelayGraphics';
+import { VersusHud, type MatchHud } from './RelayHud';
 import RelayTouch, { LandscapePrompt, useRelayTouch, useTouchLook } from './RelayTouch';
 import { arenaScale, arenaScene, eyeHeight, pitchLimit, render, type Arena } from './relayEngine';
 import RelayTaggerPicker from './RelayTaggerPicker';
@@ -11,7 +13,6 @@ import './relay-practice.css';
 type Player = { id:string; team:number; x:number; y:number; yaw:number; lift?:number; respawnAt:number|null };
 type Snapshot = { phase:'staging'|'playing'|'finished'; endsAt:number; winner:number|null; scores:number[]; players:Player[]; arena:Arena; physics?:'enhanced'|'lightweight' };
 type Frame = {channelId:string; matchId:string; snapshot:Snapshot; reason?:string};
-const size={w:480,h:270};
 const recapture=()=>Date.now()*32;
 const wrapAngle=(value:number)=>Math.atan2(Math.sin(value),Math.cos(value));
 const team=(n:number)=>n===0?'Ember':'Frost';
@@ -32,7 +33,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, s
   const sequence=useRef(recapture());
   const [mapName,setMapName]=useState('');
   const [enhanced,setEnhanced]=useState(false);
-  const [scores,setScores]=useState('Waiting for the server…');
+  const [scores,setScores]=useState<MatchHud|null>(null);
   const [result,setResult]=useState('');
   const [respawning,setRespawning]=useState(false);
   const [disconnected,setDisconnected]=useState('');
@@ -40,6 +41,9 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, s
   const [locked,setLocked]=useState(false);
   const [mouseError,setMouseError]=useState(false);
   const ui=useRelayTouch();
+  const [quality,setQuality]=useRelayGraphics();
+  const currentQuality=useRef(quality);currentQuality.current=quality;
+  const {width,height}=renderSize(quality);
   const touchLook=useTouchLook((dx,dy)=>{
     if(angle.current===null)return;
     angle.current=wrapAngle(angle.current+dx*.009);
@@ -52,7 +56,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, s
     else input.current.delete(key);
   }
   useEffect(()=>{
-    const canvas=node.current, ctx=canvas?.getContext('2d');
+    const canvas=node.current, ctx=canvas?.getContext('2d',{alpha:false});
     if(!canvas||!ctx){setDisconnected('This device could not open the game canvas.');return;}
     let raf=0,last=0;
     let scene:ReturnType<typeof arenaScene>|undefined;
@@ -75,7 +79,10 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, s
       const mine=state.players.find(p=>p.id===viewerId);
       if (mine && angle.current===null) angle.current=mine.yaw;
       setRespawning(!!mine&&mine.respawnAt!==null);
-      setScores(state.phase==='staging'?'Waiting for the other player…':'Ember '+state.scores[0]+' · Frost '+state.scores[1]+' · '+Math.max(0,Math.ceil((state.endsAt-Date.now())/1000))+'s');
+      const nextScore={ember:state.scores[0]??0,frost:state.scores[1]??0,
+        seconds:Math.max(0,Math.ceil((state.endsAt-Date.now())/1000)),waiting:state.phase==='staging'};
+      setScores(prev=>prev&&prev.ember===nextScore.ember&&prev.frost===nextScore.frost&&
+        prev.seconds===nextScore.seconds&&prev.waiting===nextScore.waiting?prev:nextScore);
       if(state.phase==='finished'){
         setResult(state.winner===null?'Draw.':team(state.winner)+' wins.');
         if(document.pointerLockElement===canvas)document.exitPointerLock();
@@ -132,9 +139,9 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, s
         const camera=visual.find(p=>p.id===viewerId)??mine;
         render(ctx,{arena:m.arena,player:{x:camera.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:camera.y*arenaScale},yaw:Math.PI/2-angle.current,
           pitch:m.physics==='enhanced'?pitch.current:0,
-          tagger:selectedTagger.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,
+          tagger:selectedTagger.current,quality:currentQuality.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,
           targets:visual.filter(p=>p.id!==viewerId).map(p=>({x:p.x*arenaScale,y:(eyeHeight+(p.lift??0))*arenaScale,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1,modelYaw:Math.PI/2-p.yaw,gait:p.gait})),
-          state:m.phase==='playing'?'playing':'ended',remaining:0,pulse:Math.max(0,(pulse.current-at)/1000)},size.w,size.h,scene);
+          state:m.phase==='playing'?'playing':'ended',remaining:0,pulse:Math.max(0,(pulse.current-at)/1000)},canvas.width,canvas.height,scene);
       }
       raf=requestAnimationFrame(paint);
     };
@@ -163,15 +170,16 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, s
     <div className="tc-relay">
       <div className="tc-relay-toolbar">
         <RelayTaggerPicker value={tagger} onChange={value=>{selectedTagger.current=value;setTagger(value);}}/>
+        <RelayGraphics value={quality} onChange={setQuality}/>
         <Button type="button" tone="quiet" aria-pressed={retro} onClick={()=>{setRetro(v=>!v);node.current?.focus();}}>Retro filter</Button>
         {!ui.touch && typeof document.exitPointerLock==='function' && !result ? <Button type="button" tone="quiet" aria-pressed={locked} onClick={()=>void mouse()}>Mouse aim</Button>:null}
-        <span className="tc-relay-hud" aria-label="Match score and time">{scores}</span>
       </div>
+      <VersusHud score={scores}/>
       {disconnected?<Notice tone="info">{disconnected}</Notice>:null}
       {mouseError?<Notice tone="info">Mouse capture is unavailable. Use the arrow keys to aim.</Notice>:null}
       {ui.locked?<LandscapePrompt/>:null}
       <div hidden={ui.locked} className="tc-relay-stage" data-retro={retro?'on':'off'}>
-        <canvas aria-label="Versus field" aria-describedby="tc-relay-match-controls" width={size.w} height={size.h} ref={node} tabIndex={0}
+        <canvas aria-label="Versus field" aria-describedby="tc-relay-match-controls" width={width} height={height} ref={node} tabIndex={0}
           onBlur={()=>{input.current.clear();queued.current=false;jump.current=false;}}
           onPointerMove={touchLook.onPointerMove} onLostPointerCapture={touchLook.onLostPointerCapture}
           onPointerDown={event=>{if(!touchLook.onPointerDown(event)&&event.pointerType==='mouse'&&event.button===0){node.current?.focus();tag();}}}

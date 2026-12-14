@@ -12,3 +12,16 @@
 .tc-relay-map select { min-height:40px; }
 .tc-relay-tagger { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; color:var(--text); }
 .tc-relay-tagger select { min-height:40px; }
+
+.tc-relay-score { display:flex; align-items:center; justify-self:center; justify-content:space-between; gap:.7rem; width:min(100%,520px); margin:0; padding:.38rem .65rem; border:1px solid var(--edge); border-radius:var(--radius-md); background:#151b24; color:#f1f3f5; font-variant-numeric:tabular-nums; }
+.tc-relay-score-label { display:block; font-size:.65rem; letter-spacing:.11em; text-transform:uppercase; color:#b6c0cc; }
+.tc-relay-score-team { display:flex; align-items:center; justify-content:space-between; gap:.6rem; padding:.28rem .58rem; flex:1; border-radius:.4rem; border-inline-start:3px solid #ff9664; background:#473126; }
+.tc-relay-score-team[data-team="frost"] { border-inline-start-color:#a6ddfa; background:#263c52; }
+.tc-relay-score-team[data-team="frost"] .tc-relay-score-label { color:#d5ecff; }
+.tc-relay-score-team[data-team="ember"] .tc-relay-score-label { color:#ffe1cc; }
+.tc-relay-score-team strong { font-size:1.04rem; }
+.tc-relay-timer { min-width:2.6rem; text-align:center; font-weight:800; }
+.tc-relay-timer[data-low="true"] { color:#ffc08f; }
+.tc-relay-targets { display:flex; align-items:center; justify-content:center; gap:4px; flex:1; }
+.tc-relay-targets span { width:clamp(7px,4vw,27px); height:5px; background:#4d5663; border-radius:2px; }
+.tc-relay-targets span[data-tagged="true"] { background:#ff965e; }
