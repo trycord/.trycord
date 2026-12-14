@@ -108,7 +108,7 @@ export function loginReturnPath(value: string) {
   }
   if (!/^\/[A-Za-z0-9_/-]*$/.test(value) || value.includes('//')) return null;
   const path = logicalPath(value.replace(/\/$/, '') || '/');
-  if (isBotInstallPath(path) || path === TWO_STEP_ENTRY || path === '/' || path === '/support' || path === '/support/tickets' || /^\/(?:home|dms|friends|developer|server|invite|settings|admin|communities|notifications)(?:\/[A-Za-z0-9_-]+)*$/.test(path)) {
+  if (isBotInstallPath(path) || path === TWO_STEP_ENTRY || path === '/' || path === '/support' || path === '/support/tickets' || path === '/discover/templates' || /^\/(?:home|dms|friends|developer|server|invite|settings|admin|communities|notifications)(?:\/[A-Za-z0-9_-]+)*$/.test(path)) {
     return path;
   }
   return null;

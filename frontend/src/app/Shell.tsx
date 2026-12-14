@@ -171,8 +171,8 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
           <Link className="tb-rail-link tb-rail-add" to="/servers/new" title="Create a community" aria-label="Create a community">
             <Icon name="plus" size={19} />
           </Link>
-          <Link className={'tb-rail-link' + (pathname === '/discover' ? ' is-current' : '')}
-            to="/discover" title="Discover" aria-label="Discover" aria-current={pathname === '/discover' ? 'page' : undefined}>
+          <Link className={'tb-rail-link' + ((pathname === '/discover' || pathname === '/discover/templates') ? ' is-current' : '')}
+            to="/discover" title="Discover" aria-label="Discover" aria-current={(pathname === '/discover' || pathname === '/discover/templates') ? 'page' : undefined}>
             <Icon name="compass" size={19} />
           </Link>
         </div>
@@ -189,7 +189,7 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
 const HOME_LINKS = [
   { to: '/', title: 'Home', icon: 'home', aliases: ['/home'] },
   { to: '/communities', title: 'Communities', icon: 'layers', aliases: ['/menu'] },
-  { to: '/discover', title: 'Discover', icon: 'compass' },
+  { to: '/discover', title: 'Discover', icon: 'compass', aliases: ['/discover/templates'] },
   { to: '/search', title: 'Search', icon: 'search' },
   { to: '/notifications', title: 'Notifications', icon: 'bell' },
   { to: '/collections', title: 'Collections', icon: 'bookmark' },

@@ -179,7 +179,14 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
 
 export function NewCommunity() {
   return <Page group="Community" title="Create a community" summary="Start with a name and a description. Your community is private by default.">
-    <Card title="Community details"><CommunityForm label="Create community" publicState={{ isPublic: false, isDiscoverable: false }} submit={async (entry) => {
+    <div className="tp-directory-band">
+      <div className="tp-result-body">
+        <h2>Start with a template</h2>
+        <p className="tp-meta">Use a free layout or import a Trycord template file.</p>
+      </div>
+      <PageLink to="/discover/templates">Browse free templates</PageLink>
+    </div>
+    <Card title="Start from scratch"><CommunityForm label="Create community" publicState={{ isPublic: false, isDiscoverable: false }} submit={async (entry) => {
       const row = await PagesApi.createCommunity(entry);
       void loadPlaces(true);
       navigate(communityRoute(row.serverId));

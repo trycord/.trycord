@@ -55,6 +55,8 @@ describe('legacy sign-in return targets', () => {
   it('continues a known app route without accepting arbitrary destinations', () => {
     expect(loginReturnPath('/home/developer/applications')).toBe('/developer/applications');
     expect(loginReturnPath('/invite/abc')).toBe('/invite/abc');
+    expect(loginReturnPath('/discover/templates')).toBe('/discover/templates');
+    expect(loginReturnPath('/discover/templates/unknown')).toBeNull();
     expect(loginReturnPath('//example.test/path')).toBeNull();
     expect(loginReturnPath('/\\example.test')).toBeNull();
     expect(loginReturnPath('/register')).toBeNull();

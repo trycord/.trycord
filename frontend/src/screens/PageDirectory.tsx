@@ -89,20 +89,23 @@ function DirectoryLoading({ label, cards = 2 }: { label: string; cards?: number 
   </div>;
 }
 
-export function Discover({ signedIn }: { signedIn: boolean }) {
-  const [section, setSection] = useState<'communities' | 'templates'>('communities');
+export function Discover({ signedIn, section = 'communities' }: { signedIn: boolean; section?: 'communities' | 'templates' }) {
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState<DiscoveryQuery>({ query: '', page: 1 });
-  return <Page group="Public directory" title="Discover" summary="Find public communities that opted into this instance’s directory, or browse free community templates."
-    actions={signedIn ? <PageLink to="/servers/new">Create a community</PageLink> : <PageLink to="/login">Sign in</PageLink>}>
+  const showTemplates = section === 'templates';
+  return <Page group={showTemplates ? 'Discover' : 'Public directory'} title={showTemplates ? 'Template marketplace' : 'Discover'}
+    summary={showTemplates ? 'Browse free starter layouts shared on this instance. Preview the channels, use a template or download it for another instance.'
+      : 'Find public communities that opted into this instance’s directory.'}
+    actions={signedIn ? <PageLink to="/servers/new">Create a community</PageLink>
+      : <PageLink to={showTemplates ? '/login?next=%2Fdiscover%2Ftemplates' : '/login'}>Sign in</PageLink>}>
     <div className="tp-directory-band">
-      <div className="tp-actions" role="group" aria-label="Discover sections">
-        <Button tone={section === 'communities' ? 'primary' : 'quiet'} aria-pressed={section === 'communities'}
-          onClick={() => setSection('communities')}>Communities</Button>
-        <Button tone={section === 'templates' ? 'primary' : 'quiet'} aria-pressed={section === 'templates'}
-          onClick={() => setSection('templates')}>Template marketplace</Button>
-      </div>
-      {signedIn ? <PageLink to="/federation">Explore federated communities</PageLink> : null}
+      <nav className="tp-actions" aria-label="Discover sections">
+        <Link className={'ui-button tp-link' + (showTemplates ? ' ui-button--quiet' : '')}
+          to="/discover" aria-current={!showTemplates ? 'page' : undefined}>Communities</Link>
+        <Link className={'ui-button tp-link' + (showTemplates ? '' : ' ui-button--quiet')}
+          to="/discover/templates" aria-current={showTemplates ? 'page' : undefined}>Free templates</Link>
+      </nav>
+      {signedIn && !showTemplates ? <PageLink to="/federation">Explore federated communities</PageLink> : null}
     </div>
     {section === 'templates' ? <CommunityTemplateMarket signedIn={signedIn} />
       : <DiscoverCommunities signedIn={signedIn} draft={draft} setDraft={setDraft} search={search} setSearch={setSearch} />}

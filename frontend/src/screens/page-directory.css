@@ -103,3 +103,16 @@
 @media (max-width: 520px) {
   .tp-directory-form .tp-field { flex-basis: 100%; }
 }
+
+.tp-template-import {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; padding-block-start: 10px;
+}
+.tp-template-preview summary {
+  display: list-item; padding-block: 9px; cursor: pointer; color: var(--text);
+}
+.tp-template-preview[open] > .tb-stack { border-block-start: 1px solid var(--edge); padding-block-start: 9px; }
+@media (prefers-reduced-motion: no-preference) {
+  .tp-template-preview[open] > .tb-stack { animation: tp-template-reveal 150ms ease-out; }
+  @keyframes tp-template-reveal { from { opacity: 0; transform: translateY(-4px); } }
+}

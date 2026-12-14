@@ -1,5 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { communityTemplatesApi as templates, type ListedTemplate, type PublicTemplateLabels, type TemplateImportPreview, type TemplateDocument, type TemplateLayout } from '../../platform/communityTemplatesApi';
+import { ApiError } from '../../platform/api';
 import { communityRoute } from '../../platform/pagesApi';
 import { navigate } from '../../platform/router';
 import { loadPlaces } from '../../platform/places';
@@ -29,40 +30,51 @@ function LayoutPreview({ layout }: { layout: TemplateLayout }) {
 export function CommunityTemplateMarket({ signedIn }: { signedIn: boolean }) {
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState({ query: '', page: 1 });
-  const result = useRead(signal => templates.list(search.query, search.page, signal), [search.query, search.page]);
+  const result = useRead(signal => templates.list(search.query, search.page, signal).then(list => ({
+    ...list, available: true,
+  })).catch((error: unknown) => {
+    if (error instanceof ApiError && error.code === 'FEATURE_DISABLED') return { available: false, items: [], hasMore: false };
+    throw error;
+  }), [search.query, search.page]);
   const [choosing, setChoosing] = useState<ListedTemplate | null>(null);
   const [importing, setImporting] = useState(false);
   return <div className="tb-stack">
-    {signedIn ? <Card title="Import a template file">
-      <p className="tp-description">Bring a Trycord template JSON from another instance. The imported community is always private.</p>
-      <Button tone="quiet" onClick={() => setImporting(true)}>Import template JSON</Button>
-    </Card> : null}
-    <Card title="Free community templates">
-      <p className="tp-description">Browse layouts people chose to share on this Trycord instance. Downloads are free and contain no membership, messages or server permissions.</p>
-      <form className="tp-form-row" onSubmit={(event) => {
-        event.preventDefault(); setSearch({ query: draft.trim(), page: 1 });
+    <Card>
+      {result.data?.available !== false ? <form className="tp-form-row tp-directory-form" onSubmit={(event) => {
+        event.preventDefault();
+        const query = draft.trim();
+        if (search.page === 1 && search.query === query) result.retry();
+        else setSearch({ query, page: 1 });
       }}>
         <label className="tp-field">Find a template<input className="ui-input" type="search" value={draft} maxLength={100}
-          onChange={event => setDraft(event.currentTarget.value)} /></label>
+          onChange={event => setDraft(event.currentTarget.value)} placeholder="Name or topic" /></label>
         <Button type="submit">Search templates</Button>
-      </form>
+        {search.query ? <Button type="button" tone="quiet" onClick={() => { setDraft(''); setSearch({ query: '', page: 1 }); }}>
+          Clear search
+        </Button> : null}
+      </form> : <Notice>Public templates are disabled on this instance.</Notice>}
+      {signedIn ? <div className="tp-template-import">
+        <p className="tp-meta">Already have a Trycord template file? It creates a new private community.</p>
+        <Button tone="quiet" onClick={() => setImporting(true)}>Import template JSON</Button>
+      </div> : null}
     </Card>
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry}
-      empty={result.data?.items.length === 0 ? 'No published templates match this search.' : undefined} />
+      empty={result.data?.available && result.data.items.length === 0
+        ? (search.query ? 'No published templates match this search.' : 'No templates have been published on this instance yet.') : undefined} />
     {result.data?.items.length ? <div className="tp-card-grid">
       {result.data.items.map((row) => <Card key={row.id} footer={<div className="tp-actions">
         <a className="ui-button ui-button--quiet tp-link" href={templates.downloadUrl(row.id)}
           download="trycord-community-template.json" aria-label={'Download JSON: ' + row.document.title}>Download JSON</a>
         {signedIn ? <Button onClick={() => setChoosing(row)} aria-label={'Use template: ' + row.document.title}>Use template</Button>
-          : <PageLink to="/login">Sign in to use</PageLink>}
+          : <PageLink to="/login?next=%2Fdiscover%2Ftemplates">Sign in to use</PageLink>}
       </div>}>
         <div className="tp-card-title"><h2>{row.document.title}</h2></div>
         {row.document.summary ? <p className="tp-description">{row.document.summary}</p> : null}
         <p className="tp-meta">{row.document.layout.categories.length} categories · {row.document.layout.channels.length} channels</p>
-        <details><summary>Preview layout</summary><LayoutPreview layout={row.document.layout} /></details>
+        <details className="tp-template-preview"><summary>Preview layout</summary><LayoutPreview layout={row.document.layout} /></details>
       </Card>)}
     </div> : null}
-    {search.page > 1 || result.data?.hasMore ? <nav className="tp-pager" aria-label="Template pages">
+    {result.data?.available !== false && (search.page > 1 || result.data?.hasMore) ? <nav className="tp-pager" aria-label="Template pages">
       <Button tone="quiet" disabled={result.waiting || search.page <= 1} onClick={() => setSearch(state => ({ ...state, page: state.page - 1 }))}>Previous</Button>
       <span>Page {search.page}</span>
       <Button tone="quiet" disabled={result.waiting || !result.data?.hasMore} onClick={() => setSearch(state => ({ ...state, page: state.page + 1 }))}>Next</Button>

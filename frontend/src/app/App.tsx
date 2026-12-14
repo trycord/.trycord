@@ -80,7 +80,7 @@ const ROUTES = [TWO_STEP_ENTRY, '/login', '/register', '/forgot', '/reset-passwo
   ...WORKSPACE_ROUTES,
   ...FEDERATED_ROUTES,
   ...ADMIN_COMPAT_ROUTES,
-  '/discover', '/status', '/support', '/support/tickets', '/legal/:doc', '/terms', '/privacy',
+  '/discover/templates', '/discover', '/status', '/support', '/support/tickets', '/legal/:doc', '/terms', '/privacy',
   '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/bot-install/:code', '/servers/new',
   '/server/:id/members', '/server/:id/memory', '/server/:id/emojis', '/server/:id/onboarding', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
@@ -156,7 +156,9 @@ export function App() {
     const content = <Suspense fallback={<RouteLoading pathname={canonical} view={view} />}>{screen}</Suspense>;
     return signedIn ? <Shell>{content}</Shell> : <main className="tp-public-page">{content}</main>;
   };
-  if (path === '/discover') return inside(<Discover signedIn={signedIn} />);
+  if (path === '/discover' || path === '/discover/templates') {
+    return inside(<Discover signedIn={signedIn} section={path === '/discover/templates' ? 'templates' : 'communities'} />);
+  }
   if (path === '/status') return inside(<ServiceStatus />);
   if (path === '/support' || path === '/support/tickets') return inside(<SupportDesk />);
   if (path === '/terms' || path === '/privacy' || path === '/legal/:doc') {
