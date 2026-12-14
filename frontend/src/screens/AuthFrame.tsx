@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { request } from '../platform/api';
 import { backendUrl } from '../platform/config';
+import { storedAppearancePreset } from '../platform/appearancePreset';
 import { applyTheme, storedTheme, type ThemeChoice } from '../platform/theme';
 import { Link } from '../ui/Link';
 import mark from '../../assets/trycord-assets/app/favicon.svg?inline';
@@ -52,6 +53,7 @@ function ContinuumScene() {
 
 function AuthAppearance() {
   const [choice, setChoice] = useState(storedTheme);
+  if (storedAppearancePreset() !== 'ember') return null;
   return <label className="tc-auth-theme">Appearance
     <select value={choice} onChange={(event) => {
       const next = event.target.value as ThemeChoice;

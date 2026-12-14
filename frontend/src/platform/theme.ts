@@ -29,7 +29,8 @@ export function applyTheme(
   root: HTMLElement = document.documentElement,
   prefersLight = false,
 ): ResolvedTheme {
-  const resolved = resolveTheme(choice, prefersLight);
+  const resolved = root.dataset.appearancePreset === 'paper' ? 'light'
+    : root.dataset.appearancePreset === 'slate' ? 'dark' : resolveTheme(choice, prefersLight);
   root.dataset.theme = resolved;
   root.dataset.themeChoice = choice;
   try { globalThis.localStorage?.setItem(STORAGE_KEY, choice); } catch { /* session only */ }
@@ -39,7 +40,9 @@ export function applyTheme(
 // Keep following the device even when Appearance isn't on screen.
 export function watchSystemTheme(media: MediaQueryList, root: HTMLElement = document.documentElement): () => void {
   const update = () => {
-    if (root.dataset.themeChoice === 'system') root.dataset.theme = resolveTheme('system', media.matches);
+    if (root.dataset.themeChoice === 'system' && root.dataset.appearancePreset !== 'slate' && root.dataset.appearancePreset !== 'paper') {
+      root.dataset.theme = resolveTheme('system', media.matches);
+    }
   };
   if (typeof media.addEventListener === 'function') {
     media.addEventListener('change', update);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { applyAppearancePreset, storedAppearancePreset } from '../../src/platform/appearancePreset';
+import { applyTheme } from '../../src/platform/theme';
 import { applyDensity, isDensity, storedDensity } from '../../src/platform/appearance';
 import type { KeyValueStorage } from '../../src/platform/storage';
 
@@ -33,5 +35,34 @@ describe('interface density', () => {
     const storage = memoryStorage();
     storage.setItem('trycord.density', 'enormous');
     expect(storedDensity(storage)).toBe('comfortable');
+  });
+});
+
+describe('appearance presets', () => {
+  it('defaults to Ember, has independent spacing, and does not erase the existing Ember choice', () => {
+    const storage = memoryStorage();
+    const root = { dataset: {} } as unknown as HTMLElement;
+    expect(storedAppearancePreset(storage)).toBe('ember');
+    expect(storedDensity(storage, 'slate')).toBe('compact');
+    expect(storedDensity(storage, 'paper')).toBe('spacious');
+    applyDensity('compact', root, storage);
+    applyAppearancePreset('paper', root, storage);
+    applyDensity('comfortable', root, storage, 'paper');
+    expect(storedAppearancePreset(storage)).toBe('paper');
+    expect(root.dataset.appearancePreset).toBe('paper');
+    expect(storedDensity(storage, 'paper')).toBe('comfortable');
+    expect(storedDensity(storage)).toBe('compact');
+  });
+
+  it('keeps Paper light and Slate dark without losing Ember system choice', () => {
+    const storage = memoryStorage();
+    const root = { dataset: {} } as unknown as HTMLElement;
+    applyAppearancePreset('paper', root, storage);
+    expect(applyTheme('system', root, false)).toBe('light');
+    expect(root.dataset.themeChoice).toBe('system');
+    applyAppearancePreset('slate', root, storage);
+    expect(applyTheme('system', root, true)).toBe('dark');
+    applyAppearancePreset('ember', root, storage);
+    expect(applyTheme('system', root, true)).toBe('light');
   });
 });

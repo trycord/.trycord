@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useSettingsPresentation } from '../features/settings/presentation';
 import { Link } from '../ui/Link';
 
+import { APPEARANCE_PRESETS, applyAppearancePreset, storedAppearancePreset, type AppearancePreset } from '../platform/appearancePreset';
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 import { applyTheme, storedTheme, type ThemeChoice } from '../platform/theme';
 import { applyVisualPreferences, DEFAULT_VISUAL, GLASS_TRANSPARENCY_MAX, storedVisualPreferences, type VisualPreferences } from '../platform/visualPreferences';
@@ -79,8 +80,10 @@ function VisualSettings() {
 }
 
 export function AppearanceSettings() {
+  const [preset, setPreset] = useState(storedAppearancePreset);
   const [theme, setTheme] = useState<ThemeChoice>(storedTheme);
-  const [density, setDensity] = useState<Density>(storedDensity);
+  const [density, setDensity] = useState<Density>(() => storedDensity(undefined, preset));
+  const changeDensity = (choice: Density) => setDensity(applyDensity(choice, document.documentElement, undefined, preset));
   const mode = useSettingsPresentation();
 
   const prefersLight = typeof window !== 'undefined'
@@ -88,14 +91,35 @@ export function AppearanceSettings() {
     && window.matchMedia('(prefers-color-scheme: light)').matches;
 
 
+  function changePreset(choice: AppearancePreset) {
+    setPreset(choice);
+    applyAppearancePreset(choice);
+    applyTheme(theme, document.documentElement, prefersLight);
+    setDensity(applyDensity(storedDensity(undefined, choice), document.documentElement, undefined, choice));
+  }
+
   return (
     <SettingsPage title="Appearance" summary="Choose how Trycord looks and how much detail it shows. Changes apply immediately.">
       <SettingsPanel id="settings-view" title="Settings view" description="Basic shows common settings first. Advanced shows all sections and controls. Switching views does not change your settings.">
         <SettingsModeControl />
       </SettingsPanel>
 
+      <SettingsPanel id="preset" title="Appearance preset"
+        description="Each preset has its own look and spacing. Your surfaces and accessibility settings stay the same.">
+        <fieldset className="tc-preset-picker">
+          <legend className="tc-preset-label">Choose a preset</legend>
+          {APPEARANCE_PRESETS.map(option => <label key={option.id} className="tc-preset-choice" data-preview={option.id}>
+            <input type="radio" name="appearance-preset" value={option.id} checked={preset === option.id}
+              onChange={() => changePreset(option.id)} />
+            <span className="tc-preset-art" aria-hidden="true"><i /><i /><i /></span>
+            <span><strong>{option.name}</strong><small>{option.description}</small></span>
+          </label>)}
+        </fieldset>
+      </SettingsPanel>
+
       <SettingsPanel id="colour" title="Colour mode">
-        {mode === 'basic' ? <label className="ui-field">
+        {preset !== 'ember' ? <p className="tb-muted">{preset === 'slate' ? 'Slate uses dark colours.' : 'Paper uses light colours.'} Ember remembers your Dark, Light or System choice.</p>
+          : mode === 'basic' ? <label className="ui-field">
           <span className="ui-field-label">Choose colour mode</span>
           <select className="ui-input" value={theme} onChange={event => {
             const next = event.target.value as ThemeChoice;
@@ -127,7 +151,7 @@ export function AppearanceSettings() {
       <SettingsPanel id="density" title="Spacing">
         {mode === 'basic' ? <label className="ui-field">
           <span className="ui-field-label">Choose spacing</span>
-          <select className="ui-input" value={density} onChange={event => setDensity(applyDensity(event.target.value as Density))}>
+          <select className="ui-input" value={density} onChange={event => changeDensity(event.target.value as Density)}>
             {DENSITIES.map(value => <option value={value} key={value}>{value.charAt(0).toUpperCase() + value.slice(1)}</option>)}
           </select>
         </label> : <div className="ts-settings-choice-rows">
@@ -145,7 +169,7 @@ export function AppearanceSettings() {
                 tone={density === value ? 'primary' : 'quiet'}
                 aria-label={value.charAt(0).toUpperCase() + value.slice(1) + ' spacing'}
                 aria-pressed={density === value}
-                onClick={() => setDensity(applyDensity(value))}
+                onClick={() => changeDensity(value)}
               >
                 {density === value ? 'In use' : 'Use'}
               </Button>

@@ -7,6 +7,7 @@ import { AppLoadBoundary } from './app/AppLoadBoundary';
 import { NativeInstanceGate } from './features/native/NativeInstanceGate';
 import { NativeLaunch } from './features/native/NativeLaunch';
 import { installNativeExternalLinks, instancePickerRequested, nativeInvoke, runningInNativeShell } from './features/native/instanceBridge';
+import { applyAppearancePreset, storedAppearancePreset } from './platform/appearancePreset';
 import { applyDensity, storedDensity } from './platform/appearance';
 import { applyPersonalPalette, readPersonalPalette } from './platform/personalPalette';
 import { applyTheme, storedTheme, watchSystemTheme } from './platform/theme';
@@ -14,6 +15,7 @@ import { applyVisualPreferences, storedVisualPreferences } from './platform/visu
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/visual-preferences.css';
+import './styles/appearance-presets.css';
 import './styles/frosted.css';
 import './styles/personal-palette.css';
 import './styles/reference-layout.css';
@@ -21,7 +23,9 @@ import './styles/mobile-atlas.css';
 import './styles/touch-inputs.css';
 
 // The reader's density and theme are on the root before the first paint.
-applyDensity(storedDensity());
+const initialPreset = storedAppearancePreset();
+applyAppearancePreset(initialPreset);
+applyDensity(storedDensity(undefined, initialPreset), document.documentElement, undefined, initialPreset);
 applyVisualPreferences(storedVisualPreferences());
 const systemColors = typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-color-scheme: light)') : null;
