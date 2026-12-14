@@ -11,7 +11,7 @@
   pointer-events: none;
   width: clamp(24rem, 82vw, 65rem);
   height: clamp(23rem, 82vh, 53rem);
-  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--brand) 24%, transparent), transparent 70%);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--brand) 30%, transparent), transparent 70%);
   transform: translate(calc(var(--workspace-light-x, 79vw) - 50%), calc(var(--workspace-light-y, 13vh) - 50%));
   opacity: var(--workspace-light-strength, .9);
 }

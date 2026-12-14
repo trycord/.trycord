@@ -67,7 +67,7 @@
   margin: 0; padding: 0; list-style: none;
   border: 1px solid var(--glass-edge, var(--edge));
   border-radius: var(--radius-lg);
-  background: var(--glass-film, none) var(--glass-fill, var(--surface));
+  background: var(--glass-film, none) var(--glass-inner-fill, var(--glass-fill, var(--surface)));
 }
 .ts-settings-directory-item + .ts-settings-directory-item { border-top: 1px solid var(--edge); }
 .ts-settings-directory-link {
@@ -136,7 +136,11 @@
   .ts-settings-route {
     position: sticky; top: 0; z-index: 4; width: 100%; margin-top: 0;
     padding: max(4px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 4px max(14px, env(safe-area-inset-left));
-    background: var(--surface); border-bottom: 1px solid var(--edge);
+    background: var(--glass-chrome-film, none) var(--glass-chrome-fill, var(--surface));
+    border-bottom: 1px solid var(--glass-edge, var(--edge));
+    box-shadow: inset 0 1px var(--glass-chrome-line, transparent);
+    -webkit-backdrop-filter: var(--glass-phone-filter, none);
+    backdrop-filter: var(--glass-phone-filter, none);
   }
   .ts-settings-route > nav, .ts-settings-route .ts-settings-menu { display: none; }
   .ts-settings-back { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; color: var(--text); text-decoration: none; }

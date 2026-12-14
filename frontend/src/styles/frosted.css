@@ -55,6 +55,22 @@
   --glass-popover: color-mix(in srgb, var(--glass-base) max(88%, var(--glass-coverage)), transparent);
 }
 
+/* Dark Ember keeps the reading plane lightly tinted. Floating chrome is
+   clearer, with a bright edge instead of stacking another dark slab. */
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]):where([data-appearance-preset="ember"]:not([data-theme="light"], [data-personal-palette])) {
+  --glass-preset-coverage: 54%;
+  --glass-light: color-mix(in srgb, var(--text) 4%, transparent);
+  --glass-edge: color-mix(in srgb, var(--text) 13%, var(--edge));
+  --glass-chrome-coverage: max(20%, calc(var(--glass-coverage) + (var(--glass-coverage) - 100%) * .25));
+  --glass-inner-coverage: max(20%, calc(var(--glass-coverage) + (var(--glass-coverage) - 100%) * .5));
+  --glass-chrome-fill: color-mix(in srgb, var(--glass-base) var(--glass-chrome-coverage), transparent);
+  --glass-inner-fill: color-mix(in srgb, var(--glass-base) var(--glass-inner-coverage), transparent);
+  --glass-chrome-film: linear-gradient(160deg, color-mix(in srgb, var(--text) 12%, transparent), transparent 59%),
+    linear-gradient(338deg, color-mix(in srgb, var(--brand) 8%, transparent), transparent 54%);
+  --glass-chrome-line: color-mix(in srgb, var(--text) 23%, transparent);
+  --glass-chrome-shade: color-mix(in srgb, black 44%, transparent);
+}
+
 :root[data-visual-panels="custom"]:not([data-visual-contrast="high"]) {
   --glass-tile: color-mix(in srgb, var(--glass-base) var(--glass-coverage), transparent);
   --glass-tile-hover: color-mix(in srgb, var(--surface-2) 28%, var(--glass-tile));
@@ -90,12 +106,16 @@
   :root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) {
     --glass-coverage: 100%;
     --glass-film: none;
+    --glass-chrome-film: none;
+    --glass-chrome-line: var(--glass-line);
     --glass-live-filter: none;
   }
 }
 :root[data-visual-glass-quality="low"]:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]) {
   --glass-coverage: 100%;
   --glass-film: none;
+  --glass-chrome-film: none;
+  --glass-chrome-line: var(--glass-line);
   --glass-live-filter: none;
 }
 
@@ -207,4 +227,25 @@
 :root:is([data-visual-contrast="high"], [data-visual-glass-quality="low"]) .tc-glass-override { display: block; }
 @media (prefers-reduced-transparency: reduce), (prefers-reduced-data: reduce), (forced-colors: active) {
   .tc-glass-override { display: block; }
+}
+
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]):where([data-appearance-preset="ember"]:not([data-theme="light"], [data-personal-palette]))
+.tb-workspace > :is(.tb-command, .tb-thumb-dock) {
+  background: var(--glass-chrome-film) var(--glass-chrome-fill);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px var(--glass-chrome-line), inset 0 -1px var(--glass-chrome-shade);
+  -webkit-backdrop-filter: var(--glass-phone-filter, var(--glass-live-filter));
+  backdrop-filter: var(--glass-phone-filter, var(--glass-live-filter));
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media (max-width: 900px) and (prefers-reduced-motion: no-preference) and (not (prefers-reduced-transparency: reduce)) {
+    :root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"], [data-visual-motion="reduced"], [data-visual-glass-quality="low"]):where([data-appearance-preset="ember"]:not([data-theme="light"], [data-personal-palette])) {
+      --glass-phone-filter: blur(7px) saturate(115%);
+    }
+  }
+}
+
+@media (forced-colors: active), (prefers-reduced-data: reduce) {
+  :root { --glass-phone-filter: none !important; }
 }
