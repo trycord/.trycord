@@ -49,6 +49,20 @@ describe('personal settings navigation', () => {
     expect(view.getAllByRole('link')).toHaveLength(1);
     expect(view.getByRole('link').getAttribute('href')).toBe('/settings/security');
   });
+  it('records the directory query with navigation so returning restores it', () => {
+    history.replaceState(null, '', '/settings');
+    const view = render(<SettingsIndex />);
+    fireEvent.change(view.getByRole('searchbox'), { target: { value: 'key backup' } });
+    fireEvent.click(view.getByRole('link', { name: 'Encryption' }));
+    expect(location.pathname).toBe('/settings/encryption');
+    expect(history.state.settingsFromDirectory).toBe(true);
+    view.unmount();
+    history.replaceState({ settingsDirectory: { owner: null, query: 'key backup', top: 0, selected: '/settings/encryption' } }, '', '/settings');
+    const returned = render(<SettingsIndex />);
+    expect((returned.getByRole('searchbox') as HTMLInputElement).value).toBe('key backup');
+    expect(returned.queryByText('Registered devices, safety numbers and encrypted key recovery.')).toBeNull();
+  });
+
   it('opens a direct section fragment in Basic and retains the same editor between modes', () => {
     history.replaceState(null, '', '/settings/privacy#setting-data');
     const page = <SettingsPage title="Privacy" summary="Settings"><AdvancedSettings title="Account data">

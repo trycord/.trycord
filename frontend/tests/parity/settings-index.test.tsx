@@ -26,7 +26,8 @@ describe('the settings index', () => {
   it('links only the sections whose screens exist', () => {
     setSettingsPresentation('advanced');
     const view = render(<SettingsIndex />);
-    const destinations = within(view.getByRole('list')).getAllByRole('link')
+    expect(view.getAllByRole('list').map(list => list.getAttribute('aria-label'))).toEqual(['Account', 'Preferences', 'Instance']);
+    const destinations = view.getAllByRole('list').flatMap(list => within(list).getAllByRole('link'))
       .map(link => link.getAttribute('href'));
     expect(destinations).toHaveLength(11);
     expect(destinations).toContain('/settings/privacy');
@@ -36,22 +37,23 @@ describe('the settings index', () => {
     expect(view.container.textContent?.toLowerCase()).not.toContain('rebuild');
   });
 
-  it('makes the Extensions title, description and trailing area one link', () => {
+  it('uses one link for the settings row including its title and trailing icon', () => {
     setSettingsPresentation('advanced');
     const view = render(<SettingsIndex />);
-    const description = view.getByText('Review packages, permissions and workflow runs.');
-    const tile = view.getByRole('link', { name: /Extensions.*Review packages/ });
-    expect(description.closest('a')).toBe(tile);
+    const title = view.getByText('Extensions', { exact: true });
+    const tile = view.getByRole('link', { name: 'Extensions' });
+    const trailing = tile.lastElementChild!;
+    expect(title.closest('a')).toBe(tile);
     expect(tile.parentElement?.children).toHaveLength(1);
-    fireEvent.click(description);
+    fireEvent.click(title);
     expect(location.pathname).toBe('/settings/extensions');
     history.replaceState(null, '', '/settings');
-    fireEvent.click(tile);
+    fireEvent.click(trailing);
     expect(location.pathname).toBe('/settings/extensions');
   });
   it('defaults to six everyday sections but searches across Advanced without switching mode', () => {
     const view = render(<SettingsIndex />);
-    expect(within(view.getByRole('list')).getAllByRole('link')).toHaveLength(6);
+    expect(view.getAllByRole('list').flatMap(list => within(list).getAllByRole('link'))).toHaveLength(6);
     expect(view.queryByRole('group', { name: 'Settings view' })).toBeNull();
     fireEvent.change(view.getByRole('searchbox'), { target: { value: 'encrypted key recovery' } });
     expect(view.getByRole('link', { name: /Encryption/ }).getAttribute('href')).toBe('/settings/encryption');

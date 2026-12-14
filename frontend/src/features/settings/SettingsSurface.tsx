@@ -57,11 +57,17 @@ export function SettingsSurface({ path, children }: { path?: string; children: R
     oldPath.current = path;
     if (sectionMenu.current) sectionMenu.current.open = false;
     const stage = surface.current?.closest('.tb-stage');
+    if (path === '/settings' && history.state?.settingsDirectory) return;
     if (stage) stage.scrollTop = 0;
     surface.current?.focus({ preventScroll: true });
   }, [path]);
   return <div ref={surface} tabIndex={-1} className={'ts-settings-surface' + (path ? '' : ' ts-settings-standalone')}>
     {entry ? <div className="ts-settings-route">
+      <Link to="/settings" className="ts-settings-back" onClick={event => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !history.state?.settingsFromDirectory) return;
+        event.preventDefault();
+        history.back();
+      }}><Icon name="chevron-left" size={16} />Back to settings</Link>
       <nav aria-label="Settings breadcrumb">
         <Link to="/settings">Settings</Link><Icon name="chevron-right" size={13} />
         <span aria-current="page">{entry.title}</span>
@@ -83,7 +89,7 @@ export function SettingsSurface({ path, children }: { path?: string; children: R
 }
 
 export function SettingsPage({ title, summary, actions, links, children }: {
-  title: string; summary: string; actions?: ReactNode; children: ReactNode;
+  title: string; summary?: string; actions?: ReactNode; children: ReactNode;
   links?: readonly { id: string; name: string }[];
 }) {
   const page = useRef<HTMLElement>(null);
@@ -106,7 +112,7 @@ export function SettingsPage({ title, summary, actions, links, children }: {
   }, []);
   return <section ref={page} className="tb-page ts-settings-page">
     <header className="tb-page-head ts-settings-heading">
-      <div><h1 className="tb-title">{title}</h1><p className="tb-lede">{summary}</p></div>
+      <div><h1 className="tb-title">{title}</h1>{summary ? <p className="tb-lede">{summary}</p> : null}</div>
       {actions ? <div className="ts-settings-heading-actions">{actions}</div> : null}
     </header>
     {links?.length && mode === 'advanced' ? <nav className="ts-settings-jump" aria-label={'On this page: ' + title}>

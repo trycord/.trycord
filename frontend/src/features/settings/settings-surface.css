@@ -59,33 +59,30 @@
 .ts-settings-search { display: grid; align-items: start; justify-items: start; gap: 8px; }
 .ts-settings-search .ui-field { width: min(100%, 33rem); }
 .ts-settings-search > p { margin: 0; color: var(--text-dim); }
-.ts-settings-directory {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: 9px;
-  padding: 0; margin: 0;
-  list-style: none;
-}
+.ts-settings-index, .ts-settings-directory { display: grid; gap: 20px; min-width: 0; }
 .ts-settings-directory-label {
-  grid-column: 1 / -1;
-  margin-top: 10px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--edge);
-  color: var(--text-dim); font-size: .78rem; font-weight: 750;
+  margin: 0 0 7px; color: var(--text-dim); font-size: .82rem; font-weight: 720;
 }
+.ts-settings-directory ul {
+  margin: 0; padding: 0; list-style: none;
+  border: 1px solid var(--glass-edge, var(--edge));
+  border-radius: var(--radius-lg);
+  background: var(--glass-film, none) var(--glass-fill, var(--surface));
+}
+.ts-settings-directory-item + .ts-settings-directory-item { border-top: 1px solid var(--edge); }
 .ts-settings-directory-link {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center; gap: 12px;
-  padding: 12px; min-height: 76px; height: 100%;
-  border: 1px solid var(--edge); border-radius: var(--radius-lg);
-  background: var(--surface); color: var(--text); text-decoration: none;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  gap: 12px; padding: 8px 13px; min-height: 48px; color: var(--text); text-decoration: none;
+  border-radius: inherit;
 }
-.ts-settings-directory-link:hover { border-color: var(--brand); background: var(--surface-2); }
+.ts-settings-directory-item:first-child .ts-settings-directory-link { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.ts-settings-directory-item:last-child .ts-settings-directory-link { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+.ts-settings-directory-item:only-child .ts-settings-directory-link { border-radius: var(--radius-lg); }
+.ts-settings-directory-link:hover { background: var(--surface-2); }
+.ts-settings-directory-link:focus-visible { outline-offset: -2px; }
 .ts-settings-directory-link > svg { color: var(--text-dim); }
-.ts-settings-directory-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: var(--brand); background: var(--surface-2); }
-.ts-settings-directory-copy { display: grid; gap: 3px; }
-.ts-settings-directory-copy > span { color: var(--text-dim); font-size: .83rem; line-height: 1.4; }
+.ts-settings-directory-icon { display: grid; place-items: center; width: 30px; height: 30px; color: var(--brand); }
+.ts-settings-back { display: none; }
 .ts-settings-navigation { display: grid; align-content: start; gap: 10px; min-width: 0; }
 .ts-settings-navigation > section { display: grid; gap: 2px; min-width: 0; }
 .ts-settings-nav-label { margin: 5px 8px 2px; font-size: .76rem; font-weight: 700; color: var(--text-dim); }
@@ -127,7 +124,23 @@
 @media (max-width: 600px) {
   .ts-settings-page :is(.ui-button, .ts-settings-menu summary) { min-height: 42px; }
   .ts-settings-jump { gap: 5px; }
-  .ts-settings-directory-link { min-height: 64px; }
+  .tb-workspace.tb-workspace:has(.ts-settings-route) {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template-areas: "stage";
+    padding: 0;
+    gap: 0;
+  }
+  .tb-workspace:has(.ts-settings-route) > :is(.tb-command, .tb-thumb-dock) { display: none; }
+  .tb-workspace.tb-workspace:has(.ts-settings-route) > .tb-stage { border-radius: 0; }
+  .ts-settings-surface:has(.ts-settings-route) { padding-bottom: env(safe-area-inset-bottom); }
+  .ts-settings-route {
+    position: sticky; top: 0; z-index: 4; width: 100%; margin-top: 0;
+    padding: max(4px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 4px max(14px, env(safe-area-inset-left));
+    background: var(--surface); border-bottom: 1px solid var(--edge);
+  }
+  .ts-settings-route > nav, .ts-settings-route .ts-settings-menu { display: none; }
+  .ts-settings-back { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; color: var(--text); text-decoration: none; }
+  .ts-settings-back:hover { text-decoration: underline; }
   .ts-settings-heading-actions { width: 100%; }
 }
 
