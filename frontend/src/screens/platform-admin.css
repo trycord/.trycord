@@ -83,7 +83,7 @@
 .ta-intake-rows, .ta-trust-records > section > ul:not(.ta-record-list) { padding: 0; }
 .ta-tool-group li + li, .ta-intake-rows li + li { border-top: 1px solid var(--edge); }
 .ta-tool-group a, .ta-intake-rows a, .ta-trust-records > section > ul:not(.ta-record-list) a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; min-height: 47px; gap: .65rem; padding: .65rem .52rem; border-radius: var(--radius-sm); color: var(--text); text-decoration: none; }
-.ta-tool-group a > svg:first-child, .ta-intake-rows svg:first-child, .ta-private-support > svg { color: var(--brand); }
+.ta-tool-group a > .ui-icon:first-child, .ta-intake-rows a > .ui-icon:first-child { color: var(--brand); }
 .ta-tool-group a small, .ta-intake-rows a small, .ta-panel-head small, .ta-runtime-readings small { display: block; color: var(--text-dim); font-size: .78rem; line-height: 1.45; }
 .ta-tool-group a strong { font-size: .91rem; }
 .ta-tool-group a[aria-current] { background: var(--ta-active); box-shadow: inset 2px 0 var(--ta-active-edge); }
@@ -108,16 +108,13 @@
 .ta-runtime-readings dd strong { font-size: .94rem; }
 .ta-intake-rows { margin-top: .68rem; border-top: 1px solid var(--edge); }
 .ta-intake-rows a { grid-template-columns: auto minmax(0, 1fr) auto auto; min-height: 58px; }
-.ta-intake-rows a > svg:last-child { grid-column: 4; }
+.ta-intake-rows a > .ui-icon:last-child { grid-column: 4; }
 .ta-intake-rows b {
   display: grid; place-items: center; min-width: 2rem; min-height: 1.8rem; padding: .15rem .4rem;
   font-size: .92rem; font-variant-numeric: tabular-nums; border-radius: var(--radius-sm);
   background: var(--ta-active);
 }
 .ta-intake-rows b[data-empty="true"] { background: var(--ta-inset); color: var(--text-dim); }
-.ta-private-support { display: flex; gap: .6rem; align-items: start; padding: .85rem .45rem 0; }
-.ta-private-support a { color: var(--text); font-weight: 700; text-underline-offset: .2em; }
-.ta-private-support p { margin: .2rem 0 0; color: var(--text-dim); font-size: .8rem; }
 .ta-trust-records { display: grid; gap: 1.2rem; }
 .ta-trust-records:empty { display: none; }
 .ta-trust-records h2 { border-bottom: 1px solid var(--edge); padding-block: .55rem; }
@@ -213,3 +210,5 @@
     outline-offset: -2px;
   }
 }
+
+.ta-intake-secondary a > .ui-icon:first-child { color: var(--text-dim); }

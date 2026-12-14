@@ -355,14 +355,16 @@ function TrustOverview({ identity }: { identity: PlatformIdentity }) {
         </Link></li>)}</ul> : <p className="ta-body-copy">{queues.length ? 'Queue summary hidden on this device. Open a queue below.' : 'Your role does not have access to the moderation queues.'}</p>}
       {queues.length && !preference.shown.includes('queue') ? <ul className="ta-intake-rows">{queues.map(([, label, section, glyph]) =>
         <li key={section}><Link to={adminRoute(section)}><Icon name={glyph} size={19} /><strong>{label}</strong><Icon name="chevron-right" size={15} /></Link></li>)}</ul> : null}
-      {canOpen(identity, federated) ? <div className="ta-private-support">
-        <Icon name="globe" size={18} /><div><Link to={consoleRoute('federated-reports')}>Federated reports</Link>
-          <p>Reports relayed between instances.</p></div>
-      </div> : null}
-      {canOpen(identity, support) ? <div className="ta-private-support">
-        <Icon name="message" size={18} /><div><Link to={consoleRoute('support')}>Support tickets</Link>
-          <p>Private requests to this instance. Enforcement appeals go in Appeals.</p></div>
-      </div> : null}
+      {canOpen(identity, federated) || canOpen(identity, support) ? <ul className="ta-intake-rows ta-intake-secondary">
+        {canOpen(identity, federated) ? <li><Link to={consoleRoute('federated-reports')}>
+          <Icon name="globe" size={18} /><span><strong>Federated reports</strong><small>Reports relayed between instances.</small></span>
+          <Icon name="chevron-right" size={15} />
+        </Link></li> : null}
+        {canOpen(identity, support) ? <li><Link to={consoleRoute('support')}>
+          <Icon name="message" size={18} /><span><strong>Support tickets</strong><small>Private requests. Enforcement appeals go in Appeals.</small></span>
+          <Icon name="chevron-right" size={15} />
+        </Link></li> : null}
+      </ul> : null}
     </section>
     <div className="ta-trust-records">
       {(['reports', 'appeals'] as const).filter(key => available.includes(key) && preference.shown.includes(key))

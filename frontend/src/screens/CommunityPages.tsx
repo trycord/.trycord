@@ -15,6 +15,7 @@ import { PagesApi, communityRoute, type InviteRow, type RoleRow } from '../platf
 import { loadPlaces } from '../platform/places';
 import { navigate, routeHref } from '../platform/router';
 import { Link } from '../ui/Link';
+import { Icon } from '../ui/Icon';
 import { Button, Card, Notice } from '../ui/primitives';
 import { DateLabel, LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
 
@@ -179,13 +180,13 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
 
 export function NewCommunity() {
   return <Page group="Community" title="Create a community" summary="Start with a name and a description. Your community is private by default.">
-    <div className="tp-directory-band">
-      <div className="tp-result-body">
-        <h2>Start with a template</h2>
-        <p className="tp-meta">Use a free layout or import a Trycord template file.</p>
-      </div>
-      <PageLink to="/discover/templates">Browse free templates</PageLink>
-    </div>
+    <Link to="/discover/templates" className="tp-template-door">
+      <span className="tp-result-icon"><Icon name="layers" size={18} /></span>
+      <span className="tp-result-body"><strong>Browse free templates</strong>
+        <span className="tp-meta">Start with a shared layout or import a template file.</span>
+      </span>
+      <Icon name="chevron-right" size={16} />
+    </Link>
     <Card title="Start from scratch"><CommunityForm label="Create community" publicState={{ isPublic: false, isDiscoverable: false }} submit={async (entry) => {
       const row = await PagesApi.createCommunity(entry);
       void loadPlaces(true);

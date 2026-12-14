@@ -98,14 +98,16 @@ export function Discover({ signedIn, section = 'communities' }: { signedIn: bool
       : 'Find public communities that opted into this instance’s directory.'}
     actions={signedIn ? <PageLink to="/servers/new">Create a community</PageLink>
       : <PageLink to={showTemplates ? '/login?next=%2Fdiscover%2Ftemplates' : '/login'}>Sign in</PageLink>}>
-    <div className="tp-directory-band">
-      <nav className="tp-actions" aria-label="Discover sections">
-        <Link className={'ui-button tp-link' + (showTemplates ? ' ui-button--quiet' : '')}
+    <div className="tp-directory-band tp-discover-band">
+      <nav className="tp-discover-tabs" aria-label="Discover sections">
+        <Link className="tp-discover-tab"
           to="/discover" aria-current={!showTemplates ? 'page' : undefined}>Communities</Link>
-        <Link className={'ui-button tp-link' + (showTemplates ? '' : ' ui-button--quiet')}
+        <Link className="tp-discover-tab"
           to="/discover/templates" aria-current={showTemplates ? 'page' : undefined}>Free templates</Link>
       </nav>
-      {signedIn && !showTemplates ? <PageLink to="/federation">Explore federated communities</PageLink> : null}
+      {signedIn && !showTemplates ? <Link className="tp-discover-federation" to="/federation">
+        <Icon name="globe" />Explore federated communities<Icon name="chevron-right" size={14} />
+      </Link> : null}
     </div>
     {section === 'templates' ? <CommunityTemplateMarket signedIn={signedIn} />
       : <DiscoverCommunities signedIn={signedIn} draft={draft} setDraft={setDraft} search={search} setSearch={setSearch} />}
@@ -141,9 +143,11 @@ function DiscoverCommunities({ signedIn, draft, setDraft, search, setSearch }: {
         event.preventDefault();
         apply(draft.trim());
       }}>
-        <label className="tp-field">Find a community<input className="ui-input" type="search" value={draft} maxLength={100}
-          onChange={(event) => setDraft(event.currentTarget.value)} placeholder="Name or topic" /></label>
-        <Button type="submit">Search</Button>
+        <div className="tp-directory-search">
+          <label className="tp-field">Find a community<input className="ui-input" type="search" value={draft} maxLength={100}
+            onChange={(event) => setDraft(event.currentTarget.value)} placeholder="Name or topic" /></label>
+          <Button type="submit">Search</Button>
+        </div>
         {search.query ? <Button type="button" tone="quiet" onClick={() => { setDraft(''); apply(''); }}>Clear search</Button> : null}
       </form>
     </Card>

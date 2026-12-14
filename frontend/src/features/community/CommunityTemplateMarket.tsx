@@ -46,9 +46,11 @@ export function CommunityTemplateMarket({ signedIn }: { signedIn: boolean }) {
         if (search.page === 1 && search.query === query) result.retry();
         else setSearch({ query, page: 1 });
       }}>
-        <label className="tp-field">Find a template<input className="ui-input" type="search" value={draft} maxLength={100}
-          onChange={event => setDraft(event.currentTarget.value)} placeholder="Name or topic" /></label>
-        <Button type="submit">Search templates</Button>
+        <div className="tp-directory-search">
+          <label className="tp-field">Find a template<input className="ui-input" type="search" value={draft} maxLength={100}
+            onChange={event => setDraft(event.currentTarget.value)} placeholder="Name or topic" /></label>
+          <Button type="submit" aria-label="Search templates">Search</Button>
+        </div>
         {search.query ? <Button type="button" tone="quiet" onClick={() => { setDraft(''); setSearch({ query: '', page: 1 }); }}>
           Clear search
         </Button> : null}
@@ -70,7 +72,8 @@ export function CommunityTemplateMarket({ signedIn }: { signedIn: boolean }) {
       </div>}>
         <div className="tp-card-title"><h2>{row.document.title}</h2></div>
         {row.document.summary ? <p className="tp-description">{row.document.summary}</p> : null}
-        <p className="tp-meta">{row.document.layout.categories.length} categories · {row.document.layout.channels.length} channels</p>
+        <p className="tp-meta">{row.document.layout.categories.length} {row.document.layout.categories.length === 1 ? 'category' : 'categories'}
+          {' · '}{row.document.layout.channels.length} {row.document.layout.channels.length === 1 ? 'channel' : 'channels'}</p>
         <details className="tp-template-preview"><summary>Preview layout</summary><LayoutPreview layout={row.document.layout} /></details>
       </Card>)}
     </div> : null}
