@@ -10,7 +10,8 @@ mode="${1:-baseline}"
 case "$mode" in
   baseline) : "${BASELINE_OUT:?Set BASELINE_OUT to an absolute output folder}"; script=interface-baseline.cjs ;;
   menu) script=menu-focus.cjs ;;
-  *) echo "Usage: $0 [baseline|menu]" >&2; exit 2 ;;
+  timeline) script=timeline-reconnect.cjs ;;
+  *) echo "Usage: $0 [baseline|menu|timeline]" >&2; exit 2 ;;
 esac
 trap 'if [[ -n "${pid:-}" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; rm -rf "$qa"' EXIT
 (

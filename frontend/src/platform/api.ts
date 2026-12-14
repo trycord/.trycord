@@ -583,9 +583,10 @@ export const Api = {
   declineDmInvite: (id: string) =>
     request<unknown>('POST', '/api/dms/invites/' + encodeURIComponent(id) + '/decline'),
   dm: (id: string) => request<DmDetail>('GET', '/api/dms/' + encodeURIComponent(id)),
-  dmMessages: (id: string, options?: { before?: string; limit?: number }) => {
+  dmMessages: (id: string, options?: { before?: string; after?: number; limit?: number }) => {
     const params = new URLSearchParams();
     if (options?.before) params.set('before', options.before);
+    if (options?.after !== undefined) params.set('after', String(options.after));
     if (options?.limit) params.set('limit', String(options.limit));
     const query = params.toString();
     return request<DmMessage[]>('GET', '/api/dms/' + encodeURIComponent(id) + '/messages'
@@ -662,9 +663,10 @@ export const Api = {
   channelPermissions: (serverId: string, channelId: string) =>
     request<{ effective: string[] }>('GET', '/api/servers/' + encodeURIComponent(serverId)
       + '/channels/' + encodeURIComponent(channelId) + '/overrides'),
-  channelMessages: (channelId: string, options?: { before?: string; limit?: number }) => {
+  channelMessages: (channelId: string, options?: { before?: string; after?: number; limit?: number }) => {
     const params = new URLSearchParams();
     if (options?.before) params.set('before', options.before);
+    if (options?.after !== undefined) params.set('after', String(options.after));
     if (options?.limit) params.set('limit', String(options.limit));
     const query = params.toString();
     return request<DmMessage[]>('GET', '/api/channels/' + encodeURIComponent(channelId) + '/messages'

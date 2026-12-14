@@ -19,6 +19,7 @@ import { GroupSettings } from '../features/dms/GroupSettings';
 import { GroupInvitations } from '../features/dms/GroupDialogs';
 import { useConversationDraft } from '../features/messages/useConversationDraft';
 import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
+import { useHistoryReconnect } from '../features/messages/useHistoryReconnect';
 import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
 import { EmberNotice, type EmberNoticeData } from '../ui/EmberNotice';
 import { trackChatWrite } from '../features/messages/WriteNotice';
@@ -96,6 +97,10 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const historySync = useHistoryReconnect(
+    conversationId, sessionState.user?.id, true, messages, setMessages,
+    (after, limit) => Api.dmMessages(conversationId, { after, limit }),
+  );
   const { draft, update: updateDraft, clearIfSent } = useConversationDraft('dm', conversationId);
   const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
@@ -173,6 +178,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       realtime.on(dmEvents.deleted, (event) => {
         if (!keep(event)) return;
         const id = (event as { id?: string }).id;
+        if (id) historySync.noteDelete(id);
         setMessages((previous) => (previous || []).filter((entry) => entry.id !== id));
       }),
       realtime.on(dmEvents.embeds, (event) => {
@@ -325,6 +331,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
     setDeletePending(true);
     try {
       await Api.deleteDm(conversationId, deleting.id);
+      historySync.noteDelete(deleting.id);
       setMessages(previous => (previous || []).filter(row => row.id !== deleting.id));
     } catch (failure) { setError(message(failure)); }
     finally { setDeletePending(false); setDeleting(null); }
@@ -374,6 +381,9 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
 
       <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore} onFollowingChange={onFollowingChange}
         fetchOlder={fetchOlder}>
+        {historySync.needsRetry && <EmberNotice title="Some newer messages haven’t synced" tone="warning">
+          <Button tone="quiet" onClick={historySync.retry}>Retry message sync</Button>
+        </EmberNotice>}
         {historyError && messages?.length ? <EmberNotice title="Full history couldn’t load" tone="warning">{historyError} <Button tone="quiet" onClick={() => void load()}>Retry history</Button></EmberNotice> : null}
         {error ? <EmberNotice title="Conversation notice" tone="warning" onDismiss={() => setError(null)}>{error}</EmberNotice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}

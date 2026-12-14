@@ -74,3 +74,18 @@ Cold history loaded 648,495 → 648,689 decoded JavaScript resource bytes in thi
 - Production bundle built successfully; a build on its own is not a stability verdict.
 
 Next gate: scroll anchors during incoming messages/pagination and reconnect in the same fixture; then composer failure recovery. Screen readers, real iOS/Android, larger community fixtures, broader public-site performance, and comprehensive WCAG checks remain open. No production rollout or changes to the stable candidate.
+
+## Messaging batch: pagination and reconnect
+
+The packaged client could reconnect to the gateway and receive new broadcasts while silently omitting messages sent during the outage. Forward pagination already existed in both backend APIs; the React client wasn't using it. It now remembers the last visible conversation's sequence checkpoint when the gateway drops and fetches missing rows after reopening. It uses the same server-side permission checks and existing on-device message decoding. Overlapping gateway/HTTP copies are merged by message ID with the live copy preserved. Reopening retains the same scroll behavior instead of replacing the timeline. Long catch-ups are bounded to 250 rows per attempt with a visible continuation/retry action; stale responses never replace the loaded history.
+
+Older history now anchors to a visible message instead of a potentially off-screen first row whose layout can change when author groups merge. The browser test forces a real gateway close, sends genuine messages through the local API, verifies a new broadcast after the connection returns, and checks that the original row stays within two CSS pixels.
+
+```sh
+CHROME_BIN=/path/to/chrome NODE_PATH=/path/to/qa/node_modules \
+  bash frontend/scripts/qa/run-interface.sh timeline
+```
+
+This is forward recovery of newly missed messages, not an event replay protocol for edits, reactions, or deletes that happened completely offline. No real mobile-device or production-network test, encryption-specific reconnect rehearsal, or rollout was done. No changes were required to the wire format or backend.
+
+Verified on the packaged frontend against local SQLite: DMs and channels at 390 and 1440 CSS pixels held the same visible message during paging, live arrival, and reconnect. A desktop DM recovered 55 missed messages across two forward pages, without duplicates. The production build and 415 modern plus 607 legacy frontend tests passed.

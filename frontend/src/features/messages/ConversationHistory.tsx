@@ -98,9 +98,25 @@ export function ConversationHistory({ rows, setRows, fetchOlder, initialMayHaveM
       if (!mounted.current) return;
       const box = scroller.current;
       // Measure at response time: the reader may have moved during the fetch.
-      const first = box?.querySelector<HTMLElement>('[data-chat-message]');
-      if (first?.dataset.chatMessage) {
-        anchor.current = { id: first.dataset.chatMessage, top: first.getBoundingClientRect().top };
+      if (box) {
+        const viewport = box.getBoundingClientRect();
+        let partial: { id: string; top: number } | null = null;
+        for (const row of box.querySelectorAll<HTMLElement>('[data-chat-message]')) {
+          const id = row.dataset.chatMessage;
+          if (!id) continue;
+          const bounds = row.getBoundingClientRect();
+          if (bounds.bottom <= viewport.top) continue;
+          if (bounds.top >= viewport.bottom) break;
+          const point = { id, top: bounds.top };
+          partial ??= point;
+          // Prefer the first fully visible row: prepending into its author
+          // group can change the first historical row's header and spacing.
+          if (bounds.top >= viewport.top && bounds.bottom <= viewport.bottom) {
+            partial = point;
+            break;
+          }
+        }
+        anchor.current = partial;
       }
       setDone(older.length < HISTORY_PAGE || older.every(row => row.id === start.id));
       setRows(current => current ? prependHistory(older, current) : current);

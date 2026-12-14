@@ -12,6 +12,7 @@ import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { useConversationDraft } from '../features/messages/useConversationDraft';
 import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
+import { useHistoryReconnect } from '../features/messages/useHistoryReconnect';
 import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
 import { EmberNotice, type EmberNoticeData } from '../ui/EmberNotice';
 import { trackChatWrite } from '../features/messages/WriteNotice';
@@ -102,6 +103,10 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   const [error, setError] = useState<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const historySync = useHistoryReconnect(
+    channelId, sessionState.user?.id, voiceRoomType(channel?.type) === null, messages, setMessages,
+    (after, limit) => Api.channelMessages(channelId, { after, limit }),
+  );
   const { draft, update: updateDraft, clearIfSent } = useConversationDraft('channel', channelId);
   const [skipPreview, setSkipPreview] = useState(false);
   const [sending, setSending] = useState(false);
@@ -205,6 +210,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         if (!keep(event)) return;
         refreshForum();
         const id = (event as { id?: string }).id;
+        if (id) historySync.noteDelete(id);
         setMessages((previous) => (previous || []).filter((entry) => entry.id !== id)
           .map((row) => row.threadRootId === id ? { ...row, threadRootId: null } : row));
       }),
@@ -363,6 +369,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     setDeletePending(true);
     try {
       await Api.deleteChannelMessage(channelId, deleting.id);
+      historySync.noteDelete(deleting.id);
       setMessages((previous) => (previous || []).filter((row) => row.id !== deleting.id)
         .map((row) => row.threadRootId === deleting.id ? { ...row, threadRootId: null } : row));
       setDeleting(null);
@@ -407,6 +414,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
 
       <ConversationHistory rows={showingTopics ? null : messages} setRows={setMessages} initialMayHaveMore={!showingTopics && initialMayHaveMore}
         onFollowingChange={showingTopics ? undefined : onFollowingChange} fetchOlder={isVoice || showingTopics ? undefined : fetchOlder}>
+        {historySync.needsRetry && <EmberNotice title="Some newer messages haven’t synced" tone="warning">
+          <Button tone="quiet" onClick={historySync.retry}>Retry message sync</Button>
+        </EmberNotice>}
         {historyError && messages?.length ? <EmberNotice title="Full history couldn’t load" tone="warning">{historyError} <Button tone="quiet" onClick={() => void load()}>Retry history</Button></EmberNotice> : null}
         {error ? <EmberNotice title="Conversation notice" tone="warning" onDismiss={() => setError(null)}>{error}</EmberNotice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
