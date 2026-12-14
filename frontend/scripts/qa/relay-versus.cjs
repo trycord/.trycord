@@ -34,11 +34,12 @@ const until = async (check, name, timeout=10000) => {
         localStorage.setItem('trycord.backendUrl',origin);localStorage.setItem('trycord.token.'+origin,token);
       },{origin,token:account.token});
       const page=await ctx.newPage();page.setDefaultTimeout(7500);
-      const result={page,account,frame:null,errors:[]};
-      page.on('pageerror',e=>result.errors.push(e.message));
-      page.on('websocket',ws=>ws.on('framereceived',({payload})=>{
+      const result={page,ctx,account,frame:null,errors:[]};
+      const listen=tab=>{tab.on('pageerror',e=>result.errors.push(e.message));
+      tab.on('websocket',ws=>ws.on('framereceived',({payload})=>{
         try { const frame=JSON.parse(payload); if(frame.type==='relay:state')result.frame=frame.snapshot; } catch {}
-      }));
+      }));};
+      listen(page);ctx.on('page',listen);
       return result;
     }
     const a=await open(owner),b=await open(peer);
@@ -48,11 +49,35 @@ const until = async (check, name, timeout=10000) => {
     assert.equal(await a.page.getByRole('button',{name:'Activities',exact:true}).count(),0);
     const save=await owner.put('/api/admin/settings',{'activities.relayVersus':true,'activities.relayMaxTeamSize':5,'activities.relayPhysics':policy});
     assert.equal(save.status,200,JSON.stringify(save.data));
+    if(process.env.RELAY_QUICK==='1'){
+      assert.equal((await owner.put('/api/admin/settings',{'activities.relayQuickPlay':true})).status,200);
+      for(const actor of [a,b]){
+        await actor.page.goto(origin+'/app/home');
+        const ready=actor.ctx.waitForEvent('page');
+        await actor.page.getByRole('link',{name:/Relay Quick Play/}).click();
+        actor.page=await ready;
+        await actor.page.getByRole('button',{name:'Find opponent'}).click();
+      }
+      for(const actor of [a,b])await actor.page.getByRole('button',{name:'Enter match'}).click();
+      await until(()=>a.frame?.phase==='playing'&&b.frame?.phase==='playing','both Quick Play players are checked in');
+      for(const actor of [a,b]){
+        assert.ok(actor.frame.players.some(p=>p.id===actor.account.user.id));
+        assert.ok(actor.frame.players.some(p=>p.id.startsWith('opponent-')));
+      }
+      assert.equal(a.frame.arena.id,b.frame.arena.id);
+      if(process.env.RELAY_ART)await a.page.getByRole('main',{name:'Relay game window'}).screenshot({path:process.env.RELAY_ART});
+      console.log('PASS Quick Play launched from Home, opted-in players paired and only see anonymous opponents.');
+      return;
+    }
     async function lobby(actor) {
       await actor.page.goto(channelUrl);
       await actor.page.getByRole('button',{name:'Activities',exact:true}).click();
-      await actor.page.getByRole('button',{name:'Relay Versus lobby'}).click();
-      return actor.page.getByRole('dialog',{name:'Relay Versus',exact:true});
+      const parent=actor.page;
+      const game=actor.ctx.waitForEvent('page');
+      await parent.getByRole('button',{name:'Relay Versus lobby'}).click();
+      actor.page=await game;
+      assert.equal(parent.url(),channelUrl);
+      return actor.page.getByRole('region',{name:'Relay Versus',exact:true});
     }
     const la=await lobby(a);
     await la.getByText(/more modes are coming soon/).waitFor();
@@ -70,7 +95,7 @@ const until = async (check, name, timeout=10000) => {
     await la.getByRole('button',{name:'Enter match'}).click();
     await lb.getByRole('button',{name:'Refresh lobby'}).click();
     await lb.getByRole('button',{name:'Enter match'}).click();
-    for(const actor of [a,b])await actor.page.getByRole('dialog',{name:'Relay · Signal Ring'}).locator('canvas').waitFor();
+    for(const actor of [a,b])await actor.page.getByRole('region',{name:'Relay · Signal Ring'}).locator('canvas').waitFor();
     await until(()=>a.frame?.players.length===2&&b.frame?.players.length===2,'two authenticated clients receive match frames');
     assert.equal(a.frame.arena.id,'signal-ring'); assert.deepEqual(a.frame.arena,b.frame.arena);
     console.log('PASS two real browser sessions enter same match.');
@@ -107,7 +132,7 @@ const until = async (check, name, timeout=10000) => {
       await a.page.keyboard.up(key);
       await a.page.waitForTimeout(250);
     }
-    if(process.env.RELAY_ART) await a.page.getByRole('dialog',{name:'Relay · Signal Ring'}).screenshot({path:process.env.RELAY_ART});
+    if(process.env.RELAY_ART) await a.page.getByRole('region',{name:'Relay · Signal Ring'}).screenshot({path:process.env.RELAY_ART});
     await a.page.keyboard.press('Space');
     try {await until(()=>a.frame?.scores[0]===1&&b.frame?.scores[0]===1,'one player tags the other and both see authoritative score',5000);}
     catch(e){console.error('Tag positions:',pos(a,a),pos(a,b));throw e;}

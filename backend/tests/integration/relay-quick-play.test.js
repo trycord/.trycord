@@ -1,0 +1,30 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {startInstance,registerUser}=require('../helpers/instance');
+
+test('only opt-in, unblocked players on this instance are paired; leaving removes the match',async t=>{
+  const instance=await startInstance({env:{ADMIN_USERNAMES:'fixture_quick_admin'}});
+  t.after(()=>instance.stop());
+  const admin=await registerUser(instance,'fixture_quick_admin');
+  const first=await registerUser(instance,'fixture_quick_first');
+  const second=await registerUser(instance,'fixture_quick_second');
+  const third=await registerUser(instance,'fixture_quick_third');
+  const endpoint='/api/voice/relay/quick-play', send=(user,action)=>user.post(endpoint,{action});
+  assert.equal((await send(first,'join')).status,409);
+  assert.equal((await first.put('/api/admin/settings',{'activities.relayQuickPlay':true})).status,403);
+  assert.equal((await admin.put('/api/admin/settings',{'activities.relayQuickPlay':true,'activities.relayPhysics':'lightweight'})).status,200);
+  assert.equal((await send(first,'status')).data.queued,false);
+  await instance.db.run('INSERT INTO user_blocks (user_id,blocked_id,created_at) VALUES (?,?,?)',[first.user.id,second.user.id,new Date().toISOString()]);
+  assert.equal((await send(first,'join')).data.queued,true);
+  assert.equal((await send(second,'join')).data.queued,true);
+  assert.equal((await send(second,'status')).data.matchId,null);
+  assert.equal((await send(second,'leave')).data.queued,false);
+  const a=await send(third,'join');
+  assert.equal(a.status,200,JSON.stringify(a.data));
+  assert.ok(a.data.matchId);
+  assert.equal((await send(first,'status')).data.matchId,a.data.matchId);
+  assert.equal((await send(second,'status')).data.room,null);
+  assert.equal((await second.get('/api/voice/channels/'+a.data.room+'/relay')).status,403);
+  await send(third,'leave');
+  assert.equal((await send(first,'status')).data.matchId,null);
+});

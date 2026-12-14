@@ -1,0 +1,69 @@
+const {randomUUID,randomInt}=require('node:crypto');
+const live=require('./relay-live');
+const {isBlocked}=require('../privacy');
+const {isRestricted,describeEffective}=require('../enforcement');
+const db=require('../../db');
+const maps=require('./relay-maps.json');
+
+const waiting=new Map(), seats=new Map();
+const TTL=15_000, CAPACITY=64;
+let serial=Promise.resolve(), pending=0;
+
+function cleanup(now=Date.now()){
+  for(const [id,entry] of waiting)if(now-entry.seen>TTL)waiting.delete(id);
+  for(const [id,room] of seats)if(!live.matchId(room))seats.delete(id);
+}
+function removeRoom(room){
+  for(const [id,key] of seats)if(key===room)seats.delete(id);
+}
+async function mayPlay(id){
+  const user=await db.get('SELECT enforcement_state, enforcement_expires_at FROM users WHERE id = ?', [id]);
+  return !!user&&!describeEffective(user)&&!await isRestricted(id,'VOICE');
+}
+function state(id){
+  const room=seats.get(id);
+  return {viewerId:id,queued:waiting.has(id),room:room??null,matchId:room?live.matchId(room):null};
+}
+function run(id,action,enabled,physics) {
+  if(pending>=64)return Promise.resolve({error:'Quick Play is busy. Try again shortly.'});
+  pending++;
+  const operation=serial.then(async()=>{
+    cleanup();
+    if(action==='leave'){
+      waiting.delete(id);
+      const room=seats.get(id);
+      if(room){live.stop(room,'A player left Quick Play.');removeRoom(room);}
+      return state(id);
+    }
+    if(!enabled() || !await mayPlay(id))return {error:'Quick Play is unavailable.'};
+    if(seats.has(id))return state(id);
+    const previous=waiting.get(id);
+    if(!previous&&action!=='join')return state(id);
+    if(!previous&&waiting.size>=CAPACITY)return {error:'The queue is full. Try again shortly.'};
+    const now=Date.now();
+    const peers=[...waiting.keys()].filter(peer=>peer!==id);
+    const cursor=peers.length?(previous?.cursor??0)%peers.length:0;
+    waiting.set(id,{seen:now,cursor:cursor+8});
+    const options=peers.slice(cursor).concat(peers.slice(0,cursor)).slice(0,8);
+    for(const peer of options){
+      if(await isBlocked(id,peer)||!await mayPlay(peer))continue;
+      const mode=physics();
+      const motion=mode==='enhanced'?await import('./relay-motion.mjs'):null;
+      cleanup();
+      if(!enabled()||!waiting.has(id)||!waiting.has(peer)||physics()!==mode)break;
+      const room='quick-'+randomUUID();
+      const match=live.start(room,{id:room,mapId:maps[randomInt(maps.length)].id,players:[
+        {id:peer,team:'ember'},{id,team:'frost'},
+      ]},async player=>[id,peer].includes(player)&&await mayPlay(id)&&await mayPlay(peer)&&!await isBlocked(id,peer),
+      enabled,()=>removeRoom(room),motion,{anonymous:true});
+      if(!match)break;
+      waiting.delete(id);waiting.delete(peer);
+      seats.set(id,room);seats.set(peer,room);
+      break;
+    }
+    return state(id);
+  }).finally(()=>{pending--;});
+  serial=operation.catch(()=>{});
+  return operation;
+}
+module.exports={run,mayPlay};

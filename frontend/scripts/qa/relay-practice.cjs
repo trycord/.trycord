@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 const { chromium, devices } = require('playwright-core');
 const project = path.resolve(__dirname, '../../..');
 const { startInstance, registerUser } = require(path.join(project,'backend/tests/helpers/instance'));
@@ -35,28 +36,34 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
       const page=await ctx.newPage();page.setDefaultTimeout(7500);
       return [ctx,page];
     }
-    const [ctx,page]=await context({viewport:{width:1440,height:900}});
+    const [ctx,channelPage]=await context({viewport:{width:1440,height:900}});
     const modules=[];
     const gameTraffic=[];
     const errors=[];
     let active=false;
-    page.on('pageerror',e=>errors.push(e.message));
-    page.on('request',req=>{
+    ctx.on('weberror',e=>errors.push(e.error().message));
+    ctx.on('request',req=>{
       if (/RelayPractice-.*\.js/.test(req.url())) modules.push(req.url());
       if(active && /\/api\//.test(req.url()) && req.method()!=='GET') gameTraffic.push(req.url());
     });
-    let flags=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/voice/activities');
-    await page.goto(url);
+    const flags=channelPage.waitForResponse(r=>new URL(r.url()).pathname==='/api/voice/activities');
+    await channelPage.goto(url);
     assert.deepEqual(await (await flags).json(),{sketch:false,relayPractice:false,relayVersus:false});
-    assert.equal(await page.getByRole('button',{name:'Activities',exact:true}).count(),0);
+    assert.equal(await channelPage.getByRole('button',{name:'Activities',exact:true}).count(),0);
     assert.equal(modules.length,0);
-    const updated=await staff.put('/api/admin/settings',{'activities.relayPractice':true});
-    assert.equal(updated.status,200,JSON.stringify(updated.data));
-    await page.reload();
-    await page.getByRole('button',{name:'Activities',exact:true}).click();
+    assert.equal((await staff.put('/api/admin/settings',{'activities.relayPractice':true})).status,200);
+    await channelPage.reload();
+    await channelPage.getByRole('button',{name:'Activities',exact:true}).click();
     assert.equal(modules.length,0);
-    await page.getByRole('button',{name:'Relay Practice',exact:true}).click();
-    const dialog=page.getByRole('dialog',{name:'Relay Practice'});
+    const opened=ctx.waitForEvent('page');
+    await channelPage.getByRole('button',{name:'Relay Practice',exact:true}).click();
+    const page=await opened;
+    const dialog=page.getByRole('region',{name:'Relay Practice'});
+    await dialog.getByRole('button',{name:'Start practice'}).waitFor();
+    assert.equal(channelPage.url(),url);
+    assert.equal(await channelPage.locator('canvas').count(),0);
+    assert.equal(await page.evaluate(()=>window.opener===null),true);
+    console.log('PASS actual separate window; original voice channel stays open.');
     const canvas=dialog.locator('canvas');
     const tagger=dialog.getByRole('combobox',{name:'Tagger'});
     const models=new Set();
@@ -108,15 +115,53 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     assert.ok(modules.length>0,'practice engine must be lazy-loaded');
     assert.deepEqual(errors,[]);
     if(process.env.RELAY_CAPTURE) await page.screenshot({path:process.env.RELAY_CAPTURE});
+    if(process.env.RELAY_FRAMES){
+      await dialog.getByRole('button',{name:'Restart',exact:true}).click();
+      await canvas.focus();
+      const f=process.env.RELAY_FRAMES;fs.mkdirSync(f,{recursive:true});
+      for(let i=0;i<78;i++){
+        if(i===6)await page.keyboard.press('Space');
+        if(i===11)await page.keyboard.down('w');
+        if(i===25)await page.keyboard.press('j');
+        if(i===31){await page.keyboard.up('w');await page.keyboard.down('ArrowLeft');}
+        if(i===42){await page.keyboard.up('ArrowLeft');await page.keyboard.down('w');}
+        if(i===64){await page.keyboard.up('w');await page.keyboard.press('Space');}
+        const data=await canvas.evaluate(node=>node.toDataURL('image/png').split(',')[1]);
+        fs.writeFileSync(path.join(f,String(i).padStart(3,'0')+'.png'),Buffer.from(data,'base64'));
+        await page.waitForTimeout(76);
+      }
+    }
+    const closed=page.waitForEvent('close');
     await dialog.getByRole('button',{name:'Close',exact:true}).click();
-    await dialog.waitFor({state:'hidden'});
+    await closed;
+    assert.equal(channelPage.url(),url);
+
     await ctx.close();
     const [mobile,phone]=await context(devices['iPhone 13']);
     await phone.goto(url);
     await phone.getByRole('button',{name:'Activities',exact:true}).click();
-    await phone.getByText('Relay Practice currently requires a desktop and keyboard.').waitFor();
-    assert.equal(await phone.getByRole('button',{name:'Relay Practice',exact:true}).count(),0);
+    const mobilePopup=mobile.waitForEvent('page');
+    await phone.getByRole('button',{name:'Relay Practice',exact:true}).tap();
+    const handheld=await mobilePopup;
+    await handheld.setViewportSize({width:390,height:844});
+    await handheld.getByText('Rotate your phone to landscape to play.').waitFor();
+    assert.ok(await handheld.getByRole('button',{name:'Start practice'}).isDisabled());
+    await handheld.setViewportSize({width:844,height:390});
+    await handheld.getByRole('button',{name:'Start practice'}).tap();
+    const field=handheld.getByLabel('Practice field');
+    const beforeTouch=await field.evaluate(node=>node.toDataURL());
+    await handheld.getByRole('button',{name:'Tag',exact:true}).tap();
+    await handheld.getByText(/^1\/5 targets/).waitFor();
+    const touch=await mobile.newCDPSession(handheld);
+    const go=await handheld.getByRole('button',{name:'Move forward'}).boundingBox();
+    assert.ok(go);
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:go.x+go.width/2,y:go.y+go.height/2}]});
+    await handheld.waitForTimeout(350);
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    assert.notEqual(await field.evaluate(node=>node.toDataURL()),beforeTouch);
+    if(process.env.RELAY_MOBILE)await handheld.screenshot({path:process.env.RELAY_MOBILE});
+
     await mobile.close();
-    console.log('PASS desktop: off by default, persisted enable, lazy launch, real target hit and movement, filter toggle, no game writes. Phone: desktop requirement disclosed.');
+    console.log('PASS desktop: off by default, persisted enable, lazy launch, real target hit and movement, filter toggle, no game writes. Phone emulation: rotate gate, touch tag and movement.');
   } finally {if(browser) await browser.close(); await instance.stop();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

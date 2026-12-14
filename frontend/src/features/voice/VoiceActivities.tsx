@@ -1,5 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { ApiError, request } from '../../platform/api';
+import { routeHref } from '../../platform/router';
+import { channelRelayPath, openRelayWindow, quickPlayPath } from '../activities/relayWindow';
 import { Icon } from '../../ui/Icon';
 import { Dialog } from '../../ui/overlays';
 import { Button, Notice } from '../../ui/primitives';
@@ -22,13 +24,12 @@ function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'The sketch could not be updated.';
 }
 
-const RelayPractice = lazy(() => import('../activities/RelayPractice'));
-const RelayVersusLobby = lazy(() => import('../activities/RelayVersusLobby'));
-type Capabilities = { sketch: boolean; relayPractice: boolean; relayVersus?: boolean };
+type Capabilities = { sketch: boolean; relayPractice: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
 
-export function VoiceActivities({ channelId, joined = true }: { channelId: string; joined?: boolean }) {
+export function VoiceActivities({ serverId, channelId, joined = true }: { serverId: string; channelId: string; joined?: boolean }) {
   const [capabilities, setCapabilities] = useState<Capabilities>({ sketch: false, relayPractice: false });
-  const [open, setOpen] = useState<'list' | 'sketch' | 'relay' | 'versus' | null>(null);
+  const [open, setOpen] = useState<'list' | 'sketch' | null>(null);
+  const [blocked,setBlocked]=useState<string|null>(null);
   const api = endpoint(channelId);
   useEffect(() => {
     const controller = new AbortController();
@@ -43,31 +44,29 @@ export function VoiceActivities({ channelId, joined = true }: { channelId: strin
       const sketch = enabled.sketch === true && joined && await request<{ enabled: boolean }>('GET', api, {
         signal: controller.signal, cache: 'no-store',
       }).then(answer => answer.enabled === true).catch(() => false);
-      if (!controller.signal.aborted) setCapabilities({ sketch, relayPractice: enabled.relayPractice === true, relayVersus: enabled.relayVersus === true });
+      if (!controller.signal.aborted) setCapabilities({ sketch, relayPractice: enabled.relayPractice === true, relayVersus: enabled.relayVersus === true, relayQuickPlay:enabled.relayQuickPlay===true });
     }
     void read();
     return () => controller.abort();
   }, [api, joined]);
-  const desktop = typeof window !== 'undefined' && !window.matchMedia('(pointer: coarse)').matches;
-  if (!capabilities.sketch && !capabilities.relayPractice && !capabilities.relayVersus) return null;
-  const close=()=>setOpen(null);
+  if (!capabilities.sketch && !capabilities.relayPractice && !capabilities.relayVersus && !capabilities.relayQuickPlay) return null;
+  const close=()=>{setOpen(null);setBlocked(null);};
+  function launch(path:string){
+    if(openRelayWindow(path))close();
+    else setBlocked(path);
+  }
   return <>
     <Button tone="quiet" onClick={() => setOpen('list')}><Icon name="layers" size={16} /> Activities</Button>
     {open === 'list' ? <Dialog open title="Activities" onClose={close}>
       <div className="tb-stack">
         {capabilities.sketch ? <Button tone="quiet" onClick={() => setOpen('sketch')}>Sketch Together</Button> : null}
-        {capabilities.relayVersus ? <Button tone="quiet" onClick={() => setOpen('versus')}>Relay Versus lobby</Button> : null}
-        {capabilities.relayPractice && desktop ? <Button tone="quiet" onClick={() => setOpen('relay')}>Relay Practice</Button> : null}
-        {capabilities.relayPractice && !desktop ? <p className="tb-muted">Relay Practice currently requires a desktop and keyboard.</p> : null}
+        {capabilities.relayVersus ? <Button tone="quiet" onClick={() => launch(channelRelayPath(serverId,channelId,'versus'))}>Relay Versus lobby</Button> : null}
+        {capabilities.relayPractice ? <Button tone="quiet" onClick={() => launch(channelRelayPath(serverId,channelId,'practice'))}>Relay Practice</Button> : null}
+        {capabilities.relayQuickPlay ? <Button tone="quiet" onClick={()=>launch(quickPlayPath)}>Relay Quick Play</Button> : null}
+        {blocked ? <p role="status">Pop-up blocked. <a href={routeHref(blocked)} target="_blank" rel="noopener noreferrer" onClick={close}>Open Relay in a new tab</a></p> : null}
       </div>
     </Dialog> : null}
-    {open === 'versus' && capabilities.relayVersus ? <Suspense fallback={<Dialog open title="Opening Relay Versus" onClose={close}><p role="status">Opening the lobby…</p></Dialog>}>
-      <RelayVersusLobby key={channelId} channelId={channelId} onClose={close} />
-    </Suspense> : null}
     {open === 'sketch' && capabilities.sketch ? <SketchDialog api={api} onClose={close} /> : null}
-    {open === 'relay' && capabilities.relayPractice && desktop ? <Suspense fallback={<Dialog open title="Opening Relay Practice" onClose={close}><p role="status">Loading the practice field…</p></Dialog>}>
-      <RelayPractice onClose={close} />
-    </Suspense> : null}
   </>;
 }
 

@@ -14,6 +14,11 @@ function send(ws, payload) {
     try { ws.send(JSON.stringify(payload)); } catch {}
   }
 }
+function frame(record, channel, userId, snapshot=matchSnapshot(record.game)) {
+  return {type:'relay:state',channelId:channel,matchId:record.id,snapshot:record.anonymous ? {
+    ...snapshot, ...(record.started ? {} : {phase:'staging'}), players:snapshot.players.map(p=>p.id===userId?p:{...p,id:'opponent-'+p.team}),
+  } : snapshot};
+}
 function stop(channel, reason) {
   const match=active.get(channel);
   if (!match) return;
@@ -24,26 +29,33 @@ function stop(channel, reason) {
   }
   match.watchers.clear();
 }
-function stopAll() { for (const channel of active.keys()) stop(channel,'Relay Versus is disabled.'); }
+function stopAll({channelOnly=false}={}) { for (const [channel,record] of active) if(!channelOnly||!record.anonymous) stop(channel,'Relay Versus is disabled.'); }
 function leaveSocket(ws) {
   ws.relayGeneration=(ws.relayGeneration||0)+1;
   const previous=ws.relayWatch;
   if (previous) active.get(previous.channel)?.watchers.delete(ws);
   ws.relayWatch=null;
 }
-function start(channel, lobby, canWatch, enabled, onEnd, motion = null) {
+function start(channel, lobby, canWatch, enabled, onEnd, motion = null, {anonymous=false} = {}) {
   if (active.has(channel) || active.size>=MAX_MATCHES ||
       (motion && [...active.values()].filter(match=>match.game.motion).length>=MAX_ENHANCED_MATCHES)) return null;
   const teams=['ember','frost'].map(team=>lobby.players.filter(row=>row.team===team).map(row=>row.id));
   const game=createMatch(teams,Date.now(),lobby.mapId,motion);
-  const record={id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now()};
+  const record={anonymous,started:!anonymous,id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now()};
   active.set(channel,record);
   record.interval=setInterval(()=>{
     if (!enabled()) { stop(channel,'Relay Versus is disabled.'); onEnd(); return; }
     const now=Date.now();
-    if (record.watchers.size) record.lastViewerAt=now;
-    if (now-record.lastViewerAt>15000) { stop(channel,'No players stayed in the match.'); onEnd(); return; }
-    stepMatch(game,now);
+    const audience=[...record.watchers].filter(([ws,peer])=>open(ws)&&peer.validUntil>now).length;
+    if (audience >= (anonymous?2:1)) {
+      record.lastViewerAt=now;
+      if(!record.started){
+        game.endsAt=now+(game.endsAt-game.lastAt);
+        game.lastAt=now;record.started=true;
+      }
+    }
+    if (now-record.lastViewerAt>15000) { stop(channel,anonymous?'A player did not stay in Quick Play.':'No players stayed in the match.'); onEnd(); return; }
+    if(record.started)stepMatch(game,now);
     const snapshot=matchSnapshot(game);
     for(const [ws,watcher] of record.watchers) {
       if (!open(ws)) { record.watchers.delete(ws); continue; }
@@ -58,7 +70,7 @@ function start(channel, lobby, canWatch, enabled, onEnd, motion = null) {
         }
         continue;
       }
-      send(ws,{type:'relay:state',channelId:channel,matchId:record.id,snapshot});
+      send(ws,frame(record,channel,watcher.userId,snapshot));
     }
     if (snapshot.phase !== 'playing') {
       clearInterval(record.interval);
@@ -77,7 +89,7 @@ async function watch(ws,userId,data) {
       !matchSnapshot(record.game).players.some(p=>p.id===userId)) return;
   const current=record.watchers.get(ws);
   if(current?.userId===userId && current.validUntil>Date.now()) {
-    send(ws,{type:'relay:state',channelId:channel,matchId:record.id,snapshot:matchSnapshot(record.game)});
+    send(ws,frame(record,channel,userId));
     return;
   }
   const now=Date.now();
@@ -96,13 +108,13 @@ async function watch(ws,userId,data) {
   }
   ws.relayWatch={channel,id:record.id};
   record.watchers.set(ws,{userId,validUntil:Date.now()+WATCH_RECHECK_MS,checking:false});
-  send(ws,{type:'relay:state',channelId:channel,matchId:record.id,snapshot:matchSnapshot(record.game)});
+  send(ws,frame(record,channel,userId));
 }
 function input(ws,userId,data) {
   const watch=ws.relayWatch;
   if(!watch || watch.channel!==data.channelId || watch.id!==data.matchId) return;
   const record=active.get(watch.channel), audience=record?.watchers.get(ws);
-  if(!record || record.id!==watch.id || !record.enabled() || audience?.userId!==userId || Date.now()>audience.validUntil) return;
+  if(!record || !record.started || record.id!==watch.id || !record.enabled() || audience?.userId!==userId || Date.now()>audience.validUntil) return;
   return setInput(record.game,userId,data);
 }
 module.exports={start,stop,stopAll,watch,input,leaveSocket,

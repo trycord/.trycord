@@ -94,6 +94,8 @@ const sketch = require('../services/voice/sketch');
 const relayLobbies = require('../services/voice/relay-lobby').createRelayLobbyStore();
 const relayLive = require('../services/voice/relay-live');
 const { physicsFor } = require('../services/voice/relay-physics');
+const quickPlay = require('../services/voice/relay-quick-play');
+const quickEnabled = () => settings.read('activities.relayQuickPlay', false) === true;
 const relayPhysics = () => physicsFor(settings.read('activities.relayPhysics', 'auto'));
 const enforcement = require('../services/enforcement');
 const settings = require('../services/settings');
@@ -102,6 +104,7 @@ function activities(voiceEnabled = require('../features').current.voiceVideo.ena
     sketch: voiceEnabled && settings.read('activities.sketch', false),
     relayPractice: voiceEnabled && settings.read('activities.relayPractice', false),
     relayVersus: voiceEnabled && settings.read('activities.relayVersus', false),
+    ...(quickEnabled()?{relayQuickPlay:true}:{}),
   };
 }
 const sketchEnabled = () => activities().sketch;
@@ -128,7 +131,7 @@ async function mayUseRelay(channel, userId) {
 }
 async function relayAccess(req,res,next) {
   res.set('Cache-Control','no-store');
-  if (!activities().relayVersus) { relayLobbies.clear(); relayLive.stopAll(); return fail(res,'FEATURE_DISABLED','Relay Versus is off on this instance.',403); }
+  if (!activities().relayVersus) { relayLobbies.clear(); relayLive.stopAll({channelOnly:true}); return fail(res,'FEATURE_DISABLED','Relay Versus is off on this instance.',403); }
   const channel = await db.get('SELECT id, server_id, type FROM channels WHERE id = ?', [req.params.channelId]);
   if (channel?.type!=='voice' || !await mayUseRelay(channel,req.user.id)) {
     return fail(res,'PERMISSION_DENIED','You cannot access this voice channel’s relay lobby.',403);
@@ -136,6 +139,26 @@ async function relayAccess(req,res,next) {
   req.relayChannel = channel;
   next();
 }
+router.get(relayPath+'/entry', requireVerified, limit({windowMs:60000,max:30,key:'relay-entry'}), wrap(async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  const mode=req.query.mode, flags=activities();
+  if (!((mode==='practice'&&flags.relayPractice)||(mode==='versus'&&flags.relayVersus)))
+    return fail(res,'FEATURE_DISABLED','That Relay mode is off on this instance.',403);
+  const channel=await db.get('SELECT id, server_id, type FROM channels WHERE id = ?', [req.params.channelId]);
+  if(channel?.type!=='voice'||!await mayUseRelay(channel,req.user.id))
+    return fail(res,'PERMISSION_DENIED','You cannot access Relay in this voice channel.',403);
+  res.json({serverId:channel.server_id});
+}));
+
+router.post('/relay/quick-play', requireVerified, limit({windowMs:60000,max:28,key:'relay-quick-play'}), wrap(async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  const action=req.body?.action;
+  if (!['join','status','leave'].includes(action)) return fail(res,'VALIDATION_ERROR','Choose a Quick Play action.',400);
+  const result=await quickPlay.run(req.user.id,action,quickEnabled,relayPhysics);
+  if(result.error)return fail(res,'RELAY_QUEUE_UNAVAILABLE',result.error,409);
+  res.json(result);
+}));
+
 function relayView(channelId, userId) {
   return {...relayLobbies.view(channelId,userId,relayTeamCap()), matchId:relayLive.matchId(channelId), physics:relayPhysics()};
 }
@@ -182,7 +205,7 @@ router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-
       checked={id:roster.id,revision:roster.revision,users:new Set(checks.filter(Boolean))};
     }
   }
-  if (!activities().relayVersus) { relayLobbies.clear(); relayLive.stopAll(); return fail(res,'FEATURE_DISABLED','Relay Versus is off on this instance.',403); }
+  if (!activities().relayVersus) { relayLobbies.clear(); relayLive.stopAll({channelOnly:true}); return fail(res,'FEATURE_DISABLED','Relay Versus is off on this instance.',403); }
   const result=relayLobbies.change(channel.id,{id:req.user.id,name:account?.display_name || account?.username || 'Member'},input,relayTeamCap(),checked);
   if (!result.data) return fail(res,result.code,result.message,result.status);
   if (current.matchId && input.action==='leave' && current.lobby?.players.some(p=>p.id===req.user.id)) {

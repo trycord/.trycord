@@ -61,8 +61,23 @@ scoring. Versus uses team-specific player models; Practice keeps the drones.
 Higher-detail graphics are deferred; any future graphics tier should run on
 the player device independently from the server's movement mode.
 
+Relay Practice and private Versus open in a separate same-origin game window
+from the voice channel, without moving the chat page or joining voice. Pop-up
+blockers have a new-tab fallback. Private activity links recheck current
+channel access. Touch players see a rotate prompt in portrait, then direction
+buttons, drag aim and Tag in landscape (plus Jump with Enhanced physics).
+Fullscreen/orientation lock depends on the browser.
+
+Enable **Relay Quick Play** separately in the Activities configuration
+(`TRYCORD_RELAY_QUICK_PLAY_ENABLED=on`). It is off by default. From Home or
+Activities, players can explicitly queue for anonymous same-instance 1v1.
+Quick Play respects blocks, does not expose the other account's ID in game
+frames, and never opens a voice connection. The queue is capped at 64;
+inactive seats expire. Matches still use the existing bounded simulation
+and are not federated.
+
 Relay Capture and additional modes are coming soon. This is a local preview,
-not a hosted rollout; it uses one API process and has no ranked matchmaking,
-mobile match controls, or cross-instance lobbies. Full 5v5 capacity is
+not a hosted rollout; it uses one API process and has no ranked ladder
+or cross-instance lobbies. Full 5v5 capacity is
 exercised at the lobby/API level; the playable network proof is 1v1 in two
 local desktop Chromium sessions.

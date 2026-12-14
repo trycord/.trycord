@@ -17,6 +17,7 @@ import { SignIn } from '../screens/SignIn';
 import { Dialog } from '../ui/overlays';
 import { Page, PageLink, Discover, Search, Inbox, PlacesDirectory, ServiceStatus, You } from '../screens/PageDirectory';
 
+const RelayWindow = lazy(() => import('../features/activities/RelayWindow'));
 const RequiredTwoStepSettings = lazy(() => import('../screens/TwoStepSettings').then(m => ({ default: m.RequiredTwoStepSettings })));
 const MemberSidebar = lazy(() => import('../features/members/MemberSidebar').then(m => ({ default: m.MemberSidebar })));
 const DirectMessages = lazy(() => import('../screens/DirectMessages').then(m => ({ default: m.DirectMessages })));
@@ -87,7 +88,7 @@ const ROUTES = [TWO_STEP_ENTRY, '/login', '/register', '/forgot', '/reset-passwo
   '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/portal', '/portal/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/bot-install/:code', '/servers/new',
   '/server/:id/members', '/server/:id/memory', '/server/:id/emojis', '/server/:id/onboarding', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
-  '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
+  '/home/relay', '/server/:id/channel/:channel/relay/:mode', '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
   '/c/:slug', '/settings/profile', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
   '/settings/encryption', '/settings/themes', '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
 
@@ -185,6 +186,12 @@ export function App() {
         <DeveloperConsole key={section} section={section} />
       </Suspense>;
     }
+  }
+  if(signedIn && match && (path==='/home/relay' || path==='/server/:id/channel/:channel/relay/:mode')) {
+    return <Suspense fallback={<RouteLoading pathname={canonical} frame />}>
+      <RelayWindow key={canonical} mode={path==='/home/relay'?'quick':match.params.mode}
+        server={match.params.id} channel={match.params.channel}/>
+    </Suspense>;
   }
   if (!signedIn) return <SignIn sessionIssue={state.error || undefined} />;
   if (path === TWO_STEP_ENTRY) return <TwoStepSetupEntry />;

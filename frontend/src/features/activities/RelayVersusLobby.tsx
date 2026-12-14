@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { request } from '../../platform/api';
-import { Dialog } from '../../ui/overlays';
+import RelaySurface from './RelaySurface';
+import { LandscapePrompt, useRelayTouch } from './RelayTouch';
 import { Button, Notice } from '../../ui/primitives';
 import RelayMapPicker from './RelayMapPicker';
 import { defaultRelayMap } from './relayMaps';
@@ -17,7 +18,7 @@ type Action = 'create' | 'join' | 'leave' | 'format' | 'map' | 'lock' | 'unlock'
 const RelayMatchView = lazy(()=>import('./RelayMatchView'));
 const teams: Team[] = ['ember', 'frost'];
 
-export default function RelayVersusLobby({ channelId, onClose }: { channelId: string; onClose: () => void }) {
+export default function RelayVersusLobby({ channelId, onClose, standalone=false }: { channelId: string; onClose: () => void; standalone?:boolean }) {
   const endpoint = '/api/voice/channels/' + encodeURIComponent(channelId) + '/relay';
   const [state, setState] = useState<State | null>(null);
   const [size, setSize] = useState(1);
@@ -25,7 +26,7 @@ export default function RelayVersusLobby({ channelId, onClose }: { channelId: st
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [match, setMatch] = useState<string|null>(null);
-  const keyboard = !window.matchMedia?.('(pointer: coarse)').matches;
+  const ui=useRelayTouch();
   const pending = useRef<AbortController | null>(null);
   const exchange = useCallback(async (body?: Record<string, unknown>) => {
     if (pending.current) return;
@@ -69,10 +70,10 @@ export default function RelayVersusLobby({ channelId, onClose }: { channelId: st
       ...(action === 'create' || action === 'format' ? { teamSize: size } : {}),
     });
   }
-  if(match && state) return <Suspense fallback={<Dialog open title="Opening the match" onClose={()=>setMatch(null)}><p role="status">Loading the arena…</p></Dialog>}>
-    <RelayMatchView channelId={channelId} matchId={match} viewerId={state.viewerId} onClose={()=>{setMatch(null);void exchange();}}/>
+  if(match && state) return <Suspense fallback={<RelaySurface standalone={standalone} title="Opening the match" onClose={()=>setMatch(null)}><p role="status">Loading the arena…</p></RelaySurface>}>
+    <RelayMatchView standalone={standalone} channelId={channelId} matchId={match} viewerId={state.viewerId} onClose={()=>{setMatch(null);void exchange();}}/>
   </Suspense>;
-  return <Dialog open wide title="Relay Versus" onClose={onClose}
+  return <RelaySurface standalone={standalone} title="Relay Versus" onClose={onClose}
     description="Team Tag is the first mode. Relay Capture and more modes are coming soon.">
     <div className="tc-relay-lobby">
       {error ? <Notice tone="bad">{error}</Notice> : null}
@@ -109,15 +110,15 @@ export default function RelayVersusLobby({ channelId, onClose }: { channelId: st
         </> : null}
         {host && lobby?.locked && !state?.matchId ? <>
           <Button tone="quiet" disabled={busy} onClick={() => move('unlock')}>Unlock teams</Button>
-          {keyboard?<Button disabled={busy} onClick={()=>move('start')}>Start match</Button>:null}
+          {!ui.locked?<Button disabled={busy} onClick={()=>move('start')}>Start match</Button>:null}
         </> : null}
-        {mine && state?.matchId && keyboard ? <Button onClick={()=>setMatch(state.matchId!)}>Enter match</Button>:null}
+        {mine && state?.matchId && !ui.locked ? <Button onClick={()=>setMatch(state.matchId!)}>Enter match</Button>:null}
         {mine ? <Button tone="quiet" disabled={busy} onClick={() => move('leave')}>Leave lobby</Button> : null}
         <Button tone="quiet" disabled={busy} onClick={() => void exchange()}>Refresh lobby</Button>
       </div>
       {host && lobby && !lobby.locked && !full ? <p className="tb-muted">Fill both teams before locking them.</p> : null}
-      {!keyboard ? <p className="tb-muted">A desktop and keyboard are required to play a match.</p> : null}
+      {ui.locked?<LandscapePrompt/>:null}
       {mine ? <p className="tb-muted">Closing this window keeps your seat. Use Leave lobby to give it up.</p> : null}
     </div>
-  </Dialog>;
+  </RelaySurface>;
 }

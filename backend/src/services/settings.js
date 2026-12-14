@@ -316,6 +316,12 @@ const SCHEMA = [
   },
 
   {
+    key: 'activities.relayQuickPlay', env: 'TRYCORD_RELAY_QUICK_PLAY_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Relay Quick Play',
+    description: 'Allow opt-in, anonymous one-on-one Relay matches with eligible players on this instance. This does not join voice.',
+    live: true,
+  },
+  {
     key: 'activities.relayPhysics', env: 'TRYCORD_RELAY_PHYSICS', type: 'string', default: 'auto',
     category: 'activities', label: 'Relay Versus physics',
     description: 'Auto enables enhanced movement with 4 GiB or more of host or container memory. Lightweight keeps classic movement. Enhanced overrides the memory check. Changes apply to new matches.',
