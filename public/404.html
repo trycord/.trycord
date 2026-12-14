@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Page not found - Trycord</title>
   <meta name="description" content="The page you asked for is not here.">
+  <meta name="robots" content="noindex">
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
   <link rel="stylesheet" href="/css/ember-docs.css">
-  <link rel="stylesheet" href="/css/utility-pages.css">
+  <link rel="stylesheet" href="/css/public-error.css">
   <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -111,13 +112,21 @@
       </div>
     </div>
   </header>
-  <main id="main" class="page ember-docs utility-page">
-    <div class="wrap">
-      <header class="ember-doc-head utility-head">
-        <p class="ember-eyebrow"><span aria-hidden="true"></span>404</p>
-        <h1>Page not found</h1>
-        <div class="utility-actions"><a class="btn btn-primary" href="/">Go home</a><a class="btn" href="/docs">Read the docs</a></div>
-      </header>
+  <main id="main" class="page ember-docs public-error">
+    <div class="wrap public-error-wrap">
+      <section class="public-error-content" aria-labelledby="error-title">
+        <p class="ember-eyebrow public-error-code"><span aria-hidden="true"></span>Error 404</p>
+        <h1 id="error-title">Page not found.</h1>
+        <p class="public-error-description">Check the address, or head back to Trycord.</p>
+        <div class="public-error-actions">
+          <a class="btn btn-primary" href="/">Back to Trycord</a>
+          <a class="btn" href="/docs">Read the docs</a>
+        </div>
+      </section>
+      <aside class="public-error-help" aria-label="More help">
+        <a class="text-link" href="/support">Get help</a>
+        <a class="text-link" href="/status">Service status</a>
+      </aside>
     </div>
   </main>
   <footer class="site-footer">
