@@ -38,6 +38,11 @@ describe('platform administration', () => {
     expect(await screen.findByRole('heading', { name: 'Instance status' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Operator tools' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Publishing' })).toBeNull();
+    expect(screen.getByRole('link',{name:/Features and availability/}).getAttribute('href')).toBe('/admin/settings?area=features');
+    fireEvent.click(screen.getByRole('button',{name:/More tools/}));
+    expect(screen.getByRole('heading',{name:'Publishing'})).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:/Fewer tools/}));
+    expect(screen.queryByRole('heading',{name:'Publishing'})).toBeNull();
     expect(screen.queryByRole('group', { name: 'Settings view' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Change settings view in Appearance' }).getAttribute('href')).toContain('/settings/appearance');
     act(() => setSettingsPresentation('advanced'));

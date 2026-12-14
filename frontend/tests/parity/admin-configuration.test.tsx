@@ -146,12 +146,14 @@ describe('Basic Configuration Centre', () => {
     expect(view.queryByText('S3 secret')).toBeNull();
     expect(view.queryByText('Saved by an operator')).toBeNull();
     expect(view.queryByRole('option', { name: 'Voice and video' })).toBeNull();
-    expect(view.queryByRole('option', { name: 'Messaging' })).toBeNull();
-    view.rerender(<AdminConfiguration credentialsAvailable />);
+    expect(view.getByRole('option', { name: 'Messaging' })).toBeTruthy();
     const area = view.getByRole('combobox', { name: 'Configuration area' });
     expect(view.queryByRole('option', { name: 'Voice and video' })).toBeNull();
     fireEvent.change(area, { target: { value: 'messaging' } });
     expect(await view.findByRole('spinbutton', { name: 'Heartbeat' })).toBeTruthy();
+    expect(view.getByRole('group',{name:'Communication'})).toBeTruthy();
+    view.rerender(<AdminConfiguration credentialsAvailable />);
+    expect(view.getByRole('spinbutton', { name: 'Heartbeat' })).toBeTruthy();
   });
 });
 
