@@ -91,7 +91,7 @@ function DocumentEditor({ initial, save, cancel }: {
       {block.type === 'list' ? <>
         <label className="tp-field">One item per line<textarea className="ui-input" value={block.items?.join('\n') || ''}
           onChange={(event) => change(i, { items: event.currentTarget.value.split('\n') })} rows={3} /></label>
-        <label><input type="checkbox" checked={!!block.ordered} onChange={(event) => change(i, { ordered: event.currentTarget.checked })} /> Numbered list</label>
+        <label><input type="checkbox" role="switch" className="ui-switch-input" checked={!!block.ordered} onChange={(event) => change(i, { ordered: event.currentTarget.checked })} /> Numbered list</label>
       </> : null}
       <div><Button tone="quiet" type="button" onClick={() => setBlocks((previous) => previous.filter((_, n) => n !== i))}
         aria-label={'Remove block ' + (i + 1)}>Remove block</Button></div>

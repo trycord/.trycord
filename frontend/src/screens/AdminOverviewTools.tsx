@@ -37,7 +37,7 @@ export function OverviewSections({ available, shown, update }: {
   return <details className="ta-overview-options">
     <summary>Show or hide overview sections</summary>
     <fieldset><legend>Show on this device</legend>
-      {available.map(key => <label key={key}><input type="checkbox" checked={shown.includes(key)}
+      {available.map(key => <label key={key}><input type="checkbox" role="switch" className="ui-switch-input" checked={shown.includes(key)}
         onChange={event => update(key, event.target.checked)} />{labels[key]}</label>)}
     </fieldset>
   </details>;

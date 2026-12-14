@@ -60,7 +60,7 @@ function SpaceEditor({ server, space, owner, onDone, onClose }: {
     }}>
       <label className="tp-field">Name<input className="ui-input" value={name} onChange={event => setName(event.target.value)} required maxLength={64} /></label>
       <label className="tp-field">Description<textarea className="ui-input" value={description} onChange={event => setDescription(event.target.value)} maxLength={1000} /></label>
-      <label><input type="checkbox" checked={restricted} onChange={event => { setRestricted(event.target.checked); setAck(false); }} /> Restrict this space to a role</label>
+      <label><input type="checkbox" role="switch" className="ui-switch-input" checked={restricted} onChange={event => { setRestricted(event.target.checked); setAck(false); }} /> Restrict this space to a role</label>
       {restricted ? <>
         <WorkspaceReadState waiting={roles.waiting} error={roles.error} retry={roles.retry}
           empty={roles.data?.length === 0 ? 'You don’t have a role you can use for this space.' : undefined} />

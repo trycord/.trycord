@@ -193,7 +193,7 @@ function PolicyEditor({ current, update, actions }: { current: Policy; update: (
         <textarea className="ui-input" rows={4} value={signingKeys} onChange={event => setSigningKeys(event.currentTarget.value)} />
       </label>
       {([['requireSignature', 'Require signatures'], ['allowUnreviewed', 'Allow unreviewed packages'], ['allowTrusted', 'Allow trusted server code']] as const).map(([field, label]) =>
-        <label className="tb-inline" key={field}><input type="checkbox" checked={!!draft[field]}
+        <label className="tb-inline" key={field}><input type="checkbox" role="switch" className="ui-switch-input" checked={!!draft[field]}
           onChange={event => setDraft({ ...draft, [field]: event.currentTarget.checked })} />{label}</label>)}
       <Button type="submit" disabled={actions.busy}>Save policy</Button>
     </form>

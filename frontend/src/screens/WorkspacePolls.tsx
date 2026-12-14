@@ -75,15 +75,15 @@ function PollForm({ server, initial, save, cancel }: {
         value={maxChoices} {...field('maxChoices')} onChange={(e) => setMaxChoices(e.currentTarget.value)} required /></label> : null}
     </div>
     <fieldset className="tp-fieldset"><legend>Ballot options</legend>
-      {scoring === 'plurality' ? <label><input type="checkbox" checked={multiple} onChange={(e) => setMultiple(e.currentTarget.checked)} />
+      {scoring === 'plurality' ? <label><input type="checkbox" role="switch" className="ui-switch-input" checked={multiple} onChange={(e) => setMultiple(e.currentTarget.checked)} />
         {' '}Allow multiple choices</label> : null}
-      <label><input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.currentTarget.checked)} /> Anonymous ballots</label>
+      <label><input type="checkbox" role="switch" className="ui-switch-input" checked={anonymous} onChange={(e) => setAnonymous(e.currentTarget.checked)} /> Anonymous ballots</label>
     </fieldset>
     {!initial ? <fieldset className="tp-fieldset"><legend>Schedule and eligibility</legend>
       <label className="tp-field">Opens (local time)<input className="ui-input" type="datetime-local" value={opens} onChange={event => setOpens(event.target.value)} /></label>
       <label className="tp-field">Closes (local time)<input className="ui-input" type="datetime-local" value={closes} {...field('closes')} onChange={event => setCloses(event.target.value)} /></label>
       <label className="tp-field">Quorum<input className="ui-input" type="number" min={1} step={1} value={quorum} {...field('quorum')} onChange={event => setQuorum(event.target.value)} /></label>
-      <label><input type="checkbox" checked={onlyRole} onChange={event => setOnlyRole(event.target.checked)} /> Restrict voting to a role</label>
+      <label><input type="checkbox" role="switch" className="ui-switch-input" checked={onlyRole} onChange={event => setOnlyRole(event.target.checked)} /> Restrict voting to a role</label>
       {onlyRole ? <>
         <WorkspaceReadState waiting={roles.waiting} error={roles.error} retry={roles.retry} empty={roles.data?.length === 0 ? 'There are no roles to choose from.' : undefined} />
         {roles.data?.length ? <label className="tp-field">Eligible role<select className="ui-input" value={role} onChange={event => setRole(event.target.value)} required>

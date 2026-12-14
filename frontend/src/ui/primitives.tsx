@@ -66,9 +66,7 @@ export function Switch({ checked, onChange, label, disabled }: {
       className={'ui-switch' + (checked ? ' is-on' : '')}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-    >
-      <span className="ui-switch-knob" aria-hidden="true" />
-    </button>
+    />
   );
 }
 

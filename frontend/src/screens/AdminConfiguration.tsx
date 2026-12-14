@@ -164,9 +164,8 @@ function SettingEditor({ setting, value, submit, busy }: { setting: Setting; val
     <div className="ta-config-row-head">
       <label htmlFor={id}>{setting.label}</label>
       {typeof draft === 'boolean' ? <label className="ta-config-switch">
-        <input {...inputOptions} type="checkbox" role="switch" checked={draft}
+        <input {...inputOptions} type="checkbox" role="switch" className="ui-switch-input" checked={draft}
           aria-label={setting.label} onChange={(event) => setDraft(event.currentTarget.checked)} />
-        <span className="ta-config-switch-track" aria-hidden="true" />
         <span>{draft ? 'On' : 'Off'}</span>
       </label> : null}
     </div>

@@ -73,8 +73,8 @@ function OnboardingEditor({ serverId, initial, roles, channels }: { serverId: st
   }
   return <Card title="Welcome and questions">
     <form className="tb-stack" onSubmit={event => { event.preventDefault(); setError(''); setSaved(false); setConfirm(true); }}>
-      <label><input type="checkbox" checked={draft.enabled} onChange={event => setDraft({ ...draft, enabled: event.currentTarget.checked })} /> Show onboarding</label>
-      <label><input type="checkbox" checked={draft.required} onChange={event => setDraft({ ...draft, required: event.currentTarget.checked })} /> Mark onboarding as required</label>
+      <label><input type="checkbox" role="switch" className="ui-switch-input" checked={draft.enabled} onChange={event => setDraft({ ...draft, enabled: event.currentTarget.checked })} /> Show onboarding</label>
+      <label><input type="checkbox" role="switch" className="ui-switch-input" checked={draft.required} onChange={event => setDraft({ ...draft, required: event.currentTarget.checked })} /> Mark onboarding as required</label>
       <label className="ui-field">Welcome title<input className="ui-input" maxLength={200} value={draft.welcomeTitle || ''}
         onChange={event => setDraft({ ...draft, welcomeTitle: event.currentTarget.value })} /></label>
       <label className="ui-field">Welcome message<textarea className="ui-input" rows={3} maxLength={4000} value={draft.welcomeBody || ''}
@@ -86,8 +86,8 @@ function OnboardingEditor({ serverId, initial, roles, channels }: { serverId: st
         <legend>Question {i + 1}</legend>
         <label className="ui-field">Question text<input className="ui-input" required maxLength={500}
           value={question.text} onChange={event => editQuestion(i, { text: event.currentTarget.value })} /></label>
-        <label><input type="checkbox" checked={question.required} onChange={event => editQuestion(i, { required: event.currentTarget.checked })} /> Require an answer</label>
-        <label><input type="checkbox" checked={question.kind === 'multiple'}
+        <label><input type="checkbox" role="switch" className="ui-switch-input" checked={question.required} onChange={event => editQuestion(i, { required: event.currentTarget.checked })} /> Require an answer</label>
+        <label><input type="checkbox" role="switch" className="ui-switch-input" checked={question.kind === 'multiple'}
           onChange={event => editQuestion(i, { kind: event.currentTarget.checked ? 'multiple' : 'single' })} /> Allow multiple choices</label>
         {question.options.map((option, j) => {
           const change = (patch: Partial<Option>) => editQuestion(i, {

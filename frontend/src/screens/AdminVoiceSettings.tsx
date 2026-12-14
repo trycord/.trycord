@@ -91,7 +91,7 @@ function Editor({ setting, value, disabled, update, reset, pendingRestart, crede
         ? <PageLink to={'/admin/credentials/voice?edit=' + encodeURIComponent(setting.key)}>
           {setting.set ? 'Replace credential' : 'Add credential'}
         </PageLink> : null}</> : unavailable ? <p className="tp-meta">{setting.type === 'boolean' ? (value ? 'On' : 'Off') : value || 'Not set'}</p>
-        : setting.type === 'boolean' ? <input id={id} type="checkbox" checked={value === true}
+        : setting.type === 'boolean' ? <input id={id} type="checkbox" role="switch" className="ui-switch-input" checked={value === true}
             aria-describedby={setting.description ? id + '-help' : undefined} disabled={disabled}
             onChange={event => update(event.target.checked)} />
         : setting.allowed?.length ? <select id={id} value={String(value)} className="ui-input"

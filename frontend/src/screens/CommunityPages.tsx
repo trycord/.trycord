@@ -161,12 +161,12 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
       <p className="tp-meta" id={visibilityHelp}>{isPublic
         ? 'People can join this community without an invitation. The Discover listing is a separate choice.'
         : 'People need an invitation to join. Private communities cannot appear in Discover.'}</p>
-      <label><input type="checkbox" checked={isPublic} onChange={(event) => {
+      <label><input type="checkbox" role="switch" className="ui-switch-input" checked={isPublic} onChange={(event) => {
         const enabled = event.currentTarget.checked;
         setPublic(enabled);
         if (!enabled) setDiscoverable(false);
       }} /> Public community</label>
-      <label><input type="checkbox" checked={isDiscoverable && isPublic} disabled={!isPublic}
+      <label><input type="checkbox" role="switch" className="ui-switch-input" checked={isDiscoverable && isPublic} disabled={!isPublic}
         onChange={(event) => setDiscoverable(event.currentTarget.checked)} /> Show this community in Trycord Discover</label>
     </fieldset> : null}
     {problem ? <Notice tone="bad">{problem}</Notice> : hasSavedValues ? <Notice tone="good">Saved.</Notice> : null}

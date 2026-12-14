@@ -239,7 +239,7 @@ function Editor({ initial, credentialsAvailable }: { initial: Resource; credenti
     const value = values[field.key] ?? initialValue(setting);
     return <div key={field.key} className="tam-field">
       <label htmlFor={id}>{field.label}</label>
-      {setting.type === 'boolean' ? <input id={id} type="checkbox" checked={value === true} disabled={setting.locked}
+      {setting.type === 'boolean' ? <input id={id} type="checkbox" role="switch" className="ui-switch-input" checked={value === true} disabled={setting.locked}
         aria-describedby={id + '-help'} onChange={event => setValues({ ...values, [field.key]: event.target.checked })} />
         : <input id={id} className="ui-input" value={String(value)} type={setting.type === 'integer' ? 'number' : 'text'}
           min={setting.min ?? undefined} max={setting.max ?? undefined} step={setting.type === 'integer' ? 1 : undefined}
