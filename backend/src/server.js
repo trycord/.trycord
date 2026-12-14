@@ -764,7 +764,12 @@ async function boot(options = {}) {
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
-    const status = (err && (err.statusCode || err.status)) || 500;
+    const hint = Number(err && (err.statusCode || err.status));
+    const status = Number.isInteger(hint) && hint >= 400 && hint <= 599 ? hint : 500;
+    if (require('./http-error-page').sendErrorDocument(req, res, status)) {
+      if (status >= 500) console.error('[error]', err && err.message ? err.message : err);
+      return;
+    }
     // Client-side problems surface as proper 4xx (body-parser rejects with
     // 413/400 for oversized or malformed JSON). Everything else stays a
     // generic 500, never stack traces, queries, or internals.
