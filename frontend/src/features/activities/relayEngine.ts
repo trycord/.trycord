@@ -180,7 +180,7 @@ function minimap(ctx:CanvasRenderingContext2D, state:State, arena:Arena, width:n
 }
 // A small deterministic burst, generated from the UI's local event timer.
 // No particle instances, GPU allocations, or additional network events.
-function relayParticles(ctx:CanvasRenderingContext2D,state:State,width:number,height:number,detail:number){
+function relayParticles(ctx:CanvasRenderingContext2D,state:State,width:number,height:number,detail:number,emitter:{x:number;y:number}){
   if(state.suppressFlash||detail===0)return;
   const pulse=state.pulse,confirmed=state.confirmTime??0;
   if(pulse<=0&&confirmed<=0)return;
@@ -192,8 +192,8 @@ function relayParticles(ctx:CanvasRenderingContext2D,state:State,width:number,he
     ctx.globalAlpha=(1-t)*.65;
     for(let i=0;i<count;i++){
       const spread=(i*17%19-9)*unit;
-      const x=width*.69-(15+i*2)*unit*t;
-      const y=height*.70-(26+i*7)*unit*t+spread*t;
+      const x=emitter.x+(width*.5-emitter.x)*t*.42-(i%3)*unit;
+      const y=emitter.y+(height*.46-emitter.y)*t*.42+spread*t-(i%2)*unit;
       const size=(i%3+1)*unit*(1-t*.5);
       ctx.fillRect(x,y,size*1.9,size);
     }
@@ -275,7 +275,9 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
     }
     ctx.stroke();
   }
-  if(!state.hideTagger)relayParticles(ctx,state,width,height,profile.details);
-  if(!state.hideTagger)drawTagger(ctx,width,height,state.tagger??'carbine',state.suppressFlash?0:state.pulse,!!state.frost,state.taggerMotion);
+  if(!state.hideTagger){
+    const emitter=drawTagger(ctx,width,height,state.tagger??'carbine',state.suppressFlash?0:state.pulse,!!state.frost,state.taggerMotion);
+    relayParticles(ctx,state,width,height,profile.details,emitter);
+  }
   if(!state.hideMinimap)minimap(ctx,state,state.arena??defaultRelayMap,width,height);
 }

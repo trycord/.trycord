@@ -6,7 +6,7 @@ const db=require('../../db');
 const maps=require('./relay-maps.json');
 
 const waiting=new Map(), seats=new Map();
-const TTL=15_000, CAPACITY=64;
+const TTL=15_000, CAPACITY=64, BOT_WAIT_MS=12_000;
 let serial=Promise.resolve(), pending=0;
 
 function cleanup(now=Date.now()){
@@ -20,11 +20,12 @@ async function mayPlay(id){
   const user=await db.get('SELECT enforcement_state, enforcement_expires_at FROM users WHERE id = ?', [id]);
   return !!user&&!describeEffective(user)&&!await isRestricted(id,'VOICE');
 }
-function state(id){
+function state(id, botsEnabled) {
   const room=seats.get(id);
-  return {viewerId:id,queued:waiting.has(id),room:room??null,matchId:room?live.matchId(room):null};
+  return {viewerId:id,queued:waiting.has(id),room:room??null,matchId:room?live.matchId(room):null,
+    ...(room?{opponentKind:live.opponentKind(room)}:{}), ...(botsEnabled()?{botFallback:true}:{})};
 }
-function run(id,action,enabled,physics,loadoutStats=()=>true) {
+function run(id,action,enabled,physics,loadoutStats=()=>true,botsEnabled=()=>false) {
   if(pending>=64)return Promise.resolve({error:'Quick Play is busy. Try again shortly.'});
   pending++;
   const operation=serial.then(async()=>{
@@ -33,20 +34,22 @@ function run(id,action,enabled,physics,loadoutStats=()=>true) {
       waiting.delete(id);
       const room=seats.get(id);
       if(room){live.stop(room,'A player left Quick Play.');removeRoom(room);}
-      return state(id);
+      return state(id,botsEnabled);
     }
     if(!enabled() || !await mayPlay(id))return {error:'Quick Play is unavailable.'};
-    if(seats.has(id))return state(id);
+    if(seats.has(id))return state(id,botsEnabled);
     const previous=waiting.get(id);
-    if(!previous&&action!=='join')return state(id);
+    if(!previous&&action!=='join')return state(id,botsEnabled);
     if(!previous&&waiting.size>=CAPACITY)return {error:'The queue is full. Try again shortly.'};
     const now=Date.now();
     const peers=[...waiting.keys()].filter(peer=>peer!==id);
     const cursor=peers.length?(previous?.cursor??0)%peers.length:0;
-    waiting.set(id,{seen:now,cursor:cursor+8});
+    waiting.set(id,{since:previous?.since??now,seen:now,cursor:cursor+8});
     const options=peers.slice(cursor).concat(peers.slice(0,cursor)).slice(0,8);
+    let eligiblePeer=false;
     for(const peer of options){
       if(await isBlocked(id,peer)||!await mayPlay(peer))continue;
+      eligiblePeer=true;
       const mode=physics();
       const motion=mode==='enhanced'?await import('./relay-motion.mjs'):null;
       cleanup();
@@ -61,7 +64,20 @@ function run(id,action,enabled,physics,loadoutStats=()=>true) {
       seats.set(id,room);seats.set(peer,room);
       break;
     }
-    return state(id);
+    if(!eligiblePeer&&options.length===peers.length&&!seats.has(id)&&previous&&now-previous.since>=BOT_WAIT_MS&&enabled()&&botsEnabled()){
+      const mode=physics();
+      const motion=mode==='enhanced'?await import('./relay-motion.mjs'):null;
+      cleanup();
+      if(waiting.has(id)&&enabled()&&botsEnabled()&&physics()===mode){
+        const room='quick-'+randomUUID(),botId='training-'+randomUUID();
+        const match=live.start(room,{id:room,mapId:maps[randomInt(maps.length)].id,players:[
+          {id,team:'ember'},{id:botId,team:'frost'},
+        ]},player=>player===id?mayPlay(id):Promise.resolve(false),()=>enabled()&&botsEnabled(),
+        ()=>removeRoom(room),motion,{anonymous:true,botId,loadoutStats:loadoutStats()});
+        if(match){waiting.delete(id);seats.set(id,room);}
+      }
+    }
+    return state(id,botsEnabled);
   }).finally(()=>{pending--;});
   serial=operation.catch(()=>{});
   return operation;

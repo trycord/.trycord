@@ -3,7 +3,7 @@ import { DEFAULT_HUD, normalizeRelayHud, readRelayHud, saveRelayHud, type RelayH
 import { LandscapePrompt } from './RelayTouch';
 import './relay-game-viewport.css';
 
-type Page='main'|'paused'|'playing'|'settings'|'loadout'|'help';
+type Page='main'|'paused'|'playing'|'settings'|'loadout'|'help'|'results';
 type SettingGroup={label:string;content:ReactNode};
 export function useRelayMenu(){
   const [page,setPage]=useState<Page>('main');
@@ -55,11 +55,11 @@ function HudControls({ value, change }: { value: RelayHudPreferences; change: (n
 }
 
 export default function RelayGameViewport({title,mode,menu,canvas,stage,settings,loadout,help,hud,notice,landscape,touch,retro,mouseAim,
-  onPlay,onResume,onExit,controls,reducedMotion,highContrast,equipment,disabled=false}:{
+  onPlay,onResume,onExit,controls,reducedMotion,highContrast,equipment,results,disabled=false}:{
   title:string;mode:string;menu:ReturnType<typeof useRelayMenu>;canvas:RefObject<HTMLCanvasElement|null>;
   stage:ReactNode;settings:SettingGroup[];loadout?:ReactNode;help:ReactNode;hud:ReactNode;notice?:ReactNode;
   landscape:boolean;touch:boolean;retro:boolean;mouseAim:boolean;reducedMotion:boolean;highContrast:boolean;
-  onPlay:()=>void;onResume?:()=>void;onExit:()=>void;controls?:ReactNode;equipment?:string;disabled?:boolean;
+  onPlay:()=>void;onResume?:()=>void;onExit:()=>void;controls?:ReactNode;equipment?:string;results?:(replay:()=>void)=>ReactNode;disabled?:boolean;
 }){
   const {page,setPage,played}=menu;
   const [group,setGroup]=useState(0);
@@ -120,7 +120,7 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
   useEffect(()=>{
     if(playing)return;
     const frame=requestAnimationFrame(()=>{
-      const target = first.current?.disabled ? menuContent.current?.querySelector<HTMLButtonElement>('button:not(:disabled)') : first.current;
+      const target = first.current&&!first.current.disabled ? first.current : menuContent.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
       target?.focus({preventScroll:true});
     });
     return ()=>cancelAnimationFrame(frame);
@@ -158,6 +158,7 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
   const goBack=()=>setPage(played.current?'paused':'main');
   const nav=(name:string,run:()=>void)=><button type="button" className="tc-game-menu-action" onClick={run}>{name}</button>;
   const settingsPage=visiblePage==='settings', loadoutPage=visiblePage==='loadout', helpPage=visiblePage==='help';
+  const resultsPage=visiblePage==='results'&&!!results;
   const liveMatch = mode === 'Team Tag';
   const heading = visiblePage === 'main' ? title : visiblePage === 'paused'
     ? (liveMatch ? 'Controls paused' : 'Paused') : settingsPage ? 'Settings' : loadoutPage ? 'Loadout' : 'Controls';
@@ -177,6 +178,7 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
       if(playing){setPage('paused');release();}
       else if(settingsPage||loadoutPage||helpPage)goBack();
       else if(display!=='embedded')void toggleFullscreen();
+      else if(resultsPage)onExit();
       else if(visiblePage==='paused')play(true);
     }}>
     <div className="tc-game-canvas">{stage}</div>
@@ -188,16 +190,16 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
       {controls}
       {captureIssue?<p className="tc-game-notice" role="status">Mouse capture unavailable. Arrow keys still work.</p>:null}
     </>:null}
-    {notice?<div className="tc-game-event">{notice}</div>:null}
+    {notice&&!resultsPage?<div className="tc-game-event">{notice}</div>:null}
     {!playing ? <div className="tc-game-menu">
       <div className="tc-game-menu-content" ref={menuContent}>
-        <header className="tc-game-menu-head">
+        {!resultsPage?<header className="tc-game-menu-head">
           <p className="tc-game-kicker"><span aria-hidden="true" />Relay <span className="tc-game-mode">{mode}</span></p>
           <h2>{heading}</h2>
           {visiblePage === 'paused' && liveMatch ? <p className="tc-game-menu-note">Your controls are paused. The match is still running.</p> : null}
-        </header>
+        </header>:null}
         {landscape?<LandscapePrompt/>:null}
-        {settingsPage ? <>
+        {resultsPage ? results(()=>play(false)) : settingsPage ? <>
           <div className="tc-game-settings-nav" role="group" aria-label="Settings categories">
             {displayGroups.map(({label},index)=><button type="button" key={label} aria-pressed={group===index} onClick={()=>setGroup(index)}>{label}</button>)}
           </div>

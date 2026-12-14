@@ -118,3 +118,5 @@ body:has(.tc-game-viewport[data-display="expanded"]) { overflow:hidden; overscro
 .tc-game-viewport:is([data-display="expanded"],:fullscreen) .tc-game-hud {
   inset-block-start:max(10px,env(safe-area-inset-top));
 }
+.tc-relay-connection { display:grid; gap:.3rem; justify-items:center; }
+.tc-relay-connection > button { pointer-events:auto; }

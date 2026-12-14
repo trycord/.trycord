@@ -54,7 +54,7 @@ function createMatch(teams, now = Date.now(), mapId = ARENA.id, motion = null, e
   const players = new Map(teams.flatMap((team, index) => team.map((id, slot) => {
     const spawn = { x: index ? arena.width - 54 : 54, y: arena.height / 2 + (slot - (team.length - 1) / 2) * 55 };
     return [id, { id, team: index, ...spawn, body:motion?.makeBody(spawn.x,spawn.y), pitch:0, tagger:'carbine', jump:false, jumpDown:false, spawn, yaw: index ? Math.PI : 0, respawnAt: null, protectedUntil: now,
-      nextTagAt: now, seq: -1, xInput: 0, yInput: 0, tag: false, inputAt: now }];
+      nextTagAt: now, seq: -1, appliedSeq: -1, xInput: 0, yInput: 0, tag: false, inputAt: now }];
   })));
   return { arena, motion, loadoutStats, phase: 'playing', endsAt: now + DURATION, lastAt: now, scores: [0, 0], players, winner: null };
 }
@@ -98,6 +98,7 @@ function stepMatch(match, now = Date.now()) {
   match.lastAt = now;
   const players = [...match.players.values()];
   for (const p of players) {
+    p.appliedSeq=p.seq;
     if (p.respawnAt !== null) {
       if (now < p.respawnAt) continue;
       Object.assign(p, p.spawn, { body:match.motion?.makeBody(p.spawn.x,p.spawn.y), respawnAt: null, protectedUntil: now + RESPAWN_PROTECTION });

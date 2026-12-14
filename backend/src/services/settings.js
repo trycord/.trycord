@@ -342,6 +342,13 @@ const SCHEMA = [
     live:true,
   },
 
+  {
+    key:'activities.relayBotFallback', env:'TRYCORD_RELAY_BOT_FALLBACK', type:'boolean', default:false,
+    category:'activities', label:'Relay Quick Play bot fallback',
+    description:'Offer an explicitly labeled training bot after 12 seconds without an eligible opponent. A real opponent is matched first.',
+    live:true,
+  },
+
   // ---- the media providers.
   //
   // Each provider owns its own settings, so choosing a different one cannot

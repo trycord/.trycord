@@ -129,3 +129,44 @@ The first-person pose is cached and only its sway/recoil transforms change
 each frame. There is no model download, server rendering, or multiplayer state
 for the inspection camera. Weapon stats and permissions are independent of the
 model presentation.
+
+## Match lifecycle and optional training opponent
+
+Practice and multiplayer now show a dedicated results screen with the actual
+round score and remaining time. Practice can restart locally; multiplayer
+leaves through its existing lobby or Quick Play flow. A dropped connection
+does not pretend to be a completed match.
+
+Only the scoped, authenticated Relay input lane has a dedicated rate budget.
+Watch, leave, chat and other gateway routes retain their existing budgets.
+The client treats a new socket as reconnecting until it receives a scoped
+match snapshot. Retries are bounded and the player can retry manually.
+Weapon selections and movement remain authoritative. Input response time
+represents send to observation of the server applying that input; it includes
+the server tick and is not raw network ping.
+
+Quick Play can offer a labeled training bot if its operator enables the
+fallback and the queue has found no eligible person after 12 seconds.
+Human matches take precedence. The server simulates the bot through the same
+input, collision and scoring rules, caps bot sessions, and does not keep
+the bot shooting after the human connection is lost. No external service,
+generative AI, artificial profile, or fake participant is used.
+
+### Remaining brief
+
+| Item | Status |
+| --- | --- |
+| Embedded game art, local performance tiers, audio, HUD, touch and loadout | Implemented and covered locally; hardware Safari and real device matrix still pending |
+| Prediction, server reconciliation and selective snapshots | Bounded Lightweight camera prediction respects wall margins; rejoin waits for a new snapshot. Enhanced prediction, command replay, deltas and lag compensation remain. |
+| Multi-level traversal | Raised Signal Ring deck is available; overlapping floors and redesigned vertical arenas remain |
+| Interface depth | Results and a measured connection readout are now wired; more game modes, objective UI and deeper accessibility/controller options remain |
+| Graphics engine and distribution | Current software polygon renderer remains; hardware 3D migration, texture pipeline, and GPU-specific profiling remain |
+| Release | Held for review; do not infer rollout from a local build |
+
+### First-person art refinement
+
+Each loadout has its own camera framing, posed robot hands, and visible emitter
+anchor. The inspection camera remains independent. Decorative firing particles
+start at the projected emitter position; the actual hit ray remains authoritative
+and does not use a model's visual emitter position. Mesh and hand poses are
+cached locally and do not send any new graphics data to the server.

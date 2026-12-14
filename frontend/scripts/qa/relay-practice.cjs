@@ -93,6 +93,15 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     await channelPage.getByRole('button',{name:'Relay Practice',exact:true}).click();
     const page=channelPage, game=page.getByRole('region',{name:'Relay Practice',exact:true});
     await game.getByRole('button',{name:'Play',exact:true}).waitFor();
+    if(process.env.RELAY_RESULTS==='1'){
+      await game.getByRole('button',{name:'Play',exact:true}).click();
+      await game.getByRole('heading',{name:'Practice complete'}).waitFor({timeout:58000});
+      assert.ok(await game.getByText('of 5',{exact:true}).count());
+      await game.getByRole('button',{name:'Practice again',exact:true}).click();
+      await game.getByText(/^0\/5 targets/).waitFor();
+      console.log('PASS the real Practice timer ends at a results screen and replay resets the round.');
+      return;
+    }
     assert.equal(page.url(),url);
     assert.equal(ctx.pages().length,1);
     await game.getByRole('button',{name:'Fullscreen',exact:true}).click();

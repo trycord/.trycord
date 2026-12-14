@@ -244,7 +244,7 @@ module.exports = function createFrames({ rooms, registry }) {
         require('../services/voice/relay-live').input(ws,user.id,data);
         return;
       case 'relay:leave':
-        require('../services/voice/relay-live').leaveSocket(ws);
+        require('../services/voice/relay-live').leaveSocket(ws,data);
         return;
       case 'typing': {
         // Ephemeral, never stored - the channel's counterpart of dm:typing.

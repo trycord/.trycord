@@ -169,5 +169,5 @@ export function taggerSway(motion?: TaggerMotion): { x: number; y: number; roll:
 export function drawTagger(ctx:CanvasRenderingContext2D,width:number,height:number,model:Tagger,pulse:number,frost:boolean,motion?:TaggerMotion) {
   const sway=taggerSway(motion);
   const recoil=motion?.reducedMotion?0:bounded((pulse-.05)*7,0,1);
-  drawRelayWeaponFirstPerson(ctx,model,width,height,sway,frost,recoil);
+  return drawRelayWeaponFirstPerson(ctx,model,width,height,sway,frost,recoil);
 }

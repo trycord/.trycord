@@ -234,9 +234,19 @@ function createGateway(server) {
       });
 
       ws.on('message', (raw) => {
-        if (draining || !frames.admitFrame(ws, Date.now())) return;
+        if (draining) return;
+        const now=Date.now();
         let data;
-        try { data = JSON.parse(raw); } catch { return; }
+        if(ws.relayWatch&&raw.length<=512){
+          try { data=JSON.parse(raw); } catch { /* standard budget still applies */ }
+          const fast=require('./services/voice/relay-live').admitFastInput(ws,user.id,data,now);
+          if(fast!==null){
+            if(fast)require('./services/voice/relay-live').input(ws,user.id,data);
+            return;
+          }
+        }
+        if(!frames.admitFrame(ws,now))return;
+        if(data===undefined){try { data = JSON.parse(raw); } catch { return; }}
         track(frames.dispatch(ws, user, data).catch(() => { /* malformed payload: ignore */ }));
       });
     }).catch(() => ws.close()));

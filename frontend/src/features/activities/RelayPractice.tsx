@@ -1,3 +1,5 @@
+import RelayRoundResults from './RelayRoundResults';
+import { relayMap } from './relayMaps';
 import { useEffect, useRef, useState } from 'react';
 import RelayGameViewport, { useRelayMenu, useRelayPreference } from './RelayGameViewport';
 import RelayTouch, { useRelayTouch, useTouchLook } from './RelayTouch';
@@ -96,7 +98,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
         refresh();
         render(ctx,model.current,width,height,scene);
       }
-      if(model.current.state==='ended'){audio.play('finish');menu.played.current=false;setPage('main');return;}
+      if(model.current.state==='ended'){audio.play('finish');menu.played.current=false;setPage('results');return;}
       frame=requestAnimationFrame(update);
     };
     frame=requestAnimationFrame(update);
@@ -105,8 +107,9 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   return <RelayGameViewport title="Relay Practice" mode="Practice" menu={menu} canvas={canvas} landscape={ui.locked} touch={ui.touch}
     retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast} disabled={unsupported}
     onPlay={start} onResume={()=>audio.unlock()} onExit={onClose} equipment={taggerName[tagger]} hud={<PracticeHud {...summary}/>}
-    notice={unsupported?<span role="alert">This device could not open the game canvas.</span>:summary.finished?
-      <span role="status">{summary.hit===summary.total?'Relay clear.':'Time up.'} {summary.hit} of {summary.total} tagged.</span>:null}
+    notice={unsupported?<span role="alert">This device could not open the game canvas.</span>:null}
+    results={replay=><RelayRoundResults result={{kind:'practice',hit:summary.hit,total:summary.total,
+      secondsLeft:summary.seconds,mapName:relayMap(mapId).name}} onReplay={ui.locked?undefined:replay} onExit={onClose} exitLabel="Back to activity lobby"/>}
     loadout={<><RelayMapPicker value={mapId} disabled={menu.played.current&&!summary.finished} onChange={id=>{model.current=newRound(id,enhanced);setMapId(id);refresh();}}/>
       <RelayTaggerPicker value={tagger} onChange={setTagger}/></>}
     settings={[

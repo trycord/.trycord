@@ -10,8 +10,10 @@ const until = async (check, name, timeout=10000) => {
   throw new Error('Timed out: '+name);
 };
 (async()=>{
+  const electedBot=process.env.RELAY_BOT==='1';
+  const reconnect=process.env.RELAY_RECONNECT==='1';
   const elevated=process.env.RELAY_ELEVATED==='1';
-  const policy=elevated||process.env.RELAY_PHYSICS==='enhanced'?'enhanced':'lightweight';
+  const policy=reconnect||elevated||process.env.RELAY_PHYSICS==='enhanced'?'enhanced':'lightweight';
   const port=Number(process.env.QA_PORT||10074), origin='http://127.0.0.1:'+port;
   const instance=await startInstance({port,env:{TRYCORD_APP_MOUNT:'/app',TRYCORD_CLIENT_DIR:path.join(project,'frontend/dist'),
     TRYCORD_PUBLIC_URL:origin,TRYCORD_API_URL:origin,VOICE_VIDEO_ENABLED:'on',VOICE_VIDEO_PROVIDER:'mesh',
@@ -34,11 +36,19 @@ const until = async (check, name, timeout=10000) => {
       await ctx.addInitScript(({origin,token})=>{
         localStorage.setItem('trycord.backendUrl',origin);localStorage.setItem('trycord.token.'+origin,token);
       },{origin,token:account.token});
+      if(reconnect)await ctx.addInitScript(()=>{
+        const sockets=[];
+        window.WebSocket=class extends WebSocket{constructor(...args){super(...args);sockets.push(this);}};
+        window.__relayDropSocket=()=>{
+          const socket=sockets.findLast(ws=>ws.readyState===1);
+          if(socket)socket.close(4000,'disposable QA disconnect');
+        };
+      });
       const page=await ctx.newPage();page.setDefaultTimeout(7500);
       const result={page,ctx,account,frame:null,errors:[]};
       const listen=tab=>{tab.on('pageerror',e=>result.errors.push(e.message));
       tab.on('websocket',ws=>ws.on('framereceived',({payload})=>{
-        try { const frame=JSON.parse(payload); if(frame.type==='relay:state')result.frame=frame.snapshot; } catch {}
+        try { const frame=JSON.parse(payload); if(frame.type==='relay:state'){result.frame=frame.snapshot;result.tick=frame.tick;result.ack=frame.inputAck;} } catch {}
       }));};
       listen(page);ctx.on('page',listen);
       return result;
@@ -50,6 +60,22 @@ const until = async (check, name, timeout=10000) => {
     assert.equal(await a.page.getByRole('button',{name:'Activities',exact:true}).count(),0);
     const save=await owner.put('/api/admin/settings',{'activities.relayVersus':true,'activities.relayMaxTeamSize':5,'activities.relayPhysics':policy,'activities.relayElevatedArenas':elevated});
     assert.equal(save.status,200,JSON.stringify(save.data));
+    if(electedBot){
+      assert.equal((await owner.put('/api/admin/settings',{'activities.relayQuickPlay':true,'activities.relayBotFallback':true})).status,200);
+      await a.page.goto(origin+'/app/home/relay');
+      await a.page.getByRole('button',{name:'Find opponent'}).click();
+      await a.page.getByText('Looking for a human opponent…').waitFor();
+      await a.page.getByRole('button',{name:'Enter training match'}).click({timeout:22500});
+      await a.page.getByRole('button',{name:'Play',exact:true}).click();
+      await until(()=>a.frame?.phase==='playing'&&a.frame.players.some(p=>p.bot===true),'checked in to the labeled bot match');
+      const opponent=()=>a.frame.players.find(p=>p.bot===true);
+      assert.ok(opponent().id.startsWith('opponent-'));
+      const before=opponent().x+':'+opponent().y;
+      await until(()=>opponent().x+':'+opponent().y!==before,'server-simulated bot moves');
+      assert.deepEqual(a.errors,[]);
+      console.log('PASS Quick Play waits for a human, offers an explicitly labeled training bot, and the server simulates its movement.');
+      return;
+    }
     if(process.env.RELAY_QUICK==='1'){
       assert.equal((await owner.put('/api/admin/settings',{'activities.relayQuickPlay':true})).status,200);
       for(const actor of [a,b]){
@@ -105,6 +131,25 @@ const until = async (check, name, timeout=10000) => {
     console.log('PASS two real browser sessions enter same match.');
     const pos=(actor,target)=>actor.frame?.players.find(p=>p.id===target.account.user.id);
     assert.equal(a.frame.physics,policy); assert.equal(b.frame.physics,policy);
+    if(reconnect){
+      const game=a.page.getByRole('region',{name:'Relay · Signal Ring'});
+      await until(()=>Number.isSafeInteger(a.ack),'initial enhanced input acknowledgement');
+      const firstAck=a.ack;
+      await a.page.waitForTimeout(12500);
+      assert.ok(a.ack>firstAck,'sustained enhanced input stays connected beyond the gateway window');
+      const before=a.ack,peerTick=b.tick;
+      await a.page.evaluate(()=>window.__relayDropSocket());
+      await game.getByText('Reconnecting to the match…',{exact:true}).waitFor();
+      await until(()=>a.ack>before&&b.tick>peerTick,'match resumes with fresh authoritative input acknowledgement');
+      await game.getByRole('button',{name:'Menu',exact:true}).click();
+      await game.getByRole('button',{name:'Settings',exact:true}).click();
+      await game.getByRole('button',{name:'Connection',exact:true}).click();
+      await game.getByText(/Input response: .* ms/).waitFor();
+      assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+      console.log('PASS two real enhanced clients survive sustained input, then one reconnects with fresh match acknowledgement and measured response.');
+      return;
+    }
+
     assert.equal(a.frame.loadoutStats,true);
     const loadoutSurface=a.page.getByRole('region',{name:'Relay · Signal Ring'});
     await loadoutSurface.getByRole('button',{name:'Menu',exact:true}).click();

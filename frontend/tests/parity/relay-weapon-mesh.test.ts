@@ -22,3 +22,16 @@ it('builds bounded, original three-dimensional skins with distinct topology and 
   expect(frontProfiles.size).toBe(5);
   expect(topProfiles.size).toBe(5);
 });
+
+it('adds distinct paired accent panels without moving the first-person envelope', () => {
+  const layouts = new Set<string>();
+  for (const id of Object.keys(taggerName) as Tagger[]) {
+    const asset = weaponMesh(id);
+    const accents = asset.filter(face => face.color === '#ffcc91' && face.points.length === 8);
+    expect(accents.length).toBeGreaterThanOrEqual(2);
+    expect(accents.length % 2).toBe(0);
+    layouts.add(accents.map(face => face.points.map(p => p.x.toFixed(3)).join(',')).join('|'));
+    expect(Math.max(...asset.flatMap(face => face.points.map(p=>Math.abs(p.z))))).toBeLessThan(.48);
+  }
+  expect(layouts.size).toBe(5);
+});

@@ -1,3 +1,6 @@
+import { projectRelayCamera } from './relayPrediction';
+import { RelayInputAcks } from './relayInputAcks';
+import RelayRoundResults, { type RelayRoundResult } from './RelayRoundResults';
 import { loadoutProfile } from './relayLoadouts';
 import { useEffect, useRef, useState } from 'react';
 import { realtime } from '../../platform/legacy';
@@ -12,12 +15,11 @@ import { useRelayAudio } from './relayAudio';
 import RelayAudioSettings from './RelayAudioSettings';
 import './relay-practice.css';
 
-type Player = { id:string; team:number; x:number; y:number; yaw:number; lift?:number; tagger?:Tagger; respawnAt:number|null };
+type Player = { id:string; team:number; x:number; y:number; yaw:number; lift?:number; bot?:boolean; tagger?:Tagger; respawnAt:number|null };
 type Snapshot = { phase:'staging'|'playing'|'finished'; endsAt:number; winner:number|null; scores:number[]; players:Player[]; arena:Arena; physics?:'enhanced'|'lightweight'; loadoutStats?:boolean };
-type Frame = {channelId:string; matchId:string; snapshot:Snapshot; reason?:string};
+type Frame = {channelId:string; matchId:string; snapshot:Snapshot; tick?:number; serverTime?:number; inputAck?:number; reason?:string};
 const recapture=()=>Date.now()*32;
 const wrapAngle=(value:number)=>Math.atan2(Math.sin(value),Math.cos(value));
-const team=(n:number)=>n===0?'Ember':'Frost';
 
 export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   channelId:string; matchId:string; viewerId:string; onClose:()=>void;
@@ -37,11 +39,16 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   const pulse=useRef(0);
   const sequence=useRef(recapture());
   const [mapName,setMapName]=useState('');
+  const [training,setTraining]=useState(false);
   const [enhanced,setEnhanced]=useState(false);
   const [scores,setScores]=useState<MatchHud|null>(null);
-  const [result,setResult]=useState('');
+  const [result,setResult]=useState<RelayRoundResult|null>(null);
   const [respawning,setRespawning]=useState(false);
   const [disconnected,setDisconnected]=useState('');
+  const [retryAvailable,setRetryAvailable]=useState(false);
+  const [inputResponse,setInputResponse]=useState<number|null>(null);
+  const joined=useRef(false);
+  const retry=useRef<()=>void>(()=>{});
   const [retro,setRetro]=useRelayPreference('retro',true);
   const [tapToTag,setTapToTag]=useRelayPreference('tap.tag',true);
   const [mouseAim,setMouseAim]=useRelayPreference('pointer',false);
@@ -50,6 +57,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   const [minimap,setMinimap]=useRelayPreference('minimap',true);
   const showMap=useRef(true);showMap.current=minimap;
   const menu=useRelayMenu();
+  const {setPage}=menu;
   const sound=useRelayAudio(),audio=sound.audio;
   const lessMotion=useRef(false);lessMotion.current=reduced;
   const ui=useRelayTouch();
@@ -80,19 +88,50 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
     let lastHidden=false, priorYaw:number|null=null;
     let scene:ReturnType<typeof arenaScene>|undefined;
     const shown=new Map<string,{x:number;y:number;lift:number;stride:number;yaw:number}>();
-    let closed=false;
-    const watch=()=>{if(!closed)realtime.relayFrame('relay:watch',{channelId,matchId,terrainVersion:1});};
+    let closed=false,lastTick=-1,lastReadout=0,lastSnapshotAt=0,moveSince=0,moveKey='';
+    const acknowledgements=new RelayInputAcks();
+    const timers=new Set<number>();
+    const cancelRetries=()=>{for(const t of timers)clearTimeout(t);timers.clear();};
+    const later=(ms:number,fn:()=>void)=>{
+      const timer=window.setTimeout(()=>{timers.delete(timer);fn();},ms);timers.add(timer);
+    };
+    const watch=()=>{
+      if(!closed&&!joined.current&&realtime.isOpen())realtime.relayFrame('relay:watch',{channelId,matchId,terrainVersion:1});
+    };
+    const waitForMatch=(connectionLost:boolean)=>{
+      if(closed)return;
+      cancelRetries();joined.current=false;acknowledgements.reset();setInputResponse(null);
+      input.current.clear();queued.current=false;jump.current=false;
+      setRetryAvailable(false);
+      if(connectionLost||recent.current)setDisconnected('Reconnecting to the match…');
+      watch();
+      for(const delay of [900,2400,4800,8500])later(delay,watch);
+      later(11500,()=>{
+        if(!closed&&!joined.current){setDisconnected('The match did not respond.');setRetryAvailable(true);}
+      });
+    };
+    retry.current=()=>waitForMatch(true);
     const stopFrame=realtime.on('relay:closed',message=>{
       const frame=message as Frame;
       if(frame.channelId!==channelId||frame.matchId!==matchId)return;
-      closed=true;queued.current=false;jump.current=false;input.current.clear();setDisconnected(frame.reason || 'The match has closed.');
+      closed=true;joined.current=false;cancelRetries();setRetryAvailable(false);queued.current=false;jump.current=false;input.current.clear();setDisconnected(frame.reason || 'The match has closed.');
       if(document.pointerLockElement===canvas)document.exitPointerLock();
     });
     const dataFrame=realtime.on('relay:state',message=>{
       const frame=message as Frame;
       if(frame.channelId!==channelId||frame.matchId!==matchId||!frame.snapshot)return;
+      if(closed)return;
+      const tick=Number.isSafeInteger(frame.tick)?frame.tick!:null;
+      if(joined.current&&tick!==null&&tick<lastTick)return;
+      if(tick!==null)lastTick=tick;
+      joined.current=true;cancelRetries();setDisconnected('');setRetryAvailable(false);
+      if(Number.isSafeInteger(frame.inputAck)){
+        sequence.current=Math.max(sequence.current,frame.inputAck!);
+        const now=performance.now(),response=acknowledgements.receive(frame.inputAck!,now);
+        if(response!==null&&now-lastReadout>=950){setInputResponse(response);lastReadout=now;}
+      }
       const state=frame.snapshot, previous=recent.current;
-      recent.current=state;scene??=arenaScene(state.arena);
+      lastSnapshotAt=performance.now();recent.current=state;scene??=arenaScene(state.arena);
       setLoadoutStats(state.loadoutStats===true);
       if(previous&&playingRef.current){
         if(state.scores.some((score,i)=>score>(previous.scores[i]??0)))audio.play('relay');
@@ -100,41 +139,43 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
           previous.players.find(p=>p.id===viewerId)?.respawnAt===null)audio.play('receive');
         if(state.phase==='finished'&&previous.phase!=='finished')audio.play('finish');
       }
-      setMapName(state.arena.name??'');
+      setMapName(state.arena.name??'');setTraining(state.players.some(player=>player.bot===true));
       setEnhanced(state.physics==='enhanced');
       const mine=state.players.find(p=>p.id===viewerId);
       setFrost(mine?.team===1);
       if (mine && angle.current===null) angle.current=mine.yaw;
       setRespawning(!!mine&&mine.respawnAt!==null);
       const nextScore={ember:state.scores[0]??0,frost:state.scores[1]??0,
-        seconds:Math.max(0,Math.ceil((state.endsAt-Date.now())/1000)),waiting:state.phase==='staging'};
+        seconds:Math.max(0,Math.ceil((state.endsAt-(Number.isFinite(frame.serverTime)?frame.serverTime!:Date.now()))/1000)),waiting:state.phase==='staging'};
       setScores(prev=>prev&&prev.ember===nextScore.ember&&prev.frost===nextScore.frost&&
         prev.seconds===nextScore.seconds&&prev.waiting===nextScore.waiting?prev:nextScore);
       if(state.phase==='finished'){
-        setResult(state.winner===null?'Draw.':team(state.winner)+' wins.');
+        setResult({kind:'versus',mapName:state.arena.name,ember:nextScore.ember,frost:nextScore.frost,
+          winner:state.winner===null?'draw':state.winner===0?'ember':state.winner===1?'frost':null,secondsLeft:nextScore.seconds});
+        setPage('results');
         if(document.pointerLockElement===canvas)document.exitPointerLock();
       }
     });
     const status=realtime.on('status',value=>{
       if(closed)return;
-      if(value==='online'){sequence.current=recapture();watch();setDisconnected('');}
-      if(value==='offline'){input.current.clear();queued.current=false;jump.current=false;setDisconnected('Connection interrupted. Waiting to reconnect…');}
+      if(value==='online'||value==='offline')waitForMatch(true);
     });
-    if(realtime.isOpen())watch();
-    const watchRetry=window.setTimeout(()=>{if(!recent.current&&!closed)watch();},800);
+    waitForMatch(false);
     let lastInput=0;
     const interval=window.setInterval(()=>{
       const keys=input.current,m=recent.current;
-      if(closed||!m||m.phase!=='playing'||angle.current===null||!realtime.isOpen())return;
+      if(closed||!joined.current||!m||m.phase!=='playing'||angle.current===null||!realtime.isOpen())return;
       const at=performance.now();
-      if(m.physics!=='enhanced' && at-lastInput<160)return;
+      if((m.physics!=='enhanced'||lastTick<0) && at-lastInput<160)return;
       lastInput=at;
       const active=document.activeElement===canvas && document.visibilityState==='visible' && playingRef.current;
       const axis=(a:string,b:string)=>active ? Number(keys.has(a))-Number(keys.has(b)):0;
       const yaw=angle.current,f=axis('w','s'),s=axis('d','a');
       const x=Math.cos(yaw)*f-Math.sin(yaw)*s, y=Math.sin(yaw)*f+Math.cos(yaw)*s;
       const norm=Math.max(1,Math.hypot(x,y));
-      realtime.relayFrame('relay:input',{channelId,matchId,seq:++sequence.current,x:x/norm,y:y/norm,yaw,tag:active&&queued.current,
+      const seq=++sequence.current;
+      acknowledgements.mark(seq,at);
+      realtime.relayFrame('relay:input',{channelId,matchId,seq,x:x/norm,y:y/norm,yaw,tag:active&&queued.current,
         ...(m.loadoutStats&&m.players.find(player=>player.id===viewerId)?.tagger!==selectedTagger.current?{tagger:selectedTagger.current}:{}),
         ...(m.physics==='enhanced'?{pitch:pitch.current,jump:active&&jump.current}:{})});
       jump.current=false;
@@ -179,9 +220,19 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
           if('gait' in camera&&typeof camera.gait==='number'&&Math.abs(camera.gait)>.16&&(camera.lift??0)<1)audio.play('step');
         }
         const speed=Math.hypot(mine.x-camera.x,mine.y-camera.y);
+        const canProject=m.physics==='lightweight'&&lastTick>=0&&joined.current&&mine.respawnAt===null&&playingRef.current&&document.activeElement===canvas;
+        const motionInput=input.current;
+        const forward=canProject?Number(motionInput.has('w'))-Number(motionInput.has('s')):0;
+        const right=canProject?Number(motionInput.has('d'))-Number(motionInput.has('a')):0;
+        const key=forward+':'+right;
+        if(key!==moveKey){moveKey=key;moveSince=at;}
+        const motionYaw=angle.current;
+        const cameraView=forward||right?projectRelayCamera(m.arena,camera.x,camera.y,
+          Math.cos(motionYaw)*forward-Math.sin(motionYaw)*right,Math.sin(motionYaw)*forward+Math.cos(motionYaw)*right,
+          Math.min(at-lastSnapshotAt,at-moveSince)/1000):camera;
         const turn=priorYaw===null?0:Math.max(-1,Math.min(1,wrapAngle(angle.current-priorYaw)/Math.max(.008,dt)/5));
         priorYaw=angle.current;
-        render(ctx,{arena:m.arena,player:{x:camera.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:camera.y*arenaScale},yaw:Math.PI/2-angle.current,
+        render(ctx,{arena:m.arena,player:{x:cameraView.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:cameraView.y*arenaScale},yaw:Math.PI/2-angle.current,
           pitch:m.physics==='enhanced'?pitch.current:0,
           taggerMotion:{timeMs:at,move:Math.min(1,speed/9),strafe:Number(input.current.has('d'))-Number(input.current.has('a')),turn,reducedMotion:lessMotion.current},
           tagger:selectedTagger.current,quality:currentQuality.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,preview:!playingRef.current,
@@ -192,24 +243,28 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
     };
     raf=requestAnimationFrame(paint);
     return ()=>{
-      closed=true;clearTimeout(watchRetry);clearInterval(interval);cancelAnimationFrame(raf);
+      closed=true;joined.current=false;cancelRetries();retry.current=()=>{};clearInterval(interval);cancelAnimationFrame(raf);
       stopFrame();dataFrame();status();
       realtime.relayFrame('relay:leave',{channelId,matchId});
       if(document.pointerLockElement===canvas)document.exitPointerLock();
     };
-  },[channelId,matchId,viewerId,audio]);
+  },[channelId,matchId,viewerId,audio,setPage]);
   function tag() {
     const m=recent.current;
     const now=performance.now();
-    if(now>=nextFire.current&&playing&&m?.phase==='playing' && m.players.find(p=>p.id===viewerId)?.respawnAt===null) {
+    if(joined.current&&now>=nextFire.current&&playing&&m?.phase==='playing' && m.players.find(p=>p.id===viewerId)?.respawnAt===null) {
       queued.current=true;pulse.current=now+190;
       nextFire.current=now+loadoutProfile(m.loadoutStats?selectedTagger.current:undefined).cycleMs;audio.play('tag');
     }
   }
   return <RelayGameViewport title={mapName ? `Relay · ${mapName}` : 'Relay · Team Tag'} mode="Team Tag" menu={menu} canvas={node}
     landscape={ui.locked} touch={ui.touch} retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast}
-    onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={taggerName[tagger]} disabled={!!result}
-    notice={disconnected||result||respawning?<span role="status">{disconnected||result||'Respawning…'}</span>:null}
+    onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={taggerName[tagger]+(training?' · Training bot':'')} disabled={!!result}
+    results={result?()=> <RelayRoundResults result={result} onExit={onClose} exitLabel="Back to activity lobby"/>:undefined}
+    notice={disconnected||respawning?<div className="tc-relay-connection">
+      <span role="status">{disconnected||'Respawning…'}</span>
+      {retryAvailable?<button type="button" className="tc-game-menu-action" onClick={()=>retry.current()}>Retry connection</button>:null}
+    </div>:null}
     loadout={<><RelayTaggerPicker value={tagger} useStats={loadoutStats} frost={frost} onChange={value=>{selectedTagger.current=value;setTagger(value);}}/>
       {!loadoutStats?<p className="tb-muted">This match uses identical weapon stats.</p>:null}</>}
     settings={[
@@ -219,6 +274,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
         {ui.touch?<label className="tc-game-setting-toggle"><input type="checkbox" checked={tapToTag}
           onChange={event=>setTapToTag(event.currentTarget.checked)}/> Tap the arena to fire</label>:null}</> },
       {label:'Audio',content:<RelayAudioSettings sound={sound}/>},
+      {label:'Connection',content:<p className="tb-muted">{inputResponse===null?'No input response measured yet.':`Input response: ${inputResponse} ms (includes the server update interval).`}</p>},
       {label:'Interface',content:<label className="tc-game-setting-toggle"><input type="checkbox" checked={minimap} onChange={event=>setMinimap(event.currentTarget.checked)}/> Show minimap</label>},
       {label:'Accessibility',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={reduced} onChange={event=>setReduced(event.currentTarget.checked)}/> Reduce visual motion</label>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={contrast} onChange={event=>setContrast(event.currentTarget.checked)}/> Stronger HUD contrast</label></>},

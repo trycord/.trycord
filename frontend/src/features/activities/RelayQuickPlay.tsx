@@ -5,7 +5,10 @@ import RelaySurface from './RelaySurface';
 import { LandscapePrompt, useRelayTouch } from './RelayTouch';
 
 const Match=lazy(()=>import('./RelayMatchView'));
-type Seat={viewerId:string;queued:boolean;room:string|null;matchId:string|null};
+type Seat={
+  viewerId:string;queued:boolean;room:string|null;matchId:string|null;
+  botFallback?:boolean;opponentKind?:'human'|'bot';
+};
 export default function RelayQuickPlay({onClose}:{onClose:()=>void}){
   const ui=useRelayTouch();
   const [seat,setSeat]=useState<Seat|null>(null);
@@ -44,14 +47,19 @@ export default function RelayQuickPlay({onClose}:{onClose:()=>void}){
       setEntered(false);void send('leave');
     }}/>
   </Suspense>;
+  const pairedWithBot = !!seat?.matchId && seat.opponentKind === 'bot';
   return <RelaySurface standalone title="Relay Quick Play" onClose={close}
-    description="Anonymous 1v1 Team Tag with another player on this instance. Quick Play never joins voice or opens a chat.">
+    description="Anonymous 1v1 Team Tag on this instance. Quick Play looks for a human opponent first and never joins voice or opens a chat.">
     <div className="tb-stack">
       {ui.locked?<LandscapePrompt/>:null}
       {error?<Notice tone="bad">{error}</Notice>:null}
-      <p role="status">{seat?.matchId?'Opponent found. Enter the arena now.':seat?.queued?'Looking for an opponent…':'Join the queue when you’re ready.'}</p>
+      <p role="status">{pairedWithBot ? <><strong>Training bot</strong> matched. This opponent is not a person.</>
+        : seat?.matchId ? 'Opponent found. Enter the arena now.'
+        : seat?.queued ? 'Looking for a human opponent…' : 'Join the queue when you’re ready.'}</p>
+      {!seat?.matchId && seat?.botFallback === true
+        ? <p className="tb-muted">A training bot may be offered if no human opponent is available.</p> : null}
       <div className="tc-relay-lobby-actions">
-        {seat?.matchId?<Button disabled={busy||ui.locked} onClick={()=>setEntered(true)}>Enter match</Button>:null}
+        {seat?.matchId?<Button disabled={busy||ui.locked} onClick={()=>setEntered(true)}>{pairedWithBot ? 'Enter training match' : 'Enter match'}</Button>:null}
         {seat?.queued||seat?.matchId?<Button tone="quiet" disabled={busy} onClick={()=>void send('leave')}>{seat.matchId?'Decline match':'Leave queue'}</Button>:
           <Button disabled={busy||ui.locked} onClick={()=>void send('join')}>Find opponent</Button>}
       </div>

@@ -24,3 +24,24 @@ test('match frames are private, delayed watches cannot survive leaving, and back
   assert.equal(live.input(stranger,'b',{...data,seq:7,x:1,y:0}),undefined);
   assert.equal(live.input(peer,'b',{...data,seq:7,x:1,y:0}),true);
 });
+
+test('owned in-match input uses its own bounded lane, stale leave is ignored, and ACK is private', async t=>{
+  const channel='ack-room';
+  t.after(()=>live.stopAll());
+  const match=live.start(channel,{id:'lobby',players:[{id:'a',team:'ember'},{id:'b',team:'frost'}]},async()=>true,()=>true,()=>{});
+  const data={channelId:channel,matchId:match};
+  const a=socket(),b=socket();
+  await live.watch(a,'a',data);await live.watch(b,'b',data);
+  const input={...data,type:'relay:input',seq:8,x:1,y:0};
+  assert.equal(live.admitFastInput(a,'b',input,Date.now()),null);
+  assert.equal(live.admitFastInput(a,'a',{...input,matchId:'old'},Date.now()),null);
+  for(let i=0;i<18;i++)assert.equal(live.admitFastInput(a,'a',input,Date.now()),true);
+  assert.equal(live.admitFastInput(a,'a',input,Date.now()),false);
+  live.leaveSocket(a,{...data,matchId:'old'});
+  assert.equal(live.input(a,'a',input),true);
+  for(let i=0;i<20&&!a.frames.some(frame=>frame.inputAck===8);i++)await new Promise(r=>setTimeout(r,25));
+  assert.ok(a.frames.some(frame=>frame.inputAck===8&&frame.serverTime&&frame.tick>0));
+  assert.ok(b.frames.every(frame=>frame.inputAck===undefined));
+  live.leaveSocket(a,data);
+  assert.equal(live.input(a,'a',{...input,seq:9}),undefined);
+});

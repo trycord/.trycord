@@ -70,6 +70,32 @@ const designs:Record<Tagger,Part[]>={
     ['dark',[[-1.09,-.36,.16,.12],[-.82,-.26,.24,.17],[-.54,-.17,.132,.155]]],
   ],
 };
+// Mirrored exterior panels only. Each plate has a clipped frame and a
+// separate raised inlay, giving the silhouettes readable accents at small size.
+type Plate = [left:number, right:number, y:number, h:number, z:number, endDepth:number, lit:boolean];
+const plates: Record<Tagger, Plate[]> = {
+  carbine: [[-.75,-.10,.19,.09,.390,.377,false],[-.60,-.27,.20,.027,.399,.393,true],[1.68,1.90,.255,.035,.231,.267,false]],
+  sidearm: [[-.86,-.27,.20,.078,.304,.319,false],[-.81,-.63,.19,.035,.311,.319,true],[-.53,-.35,.19,.035,.319,.325,true]],
+  compact: [[-.99,-.35,.16,.12,.416,.412,false],[-.88,-.73,.19,.048,.424,.423,true],[-.67,-.52,.19,.048,.424,.419,true],[-.46,-.31,.19,.048,.419,.415,true]],
+  bullpup: [[-1.11,-.56,.14,.12,.454,.456,false],[-1.01,-.66,.200,.033,.462,.463,true],[-1.01,-.66,.09,.033,.462,.463,true],[.37,.78,.20,.055,.352,.354,false]],
+  scout: [[-.88,-.26,.205,.068,.346,.329,false],[-.76,-.55,.214,.031,.353,.346,true],[-.18,.18,.245,.031,.329,.277,true],[1.82,2.01,.31,.033,.193,.215,false]],
+};
+function panel([left,right,y,h,z,endDepth,lit]: Plate, powered: string[]): MeshFace[] {
+  return [-1,1].flatMap(side => {
+    const corners = (inset: number, raise: number) => {
+      const l=left+inset, r=right-inset, ht=h-inset*.25, cut=Math.min((r-l)*.16,ht);
+      const points=[[l,y-ht*.5],[l+cut,y-ht],[r-cut,y-ht],[r,y-ht*.45],
+        [r,y+ht*.5],[r-cut,y+ht],[l+cut,y+ht],[l,y+ht*.5]].map(([x,yy])=>({
+          x:x!, y:yy!, z:side*(z+(endDepth-z)*(x!-left)/(right-left)+raise),
+        }));
+      return side === 1 ? points : points.reverse();
+    };
+    return [
+      {points:corners(0,0),color:lit ? dark[3]! : trim[2]!},
+      {points:corners((right-left)*.07,.004),color:lit ? powered[0]! : steel[4]!},
+    ];
+  });
+}
 const cache = new Map<string, readonly MeshFace[]>();
 export function weaponMesh(id: Tagger, frost?: boolean): readonly MeshFace[] {
   const key=id+(frost?' frost':' ember');
@@ -77,6 +103,7 @@ export function weaponMesh(id: Tagger, frost?: boolean): readonly MeshFace[] {
   if(existing) return existing;
   const palette={steel,dark,trim,power:frost?frostCell:ember};
   const faces=designs[id].flatMap(([material,rings])=>segment(rings,palette[material]));
+  for(const plate of plates[id]) faces.push(...panel(plate,palette.power));
   cache.set(key,faces);
   return faces;
 }

@@ -96,6 +96,7 @@ const relayLive = require('../services/voice/relay-live');
 const { physicsFor } = require('../services/voice/relay-physics');
 const quickPlay = require('../services/voice/relay-quick-play');
 const quickEnabled = () => settings.read('activities.relayQuickPlay', false) === true;
+const relayBotFallback=()=>settings.read('activities.relayBotFallback',false)===true;
 const relayLoadoutStats=()=>settings.read('activities.relayLoadoutStats',true)===true;
 const relayPhysics = () => physicsFor(settings.read('activities.relayPhysics', 'auto'));
 const enforcement = require('../services/enforcement');
@@ -155,7 +156,7 @@ router.post('/relay/quick-play', requireVerified, limit({windowMs:60000,max:28,k
   res.set('Cache-Control','no-store');
   const action=req.body?.action;
   if (!['join','status','leave'].includes(action)) return fail(res,'VALIDATION_ERROR','Choose a Quick Play action.',400);
-  const result=await quickPlay.run(req.user.id,action,quickEnabled,relayPhysics,relayLoadoutStats);
+  const result=await quickPlay.run(req.user.id,action,quickEnabled,relayPhysics,relayLoadoutStats,relayBotFallback);
   if(result.error)return fail(res,'RELAY_QUEUE_UNAVAILABLE',result.error,409);
   res.json(result);
 }));
