@@ -95,3 +95,26 @@
 .tc-game-range > output { color:#d5dce7; font-variant-numeric:tabular-nums; min-width:3ch; text-align:end; }
 .tc-game-hud-preview { position:relative; height:36px; border:1px solid #475366; border-radius:.35rem; background:linear-gradient(90deg, #121b26 50%, #30404a 50%); }
 .tc-game-hud-preview .tc-game-crosshair { top:50%; }
+
+.tc-game-viewport,.tc-game-viewport canvas,.tc-game-viewport button {
+  -webkit-touch-callout:none; -webkit-user-select:none; user-select:none;
+}
+.tc-game-viewport[data-display="expanded"],.tc-game-viewport:fullscreen,
+.tc-relay-page .tc-game-viewport[data-display="expanded"],.tc-relay-page .tc-game-viewport:fullscreen {
+  position:fixed; z-index:100; inset:0; width:100%; height:100dvh;
+  max-width:none; max-height:none; border:0; border-radius:0;
+}
+body:has(.tc-game-viewport[data-display="expanded"]) { overflow:hidden; overscroll-behavior:none; }
+.ui-dialog-veil:has(.tc-game-viewport[data-display="expanded"]) { padding:0; backdrop-filter:none; }
+.tc-game-viewport:is([data-display="expanded"],:fullscreen) :is(.tc-game-menu-content,.tc-relay-touch) {
+  padding-inline-start:max(12px,env(safe-area-inset-left));
+  padding-inline-end:max(12px,env(safe-area-inset-right));
+  padding-block-end:max(10px,env(safe-area-inset-bottom));
+}
+.tc-game-viewport:is([data-display="expanded"],:fullscreen) .tc-game-pause {
+  inset-block-start:max(10px,env(safe-area-inset-top));
+  inset-inline-start:max(12px,env(safe-area-inset-left));
+}
+.tc-game-viewport:is([data-display="expanded"],:fullscreen) .tc-game-hud {
+  inset-block-start:max(10px,env(safe-area-inset-top));
+}

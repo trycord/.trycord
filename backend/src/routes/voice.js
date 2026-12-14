@@ -96,6 +96,7 @@ const relayLive = require('../services/voice/relay-live');
 const { physicsFor } = require('../services/voice/relay-physics');
 const quickPlay = require('../services/voice/relay-quick-play');
 const quickEnabled = () => settings.read('activities.relayQuickPlay', false) === true;
+const relayLoadoutStats=()=>settings.read('activities.relayLoadoutStats',true)===true;
 const relayPhysics = () => physicsFor(settings.read('activities.relayPhysics', 'auto'));
 const enforcement = require('../services/enforcement');
 const settings = require('../services/settings');
@@ -154,7 +155,7 @@ router.post('/relay/quick-play', requireVerified, limit({windowMs:60000,max:28,k
   res.set('Cache-Control','no-store');
   const action=req.body?.action;
   if (!['join','status','leave'].includes(action)) return fail(res,'VALIDATION_ERROR','Choose a Quick Play action.',400);
-  const result=await quickPlay.run(req.user.id,action,quickEnabled,relayPhysics);
+  const result=await quickPlay.run(req.user.id,action,quickEnabled,relayPhysics,relayLoadoutStats);
   if(result.error)return fail(res,'RELAY_QUEUE_UNAVAILABLE',result.error,409);
   res.json(result);
 }));
@@ -194,7 +195,7 @@ router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-
     if (relayPhysics()!==current.physics) return fail(res,'RELAY_RULES_CHANGED','Movement settings changed. Start the match again.',409);
     const matchId=relayLive.start(channel.id,lobby,id=>mayUseRelay(channel,id),()=>activities().relayVersus,()=>{
       relayLobbies.change(channel.id,{id:lobby.hostId},{action:'unlock',lobbyId:lobby.id},relayTeamCap());
-    },motion,{elevated:lobby.elevated===true&&after.terrainReady&&elevationEnabled()&&input.terrainVersion===1});
+    },motion,{elevated:lobby.elevated===true&&after.terrainReady&&elevationEnabled()&&input.terrainVersion===1,loadoutStats:relayLoadoutStats()});
     if (!matchId) return fail(res,'ROOM_FULL','No room for another match right now.',409);
     return res.json(relayView(channel.id,req.user.id));
   }

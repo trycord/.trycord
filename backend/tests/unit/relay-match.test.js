@@ -151,3 +151,31 @@ test('enhanced aim tests elevation as well as bearing', async () => {
   stepMatch(game,625);
   assert.deepEqual(game.scores,[1,0]);
 });
+
+test('server chooses range and cooldown from the equipped weapon, never from input stats',()=>{
+  const game=createMatch([['a'],['b']],0,'ember-yard',null,false,true);
+  const a=game.players.get('a'),b=game.players.get('b');
+  Object.assign(a,{x:54,y:216});
+  Object.assign(b,{x:154,y:216});
+  assert.equal(setInput(game,'a',{seq:0,x:0,y:0,tagger:'unlisted',tag:true}),false);
+  assert.equal(setInput(game,'a',{seq:1,x:0,y:0,yaw:0,tagger:'sidearm',tag:true,range:99_999}),true);
+  stepMatch(game,20);
+  assert.deepEqual(game.scores,[0,0]);
+  assert.equal(a.nextTagAt,415);
+  assert.equal(setInput(game,'a',{seq:2,x:0,y:0,yaw:0,tagger:'scout',tag:true}),true);
+  stepMatch(game,220);
+  assert.deepEqual(game.scores,[0,0],'swapping does not bypass cycle time');
+  setInput(game,'a',{seq:3,x:0,y:0,yaw:0,tag:true});
+  stepMatch(game,420);
+  assert.deepEqual(game.scores,[1,0]);
+  assert.equal(a.nextTagAt,1300);
+  assert.equal(matchSnapshot(game).players[0].tagger,'scout');
+  assert.equal(matchSnapshot(game).loadoutStats,true);
+
+  const legacy=createMatch([['a'],['b']],0);
+  Object.assign(legacy.players.get('b'),{x:154,y:216});
+  setInput(legacy,'a',{seq:1,x:0,y:0,yaw:0,tagger:'scout',tag:true});
+  stepMatch(legacy,20);
+  assert.deepEqual(legacy.scores,[0,0]);
+  assert.equal(matchSnapshot(legacy).players[0].tagger,undefined);
+});

@@ -1,6 +1,6 @@
 [package]
 name = "trycord-shell"
-version = "1.0.0-rc11"
+version = "1.0.0-rc12"
 edition = "2021"
 publish = false
 

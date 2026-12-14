@@ -73,6 +73,44 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
     '--relay-hud-opacity': hudPreferences.opacity / 100,
   } as CSSProperties;
   const [captureIssue,setCaptureIssue]=useState(false);
+  const view=useRef<HTMLElement>(null);
+  const expanded=useRef<'embedded'|'expanded'|'native'>('embedded');
+  const [display,setDisplay]=useState(expanded.current);
+  const updateDisplay=(mode:typeof expanded.current)=>{expanded.current=mode;setDisplay(mode);};
+  useEffect(()=>{
+    const target=view.current;
+    const sync=()=>{
+      if(document.fullscreenElement===target)updateDisplay('native');
+      else if(expanded.current==='native')updateDisplay('embedded');
+    };
+    document.addEventListener('fullscreenchange',sync);
+    return ()=>{
+      document.removeEventListener('fullscreenchange',sync);
+      if(document.fullscreenElement===target)void document.exitFullscreen?.().catch(()=>{});
+    };
+  },[]);
+  async function toggleFullscreen(){
+    const target=view.current;
+    if(!target)return;
+    if(expanded.current!=='embedded'){
+      if(document.fullscreenElement===target)await document.exitFullscreen?.().catch(()=>{});
+      else updateDisplay('embedded');
+      return;
+    }
+    if(typeof target.requestFullscreen==='function'){
+      try{
+        await target.requestFullscreen();
+        if(document.fullscreenElement===target){
+          if(touch){
+            const orientation=screen.orientation as ScreenOrientation&{lock?:(value:string)=>Promise<void>};
+            void orientation?.lock?.('landscape').catch(()=>{});
+          }
+          return;
+        }
+      }catch{ /* A viewport-sized layer also works when iOS blocks element fullscreen. */ }
+    }
+    if(target.isConnected)updateDisplay('expanded');
+  }
   const first=useRef<HTMLButtonElement>(null);
   const menuContent=useRef<HTMLDivElement>(null);
   const lockedBefore=useRef(false);
@@ -123,13 +161,22 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
   const liveMatch = mode === 'Team Tag';
   const heading = visiblePage === 'main' ? title : visiblePage === 'paused'
     ? (liveMatch ? 'Controls paused' : 'Paused') : settingsPage ? 'Settings' : loadoutPage ? 'Loadout' : 'Controls';
-  return <section className="tc-game-viewport" data-no-interface-sound aria-label={title} data-retro={retro?'on':'off'}
+  return <section className="tc-game-viewport" ref={view} data-display={display} data-game-viewport data-no-interface-sound aria-label={title} data-retro={retro?'on':'off'}
     data-motion={reducedMotion?'still':'normal'} data-contrast={highContrast?'high':'normal'}
+    onContextMenu={event=>event.preventDefault()}
+    onDragStart={event=>event.preventDefault()}
     onKeyDownCapture={event=>{
+      if(event.key==='Tab'&&display!=='embedded'){
+        const items=[...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled), [tabindex="0"]')];
+        if(items.length&&event.shiftKey&&document.activeElement===items[0]){event.preventDefault();items.at(-1)?.focus();}
+        else if(items.length&&!event.shiftKey&&document.activeElement===items.at(-1)){event.preventDefault();items[0]?.focus();}
+        return;
+      }
       if(event.key!=='Escape'||event.repeat)return;
       event.preventDefault();event.stopPropagation();
       if(playing){setPage('paused');release();}
       else if(settingsPage||loadoutPage||helpPage)goBack();
+      else if(display!=='embedded')void toggleFullscreen();
       else if(visiblePage==='paused')play(true);
     }}>
     <div className="tc-game-canvas">{stage}</div>
@@ -170,6 +217,7 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
           {loadout?nav('Loadout',()=>setPage('loadout')):null}
           {nav('Settings',()=>{setGroup(0);setPage('settings');})}
           {nav(visiblePage==='paused'?'Controls':'How to Play',()=>setPage('help'))}
+          {nav(display==='embedded'?'Fullscreen':'Exit fullscreen',()=>void toggleFullscreen())}
           <button type="button" className="tc-game-menu-action tc-game-menu-exit" onClick={()=>{release();onExit();}}>
             {visiblePage==='paused'?'Return to Lobby':'Return to Activity Lobby'}
           </button>

@@ -7,7 +7,7 @@ import RelayMapPicker from './RelayMapPicker';
 import RelayTaggerPicker from './RelayTaggerPicker';
 import { taggerName, type Tagger } from './relayModels';
 import { defaultRelayMap } from './relayMaps';
-import { arenaScene, fire, newRound, render, step } from './relayEngine';
+import { arenaScene, fire, newRound, relayTouchAimSpeed, render, step } from './relayEngine';
 import { useRelayAudio } from './relayAudio';
 import RelayAudioSettings from './RelayAudioSettings';
 import './relay-practice.css';
@@ -20,6 +20,8 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   const [tagger,setTagger]=useState<Tagger>('carbine');
   const [enhanced,setEnhanced]=useRelayPreference('practice.physics',true);
   const [retro,setRetro]=useRelayPreference('retro',true);
+  const [tapToTag,setTapToTag]=useRelayPreference('tap.tag',true);
+  const [aimAssist,setAimAssist]=useRelayPreference('practice.aimAssist',false);
   const [mouseAim,setMouseAim]=useRelayPreference('pointer',false);
   const [reduced,setReduced]=useRelayPreference('motion',window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [contrast,setContrast]=useRelayPreference('contrast',false);
@@ -34,7 +36,11 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   const [quality,setQuality]=useRelayGraphics();
   const {width,height}=useRelayResolution(canvas,quality);
   const active=menu.page==='playing'&&!ui.locked;
-  const touchLook=useTouchLook((dx,dy)=>{if(active)step(model.current,0,0,0,dx*.009,-dy*.009);});
+  const touchLook=useTouchLook((dx,dy)=>{
+    if(!active)return;
+    const speed=aimAssist?relayTouchAimSpeed(model.current):1;
+    step(model.current,0,0,0,dx*.009*speed,-dy*.009*speed);
+  },()=>{if(tapToTag)tag();});
   function clear(){keys.current.clear();jump.current=false;}
   useEffect(()=>{if(!active)clear();},[active]);
   useEffect(()=>{audio.setPlaying(active);return ()=>audio.setPlaying(false);},[audio,active]);
@@ -47,7 +53,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   function tag(){
     if(!active)return;
     canvas.current?.focus({preventScroll:true});
-    const canPlay=model.current.state==='playing'&&model.current.pulse===0;
+    const canPlay=model.current.state==='playing'&&!(model.current.cooldown??0);
     const tagged=fire(model.current);
     if(canPlay)audio.play('tag');
     if(tagged)audio.play('confirm');
@@ -102,23 +108,28 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
     notice={unsupported?<span role="alert">This device could not open the game canvas.</span>:summary.finished?
       <span role="status">{summary.hit===summary.total?'Relay clear.':'Time up.'} {summary.hit} of {summary.total} tagged.</span>:null}
     loadout={<><RelayMapPicker value={mapId} disabled={menu.played.current&&!summary.finished} onChange={id=>{model.current=newRound(id,enhanced);setMapId(id);refresh();}}/>
-      <RelayTaggerPicker value={tagger} onChange={setTagger}/><p className="tb-muted">Tagger styles are cosmetic.</p></>}
+      <RelayTaggerPicker value={tagger} onChange={setTagger}/></>}
     settings={[
       {label:'Graphics',content:<><RelayGraphics value={quality} onChange={setQuality}/>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={retro} onChange={event=>setRetro(event.currentTarget.checked)}/> Retro filter</label></>},
       {label:'Controls',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={mouseAim} onChange={event=>setMouseAim(event.currentTarget.checked)}/> Capture mouse on Play or Resume</label>
+        {ui.touch?<><label className="tc-game-setting-toggle"><input type="checkbox" checked={tapToTag}
+          onChange={event=>setTapToTag(event.currentTarget.checked)}/> Tap the arena to fire</label>
+        <label className="tc-game-setting-toggle"><input type="checkbox" checked={aimAssist}
+          onChange={event=>setAimAssist(event.currentTarget.checked)}/> Practice aim assist (slows aim near visible targets)</label></>:null}
         <label className="tc-game-setting-toggle"><input type="checkbox" disabled={menu.played.current&&!summary.finished} checked={enhanced} onChange={event=>setEnhanced(event.currentTarget.checked)}/> Enhanced physics for next round</label></>},
       {label:'Audio',content:<RelayAudioSettings sound={sound}/>},
       {label:'Interface',content:<label className="tc-game-setting-toggle"><input type="checkbox" checked={minimap} onChange={event=>setMinimap(event.currentTarget.checked)}/> Show minimap</label>},
       {label:'Accessibility',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={reduced} onChange={event=>setReduced(event.currentTarget.checked)}/> Reduce visual motion</label>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={contrast} onChange={event=>setContrast(event.currentTarget.checked)}/> Stronger HUD contrast</label></>},
     ]}
-    help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or touch arrows</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd><dt>Tag</dt><dd>Space, click, or the Tag button</dd><dt>Jump</dt><dd>J or Jump with Enhanced physics</dd><dt>Menu</dt><dd>Escape or tap Menu</dd></dl>}
+    help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or touch arrows</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd><dt>Fire</dt><dd>Space, click, or the Fire button</dd><dt>Jump</dt><dd>J or Jump with Enhanced physics</dd><dt>Menu</dt><dd>Escape or tap Menu</dd></dl>}
     controls={ui.touch?<RelayTouch change={(key,down)=>{if(down){canvas.current?.focus({preventScroll:true});keys.current.add(key);}else keys.current.delete(key);}}
       tag={tag} jump={enhanced?()=>{canvas.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
     stage={<canvas width={width} height={height} ref={canvas} tabIndex={active?0:-1} aria-label="Practice field" onBlur={clear}
       onMouseMove={event=>{if(active&&document.pointerLockElement===canvas.current)step(model.current,0,0,0,event.movementX*.006,-event.movementY*.006);}}
       onPointerMove={touchLook.onPointerMove} onLostPointerCapture={touchLook.onLostPointerCapture}
+      onPointerUp={touchLook.onPointerUp} onPointerCancel={touchLook.onPointerCancel} onPointerLeave={touchLook.onPointerLeave}
       onPointerDown={event=>{if(active&&!touchLook.onPointerDown(event)&&event.pointerType==='mouse'&&event.button===0)tag();}}
       onKeyDown={event=>{
         if(!active||event.ctrlKey||event.metaKey||event.altKey)return;

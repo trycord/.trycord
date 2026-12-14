@@ -105,6 +105,17 @@ const until = async (check, name, timeout=10000) => {
     console.log('PASS two real browser sessions enter same match.');
     const pos=(actor,target)=>actor.frame?.players.find(p=>p.id===target.account.user.id);
     assert.equal(a.frame.physics,policy); assert.equal(b.frame.physics,policy);
+    assert.equal(a.frame.loadoutStats,true);
+    const loadoutSurface=a.page.getByRole('region',{name:'Relay · Signal Ring'});
+    await loadoutSurface.getByRole('button',{name:'Menu',exact:true}).click();
+    await loadoutSurface.getByRole('button',{name:'Loadout',exact:true}).click();
+    await loadoutSurface.getByRole('combobox',{name:'Weapon'}).selectOption('scout');
+    await loadoutSurface.getByText('Long-range precision',{exact:true}).waitFor();
+    await loadoutSurface.getByRole('button',{name:'Back',exact:true}).click();
+    await loadoutSurface.getByRole('button',{name:'Resume',exact:true}).click();
+    await until(()=>pos(a,a).tagger==='scout'&&pos(b,a).tagger==='scout','both clients see the server-selected weapon');
+    console.log('PASS selecting a weapon applies its stats in the actual match and both clients see the selection.');
+
     if(elevated){
       assert.ok(a.frame.arena.relief);
       try {

@@ -8,9 +8,8 @@ function getArena(id) { return maps.find(map => map.id === id); }
 const PITCH_LIMIT = 1.15;
 const PLAYER_RADIUS = 12;
 const SPEED = 172;
-const TAG_RANGE = 75;
-const TAG_AIM_DOT = Math.cos(Math.PI / 5);
-const TAG_COOLDOWN = 550;
+const loadoutTable=require('./relay-loadouts.json');
+const loadouts=Object.fromEntries(Object.entries(loadoutTable).map(([id,p])=>[id,{...p,aimDot:Math.cos(p.coneDegrees*Math.PI/180)}]));
 const RESPAWN_DELAY = 1400;
 const RESPAWN_PROTECTION = 900;
 const INPUT_TTL = 280;
@@ -42,7 +41,7 @@ function visible(arena, a, b) {
   });
 }
 
-function createMatch(teams, now = Date.now(), mapId = ARENA.id, motion = null, elevated = false) {
+function createMatch(teams, now = Date.now(), mapId = ARENA.id, motion = null, elevated = false, loadoutStats = false) {
   if (!Number.isFinite(now) || !Array.isArray(teams) || teams.length !== 2 ||
       teams.some(team => !Array.isArray(team) || team.length < 1 || team.length > 5) ||
       teams[0].length !== teams[1].length) throw new TypeError('Expected two equal teams of up to five players.');
@@ -54,10 +53,10 @@ function createMatch(teams, now = Date.now(), mapId = ARENA.id, motion = null, e
     throw new TypeError('Expected unique player IDs.');
   const players = new Map(teams.flatMap((team, index) => team.map((id, slot) => {
     const spawn = { x: index ? arena.width - 54 : 54, y: arena.height / 2 + (slot - (team.length - 1) / 2) * 55 };
-    return [id, { id, team: index, ...spawn, body:motion?.makeBody(spawn.x,spawn.y), pitch:0, jump:false, jumpDown:false, spawn, yaw: index ? Math.PI : 0, respawnAt: null, protectedUntil: now,
+    return [id, { id, team: index, ...spawn, body:motion?.makeBody(spawn.x,spawn.y), pitch:0, tagger:'carbine', jump:false, jumpDown:false, spawn, yaw: index ? Math.PI : 0, respawnAt: null, protectedUntil: now,
       nextTagAt: now, seq: -1, xInput: 0, yInput: 0, tag: false, inputAt: now }];
   })));
-  return { arena, motion, phase: 'playing', endsAt: now + DURATION, lastAt: now, scores: [0, 0], players, winner: null };
+  return { arena, motion, loadoutStats, phase: 'playing', endsAt: now + DURATION, lastAt: now, scores: [0, 0], players, winner: null };
 }
 
 function setInput(match, id, input) {
@@ -68,10 +67,12 @@ function setInput(match, id, input) {
       (input.yaw !== undefined && (!Number.isFinite(input.yaw) || Math.abs(input.yaw) > Math.PI)) ||
       (input.pitch !== undefined && (!Number.isFinite(input.pitch) || Math.abs(input.pitch) > PITCH_LIMIT)) ||
       (input.jump !== undefined && typeof input.jump !== 'boolean') ||
-      (input.tag !== undefined && typeof input.tag !== 'boolean')) return false;
+      (input.tag !== undefined && typeof input.tag !== 'boolean') ||
+      (input.tagger!==undefined&&(typeof input.tagger!=='string'||!Object.hasOwn(loadouts,input.tagger)))) return false;
   player.seq = input.seq;
   if (input.yaw !== undefined) player.yaw = input.yaw;
   if (match.motion && input.pitch !== undefined) player.pitch=input.pitch;
+  if (match.loadoutStats && input.tagger!==undefined) player.tagger=input.tagger;
   if (player.respawnAt !== null) return true;
   if (match.motion) {
     player.jump ||= input.jump === true && !player.jumpDown;
@@ -117,8 +118,9 @@ function stepMatch(match, now = Date.now()) {
     if (!p.tag || p.respawnAt !== null) continue;
     p.tag = false; // a new packet is required for another attempt
     if (p.nextTagAt > now) continue;
-    p.nextTagAt = now + TAG_COOLDOWN;
-    let nearest = null, range = TAG_RANGE;
+    const profile=loadouts[match.loadoutStats?p.tagger:'carbine'];
+    p.nextTagAt=now+profile.cycleMs;
+    let nearest=null,range=profile.range;
     const [lookX,lookY,lookZ] = match.motion ? match.motion.sight(p.yaw,p.pitch) : [Math.cos(p.yaw),Math.sin(p.yaw),0];
     for (const target of players) {
       if (p.team === target.team || tagged.has(target) || target.respawnAt !== null || target.protectedUntil > now) continue;
@@ -126,7 +128,7 @@ function stepMatch(match, now = Date.now()) {
       const dz=(target.body?.lift??0)-(p.body?.lift??0);
       const distance = Math.hypot(dx, dy, dz);
       const aim = lookX*dx + lookY*dy + lookZ*dz;
-      if (distance <= range && aim >= distance * TAG_AIM_DOT && visible(match.arena, p, target) &&
+      if (distance <= range && aim >= distance * profile.aimDot && visible(match.arena, p, target) &&
         (!match.arena.relief || !match.motion.terrainOccludes(match.arena.relief,
           {x:p.x,y:p.y,z:match.motion.eyeHeight+p.body.lift},
           {x:target.x,y:target.y,z:match.motion.eyeHeight+target.body.lift}))) { nearest = target; range = distance; }
@@ -142,7 +144,8 @@ function stepMatch(match, now = Date.now()) {
 
 function matchSnapshot(match) {
   return { phase: match.phase, endsAt: match.endsAt, scores: [...match.scores], winner: match.winner, arena: match.arena, physics: match.motion ? 'enhanced' : 'lightweight',
-    players: [...match.players.values()].map(({ id, team, x, y, yaw, respawnAt, body }) => ({ id, team, x, y, yaw, respawnAt, ...(body ? { lift:body.lift } : {}) })) };
+    ...(match.loadoutStats?{loadoutStats:true}:{}),
+    players: [...match.players.values()].map(({ id, team, x, y, yaw, respawnAt, body,tagger }) => ({ id, team, x, y, yaw, respawnAt, ...(body ? { lift:body.lift } : {}),...(match.loadoutStats?{tagger}:{}) })) };
 }
 
 module.exports = { ARENA, getArena, createMatch, setInput, stepMatch, matchSnapshot };

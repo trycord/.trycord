@@ -335,6 +335,13 @@ const SCHEMA = [
     live: true,
   },
 
+  {
+    key:'activities.relayLoadoutStats', env:'TRYCORD_RELAY_LOADOUT_STATS', type:'boolean', default:true,
+    category:'activities', label:'Relay weapon stats',
+    description:'Give weapons different ranges, aim tolerances and fire rates. Turning this off leaves them with the same stats in new multiplayer matches.',
+    live:true,
+  },
+
   // ---- the media providers.
   //
   // Each provider owns its own settings, so choosing a different one cannot

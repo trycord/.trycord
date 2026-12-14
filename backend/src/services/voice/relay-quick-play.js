@@ -24,7 +24,7 @@ function state(id){
   const room=seats.get(id);
   return {viewerId:id,queued:waiting.has(id),room:room??null,matchId:room?live.matchId(room):null};
 }
-function run(id,action,enabled,physics) {
+function run(id,action,enabled,physics,loadoutStats=()=>true) {
   if(pending>=64)return Promise.resolve({error:'Quick Play is busy. Try again shortly.'});
   pending++;
   const operation=serial.then(async()=>{
@@ -55,7 +55,7 @@ function run(id,action,enabled,physics) {
       const match=live.start(room,{id:room,mapId:maps[randomInt(maps.length)].id,players:[
         {id:peer,team:'ember'},{id,team:'frost'},
       ]},async player=>[id,peer].includes(player)&&await mayPlay(id)&&await mayPlay(peer)&&!await isBlocked(id,peer),
-      enabled,()=>removeRoom(room),motion,{anonymous:true});
+      enabled,()=>removeRoom(room),motion,{anonymous:true,loadoutStats:loadoutStats()});
       if(!match)break;
       waiting.delete(id);waiting.delete(peer);
       seats.set(id,room);seats.set(peer,room);

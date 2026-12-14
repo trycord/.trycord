@@ -1,3 +1,4 @@
+import { loadoutProfile } from './relayLoadouts';
 import { arenaPaint, arenaTheme } from './relayArenaSets';
 import { eyeHeight, makeBody, moveBody, pitchLimit, sight, terrainHeight, terrainOccludes, type Body } from '../../../../backend/src/services/voice/relay-motion.mjs';
 export { eyeHeight, pitchLimit };
@@ -7,7 +8,7 @@ export type { Arena } from './relayMaps';
 import { detailedOperative, drawTagger, operative, type Face, type Tagger, type TaggerMotion, type Vec } from './relayModels';
 export type { Vec } from './relayModels';
 type Target = Vec & { hit: boolean; frost?: boolean; modelYaw?: number; gait?:number };
-export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean; confirmTime?:number; preview?:boolean; taggerMotion?:TaggerMotion };
+export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; cooldown?:number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean; confirmTime?:number; preview?:boolean; taggerMotion?:TaggerMotion };
 export const ROUND_SECONDS = 45;
 export const DRONE_RADIUS = .43;
 export const arenaScale = .025;
@@ -28,6 +29,7 @@ export function step(state: State, seconds: number, forward: number, side: numbe
   const dt = Math.min(.08, Math.max(0, seconds));
   state.remaining = Math.max(0, state.remaining-dt);
   state.pulse = Math.max(0,state.pulse-dt);
+  state.cooldown=Math.max(0,(state.cooldown??0)-dt);
   state.confirmTime=Math.max(0,(state.confirmTime??0)-dt);
   if (!state.remaining) { state.state='ended'; return; }
   state.yaw = (state.yaw+turn+Math.PI*2)%(Math.PI*2);
@@ -46,16 +48,40 @@ export function step(state: State, seconds: number, forward: number, side: numbe
   if (!solid(state.arena??defaultRelayMap,state.player.x+dx,state.player.z,.29)) state.player.x+=dx;
   if (!solid(state.arena??defaultRelayMap,state.player.x,state.player.z+dz,.29)) state.player.z+=dz;
 }
+export function relayTouchAimSpeed(state:State) {
+  // Practice-only friction: no snapping, tracking, wider hit ray, or extra damage.
+  const [vx,vz,vy]=sight(Math.PI/2-state.yaw,state.pitch??0);
+  const a=state.player,arena=state.arena??defaultRelayMap;
+  const heightPoint=(v:Vec)=>({x:v.x/arenaScale,y:v.z/arenaScale,z:v.y/arenaScale});
+  for(const target of state.targets){
+    if(target.hit)continue;
+    const dx=target.x-a.x,dy=target.y-a.y,dz=target.z-a.z,dist=Math.hypot(dx,dy,dz);
+    if(!dist||dist>13||(dx*vx+dy*vy+dz*vz)/dist<Math.cos(.115))continue;
+    if(terrainOccludes(arena.relief,heightPoint(a),heightPoint(target)))continue;
+    const cuts=Math.ceil(dist/.12);
+    let blocked=false;
+    for(let i=1;i<cuts;i++){
+      const t=i/cuts;
+      if(a.y+dy*t<2.55&&solid(arena,a.x+dx*t,a.z+dz*t,0)){blocked=true;break;}
+    }
+    if(!blocked)return .58;
+  }
+  return 1;
+}
+
 export function fire(state: State) {
-  if (state.state!=='playing'|| state.pulse>0) return false;
+  if (state.state!=='playing'||(state.cooldown??0)>0) return false;
+  const profile=loadoutProfile(state.tagger);
+  state.cooldown=profile.cycleMs/1000;
   state.pulse=.19;
   const [sx,cz,up]=sight(Math.PI/2-state.yaw,state.pitch??0);
   const aligned = state.targets.filter(t=>!t.hit).map(target=>{
     const dx=target.x-state.player.x,dz=target.z-state.player.z;
     const dy=target.y-state.player.y;
     const depth=dx*sx+dz*cz+dy*up;
-    return {target,depth,cross:Math.sqrt(Math.max(0,dx*dx+dz*dz+dy*dy-depth*depth))};
-  }).filter(c=>c.depth>0 && c.cross<DRONE_RADIUS).sort((a,b)=>a.depth-b.depth)[0];
+    const distance=Math.hypot(dx,dy,dz);
+    return {target,depth,distance,cross:Math.sqrt(Math.max(0,distance**2-depth*depth))};
+  }).filter(c=>c.depth>0&&c.distance<=profile.range*arenaScale&&c.cross<DRONE_RADIUS&&c.depth>=c.distance*Math.cos(profile.coneDegrees*Math.PI/180)).sort((a,b)=>a.depth-b.depth)[0];
   if (!aligned) return false;
   const position=(v:Vec)=>({x:v.x/arenaScale,y:v.z/arenaScale,z:v.y/arenaScale});
   if(terrainOccludes(state.arena?.relief,position(state.player),position(aligned.target)))return false;
@@ -152,6 +178,37 @@ function minimap(ctx:CanvasRenderingContext2D, state:State, arena:Arena, width:n
   ctx.beginPath();ctx.moveTo(0,6);ctx.lineTo(-3.3,-3);ctx.lineTo(0,-1.7);ctx.lineTo(3.3,-3);ctx.closePath();ctx.fill();ctx.stroke();
   ctx.restore();
 }
+// A small deterministic burst, generated from the UI's local event timer.
+// No particle instances, GPU allocations, or additional network events.
+function relayParticles(ctx:CanvasRenderingContext2D,state:State,width:number,height:number,detail:number){
+  if(state.suppressFlash||detail===0)return;
+  const pulse=state.pulse,confirmed=state.confirmTime??0;
+  if(pulse<=0&&confirmed<=0)return;
+  const unit=Math.max(.6,height/360);
+  if(pulse>0){
+    const t=1-Math.min(1,pulse/.19);
+    const count=detail===1?4:detail===2?7:detail===3?10:14;
+    ctx.fillStyle=state.frost?'#a6eafa':'#ffd192';
+    ctx.globalAlpha=(1-t)*.65;
+    for(let i=0;i<count;i++){
+      const spread=(i*17%19-9)*unit;
+      const x=width*.69-(15+i*2)*unit*t;
+      const y=height*.70-(26+i*7)*unit*t+spread*t;
+      const size=(i%3+1)*unit*(1-t*.5);
+      ctx.fillRect(x,y,size*1.9,size);
+    }
+  }
+  if(confirmed>0){
+    const t=1-Math.min(1,confirmed/.19);
+    ctx.globalAlpha=(1-t)*.76;ctx.fillStyle='#ffe2ab';
+    for(let i=0;i<5;i++){
+      const angle=i*2.399963;
+      const radius=(8+t*21)*unit;
+      ctx.fillRect(width*.5+Math.cos(angle)*radius,height*.46+Math.sin(angle)*radius,2*unit,2*unit);
+    }
+  }
+  ctx.globalAlpha=1;
+}
 export function render(ctx: CanvasRenderingContext2D, state: State, width: number, height: number, scene: Face[]=arenaScene(state.arena??defaultRelayMap)) {
   const player=state.player,c=Math.cos(state.yaw),s=Math.sin(state.yaw);
   const profile=graphicsProfile(state.quality),focal=width*.66,mid=height*.46;
@@ -218,6 +275,7 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
     }
     ctx.stroke();
   }
+  if(!state.hideTagger)relayParticles(ctx,state,width,height,profile.details);
   if(!state.hideTagger)drawTagger(ctx,width,height,state.tagger??'carbine',state.suppressFlash?0:state.pulse,!!state.frost,state.taggerMotion);
   if(!state.hideMinimap)minimap(ctx,state,state.arena??defaultRelayMap,width,height);
 }

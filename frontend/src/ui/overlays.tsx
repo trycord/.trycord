@@ -52,6 +52,8 @@ export function Dialog({ open, title, description, children, actions, onClose, w
       const overlays = document.querySelectorAll('body > .ui-dialog-veil');
       if (panel.current?.parentElement !== overlays[overlays.length - 1]) return;
       if (event.key === 'Escape') {
+        if (event.target instanceof Element && panel.current?.contains(event.target)
+          && event.target.closest('[data-game-viewport]')) return;
         event.stopPropagation();
         event.preventDefault();
         closeRef.current();

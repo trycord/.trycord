@@ -36,11 +36,11 @@ function leaveSocket(ws) {
   if (previous) active.get(previous.channel)?.watchers.delete(ws);
   ws.relayWatch=null;
 }
-function start(channel, lobby, canWatch, enabled, onEnd, motion = null, {anonymous=false,elevated=false} = {}) {
+function start(channel, lobby, canWatch, enabled, onEnd, motion = null, {anonymous=false,elevated=false,loadoutStats=false} = {}) {
   if (active.has(channel) || active.size>=MAX_MATCHES ||
       (motion && [...active.values()].filter(match=>match.game.motion).length>=MAX_ENHANCED_MATCHES)) return null;
   const teams=['ember','frost'].map(team=>lobby.players.filter(row=>row.team===team).map(row=>row.id));
-  const game=createMatch(teams,Date.now(),lobby.mapId,motion,elevated);
+  const game=createMatch(teams,Date.now(),lobby.mapId,motion,elevated,loadoutStats);
   const record={anonymous,started:!anonymous,id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now()};
   active.set(channel,record);
   record.interval=setInterval(()=>{

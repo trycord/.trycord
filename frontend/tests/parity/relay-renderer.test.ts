@@ -21,3 +21,20 @@ it('all five real graphics tiers scale resolution and cosmetic detail only',()=>
     expect(arenaScene(round.arena!)).toEqual(before);
   }
 });
+
+it('touch/tap detection rejects long holds and aim drags',async()=>{
+  const {isRelayTap}=await import('../../src/features/activities/RelayTouch');
+  expect(isRelayTap(3,120)).toBe(true);
+  expect(isRelayTap(10,110)).toBe(false);
+  expect(isRelayTap(2,450)).toBe(false);
+});
+
+it('practice aim friction only affects nearby visible drones',async()=>{
+  const { relayTouchAimSpeed }=await import('../../src/features/activities/relayEngine');
+  const round=newRound();
+  expect(relayTouchAimSpeed(round)).toBeLessThan(1);
+  round.targets=[{x:11,y:1.55,z:5.4,hit:false}];
+  expect(relayTouchAimSpeed(round)).toBe(1);
+  round.targets=[{x:1.5,y:1.55,z:7,hit:false}];
+  expect(relayTouchAimSpeed(round)).toBe(1);
+});

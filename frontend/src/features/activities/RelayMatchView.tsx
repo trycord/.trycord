@@ -1,3 +1,4 @@
+import { loadoutProfile } from './relayLoadouts';
 import { useEffect, useRef, useState } from 'react';
 import { realtime } from '../../platform/legacy';
 import RelayGameViewport, { useRelayMenu, useRelayPreference } from './RelayGameViewport';
@@ -11,8 +12,8 @@ import { useRelayAudio } from './relayAudio';
 import RelayAudioSettings from './RelayAudioSettings';
 import './relay-practice.css';
 
-type Player = { id:string; team:number; x:number; y:number; yaw:number; lift?:number; respawnAt:number|null };
-type Snapshot = { phase:'staging'|'playing'|'finished'; endsAt:number; winner:number|null; scores:number[]; players:Player[]; arena:Arena; physics?:'enhanced'|'lightweight' };
+type Player = { id:string; team:number; x:number; y:number; yaw:number; lift?:number; tagger?:Tagger; respawnAt:number|null };
+type Snapshot = { phase:'staging'|'playing'|'finished'; endsAt:number; winner:number|null; scores:number[]; players:Player[]; arena:Arena; physics?:'enhanced'|'lightweight'; loadoutStats?:boolean };
 type Frame = {channelId:string; matchId:string; snapshot:Snapshot; reason?:string};
 const recapture=()=>Date.now()*32;
 const wrapAngle=(value:number)=>Math.atan2(Math.sin(value),Math.cos(value));
@@ -26,6 +27,8 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   const angle=useRef<number|null>(null);
   const selectedTagger=useRef<Tagger>('carbine');
   const [tagger,setTagger]=useState<Tagger>('carbine');
+  const [loadoutStats,setLoadoutStats]=useState(false);
+  const nextFire=useRef(0);
   const pitch=useRef(0);
   const jump=useRef(false);
   const input=useRef(new Set<string>());
@@ -39,6 +42,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   const [respawning,setRespawning]=useState(false);
   const [disconnected,setDisconnected]=useState('');
   const [retro,setRetro]=useRelayPreference('retro',true);
+  const [tapToTag,setTapToTag]=useRelayPreference('tap.tag',true);
   const [mouseAim,setMouseAim]=useRelayPreference('pointer',false);
   const [reduced,setReduced]=useRelayPreference('motion',window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [contrast,setContrast]=useRelayPreference('contrast',false);
@@ -57,7 +61,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
     if(angle.current===null||!playing)return;
     angle.current=wrapAngle(angle.current+dx*.009);
     if(enhanced)pitch.current=Math.max(-pitchLimit,Math.min(pitchLimit,pitch.current-dy*.009));
-  });
+  },()=>{if(tapToTag)tag();});
   function clear(){input.current.clear();jump.current=false;queued.current=false;}
   useEffect(()=>{if(!playing)clear();},[playing]);
   useEffect(()=>{
@@ -88,6 +92,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
       if(frame.channelId!==channelId||frame.matchId!==matchId||!frame.snapshot)return;
       const state=frame.snapshot, previous=recent.current;
       recent.current=state;scene??=arenaScene(state.arena);
+      setLoadoutStats(state.loadoutStats===true);
       if(previous&&playingRef.current){
         if(state.scores.some((score,i)=>score>(previous.scores[i]??0)))audio.play('relay');
         if(state.players.find(p=>p.id===viewerId)?.respawnAt!==null&&
@@ -128,6 +133,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
       const x=Math.cos(yaw)*f-Math.sin(yaw)*s, y=Math.sin(yaw)*f+Math.cos(yaw)*s;
       const norm=Math.max(1,Math.hypot(x,y));
       realtime.relayFrame('relay:input',{channelId,matchId,seq:++sequence.current,x:x/norm,y:y/norm,yaw,tag:active&&queued.current,
+        ...(m.loadoutStats&&m.players.find(player=>player.id===viewerId)?.tagger!==selectedTagger.current?{tagger:selectedTagger.current}:{}),
         ...(m.physics==='enhanced'?{pitch:pitch.current,jump:active&&jump.current}:{})});
       jump.current=false;
       queued.current=false;
@@ -192,32 +198,37 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   },[channelId,matchId,viewerId,audio]);
   function tag() {
     const m=recent.current;
-    if(playing&&m?.phase==='playing' && m.players.find(p=>p.id===viewerId)?.respawnAt===null) {
-      queued.current=true;pulse.current=performance.now()+190;audio.play('tag');
+    const now=performance.now();
+    if(now>=nextFire.current&&playing&&m?.phase==='playing' && m.players.find(p=>p.id===viewerId)?.respawnAt===null) {
+      queued.current=true;pulse.current=now+190;
+      nextFire.current=now+loadoutProfile(m.loadoutStats?selectedTagger.current:undefined).cycleMs;audio.play('tag');
     }
   }
   return <RelayGameViewport title={mapName ? `Relay · ${mapName}` : 'Relay · Team Tag'} mode="Team Tag" menu={menu} canvas={node}
     landscape={ui.locked} touch={ui.touch} retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast}
     onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={taggerName[tagger]} disabled={!!result}
     notice={disconnected||result||respawning?<span role="status">{disconnected||result||'Respawning…'}</span>:null}
-    loadout={<><RelayTaggerPicker value={tagger} onChange={value=>{selectedTagger.current=value;setTagger(value);}}/>
-      <p className="tb-muted">Tagger styles are cosmetic and don’t affect anyone else.</p></>}
+    loadout={<><RelayTaggerPicker value={tagger} useStats={loadoutStats} onChange={value=>{selectedTagger.current=value;setTagger(value);}}/>
+      {!loadoutStats?<p className="tb-muted">This match uses identical weapon stats.</p>:null}</>}
     settings={[
       {label:'Graphics',content:<><RelayGraphics value={quality} onChange={setQuality}/>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={retro} onChange={event=>setRetro(event.currentTarget.checked)}/> Retro filter</label></>},
-      {label:'Controls',content:<label className="tc-game-setting-toggle"><input type="checkbox" checked={mouseAim} onChange={event=>setMouseAim(event.currentTarget.checked)}/> Capture mouse on Play or Resume</label>},
+      {label:'Controls',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={mouseAim} onChange={event=>setMouseAim(event.currentTarget.checked)}/> Capture mouse on Play or Resume</label>
+        {ui.touch?<label className="tc-game-setting-toggle"><input type="checkbox" checked={tapToTag}
+          onChange={event=>setTapToTag(event.currentTarget.checked)}/> Tap the arena to fire</label>:null}</> },
       {label:'Audio',content:<RelayAudioSettings sound={sound}/>},
       {label:'Interface',content:<label className="tc-game-setting-toggle"><input type="checkbox" checked={minimap} onChange={event=>setMinimap(event.currentTarget.checked)}/> Show minimap</label>},
       {label:'Accessibility',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={reduced} onChange={event=>setReduced(event.currentTarget.checked)}/> Reduce visual motion</label>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={contrast} onChange={event=>setContrast(event.currentTarget.checked)}/> Stronger HUD contrast</label></>},
     ]}
     help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or touch arrows</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd>
-      <dt>Tag</dt><dd>Space, click, or the Tag button</dd>{enhanced?<><dt>Jump</dt><dd>J or Jump</dd></>:null}
+      <dt>Fire</dt><dd>Space, click, or the Fire button</dd>{enhanced?<><dt>Jump</dt><dd>J or Jump</dd></>:null}
       <dt>Menu</dt><dd>Escape or tap Menu. The match keeps running.</dd></dl>}
     controls={ui.touch&&!result?<RelayTouch change={touchMove} tag={()=>{node.current?.focus({preventScroll:true});tag();}}
       jump={enhanced?()=>{node.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
     stage={<canvas aria-label="Versus field" width={width} height={height} ref={node} tabIndex={playing?0:-1}
       onBlur={clear} onPointerMove={touchLook.onPointerMove} onLostPointerCapture={touchLook.onLostPointerCapture}
+      onPointerUp={touchLook.onPointerUp} onPointerCancel={touchLook.onPointerCancel} onPointerLeave={touchLook.onPointerLeave}
       onPointerDown={event=>{if(playing&&!touchLook.onPointerDown(event)&&event.pointerType==='mouse'&&event.button===0){node.current?.focus();tag();}}}
       onMouseMove={event=>{
         if(!playing||document.pointerLockElement!==node.current||angle.current===null)return;

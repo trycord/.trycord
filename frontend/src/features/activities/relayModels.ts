@@ -135,18 +135,70 @@ export function detailedOperative(x:number, ground:number, z:number, yaw:number,
   return mesh;
 }
 
-type Poly = { tint:string; points:readonly number[] };
-const poly=(tint:string,...points:number[]):Poly=>({tint,points});
+type Ink = 'shadow' | 'graphite' | 'steel' | 'ceramic' | 'bone' | 'rim' | 'marker' | 'core' | 'pin';
+type Poly = { tint:Ink; points:readonly number[] };
+const poly=(tint:Ink,...points:number[]):Poly=>({tint,points});
 
-// Fictional sport equipment: each rig is built around a floating relay core,
-// with a different enclosure. The cosmetics never affect game rules.
-const rigs={
-  carbine:{ reach:144, top:48, bottom:86, opening:24, style:'bridge' },
-  sidearm:{ reach:101, top:42, bottom:91, opening:29, style:'disc' },
-  compact:{ reach:121, top:51, bottom:86, opening:26, style:'loop' },
-  bullpup:{ reach:126, top:36, bottom:93, opening:37, style:'cradle' },
-  scout:{ reach:160, top:44, bottom:74, opening:20, style:'prism' },
-} as const;
+type Rig = { core: readonly [number, number]; contact:readonly [number,number]; sheets:readonly Poly[] };
+// Five different enclosures around an impossible floating field crystal.
+// These silhouette layers are prebuilt, so swapping a cosmetic adds no game
+// state or geometry allocations to drawTagger's normal frame.
+const rigs:Record<Tagger,Rig>={
+  carbine:{ core:[137,56], contact:[87,79], sheets:[
+    poly('shadow',35,91,49,46,74,28,143,24,163,39,156,48,143,39,114,42,104,75,151,73,164,63,171,69,154,88,103,92,77,105,47,105),
+    poly('graphite',47,94,58,50,79,34,144,31,155,40,113,45,103,68,93,82,69,98),
+    poly('ceramic',58,52,80,31,138,29,150,35,111,40,102,51,74,60),
+    poly('steel',50,85,62,69,93,66,103,63,97,82,74,95,51,95),
+    poly('bone',101,79,116,75,149,74,164,65,161,73,151,82,107,86),
+    poly('rim',69,45,92,36,117,34,106,38,86,42,66,51),
+    poly('marker',80,53,102,48,98,53,76,58),
+    poly('shadow',119,79,139,78,134,83,115,84),
+    poly('pin',67,77,73,75,74,80,68,82),
+  ]},
+  sidearm:{ core:[104,62], contact:[79,86], sheets:[
+    poly('shadow',37,99,48,69,68,49,92,35,119,38,136,54,136,77,119,92,100,95,83,108,49,111),
+    poly('ceramic',69,62,93,40,117,42,131,55,132,74,119,88,97,91,80,81),
+    poly('bone',93,40,117,42,129,53,118,55,104,47,90,54,82,63,71,63),
+    poly('graphite',57,74,72,61,83,66,82,78,97,92,81,101,49,103),
+    poly('steel',49,93,67,76,77,76,78,86,88,93,70,100,51,101),
+    poly('shadow',84,62,99,50,117,52,126,60,125,72,114,83,99,84,86,75),
+    poly('rim',86,65,99,53,116,55,122,60,112,58,100,56,89,66),
+    poly('marker',98,88,117,86,126,78,122,86,115,91,102,93),
+    poly('pin',57,87,63,84,66,89,60,93),
+  ]},
+  compact:{ core:[120,56], contact:[88,83], sheets:[
+    poly('shadow',37,99,48,73,64,59,76,31,97,24,134,27,149,37,150,48,138,47,135,40,111,37,98,41,90,56,96,69,132,74,142,63,155,62,154,77,139,88,100,89,82,104,50,111),
+    poly('ceramic',53,72,70,58,81,34,99,28,132,31,143,38,143,45,137,45,132,37,107,34,94,39,86,57,90,70,72,82),
+    poly('bone',75,46,82,34,100,28,130,31,133,35,105,32,89,36,82,47),
+    poly('graphite',47,91,67,75,94,74,107,82,90,99,71,108,47,105),
+    poly('steel',68,89,86,79,102,81,96,88,77,99,65,100),
+    poly('rim',103,77,132,79,144,67,151,65,148,74,137,84,106,84),
+    poly('marker',135,83,146,74,149,70,149,76,139,85,132,86),
+    poly('pin',61,84,67,81,71,85,65,89),
+  ]},
+  bullpup:{ core:[128,57], contact:[86,87], sheets:[
+    poly('shadow',31,89,41,50,63,33,90,34,110,24,147,32,161,45,158,51,147,47,141,41,118,39,108,49,105,66,117,76,145,73,160,63,169,68,153,87,113,94,98,108,59,116,40,105),
+    poly('graphite',38,89,49,52,65,39,90,40,104,31,106,43,98,59,103,79,113,90,95,105,62,110,44,100),
+    poly('ceramic',49,53,65,37,89,39,100,34,97,51,88,64,70,70,50,67),
+    poly('bone',103,37,114,27,143,33,157,45,153,49,143,44,119,38,110,44),
+    poly('steel', 40,87,54,73,77,74,95,87,90,99,66,105,48,99),
+    poly('ceramic',104,76,117,81,144,77,161,66,164,70,150,84,113,91),
+    poly('rim',110,83,147,78,155,72,152,79,146,83,115,88),
+    poly('marker',62,55,76,47,86,48,81,53,67,61),
+    poly('pin',62,93,74,90,76,95,65,98),
+  ]},
+  scout:{ core:[154,56], contact:[95,75], sheets:[
+    poly('shadow',37,97,48,67,64,50,111,38,150,23,163,25,182,46,177,49,165,41,156,36,129,52,126,64,156,74,172,64,180,61,185,69,162,85,126,82,106,79,81,100,52,110),
+    poly('graphite',49,95,57,69,82,56,119,49,124,62,112,78,80,96,51,105),
+    poly('ceramic',65,55,117,41,151,27,162,29,174,42,158,35,151,34,123,48,79,63),
+    poly('bone',111,42,150,25,162,27,171,37,157,32,149,32,119,45),
+    poly('steel',59,81,75,68,112,62,117,68,108,75,80,82,66,93),
+    poly('ceramic',115,73,129,70,157,78,176,66,180,69,161,82,129,79),
+    poly('rim',81,54,113,46,118,47,110,50,77,58),
+    poly('marker',132,42,147,34,153,34,147,38,130,48),
+    poly('pin',75,76,81,73,83,77,77,81),
+  ]},
+};
 export type TaggerMotion = {
   timeMs: number;
   move?: number;
@@ -176,47 +228,71 @@ export function taggerSway(motion?: TaggerMotion): { x: number; y: number; roll:
   };
 }
 
+const materials={
+  ember:{shadow:'#171d24',graphite:'#303943',steel:'#576b75',ceramic:'#aa9b83',bone:'#d3c3a2',rim:'#8b6656',marker:'#ed985d',core:'#ffe5a7',pin:'#96a7a5'},
+  frost:{shadow:'#172029',graphite:'#2f414f',steel:'#567484',ceramic:'#94b1ba',bone:'#c9dedb',rim:'#45697a',marker:'#77c8dc',core:'#d3fcff',pin:'#a7c7ce'},
+};
+
+const sleeve = [
+  poly('shadow',1,137,15,114,42,91,63,86,78,92,84,105,100,135),
+  poly('graphite',7,137,24,112,44,96,57,95,68,103,78,133),
+  poly('steel',17,128,30,112,44,101,47,104,33,121,25,133),
+  poly('rim',34,119,43,106,48,107,45,114,39,123),
+  poly('shadow',31,137,50,115,56,114,63,123,67,134),
+  poly('steel',51,111,59,101,68,101,73,107,64,118,61,125,54,122),
+];
+const palm = [
+  poly('shadow',47,102,51,87,60,79,73,79,81,87,76,105,67,116,56,117),
+  poly('steel',52,101,54,91,65,85,72,87,73,94,65,111,57,112),
+  poly('graphite',57,103,61,96,66,94,69,98,66,105,61,110),
+  poly('ceramic',57,94,61,86,66,84,69,88,66,94,61,97),
+  poly('bone',62,87,65,82,69,82,72,86,68,89),
+  poly('ceramic',69,92,73,85,77,85,79,88,77,94,73,98),
+  poly('pin',57,103,61,101,63,104,59,108),
+];
+
+function viewRig(rig: Rig) {
+  const [rx,ry]=rig.core,[hx,hy]=rig.contact;
+  const polygons = [
+    ...sleeve,
+    poly('shadow',75,143,hx-11,hy+28,hx+3,hy+11,hx+12,hy+11,hx+15,hy+23,106,142),
+    poly('steel',87,139,hx-3,hy+31,hx+5,hy+19,hx+10,hy+20,hx+10,hy+25,94,141),
+    ...rig.sheets,
+    poly('rim',rx-13,ry,rx-2,ry-13,rx+10,ry-10,rx+16,ry,rx+5,ry+12,rx-7,ry+8),
+    poly('marker',rx-9,ry,rx-1,ry-9,rx+8,ry-7,rx+12,ry,rx+4,ry+8,rx-6,ry+6),
+    poly('core',rx-6,ry,rx,ry-6,rx+6,ry-5,rx+9,ry,rx+3,ry+4,rx-4,ry+4),
+    ...palm,
+    poly('graphite',hx-8,hy+15,hx-3,hy+5,hx+3,hy,hx+13,hy+4,hx+18,hy+11,hx+12,hy+19,hx+1,hy+23),
+    poly('steel',hx-5,hy+13,hx,hy+6,hx+8,hy+5,hx+14,hy+10,hx+10,hy+17,hx+1,hy+19),
+    poly('ceramic',hx-3,hy+9,hx+1,hy+1,hx+6,hy-2,hx+9,hy+2,hx+5,hy+8),
+    poly('bone',hx+4,hy+5,hx+9,hy-2,hx+13,hy-1,hx+15,hy+3,hx+10,hy+8),
+    poly('ceramic',hx+11,hy+9,hx+15,hy+3,hx+19,hy+4,hx+20,hy+8,hx+16,hy+12),
+    poly('pin',hx+3,hy+15,hx+6,hy+13,hx+9,hy+14,hx+7,hy+17),
+  ];
+  // Geometric signal ribbon, drawn only for the existing visual pulse.
+  return { polygons, pulse: poly('marker',rx+16,ry,rx+24,ry-6,rx+31,ry-3,rx+26,ry,rx+31,ry+3,rx+24,ry+6) };
+}
+const viewRigs = {
+  carbine:viewRig(rigs.carbine),sidearm:viewRig(rigs.sidearm),compact:viewRig(rigs.compact),
+  bullpup:viewRig(rigs.bullpup),scout:viewRig(rigs.scout),
+} satisfies Record<Tagger, ReturnType<typeof viewRig>>;
+
 export function drawTagger(ctx:CanvasRenderingContext2D,width:number,height:number,model:Tagger,pulse:number,frost:boolean,motion?:TaggerMotion) {
-  const scale=height/300, kick=motion?.reducedMotion?0:bounded((pulse-.05)*7,0,1);
+  // Contain the art on narrow surfaces without changing the camera or aim.
+  const scale=Math.min(height/300,width/245),kick=motion?.reducedMotion?0:bounded((pulse-.05)*7,0,1);
   const sway=taggerSway(motion), c=Math.cos(sway.roll), s=Math.sin(sway.roll);
   const ax=width*.94+(sway.x+kick*4)*scale,ay=height-124*scale+(sway.y+kick*5)*scale;
-  const team=frost?'#8cc8d8':'#e9ad75', rim=frost?'#4c6875':'#785a48';
-  const draw=({tint,points}:Poly)=>{
+  const colors=frost?materials.frost:materials.ember;
+  function draw({tint,points}:Poly) {
     ctx.beginPath();
     for(let i=0;i<points.length;i+=2){
-      // Rotate around a palm near the screen edge, so the two hands
-      // and the rig stay joined during motion.
       const lx=56-points[i]!,ly=points[i+1]!-103;
       const x=ax+(lx*c-ly*s-56)*scale,y=ay+(lx*s+ly*c+103)*scale;
       if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);
     }
-    ctx.closePath();ctx.fillStyle=tint;ctx.fill();
-  };
-  const paint=(tint:string,...points:number[])=>draw(poly(tint,...points));
-  const {reach:r,top:t,bottom:b,opening:o,style}=rigs[model];
-  const m=(t+b)/2, far=r-9, near=r-o-23;
-  // Forearms are drawn behind the shell; knuckles overlay the front edge.
-  paint('#29323b',4,125,24,106,49,94,68,95,83,108,95,125);
-  paint('#47555d',15,125,39,106,57,100,75,108,81,125);
-  paint(rim,24,121,43,107,48,107,42,122);
-  paint('#273039',82,125,100,109,107,91,116,88,123,101,110,125);
-  paint('#536269',89,125,106,107,113,99,120,101,109,125);
-  paint('#252e38',43,b+8,49,m-5,69,t-3,near,t-6,far,t+3,r,m,far,b-1,near,b+5,73,b+12);
-  paint(rim,48,m-3,70,t,near,t-3,far,t+4,r,m,far,m+2,near,t+6,76,t+10,60,m+4);
-  paint('#4f6169',57,b+1,75,b+7,near,b,far,b-7,r,m,far,m+7,near,b+4,74,b+12,57,b+9);
-  paint('#121b23',near,m-6,near+7,t+9,far-5,t+10,far,m,far-4,b-8,near+7,b-4);
-  paint(team,near+6,m-2,near+12,t+13,far-11,t+14,far-5,m,far-12,b-13,near+12,b-10);
-  if(style==='bridge')paint('#637981',64,t-2,75,t-14,104,t-17,113,t-8,83,t-8,75,t-2);
-  if(style==='disc')paint('#78848b',58,m-5,65,t+5,79,t+3,88,m,81,b-8,64,b-9);
-  if(style==='loop')paint(rim,73,t-3,80,t-14,102,t-15,110,t-9,107,t-5,98,t-10,85,t-8,82,t-3);
-  if(style==='cradle')paint('#5d7076',48,m,51,t+2,64,t-7,71,t-7,63,t+5,60,m+4);
-  if(style==='prism')paint('#90a1a0',83,t-5,123,t-12,131,t-8,107,t-2,85,t+1);
-  paint('#2b353d',47,100,55,88,61,83,70,83,74,89,68,94,63,103,54,108);
-  paint('#60727a',53,94,60,85,67,86,67,91,59,97);
-  paint('#36454d',94,106,96,98,105,87,112,86,116,91,110,96,104,104,101,110);
-  paint('#71858b',99,98,105,90,111,90,110,94,104,101);
-  if(pulse>.13 && !motion?.reducedMotion){
-    // A compact ribbon leaves the lattice, not a realistic muzzle flash.
-    paint(team,r+1,m,r+8,m-6,r+16,m-4,r+12,m,r+16,m+4,r+8,m+6);
+    ctx.closePath();ctx.fillStyle=colors[tint];ctx.fill();
   }
+  const rig=viewRigs[model];
+  for(const sheet of rig.polygons)draw(sheet);
+  if(pulse>.13&&!motion?.reducedMotion)draw(rig.pulse);
 }

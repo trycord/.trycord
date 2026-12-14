@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { Button } from '../../ui/primitives';
 
 export function useRelayTouch() {
   const match=()=>({touch:window.matchMedia('(pointer: coarse)').matches, portrait:window.matchMedia('(orientation: portrait)').matches});
@@ -15,34 +14,45 @@ export function useRelayTouch() {
 export function LandscapePrompt(){
   return <div className="tc-relay-landscape" role="status">
     Rotate your phone to landscape to play.
-    {typeof document.documentElement.requestFullscreen==='function'?<Button tone="quiet" onClick={async()=>{
-      try{
-        await document.documentElement.requestFullscreen();
-        const orientation=screen.orientation as ScreenOrientation&{lock?:(value:string)=>Promise<void>};
-        await orientation?.lock?.('landscape');
-      }catch{ /* The manual rotate prompt remains visible. */ }
-    }}>Try fullscreen</Button>:null}
+
   </div>;
 }
 
-export function useTouchLook(look:(dx:number,dy:number)=>void) {
-  const pointer=useRef<{id:number;x:number;y:number}|null>(null);
+export const isRelayTap=(distance:number,elapsed:number)=>distance<=9&&elapsed<=260;
+
+export function useTouchLook(look:(dx:number,dy:number)=>void,tap?:()=>void) {
+  const pointer=useRef<{id:number;x:number;y:number;startX:number;startY:number;at:number;drag:boolean}|null>(null);
+  const release=(event:PointerEvent<HTMLCanvasElement>,allowTap:boolean)=>{
+    const start=pointer.current;
+    if(start?.id!==event.pointerId)return;
+    pointer.current=null;
+    if(allowTap&&!start.drag){
+      const distance=Math.hypot(event.clientX-start.startX,event.clientY-start.startY);
+      if(isRelayTap(distance,performance.now()-start.at))tap?.();
+    }
+  };
   return {
     onPointerDown(event:PointerEvent<HTMLCanvasElement>){
-      if(event.pointerType==='mouse'||pointer.current)return false;
-      pointer.current={id:event.pointerId,x:event.clientX,y:event.clientY};
+      if(event.pointerType==='mouse')return false;
+      if(pointer.current)return true;
+      event.preventDefault();
+      pointer.current={id:event.pointerId,x:event.clientX,y:event.clientY,startX:event.clientX,startY:event.clientY,at:performance.now(),drag:false};
       event.currentTarget.focus({preventScroll:true});
-      event.currentTarget.setPointerCapture(event.pointerId);
+      try{event.currentTarget.setPointerCapture?.(event.pointerId);}catch{ /* WebViews can cancel a captured pointer. */ }
       return true;
     },
     onPointerMove(event:PointerEvent<HTMLCanvasElement>){
       const last=pointer.current;if(!last||last.id!==event.pointerId)return;
-      look(event.clientX-last.x,event.clientY-last.y);
-      pointer.current={id:last.id,x:event.clientX,y:event.clientY};
+      const x=event.clientX,y=event.clientY;
+      if(last.drag||Math.hypot(x-last.startX,y-last.startY)>9){
+        look(x-last.x,y-last.y);last.drag=true;
+      }
+      last.x=x;last.y=y;
     },
-    onLostPointerCapture(event:PointerEvent<HTMLCanvasElement>){
-      if(pointer.current?.id===event.pointerId)pointer.current=null;
-    },
+    onPointerUp(event:PointerEvent<HTMLCanvasElement>){release(event,true);},
+    onPointerCancel(event:PointerEvent<HTMLCanvasElement>){release(event,false);},
+    onPointerLeave(event:PointerEvent<HTMLCanvasElement>){if(!event.currentTarget.hasPointerCapture?.(event.pointerId))release(event,false);},
+    onLostPointerCapture(event:PointerEvent<HTMLCanvasElement>){release(event,false);},
   };
 }
 
@@ -60,7 +70,7 @@ export default function RelayTouch({change,tag,jump}:{change:(key:string,down:bo
     </div>
     <div className="tc-relay-touch-actions">
       {jump?<button className="tc-relay-touch-btn" type="button" onPointerDown={event=>event.preventDefault()} onClick={jump}>Jump</button>:null}
-      <button className="tc-relay-touch-btn" type="button" onPointerDown={event=>event.preventDefault()} onClick={tag}>Tag</button>
+      <button className="tc-relay-touch-btn" type="button" onPointerDown={event=>event.preventDefault()} onClick={tag}>Fire</button>
     </div>
   </div>;
 }

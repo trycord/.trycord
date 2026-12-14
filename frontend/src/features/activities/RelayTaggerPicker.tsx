@@ -1,12 +1,24 @@
 import { taggerName, type Tagger } from './relayModels';
+import { loadoutProfile } from './relayLoadouts';
 
-export default function RelayTaggerPicker({ value, onChange }: { value:Tagger; onChange:(value:Tagger)=>void }) {
-  return <label className="tc-relay-tagger">Tagger
-    <select className="ui-input" value={value} onChange={event=>{
-      const selected=event.currentTarget.value;
-      if(Object.hasOwn(taggerName,selected))onChange(selected as Tagger);
-    }}>
-      {Object.entries(taggerName).map(([id,name])=><option value={id} key={id}>{name}</option>)}
-    </select>
-  </label>;
+export default function RelayTaggerPicker({ value, onChange, useStats=true }: { value:Tagger; onChange:(value:Tagger)=>void; useStats?:boolean }) {
+  const profile=loadoutProfile(value);
+  return <div className="tc-relay-loadout">
+    <label className="tc-relay-tagger">Weapon
+      <select className="ui-input" value={value} onChange={event=>{
+        const selected=event.currentTarget.value;
+        if(Object.hasOwn(taggerName,selected))onChange(selected as Tagger);
+      }}>
+        {Object.entries(taggerName).map(([id,name])=><option value={id} key={id}>{name}</option>)}
+      </select>
+    </label>
+    {useStats?<div className="tc-relay-weapon-info">
+      <strong>{profile.style}</strong>
+      <dl aria-label="Weapon stats">
+        <div><dt>Range</dt><dd>{(profile.range*.025).toFixed(2)} arena metres</dd></div>
+        <div><dt>Aim tolerance</dt><dd>{profile.coneDegrees}°</dd></div>
+        <div><dt>Time between shots</dt><dd>{profile.cycleMs} ms</dd></div>
+      </dl>
+    </div>:null}
+  </div>;
 }

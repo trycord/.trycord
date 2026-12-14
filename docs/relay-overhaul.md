@@ -23,7 +23,7 @@ walkable ramps or multiple floors requires an authoritative collision and spawn
 design change, not decoration. There's no texture atlas, hardware 3D renderer,
 advanced dynamic shadows, controller integration, server lag compensation,
 skeletal asset pipeline, or complete loadout/reload simulation in this pass.
-Cosmetics don't add gameplay properties. No unrelated Trycord voice changes.
+At this earlier checkpoint the models were cosmetic; the loadout section below supersedes that. No unrelated Trycord voice changes.
 
 ## Reproducing checks
 
@@ -86,3 +86,36 @@ and active states. First-person tagger sway is purely cosmetic and is disabled
 with reduced motion. Further work includes overlapping floors, larger map
 reworks, controller bindings, asset/texture acceleration, and network quality
 tests on physical devices.
+
+## Fullscreen, touch and device-only effects
+
+**Fullscreen** appears in Relay's main and pause menus; browsers without element
+fullscreen use a viewport-sized in-app layer instead. This fallback does not
+hide Safari's browser chrome. Exit returns to the same activity. Selection,
+callout menus and drag previews are suppressed inside the game only.
+
+On touch devices, a short tap fires while a drag aims. Tap-to-fire can be turned
+off under Controls. Optional Practice aim assist slows touch rotation near a
+visible target without snapping, changing the hit radius, or applying anything
+to multiplayer. **Fire** remains available as a dedicated touch button.
+
+Ember Yard freight fixtures, Switchback conduit architecture and Signal Ring
+telemetry structures remain decorative, outside gameplay collision. Equipment
+models and firing/confirmed Practice-hit particles are rendered locally. Effects
+use a fixed, preset-limited number of drawing operations, add no network events,
+and respect reduced motion. A real iPhone Safari run is still needed to confirm
+hardware-specific fullscreen, capture and callout behaviour.
+
+## Distinct weapon stats
+
+Practice and updated multiplayer matches use the same weapon range and cycle
+table. Close-range weapons trade range for recovery time or a wider tolerance;
+the Beacon prism reaches farther but has the tightest tolerance and longest
+recovery. Some Practice targets are deliberately out of range from spawn.
+
+The server validates the equipped choice, applies its range and aim tolerance,
+and owns the shot cooldown. Switching weapons does not reset a pending
+cooldown; clients never submit damage, range, or hit results. Instance Admin
+can turn **Relay weapon stats** off for new multiplayer matches
+(`TRYCORD_RELAY_LOADOUT_STATS=false`). Older backends continue to use shared
+stats. The menu shows which mode is active.

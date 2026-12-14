@@ -95,6 +95,12 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     await game.getByRole('button',{name:'Play',exact:true}).waitFor();
     assert.equal(page.url(),url);
     assert.equal(ctx.pages().length,1);
+    await game.getByRole('button',{name:'Fullscreen',exact:true}).click();
+    await page.waitForFunction(()=>['native','expanded'].includes(document.querySelector('[data-game-viewport]')?.getAttribute('data-display')));
+    const realFullscreen=await page.evaluate(()=>document.fullscreenElement?.hasAttribute('data-game-viewport')===true);
+    await game.getByRole('button',{name:'Exit fullscreen',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('[data-game-viewport]')?.getAttribute('data-display')==='embedded');
+    console.log(realFullscreen?'PASS native fullscreen enters and exits on the game viewport.':'PASS in-app expanded mode enters and exits without closing Relay.');
     const canvas=game.locator('canvas');
     const before=await canvas.evaluate(node=>node.toDataURL());
     await game.getByRole('button',{name:'Settings',exact:true}).click();
@@ -129,7 +135,7 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     assert.equal(maps.size,3);
     const models=new Set();
     for(const id of ['sidearm','compact','bullpup','scout','carbine']){
-      await game.getByRole('combobox',{name:'Tagger'}).selectOption(id);
+      await game.getByRole('combobox',{name:'Weapon'}).selectOption(id);
       models.add(await canvas.evaluate(node=>node.toDataURL()));
     }
     assert.equal(models.size,5);
@@ -209,6 +215,7 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     await ctx.close();
 
     const [mobile,phone]=await context(devices['iPhone 13']);
+    await phone.addInitScript(()=>{Object.defineProperty(Element.prototype,'requestFullscreen',{value:undefined,configurable:true});});
     await phone.goto(url);
     await phone.getByRole('button',{name:'Activities',exact:true}).tap();
     await phone.getByRole('button',{name:'Relay Practice',exact:true}).tap();
@@ -216,14 +223,28 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     await handheld.getByText('Rotate your phone to landscape to play.').waitFor();
     assert.ok(await handheld.getByRole('button',{name:'Play',exact:true}).isDisabled());
     await phone.setViewportSize({width:844,height:390});
+    await handheld.getByRole('button',{name:'Fullscreen',exact:true}).tap();
+    await phone.waitForFunction(()=>document.querySelector('[data-game-viewport]')?.getAttribute('data-display')==='expanded');
+    assert.ok(await handheld.evaluate(node=>node.getBoundingClientRect().width>=innerWidth-1&&node.getBoundingClientRect().height>=innerHeight-1));
     await handheld.getByRole('button',{name:'Play',exact:true}).tap();
     const field=handheld.getByLabel('Practice field');
     assert.ok(await field.evaluate(node=>node.width*node.height<140000));
     assert.equal(await phone.getByRole('button',{name:'Back to latest',exact:false}).count(),0);
-    await handheld.getByRole('button',{name:'Tag',exact:true}).tap();
+    assert.equal(await field.evaluate(node=>getComputedStyle(node).userSelect),'none');
+    assert.equal(await field.evaluate(node=>!node.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))),true);
+    await field.evaluate(node=>{
+      const options={bubbles:true,cancelable:true,pointerType:'touch',pointerId:45,clientY:120};
+      node.dispatchEvent(new PointerEvent('pointerdown',{...options,clientX:120}));
+      node.dispatchEvent(new PointerEvent('pointermove',{...options,clientX:131}));
+      node.dispatchEvent(new PointerEvent('pointerup',{...options,clientX:131}));
+    });
+    await handheld.getByText(/^0\/5 targets/).waitFor();
+    await field.tap();
     await handheld.getByText(/^1\/5 targets/).waitFor();
     await handheld.getByRole('button',{name:'Menu',exact:true}).tap();
     await handheld.getByRole('heading',{name:'Paused'}).waitFor();
+    await handheld.getByRole('button',{name:'Exit fullscreen',exact:true}).tap();
+    await phone.waitForFunction(()=>document.querySelector('[data-game-viewport]')?.getAttribute('data-display')==='embedded');
     await handheld.getByRole('button',{name:'Resume'}).tap();
     await phone.setViewportSize({width:390,height:844});
     await handheld.getByText('Rotate your phone to landscape to play.').waitFor();
@@ -232,6 +253,6 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     await handheld.getByRole('button',{name:'Resume'}).tap();
     if(process.env.RELAY_MOBILE)await handheld.screenshot({path:process.env.RELAY_MOBILE});
     await mobile.close();
-    console.log('PASS embedded menus, graphics and loadout, pause/resume with no solo game writes, optional popout, touch rotate/Tag/Menu.');
+    console.log('PASS embedded menus, graphics and loadout, pause/resume with no solo game writes, optional popout, iOS-style expanded fallback, no selection, touch drag, tap to fire and rotate.');
   } finally {if(browser) await browser.close(); await instance.stop();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
