@@ -8,6 +8,8 @@
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/ember-docs.css">
+  <link rel="stylesheet" href="/css/utility-pages.css">
   <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -30,71 +32,65 @@
 
       <nav class="site-nav" id="site-nav" aria-label="Primary">
         <div class="nav-group" data-nav-group>
-          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false" aria-haspopup="true">
+          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false">
             Product
             <svg class="icon chevron" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g></svg>
           </button>
-          <div class="nav-menu nav-menu--wide">
-            <div class="nav-menu-grid">
-              <a href="/features"><strong>Features</strong><span>Channels, roles, moderation and more.</span></a>
-              <a href="/download"><strong>Download</strong><span>Get the desktop app for your computer.</span></a>
-              <a href="/status"><strong>Status</strong><span>Live health for this instance.</span></a>
-            </div>
+          <div class="nav-menu">
+            <a href="/features"><strong>Features</strong></a>
+            <a href="/download"><strong>Download</strong></a>
+            <a href="/status"><strong>Status</strong></a>
           </div>
         </div>
 
         <div class="nav-group" data-nav-group>
-          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false" aria-haspopup="true">
+          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false">
             Docs
             <svg class="icon chevron" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g></svg>
           </button>
-          <div class="nav-menu nav-menu--wide">
-            <div class="nav-menu-grid">
-              <a href="/docs"><strong>Documentation</strong><span>Run and configure your own instance.</span></a>
-              <a href="/install"><strong>Install</strong><span>The short version of the install.</span></a>
-              <a href="/faq"><strong>FAQ</strong><span>The questions people ask most.</span></a>
-              <a href="/support"><strong>Support</strong><span>Get help and reach the project.</span></a>
-            </div>
+          <div class="nav-menu">
+            <a href="/docs"><strong>Documentation</strong></a>
+            <a href="/install"><strong>Install</strong></a>
+            <a href="/faq"><strong>FAQ</strong></a>
+            <a href="/support"><strong>Support</strong></a>
           </div>
         </div>
 
         <div class="nav-group" data-nav-group>
-          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false" aria-haspopup="true">
+          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false">
             Developers
             <svg class="icon chevron" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g></svg>
           </button>
           <div class="nav-menu">
-            <a href="/developers"><strong>Developer guide</strong><span>Build a bot with the API and the SDK.</span></a>
-            <a href="/developers#the-api-reference"><strong>API reference</strong><span>The routes a bot uses.</span></a>
-            <a href="/developers#the-sdk-trycord-botjs"><strong>SDK</strong><span>The client for those routes.</span></a>
-            <a href="https://github.com/trycord/.trycord" target="_blank" rel="noopener"><strong>Source code</strong><span>The whole repository.</span></a>
+            <a href="/developers"><strong>Developer guide</strong></a>
+            <a href="/developers#the-api-reference"><strong>API reference</strong></a>
+            <a href="/developers#the-sdk-trycord-botjs"><strong>SDK</strong></a>
+            <a href="https://github.com/trycord/.trycord" target="_blank" rel="noopener"><strong>Source code</strong></a>
           </div>
         </div>
 
         <div class="nav-group" data-nav-group>
-          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false" aria-haspopup="true">
+          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false">
             Community
             <svg class="icon chevron" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g></svg>
           </button>
-          <div class="nav-menu nav-menu--wide">
-            <div class="nav-menu-grid">
-              <a href="/communities"><strong>Communities</strong><span>Browse communities listed in Discover.</span></a>
-              <a href="https://discord.gg/dSF7eqsJuP" target="_blank" rel="noopener"><strong>Discord</strong><span>Join the community chat.</span></a>
-              <a href="/trust-and-safety"><strong>Trust and safety</strong><span>Rules, reporting, and appeals.</span></a>
-            </div>
+          <div class="nav-menu">
+            <a href="/communities"><strong>Communities</strong></a>
+            <a href="https://discord.gg/dSF7eqsJuP" target="_blank" rel="noopener"><strong>Discord</strong></a>
+            <a href="/trust-and-safety"><strong>Trust and safety</strong></a>
           </div>
         </div>
 
         <div class="nav-group" data-nav-group>
-          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false" aria-haspopup="true">
+          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false">
             About
             <svg class="icon chevron" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g></svg>
           </button>
           <div class="nav-menu">
-            <a href="/about"><strong>About Trycord</strong><span>Why Trycord exists and how it's built.</span></a>
-            <a href="/changelog"><strong>Changelog</strong><span>What's shipped recently.</span></a>
-            <a href="/roadmap"><strong>Roadmap</strong><span>Where the project is going.</span></a>
-            <a href="/security"><strong>Security</strong><span>How to report a vulnerability.</span></a>
+            <a href="/about"><strong>About Trycord</strong></a>
+            <a href="/changelog"><strong>Changelog</strong></a>
+            <a href="/roadmap"><strong>Roadmap</strong></a>
+            <a href="/security"><strong>Security</strong></a>
           </div>
         </div>
 
@@ -115,13 +111,13 @@
       </div>
     </div>
   </header>
-  <main id="main" class="page">
+  <main id="main" class="page ember-docs utility-page">
     <div class="wrap">
-      <div class="error-hero">
-        <p class="kicker">404</p><h1>That page is not here</h1>
-        <p class="lede">The address may have moved, or it may have been typed incorrectly.</p>
-        <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center"><a class="btn btn-primary" href="/">Go to the home page</a><a class="btn" href="/docs">Read the docs</a></div>
-      </div>
+      <header class="ember-doc-head utility-head">
+        <p class="ember-eyebrow"><span aria-hidden="true"></span>404</p>
+        <h1>Page not found</h1>
+        <div class="utility-actions"><a class="btn btn-primary" href="/">Go home</a><a class="btn" href="/docs">Read the docs</a></div>
+      </header>
     </div>
   </main>
   <footer class="site-footer">
@@ -136,7 +132,6 @@
         </svg>
           <span class="brand-word">Trycord</span>
         </a>
-        <p>Private, self-hostable community messaging. One client, browser and desktop.</p>
         <div class="footer-actions">
           <a class="btn btn-primary btn-sm" href="/register">Create account</a>
           <a class="btn btn-ghost btn-sm" href="/login" data-signin>Sign in</a>
@@ -189,7 +184,6 @@
     </div>
     <div class="wrap footer-bottom">
       <span>&copy; <span data-year>2026</span> Trycord</span>
-      <span class="muted">Your instance, your conversations, your rules.</span>
     </div>
   </footer>
   <script src="/js/public-api.js"></script>

@@ -14,6 +14,8 @@
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/ember-docs.css">
+  <link rel="stylesheet" href="/css/utility-pages.css">
   <script src="/js/theme.js"></script>
 </head>
 <body>
@@ -37,71 +39,65 @@
 
       <nav class="site-nav" id="site-nav" aria-label="Primary">
         <div class="nav-group" data-nav-group>
-          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false" aria-haspopup="true">
+          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false">
             Product
             <svg class="icon chevron" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g></svg>
           </button>
-          <div class="nav-menu nav-menu--wide">
-            <div class="nav-menu-grid">
-              <a href="/features"><strong>Features</strong><span>Channels, roles, moderation and more.</span></a>
-              <a href="/download"><strong>Download</strong><span>Get the desktop app for your computer.</span></a>
-              <a href="/status"><strong>Status</strong><span>Live health for this instance.</span></a>
-            </div>
+          <div class="nav-menu">
+            <a href="/features"><strong>Features</strong></a>
+            <a href="/download"><strong>Download</strong></a>
+            <a href="/status"><strong>Status</strong></a>
           </div>
         </div>
 
         <div class="nav-group" data-nav-group>
-          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false" aria-haspopup="true">
+          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false">
             Docs
             <svg class="icon chevron" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g></svg>
           </button>
-          <div class="nav-menu nav-menu--wide">
-            <div class="nav-menu-grid">
-              <a href="/docs"><strong>Documentation</strong><span>Run and configure your own instance.</span></a>
-              <a href="/install"><strong>Install</strong><span>The short version of the install.</span></a>
-              <a href="/faq"><strong>FAQ</strong><span>The questions people ask most.</span></a>
-              <a href="/support"><strong>Support</strong><span>Get help and reach the project.</span></a>
-            </div>
+          <div class="nav-menu">
+            <a href="/docs"><strong>Documentation</strong></a>
+            <a href="/install"><strong>Install</strong></a>
+            <a href="/faq"><strong>FAQ</strong></a>
+            <a href="/support"><strong>Support</strong></a>
           </div>
         </div>
 
         <div class="nav-group" data-nav-group>
-          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false" aria-haspopup="true">
+          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false">
             Developers
             <svg class="icon chevron" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g></svg>
           </button>
           <div class="nav-menu">
-            <a href="/developers"><strong>Developer guide</strong><span>Build a bot with the API and the SDK.</span></a>
-            <a href="/developers#the-api-reference"><strong>API reference</strong><span>The routes a bot uses.</span></a>
-            <a href="/developers#the-sdk-trycord-botjs"><strong>SDK</strong><span>The client for those routes.</span></a>
-            <a href="https://github.com/trycord/.trycord" target="_blank" rel="noopener"><strong>Source code</strong><span>The whole repository.</span></a>
+            <a href="/developers"><strong>Developer guide</strong></a>
+            <a href="/developers#the-api-reference"><strong>API reference</strong></a>
+            <a href="/developers#the-sdk-trycord-botjs"><strong>SDK</strong></a>
+            <a href="https://github.com/trycord/.trycord" target="_blank" rel="noopener"><strong>Source code</strong></a>
           </div>
         </div>
 
         <div class="nav-group" data-nav-group>
-          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false" aria-haspopup="true">
+          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false">
             Community
             <svg class="icon chevron" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g></svg>
           </button>
-          <div class="nav-menu nav-menu--wide">
-            <div class="nav-menu-grid">
-              <a href="/communities"><strong>Communities</strong><span>Browse communities listed in Discover.</span></a>
-              <a href="https://discord.gg/dSF7eqsJuP" target="_blank" rel="noopener"><strong>Discord</strong><span>Join the community chat.</span></a>
-              <a href="/trust-and-safety"><strong>Trust and safety</strong><span>Rules, reporting, and appeals.</span></a>
-            </div>
+          <div class="nav-menu">
+            <a href="/communities"><strong>Communities</strong></a>
+            <a href="https://discord.gg/dSF7eqsJuP" target="_blank" rel="noopener"><strong>Discord</strong></a>
+            <a href="/trust-and-safety"><strong>Trust and safety</strong></a>
           </div>
         </div>
 
         <div class="nav-group" data-nav-group>
-          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false" aria-haspopup="true">
+          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false">
             About
             <svg class="icon chevron" viewBox="0 0 24 24" role="img" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g></svg>
           </button>
           <div class="nav-menu">
-            <a href="/about"><strong>About Trycord</strong><span>Why Trycord exists and how it's built.</span></a>
-            <a href="/changelog"><strong>Changelog</strong><span>What's shipped recently.</span></a>
-            <a href="/roadmap"><strong>Roadmap</strong><span>Where the project is going.</span></a>
-            <a href="/security"><strong>Security</strong><span>How to report a vulnerability.</span></a>
+            <a href="/about"><strong>About Trycord</strong></a>
+            <a href="/changelog"><strong>Changelog</strong></a>
+            <a href="/roadmap"><strong>Roadmap</strong></a>
+            <a href="/security"><strong>Security</strong></a>
           </div>
         </div>
 
@@ -123,19 +119,13 @@
     </div>
   </header>
 
-  <main id="main" class="page">
+  <main id="main" class="page ember-docs utility-page">
     <div class="wrap">
-      <div class="page-head">
-        <p class="kicker">Service status</p>
-        <h1>Is this instance answering?</h1>
-        <p class="lede">
-          A live snapshot of the instance that served this page. Each part is reported
-          separately: that the web server answered, that the application process is up,
-          whether the database answers a query, and whether the web app itself was found.
-          This is one instance at one moment. It is not a project-wide status board, and
-          it cannot see services the server does not expose.
-        </p>
-      </div>
+      <header class="ember-doc-head utility-head">
+        <p class="ember-eyebrow"><span aria-hidden="true"></span>Operations</p>
+        <h1>Instance status</h1>
+        <p class="ember-lede">This is one instance at one moment.</p>
+      </header>
 
       <section class="status-panel" data-status aria-live="polite" aria-busy="true">
         <div class="status-head">
@@ -153,27 +143,27 @@
           <tbody>
             <tr>
               <th scope="row">This website</th>
-              <td>The public page you are reading, served by the instance over HTTP.</td>
+              <td>Public website responds</td>
               <td><span class="state state--unknown" data-state-cell="site">Checking</span></td>
             </tr>
             <tr>
               <th scope="row">Application API</th>
-              <td>The process that answers requests from the app and from this site.</td>
+              <td>API answers a request</td>
               <td><span class="state state--unknown" data-state-cell="api">Checking</span></td>
             </tr>
             <tr>
               <th scope="row">Database</th>
-              <td>Where accounts, communities, messages and permissions are stored.</td>
+              <td>Database answers a read query</td>
               <td><span class="state state--unknown" data-state-cell="db">Checking</span></td>
             </tr>
             <tr>
               <th scope="row">Web app</th>
-              <td>The client the server serves when you open the app.</td>
+              <td>Web client is available</td>
               <td><span class="state state--unknown" data-state-cell="app">Checking</span></td>
             </tr>
             <tr>
               <th scope="row">Voice relay</th>
-              <td>The STUN and TURN service this instance runs, at the address its clients are given.</td>
+              <td>Configured STUN/TURN relay responds</td>
               <td><span class="state state--unknown" data-state-cell="voice">Checking</span></td>
             </tr>
           </tbody>
@@ -182,86 +172,16 @@
         <noscript><p class="small muted">These checks need JavaScript, because they run in your browser. With JavaScript off, no live state can be shown.</p></noscript>
 
         <section class="status-incidents" data-incidents hidden>
-          <h2>What has happened here</h2>
-          <p class="small muted" data-incidents-empty>Nothing has been reported.</p>
+          <h2>Incident history</h2>
+          <p class="small muted" data-incidents-empty>No incidents recorded. An issue may have occurred even if nobody wrote that down.</p>
           <ol class="incident-list" data-incident-list></ol>
         </section>
       </section>
 
-      <section class="section">
-        <div class="section-head">
-          <p class="kicker">What the checks show</p>
-          <h2>What a green check does and does not mean</h2>
-        </div>
-        <p class="muted">A passing check is deliberately narrow. It confirms one thing answered, not that everything works.</p>
-        <div class="split">
-          <div>
-            <h3>The API check proves a process answered</h3>
-            <p class="muted">It calls the instance's own health endpoint. A reply means the API process is running and can answer a request. It does not prove that every dependency, background job or feature is healthy.</p>
-          </div>
-          <div>
-            <h3>The database check proves one query returned</h3>
-            <p class="muted">It runs a single read against the database. That catches an unreachable database, which is the failure that stops everything. It is not a check of every table or every write path.</p>
-          </div>
-        </div>
-        <div class="split">
-          <div>
-            <h3>It cannot see what the server does not expose</h3>
-            <p class="muted">This instance publishes health for the API and the database only. The realtime gateway, mail delivery, uploads and voice have no individual check here, so this page stays silent about them rather than guessing.</p>
-          </div>
-          <div>
-            <h3>A failure can also be the connection to the source</h3>
-            <p class="muted">A check that fails means the checker could not complete it, which can be the instance or the network between the two. When your browser ran the check, reload before concluding the instance is down.</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="section-head">
-          <p class="kicker">The states</p>
-          <h2>What each state means</h2>
-        </div>
-        <div class="cards">
-          <article class="card">
-            <span class="state state--ok">Operational</span>
-            <h3>The check passed</h3>
-            <p>The component answered as expected at the time shown. It says nothing about the moment after that.</p>
-          </article>
-          <article class="card">
-            <span class="state state--warn">Degraded</span>
-            <h3>It answered, but a part is missing</h3>
-            <p>The component responded and something it depends on is not in place. The clearest case here is a server that runs the API but was never given the web app to serve.</p>
-          </article>
-          <article class="card">
-            <span class="state state--bad">Unavailable</span>
-            <h3>The check did not pass</h3>
-            <p>The component was reached but did not answer as expected, or refused. This is a real failure, not a warning.</p>
-          </article>
-          <article class="card">
-            <span class="state state--unknown">Unknown</span>
-            <h3>The check could not run</h3>
-            <p>The request never completed. That can be a network problem, a blocked request, or an instance that is not there. No conclusion is safe, so none is drawn.</p>
-          </article>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="section-head">
-          <p class="kicker">When something is wrong</p>
-          <h2>What to do next</h2>
-        </div>
-        <div class="prose">
-          <ol>
-            <li>Reload this page and run the checks again. A single failure can be a dropped connection.</li>
-            <li>If the website is operational but the API or database is not, the problem is on the server, and nothing you change locally will help. If it is your instance, see the <a href="/docs">documentation</a>; if it is not, its operator is the person who can fix it.</li>
-            <li>If every check is unknown, suspect the connection between you and the instance first. Try another network or a different device.</li>
-            <li>Still down, or you have a detail this page cannot show? The <a href="/support">support page</a> explains who to tell, and the project's <a href="https://discord.gg/dSF7eqsJuP" rel="noopener">Discord</a> is where the community talks.</li>
-          </ol>
-          <h3>How far this record goes back</h3>
-          <p>When the instance runs the bundled status monitor, the results above are that monitor's most recent checks, held in memory for a short window and reported with the time each one was taken. Restart the monitor and the window begins again, so it is a recent snapshot, not a permanent history. Without the monitor, your browser runs each check once and nothing is stored.</p>
-          <p>The timeline below is different: it is what an administrator of the instance wrote down, and it stays until the instance's operator removes it. Where there is nothing there, the instance has nothing recorded — not that everything has been working, because nobody wrote that down. There is no uptime percentage, because nothing here computes one and a number that was not measured is not worth showing.</p>
-        </div>
-      </section>
+      <aside class="utility-note">
+        <p>Checks show what responded at the time shown. An unknown result means the check could not run. Incident history is maintained separately by this instance’s operators.</p>
+        <a class="text-link" href="/support">Get help</a>
+      </aside>
     </div>
   </main>
 
@@ -277,7 +197,6 @@
         </svg>
           <span class="brand-word">Trycord</span>
         </a>
-        <p>Private, self-hostable community messaging. One client, browser and desktop.</p>
         <div class="footer-actions">
           <a class="btn btn-primary btn-sm" href="/register">Create account</a>
           <a class="btn btn-ghost btn-sm" href="/login" data-signin>Sign in</a>
@@ -330,7 +249,6 @@
     </div>
     <div class="wrap footer-bottom">
       <span>&copy; <span data-year>2026</span> Trycord</span>
-      <span class="muted">Your instance, your conversations, your rules.</span>
     </div>
   </footer>
 

@@ -52,25 +52,18 @@ const MENU = '<svg class="icon" viewBox="0 0 24 24" role="img" aria-hidden="true
 // Every entry is a page the site really has. The active one is marked by the
 // reader's own script, so the list is written once and never carries a
 // "current page" that goes stale.
-function group(trigger, entries, wide) {
-  const links = entries.map(([href, title, note]) => {
-    // A link that leaves the site says so, and opens in a new tab.
-    const external = /^https?:/i.test(href);
-    const attrs = external ? ' target="_blank" rel="noopener"' : '';
-    return wide
-      ? `              <a href="${href}"${attrs}><strong>${title}</strong><span>${note}</span></a>`
-      : `            <a href="${href}"${attrs}><strong>${title}</strong><span>${note}</span></a>`;
+function group(trigger, entries) {
+  const links = entries.map(([href, title]) => {
+    const attrs = /^https?:/i.test(href) ? ' target="_blank" rel="noopener"' : '';
+    return `            <a href="${href}"${attrs}><strong>${title}</strong></a>`;
   }).join('\n');
-  const inner = wide
-    ? `            <div class="nav-menu-grid">\n${links}\n            </div>`
-    : links;
   return `        <div class="nav-group" data-nav-group>
-          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false" aria-haspopup="true">
+          <button class="nav-trigger" type="button" data-nav-trigger aria-expanded="false">
             ${trigger}
             ${CHEVRON}
           </button>
-          <div class="nav-menu${wide ? ' nav-menu--wide' : ''}">
-${inner}
+          <div class="nav-menu">
+${links}
           </div>
         </div>`;
 }
@@ -88,37 +81,37 @@ const HEADER = `<header class="site-header">
 
       <nav class="site-nav" id="site-nav" aria-label="Primary">
 ${group('Product', [
-  ['/features', 'Features', 'Channels, roles, moderation and more.'],
-  ['/download', 'Download', 'Get the desktop app for your computer.'],
-  ['/status', 'Status', 'Live health for this instance.'],
-], true)}
+  ['/features', 'Features'],
+  ['/download', 'Download'],
+  ['/status', 'Status'],
+])}
 
 ${group('Docs', [
-  ['/docs', 'Documentation', 'Run and configure your own instance.'],
-  ['/install', 'Install', 'The short version of the install.'],
-  ['/faq', 'FAQ', 'The questions people ask most.'],
-  ['/support', 'Support', 'Get help and reach the project.'],
-], true)}
+  ['/docs', 'Documentation'],
+  ['/install', 'Install'],
+  ['/faq', 'FAQ'],
+  ['/support', 'Support'],
+])}
 
 ${group('Developers', [
-  ['/developers', 'Developer guide', 'Build a bot with the API and the SDK.'],
-  ['/developers#the-api-reference', 'API reference', 'The routes a bot uses.'],
-  ['/developers#the-sdk-trycord-botjs', 'SDK', 'The client for those routes.'],
-  ['https://github.com/trycord/.trycord', 'Source code', 'The whole repository.'],
-], false)}
+  ['/developers', 'Developer guide'],
+  ['/developers#the-api-reference', 'API reference'],
+  ['/developers#the-sdk-trycord-botjs', 'SDK'],
+  ['https://github.com/trycord/.trycord', 'Source code'],
+])}
 
 ${group('Community', [
-  ['/communities', 'Communities', 'Browse communities listed in Discover.'],
-  ['https://discord.gg/dSF7eqsJuP', 'Discord', 'Join the community chat.'],
-  ['/trust-and-safety', 'Trust and safety', 'Rules, reporting, and appeals.'],
-], true)}
+  ['/communities', 'Communities'],
+  ['https://discord.gg/dSF7eqsJuP', 'Discord'],
+  ['/trust-and-safety', 'Trust and safety'],
+])}
 
 ${group('About', [
-  ['/about', 'About Trycord', "Why Trycord exists and how it's built."],
-  ['/changelog', 'Changelog', "What's shipped recently."],
-  ['/roadmap', 'Roadmap', 'Where the project is going.'],
-  ['/security', 'Security', 'How to report a vulnerability.'],
-], false)}
+  ['/about', 'About Trycord'],
+  ['/changelog', 'Changelog'],
+  ['/roadmap', 'Roadmap'],
+  ['/security', 'Security'],
+])}
 
         <div class="nav-mobile-actions">
           <a class="btn btn-ghost btn-sm" href="/app/" data-app-link>Open the app</a>
@@ -147,7 +140,6 @@ const FOOTER = `<footer class="site-footer">
           ${MARK}
           <span class="brand-word">Trycord</span>
         </a>
-        <p>Private, self-hostable community messaging. One client, browser and desktop.</p>
         <div class="footer-actions">
           <a class="btn btn-primary btn-sm" href="/register">Create account</a>
           <a class="btn btn-ghost btn-sm" href="/login" data-signin>Sign in</a>
@@ -200,7 +192,6 @@ const FOOTER = `<footer class="site-footer">
     </div>
     <div class="wrap footer-bottom">
       <span>&copy; <span data-year>2026</span> Trycord</span>
-      <span class="muted">Your instance, your conversations, your rules.</span>
     </div>
   </footer>`;
 
