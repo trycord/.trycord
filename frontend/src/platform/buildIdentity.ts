@@ -1,10 +1,4 @@
 declare const __TRYCORD_WEB_VERSION__: string;
+declare const __TRYCORD_WEB_RELEASE_NAME__: string;
 
-export function webBuildIdentity(version: string) {
-  const match = /-rc[.-]?(\d+)$/i.exec(version);
-  const suffix = match?.[1] ? 'RC' + match[1].padStart(2, '0')
-    : /^\d+\.\d+\.\d+$/.test(version) ? version : version.toUpperCase();
-  return { code: 'TC-WEB-' + suffix, version };
-}
-
-export const webBuild = webBuildIdentity(__TRYCORD_WEB_VERSION__);
+export const webBuild = { name: __TRYCORD_WEB_RELEASE_NAME__, version: __TRYCORD_WEB_VERSION__ };

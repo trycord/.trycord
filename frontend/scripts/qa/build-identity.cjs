@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { chromium, devices } = require('playwright-core');
 const root = 'http://127.0.0.1:' + (process.env.QA_PORT || '10021');
 const version = require('../../../backend/package.json').version;
+const { name } = require('../../release-names.json').find(release => release.version === version);
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROME_BIN,
     args:['--no-sandbox','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
@@ -19,7 +20,7 @@ const version = require('../../../backend/package.json').version;
         const page=await ctx.newPage();
         await page.goto(root+'/app/home/status');
         const build=page.getByLabel('Web app build',{exact:true});
-        await build.getByText(/^TC-WEB-/).waitFor();
+        await build.getByText(name,{exact:true}).waitFor();
         await build.getByText(version,{exact:true}).waitFor();
         await page.getByText('Connected server version',{exact:true}).waitFor();
         await page.getByText('legacy-backend-test',{exact:true}).waitFor();

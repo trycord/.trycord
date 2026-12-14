@@ -433,7 +433,7 @@ export function ServiceStatus() {
       </div>
       <div className="tp-build-stamp" aria-label="Web app build">
         <span className="tp-build-mark"><Icon name="activity" size={18} /></span>
-        <div><p className="tp-meta">Web app</p><code>{webBuild.code}</code><p className="tp-meta">{webBuild.version}</p></div>
+        <div><p className="tp-meta">Web app</p><strong>{webBuild.name}</strong><p className="tp-meta">{webBuild.version}</p></div>
       </div>
       {instance.error ? <p className="tp-meta" role="status">Instance details could not be loaded.</p> : null}
       {status.waiting ? <DirectoryLoading label="Checking the application API and database…" cards={1} />

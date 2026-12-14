@@ -107,7 +107,7 @@
   display: grid; place-items: center; inline-size: 2rem; block-size: 2rem;
   flex: none; border: 1px solid var(--edge); border-radius: var(--radius-sm); color: var(--brand);
 }
-.tp-build-stamp code { display: block; color: var(--text); font-size: .86rem; font-weight: 700; overflow-wrap: anywhere; }
+.tp-build-stamp strong { display: block; color: var(--text); font-size: .86rem; font-weight: 700; overflow-wrap: anywhere; }
 .tp-build-stamp .tp-meta { margin: 0; }
 .tp-status-facts dd { font-weight: 650; }
 .tp-directory-section :is(a,button,input):focus-visible, .tp-directory-band :is(a,button):focus-visible { outline-offset: 3px; }

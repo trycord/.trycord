@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Discover, PlacesDirectory, ServiceStatus } from '../../src/screens/PageDirectory';
 import { Api } from '../../src/platform/api';
-import { webBuild, webBuildIdentity } from '../../src/platform/buildIdentity';
+import { webBuild } from '../../src/platform/buildIdentity';
 import { PagesApi, type DiscoveryRow } from '../../src/platform/pagesApi';
 import { incidentsApi } from '../../src/platform/incidentsApi';
 import { places } from '../../src/platform/places';
@@ -64,7 +64,7 @@ describe('Discover, Places and Service status', () => {
     expect(await screen.findByText('Responding')).toBeTruthy();
     expect(screen.getByText('Reachable')).toBeTruthy();
     const build = screen.getByLabelText('Web app build');
-    expect(within(build).getByText(webBuild.code)).toBeTruthy();
+    expect(within(build).getByText(webBuild.name)).toBeTruthy();
     expect(within(build).getByText(webBuild.version)).toBeTruthy();
     expect(screen.getByText('Connected server version')).toBeTruthy();
     expect(screen.getByText('test-build')).toBeTruthy();
@@ -75,8 +75,5 @@ describe('Discover, Places and Service status', () => {
     expect(within(build).getByText(webBuild.version)).toBeTruthy();
     expect(health).toHaveBeenCalledTimes(2);
   });
-  it('derives the product code from the release rather than storing another version', () => {
-    expect(webBuildIdentity('1.0.0-rc8')).toEqual({ code: 'TC-WEB-RC08', version: '1.0.0-rc8' });
-    expect(webBuildIdentity('1.0.1')).toEqual({ code: 'TC-WEB-1.0.1', version: '1.0.1' });
-  });
+
 });
