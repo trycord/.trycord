@@ -233,6 +233,16 @@ function mountClient(app, opts) {
       });
     };
     app.get(['/', '/index.html'], (req, res, next) => sendIndex(appMount, res, next));
+    app.get(['/developers/console', '/developers/console/applications', '/developers/console/keys', '/developers/console/webhooks'],
+      (_req, res, next) => {
+        setAuthEntryHeaders(res);
+        sendIndex(appMount, res, next);
+      });
+
+    app.get(['/applications', '/applications/', '/applications/index.html'], (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.redirect(302, '/developers/console/applications');
+    });
 
     // The Mobile module's front door, beside the desktop one. Registered before
     // express.static because the static handler is configured with index:false, so a

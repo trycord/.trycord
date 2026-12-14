@@ -44,6 +44,14 @@ describe('installed mount and compatibility links', () => {
     expect(logicalPath('/app/server/one/workspace', '/app')).toBe('/server/one/workspace');
   });
 
+  it('keeps the portal outside the app mount and only resumes known clean portal paths', () => {
+    expect(routeHref('/portal/applications', '/app', true)).toBe('/developers/console/applications');
+    expect(logicalPath('/developers/console/keys', '/app')).toBe('/portal/keys');
+    expect(loginReturnPath('/developers/console/webhooks')).toBe('/portal/webhooks');
+    expect(loginReturnPath('/developers/console/unknown')).toBeNull();
+    expect(loginReturnPath('//example.test/developers/console')).toBeNull();
+  });
+
   it('keeps Vite routes and external anchors unchanged', () => {
     expect(routeHref('/developer/keys', '', false)).toBe('/developer/keys');
     expect(routeHref('https://example.test/guide', '/app', true)).toBe('https://example.test/guide');

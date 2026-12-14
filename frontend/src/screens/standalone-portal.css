@@ -1,0 +1,24 @@
+.td-portal { min-height:100dvh; background:var(--canvas); color:var(--text); }
+.td-portal-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; min-height:62px; gap:.3rem 1rem; padding:.45rem clamp(1rem, 3vw, 2rem); background:var(--surface); border-bottom:1px solid var(--edge); }
+.td-portal-header > div { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem .9rem; min-width:0; color:var(--text-dim); }
+.td-portal-header a,.td-portal-nav a { color:var(--text); text-decoration:none; padding:.5rem .3rem; overflow-wrap:anywhere; }
+.td-portal-header a:hover,.td-portal-nav a:hover { color:var(--brand); }
+.td-portal-brand { font-size:1.08rem; font-weight:750; }
+.td-portal-brand span { color:var(--brand); margin-inline-start:.35rem; }
+.td-portal-layout { max-width:76rem; margin-inline:auto; display:grid; grid-template-columns:12rem minmax(0,1fr); align-items:start; gap:clamp(1rem,3vw,2.4rem); padding:clamp(1rem,3vw,2.5rem); }
+.td-portal-nav { display:grid; gap:.3rem; padding-inline-end:.8rem; border-inline-end:1px solid var(--edge); }
+.td-portal-nav a { display:flex; align-items:center; min-height:44px; padding:.55rem .7rem; border-radius:var(--radius-md); }
+.td-portal-nav a[aria-current] { color:var(--brand); background:var(--surface-2); }
+.td-portal-main { min-width:0; display:grid; gap:1rem; }
+.td-portal-main h1 { margin:0; font-size:clamp(1.7rem,4vw,2.6rem); letter-spacing:-.04em; }
+@media (max-width:710px) {
+  .td-portal-layout { grid-template-columns:minmax(0,1fr); }
+  .td-portal-nav { display:flex; flex-wrap:wrap; border-inline-end:0; border-bottom:1px solid var(--edge); padding:0 0 .45rem; }
+  .td-portal-header a { display:inline-flex; align-items:center; min-height:44px; }
+}
+.td-application-row { display:flex; justify-content:space-between; align-items:center; gap:1rem; text-align:start; min-height:56px; width:100%; padding:.65rem .8rem; color:var(--text); background:var(--surface-2); border:1px solid var(--edge); border-radius:var(--radius-md); cursor:pointer; font:inherit; }
+.td-application-row + .td-application-row { margin-block-start:.45rem; }
+.td-application-row:hover { border-color:var(--brand); }
+.td-application-row small { display:block; color:var(--text-dim); }
+.td-application-row > span { min-width:0; overflow-wrap:anywhere; }
+.td-portal-main .ui-button[aria-pressed="true"] { border-color:var(--brand); color:var(--brand); }

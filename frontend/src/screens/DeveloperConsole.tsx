@@ -1,14 +1,16 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { DeveloperApi as Dev, type Bot, type Hook, type ScopeGroup } from '../platform/developerApi';
 import { backendUrl } from '../platform/config';
 import { ApplicationInstallManagement, CommunityInstalledBots } from '../features/developer/BotInstallManagement';
 import { session } from '../platform/session';
-import { places } from '../platform/places';
+import { loadPlaces, places } from '../platform/places';
 import { useStore } from '../platform/useStore';
 import { Button, Card, Notice, TextField } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
-import { LoadState, Page, PageLink, readable, useRead } from './PageDirectory';
+import { LoadState, readable, useRead } from './PageDirectory';
+import { Link } from '../ui/Link';
 import './developer-console.css';
+import './standalone-portal.css';
 
 export type DeveloperSection = 'keys' | 'applications' | 'webhooks';
 type Confirmation = {title: string; description: string; label: string; action: () => Promise<void>; danger?: boolean};
@@ -109,8 +111,8 @@ function Applications({server, actions, scopes, installsEnabled}: {server: strin
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
-  const [commands, setCommands] = useState('');
-  const [installs, setInstalls] = useState('');
+  const [activeId, setActiveId] = useState('');
+  const [tab, setTab] = useState<'general' | 'bot' | 'installation'>('general');
   const viewer = useStore(session).user;
   const owns = (bot: Bot) => !!viewer && viewer.id === bot.ownerUserId;
   const managesLinks = (bot: Bot) => installsEnabled && !bot.installationId && owns(bot);
@@ -127,25 +129,40 @@ function Applications({server, actions, scopes, installsEnabled}: {server: strin
   // Clones are not locally authored applications: list them only in the
   // separate manager surface, with its narrower uninstall permission.
   const sourceBots = list.data?.applications.filter(bot => !bot.installationId);
-  const commandBot = sourceBots?.find(bot => bot.id === commands);
-  const installsBot = sourceBots?.find(bot => bot.id === installs && managesLinks(bot));
+  const active = sourceBots?.find(bot => bot.id === activeId);
   return <div className="tp-stack">
-    <Card title="Community applications" footer={list.data && scopes ? <Button tone="quiet" onClick={() => form(null)}>New application</Button> : null}>
+    {!active ? <Card title="Community applications" footer={list.data && scopes ? <Button tone="quiet" onClick={() => form(null)}>New application</Button> : null}>
       <LoadState {...list} empty={sourceBots?.length === 0 ? 'This community has no applications.' : undefined} />
-      {sourceBots?.map(bot => <div className="td-row" key={bot.id}>
-        <div><strong>{bot.name}</strong><p className="tp-description">{bot.status}{bot.description ? ' · ' + bot.description : ''}</p><p className="tp-description">{bot.credential?.scopes.join(', ')}</p></div>
-        <div className="tp-actions">
-          {managesLinks(bot) ? <Button tone="quiet" aria-expanded={installs === bot.id}
-            onClick={() => setInstalls(installs === bot.id ? '' : bot.id)}>Bot installs</Button> : null}
-          <Button tone="quiet" onClick={() => setCommands(commands === bot.id ? '' : bot.id)}>{commands === bot.id ? 'Hide commands' : 'Commands'}</Button>
-          {bot.status === 'active' ? <>
-            <Button tone="quiet" onClick={() => form(bot)}>Edit</Button>
-            <Button tone="quiet" disabled={actions.busy} onClick={() => actions.ask({title: 'Rotate bot token?', description: 'The current token will no longer authenticate.', label: 'Rotate token', action: async () => {actions.show((await Dev.rotateBot(server, bot.id)).token); list.retry();}})}>Rotate token</Button>
-            <Button tone="danger" disabled={actions.busy} onClick={() => actions.ask({title: 'Revoke bot?', description: 'The application credential will stop working.', label: 'Revoke application', danger: true, action: async () => {await Dev.revokeBot(server, bot.id); list.retry();}})}>Revoke</Button>
-          </> : null}
-        </div>
-      </div>)}
-    </Card>
+      {sourceBots?.map(bot => <button type="button" className="td-application-row" key={bot.id}
+        aria-label={'Manage ' + bot.name} onClick={() => {setActiveId(bot.id); setEditing(undefined); setTab('general');}}>
+        <span><strong>{bot.name}</strong>{bot.description ? <small>{bot.description}</small> : null}</span>
+        <span>{bot.status} <span aria-hidden="true">→</span></span>
+      </button>)}
+    </Card> : <>
+      <Button tone="quiet" onClick={() => {setActiveId(''); setEditing(undefined);}}>All applications</Button>
+      <Card title={active.name}>
+        <nav className="tp-actions" aria-label="Application sections">
+          <Button tone="quiet" aria-pressed={tab === 'general'} onClick={() => setTab('general')}>General</Button>
+          <Button tone="quiet" aria-pressed={tab === 'bot'} onClick={() => {setTab('bot'); setEditing(undefined);}}>Bot</Button>
+          {managesLinks(active) ? <Button tone="quiet" aria-pressed={tab === 'installation'} onClick={() => {setTab('installation'); setEditing(undefined);}}>Bot installs</Button> : null}
+        </nav>
+        {tab === 'general' ? <>
+          <p className="tp-description">{active.description || 'No description'} · {active.status}</p>
+          <p className="tp-description">Application ID <code>{active.id}</code></p>
+          {active.status === 'active' ? <Button tone="quiet" onClick={() => form(active)}>Edit</Button> : null}
+        </> : null}
+        {tab === 'bot' ? <>
+          <p className="tp-description">{active.credential?.scopes.join(', ') || 'No scopes listed'}</p>
+          {active.status === 'active' ? <div className="tp-actions">
+            <Button tone="quiet" disabled={actions.busy} onClick={() => actions.ask({title: 'Rotate bot token?', description: 'The current token will no longer authenticate.', label: 'Rotate token', action: async () => {actions.show((await Dev.rotateBot(server, active.id)).token); list.retry();}})}>Rotate token</Button>
+            <Button tone="danger" disabled={actions.busy} onClick={() => actions.ask({title: 'Revoke bot?', description: 'The application credential will stop working.', label: 'Revoke application', danger: true, action: async () => {await Dev.revokeBot(server, active.id); list.retry();}})}>Revoke</Button>
+          </div> : null}
+        </> : null}
+      </Card>
+      {tab === 'bot' ? <Commands key={active.id} server={server} bot={active} actions={actions} /> : null}
+      {tab === 'installation' && managesLinks(active) ? <ApplicationInstallManagement key={active.id} appId={active.id}
+        appName={active.name} active={active.status === 'active'} actions={actions} /> : null}
+    </>}
     {editing !== undefined ? <Card title={editing ? 'Edit application' : 'Create application'}>
       <form className="tp-stack" onSubmit={submit}>
         <TextField label="Application name" value={name} onChange={e => setName(e.target.value)} required />
@@ -155,8 +172,6 @@ function Applications({server, actions, scopes, installsEnabled}: {server: strin
           <Button tone="quiet" onClick={() => setEditing(undefined)}>Cancel</Button></div>
       </form>
     </Card> : null}
-    {installsBot ? <ApplicationInstallManagement key={installsBot.id} appId={installsBot.id} appName={installsBot.name} active={installsBot.status === 'active'} actions={actions} /> : null}
-    {commandBot ? <Commands key={commandBot.id} server={server} bot={commandBot} actions={actions} /> : null}
   </div>;
 }
 
@@ -239,7 +254,10 @@ function Webhooks({server, actions}: {server: string; actions: Actions}) {
 }
 
 export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection}) {
-  const {servers} = useStore(places);
+  const placeState = useStore(places);
+  const {servers} = placeState;
+  const viewer = useStore(session).user;
+  useEffect(() => { if (section !== 'keys') void loadPlaces(); }, [section]);
   const [server, setServer] = useState('');
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
@@ -266,17 +284,26 @@ export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection
       <label className="tp-field">Community<select className="ui-input" aria-label="Community" value={server} onChange={e => {setError(null); setServer(e.target.value);}} disabled={busy}>
         <option value="">Select a community</option>{servers.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
       </select></label>
-      <p className="tp-description">This instance checks management permissions before showing community developer tools.</p>
+      <LoadState waiting={placeState.status === 'loading' && 'Loading communities…'} error={placeState.error} retry={() => void loadPlaces(true)} />
     </Card>
     {ready ? (section === 'applications' ? <>
       <Applications key={'applications:' + server} server={server} actions={actions} scopes={scopes.data?.groups || null} installsEnabled={installsEnabled} />
       {installsEnabled && canManageTarget ? <CommunityInstalledBots key={'installed:' + server} serverId={server} actions={actions} /> : null}
     </> : <Webhooks key={server} server={server} actions={actions} />) : null}
   </>;
-  return <Page group="This instance" title="Developer console" summary="Manage scoped credentials, community bots and webhook activity on your Trycord instance.">
-    <nav className="tp-actions" aria-label="Developer sections">
-      <PageLink to="/developer/keys">API keys</PageLink><PageLink to="/developer/applications">Applications</PageLink><PageLink to="/developer/webhooks">Webhooks</PageLink>
+  return <div className="td-portal">
+    <header className="td-portal-header">
+      <Link to="/portal/applications" className="td-portal-brand">Trycord <span>Developers</span></Link>
+      <div>{viewer ? <span>{viewer.displayName || viewer.username}</span> : null}
+        <a href="/developers/">Docs</a><Link to="/">Open Trycord</Link>
+      </div>
+    </header>
+    <div className="td-portal-layout">
+    <nav className="td-portal-nav" aria-label="Developer sections">
+      {([['applications','Applications'], ['keys','API keys'], ['webhooks','Webhooks']] as const).map(([id,label]) =>
+        <Link key={id} to={'/portal/' + id} aria-current={section === id ? 'page' : undefined}>{label}</Link>)}
     </nav>
+    <main className="td-portal-main"><h1>{section === 'applications' ? 'Applications' : section === 'keys' ? 'API keys' : 'Webhooks'}</h1>
     <Card title="API contract">
       <LoadState {...instance} />
       {instance.data ? <p>{instance.data.name} · API {instance.data.apiVersion} · Event envelope {instance.data.eventVersion}</p> : null}
@@ -296,5 +323,7 @@ export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection
       <Button tone="quiet" onClick={() => {if (!navigator.clipboard) {setCopied('Select and copy the value manually.'); return;} void navigator.clipboard.writeText(secret || '').then(() => setCopied('Copied.'), () => setCopied('Copy failed. Select and copy the value manually.'));}}>Copy credential</Button>
       {copied ? <p role="status">{copied}</p> : null}
     </Dialog>
-  </Page>;
+    </main>
+    </div>
+  </div>;
 }

@@ -1100,3 +1100,16 @@ ownership. Shared networks can hold unrelated signups, and an applicant can
 change networks. Use narrow ranges and review each account on its own merits. Before enabling it, explain signup
 review in your instance privacy notice and decide who may review applications,
 how long you keep them, and how someone can ask you to reconsider.
+
+### Developer Portal
+
+Open `/developers/console` on the origin serving the Trycord web client.
+The portal uses the same Trycord account and configured API as the client,
+but has its own navigation and no chat shell. This works with the bundled
+deployment or a split frontend that routes the portal URLs to the app
+document, using the usual frontend mount for assets. Keep the public
+`/developers/` documentation route separate from the console.
+
+An independently hosted portal on another origin does not inherit the
+client's session. Sign in there separately; cross-origin single sign-on
+and token handoff are not part of this deployment.

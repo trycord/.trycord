@@ -57,7 +57,7 @@ export function resolveAdminSection(match: RouteMatch): string | undefined {
 // The installed bundle uses an existing app prefix so refresh and new tabs
 // keep working without changing the server or displacing public documents.
 const compatHome = new Set([
-  'collections', 'communities', 'developer', 'extensions', 'federation', 'instances', 'search', 'status', 'you',
+  'collections', 'communities', 'developer', 'portal', 'extensions', 'federation', 'instances', 'search', 'status', 'you',
   'support', 'terms', 'privacy',
 ]);
 
@@ -71,6 +71,7 @@ function compatHistory(doc: Document | undefined = globalThis.document): boolean
 }
 
 export function routeHref(to: string, mount = clientMount(), compatibility = compatHistory()): string {
+  if (/^\/portal(?:\/(?:applications|keys|webhooks))?$/.test(to)) return '/developers/console' + to.slice('/portal'.length);
   if (!to.startsWith('/') || to.startsWith('//')) return to;
   if (mount && (to === mount || to.startsWith(mount + '/'))) return to;
   const first = to.slice(1).split(/[/?#]/, 1)[0] || '';
@@ -80,6 +81,9 @@ export function routeHref(to: string, mount = clientMount(), compatibility = com
 export function logicalPath(pathname: string, mount = clientMount()): string {
   const withoutMount = mount && (pathname === mount || pathname.startsWith(mount + '/'))
     ? pathname.slice(mount.length) || '/' : pathname;
+  if (/^\/developers\/console(?:\/(?:applications|keys|webhooks))?\/?$/.test(withoutMount)) {
+    return '/portal' + withoutMount.slice('/developers/console'.length).replace(/\/$/, '');
+  }
   if (withoutMount.startsWith('/home/') && compatHome.has(withoutMount.slice(6).split('/')[0] || '')) {
     return withoutMount.slice(5);
   }
@@ -108,6 +112,7 @@ export function loginReturnPath(value: string) {
   }
   if (!/^\/[A-Za-z0-9_/-]*$/.test(value) || value.includes('//')) return null;
   const path = logicalPath(value.replace(/\/$/, '') || '/');
+  if (/^\/portal(?:\/(?:applications|keys|webhooks))?$/.test(path)) return path;
   if (isBotInstallPath(path) || path === TWO_STEP_ENTRY || path === '/' || path === '/support' || path === '/support/tickets' || path === '/discover/templates' || /^\/(?:home|dms|friends|developer|server|invite|settings|admin|communities|notifications)(?:\/[A-Za-z0-9_-]+)*$/.test(path)) {
     return path;
   }

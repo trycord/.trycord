@@ -574,8 +574,8 @@ async function boot(options = {}) {
       cspOriginOf,
     });
 
-  // Mount the developer portal SPA at /applications/
-  if (options.client !== false && deploymentRole !== 'backend') {
+  // Only an installation without the modern client needs the legacy portal.
+  if (!clientDir && options.client !== false && deploymentRole !== 'backend') {
     serveClient.mountPortal(app, {
       serverDir: __dirname,
       originOf,

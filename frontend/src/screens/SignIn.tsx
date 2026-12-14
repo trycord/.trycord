@@ -62,7 +62,7 @@ export function SignIn({ sessionIssue }: { sessionIssue?: string } = {}) {
     const safeRequested = requested === '/invite' || requested?.startsWith('/invite/') ? consent : requested;
     const setup = current.replace(/\/$/, '') === TWO_STEP_ENTRY || safeRequested === TWO_STEP_ENTRY ? TWO_STEP_SETTINGS : null;
     const resume = current === '/federation' || !!federatedLocation(current)
-      || /^\/developer(?:\/(?:keys|applications|webhooks))?$/.test(current);
+      || /^\/(?:developer|portal)(?:\/(?:keys|applications|webhooks))?$/.test(current);
     const adminReturn = /^\/admin(?:\/|$)/.test(current) ? loginReturnPath(current) : null;
     navigate(consent || setup || safeRequested || encryptionReturnPath(current, location.hash) || adminReturn || (resume ? current : '/'), { replace: true });
   }

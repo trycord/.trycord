@@ -8,6 +8,7 @@ import { federatedLocation } from '../../src/platform/federatedRoutes';
 import { usePathname } from '../../src/platform/router';
 import { FederatedWorkspace } from '../../src/screens/FederatedWorkspace';
 import { places } from '../../src/platform/places';
+vi.mock('../../src/platform/places', async importOriginal => ({ ...(await importOriginal<typeof import('../../src/platform/places')>()), loadPlaces: vi.fn() }));
 import { DeveloperConsole } from '../../src/screens/DeveloperConsole';
 import { ContinuumDirectory } from '../../src/screens/ContinuumDirectory';
 

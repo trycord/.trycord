@@ -11,9 +11,9 @@ const builtEntry = join(out, 'client.html');
 if (!existsSync(builtEntry)) throw new Error('Run Vite build before staging the web client.');
 
 // The hashed Vite assets share the existing assets directory without replacing
-// the canonical image and token trees. Raw legacy bridges serve the mobile and
-// developer portal, which still import packages and shared modules by URL.
-for (const name of ['assets', 'css', 'js', 'mobile', 'packages', 'portal', 'backend.json', 'app.webmanifest']) {
+// the canonical image and token trees. The standalone mobile client still
+// imports packages and shared modules by URL.
+for (const name of ['assets', 'css', 'js', 'mobile', 'packages', 'backend.json', 'app.webmanifest']) {
   cpSync(join(pkg, name), join(out, name), { recursive: true, force: false });
 }
 renameSync(builtEntry, join(out, 'index.html'));

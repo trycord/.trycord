@@ -12,7 +12,7 @@ const page = fs.readFileSync(path.join(source, 'developers.html'), 'utf8');
 test('the slash-path static document matches the public developer portal', () => {
   assert.equal(fs.readFileSync(path.join(source, 'developers', 'index.html'), 'utf8'), page);
   assert.match(page, /<h1>Build a Trycord bot\.<\/h1>/);
-  assert.match(page, /data-app-link="home\/developer\/applications">Open bot console</);
+  assert.match(page, /href="\/developers\/console\/applications">Open Developer Portal</);
   assert.match(page, /id="the-api-reference"/);
   assert.match(page, /id="the-sdk-trycord-botjs"/);
 });

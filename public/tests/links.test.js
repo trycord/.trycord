@@ -71,7 +71,7 @@ test('every internal link and asset on the public site resolves', (t) => {
           }
           continue;
         }
-        if (SERVER_ONLY_ROUTES.has(target)) continue;
+        if (SERVER_ONLY_ROUTES.has(target) || /^\/developers\/console(?:\/(?:applications|keys|webhooks))?$/.test(target)) continue;
         const routed = ROUTES.get(target);
         if (routed) {
           if (!fs.existsSync(path.join(PUBLIC_DIR, routed))) {

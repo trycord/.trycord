@@ -84,7 +84,7 @@ const ROUTES = [TWO_STEP_ENTRY, '/login', '/register', '/forgot', '/reset-passwo
   ...FEDERATED_ROUTES,
   ...ADMIN_COMPAT_ROUTES,
   '/discover/templates', '/discover', '/status', '/support', '/support/tickets', '/legal/:doc', '/terms', '/privacy',
-  '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/federation', '/instances',
+  '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/portal', '/portal/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/bot-install/:code', '/servers/new',
   '/server/:id/members', '/server/:id/memory', '/server/:id/emojis', '/server/:id/onboarding', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
   '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
@@ -174,6 +174,18 @@ export function App() {
       <AccountAccess key={mode + ':' + (token || '')} mode={mode} token={token} />
     </Suspense>;
   }
+  if (path === '/developer' || path === '/developer/:section' || path === '/portal') {
+    const section = match?.params.section;
+    return <OpenDeveloperPortal section={section === 'keys' || section === 'webhooks' ? section : 'applications'} />;
+  }
+  if (path === '/portal/:section' && signedIn) {
+    const section = match?.params.section;
+    if (section === 'keys' || section === 'applications' || section === 'webhooks') {
+      return <Suspense fallback={<RouteLoading pathname={canonical} frame />}>
+        <DeveloperConsole key={section} section={section} />
+      </Suspense>;
+    }
+  }
   if (!signedIn) return <SignIn sessionIssue={state.error || undefined} />;
   if (path === TWO_STEP_ENTRY) return <TwoStepSetupEntry />;
   if (path === '/login') return inside(<Home user={state.user} />, 'home');
@@ -188,11 +200,6 @@ export function App() {
     return inside(<FederatedWorkspace instance={match.params.instance || ''} community={match.params.community || ''} channel={match.params.channel} />);
   }
   if ((path === '/federation' || path === '/instances') && !match?.rest.length) return inside(<ContinuumDirectory />);
-  if ((path === '/developer' || path === '/developer/:section') && !match?.rest.length) {
-    const section = match?.params.section || 'keys';
-    if (section === 'keys' || section === 'applications' || section === 'webhooks')
-      return inside(<DeveloperConsole key={pathname} section={section} />);
-  }
   if (path === '/notifications') return inside(<Inbox />);
   if (match && path && WORKSPACE_ROUTES.includes(path as WorkspacePattern)) {
     return inside(<WorkspacePage key={pathname} pattern={path as WorkspacePattern}
@@ -276,4 +283,11 @@ export function App() {
     return inside(<Home user={state.user} />, 'home');
   }
   return <Shell><NotPorted /></Shell>;
+}
+
+
+function OpenDeveloperPortal({ section }: { section: 'keys' | 'applications' | 'webhooks' }) {
+  const to = '/portal/' + section;
+  useEffect(() => { navigate(to, { replace: true }); }, [to]);
+  return <RouteLoading pathname={to} frame />;
 }

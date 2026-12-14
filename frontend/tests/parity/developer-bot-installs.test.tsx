@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BotInstallManagementApi as Installs, type BotInstallation } from '../../src/platform/botInstallManagementApi';
 import { DeveloperApi as Dev } from '../../src/platform/developerApi';
 import { places } from '../../src/platform/places';
+vi.mock('../../src/platform/places', async importOriginal => ({ ...(await importOriginal<typeof import('../../src/platform/places')>()), loadPlaces: vi.fn() }));
 import { session } from '../../src/platform/session';
 import { DeveloperConsole } from '../../src/screens/DeveloperConsole';
 
@@ -53,6 +54,7 @@ it('issues only selected scopes, copies a mounted URL once and revokes a link wi
   const revoke = vi.spyOn(Installs, 'revokeInvite').mockResolvedValue({ ok: true });
   const uninstall = vi.spyOn(Installs, 'uninstall').mockResolvedValue({ ok: true });
   await selectAs('owner', 'home');
+  fireEvent.click(screen.getByRole("button", { name: "Manage Weather" }));
   fireEvent.click(screen.getByRole('button', { name: 'Bot installs' }));
   const submit = await screen.findByRole('button', { name: 'Create bot install link' });
   expect(submit.hasAttribute('disabled')).toBe(true);
@@ -81,6 +83,7 @@ it('shows rotated installation tokens to owners once, not as part of the list', 
   vi.spyOn(Installs, 'installations').mockResolvedValue({ installations: [install] });
   const rotate = vi.spyOn(Installs, 'rotate').mockResolvedValue({ installation: install, token: 'fixture-only-new-secret' });
   await selectAs('owner', 'home');
+  fireEvent.click(screen.getByRole("button", { name: "Manage Weather" }));
   fireEvent.click(screen.getByRole('button', { name: 'Bot installs' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Rotate installation token' }));
   expect(rotate).not.toHaveBeenCalled();
@@ -125,6 +128,7 @@ it('preserves local bot management without querying a backend that does not adve
 it('does not expose source link tools to a manager who did not own the original app', async () => {
   const ownerRead = vi.spyOn(Installs, 'invites');
   await selectAs('other-manager', 'home');
+  fireEvent.click(screen.getByRole('button', { name: 'Manage Weather' }));
   expect(screen.queryByRole('button', { name: 'Bot installs' })).toBeNull();
   expect(screen.getByRole('button', { name: /^Edit$/ })).toBeTruthy();
   expect(ownerRead).not.toHaveBeenCalled();
