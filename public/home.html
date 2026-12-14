@@ -102,7 +102,6 @@
         </div>
 
         <div class="nav-mobile-actions">
-          <a class="btn btn-ghost btn-sm" href="/app/" data-app-link>Open the app</a>
           <a class="btn btn-ghost btn-sm" href="/register">Create account</a>
           <a class="btn btn-primary btn-sm" href="/login" data-signin>Sign in</a>
         </div>
@@ -136,13 +135,8 @@
             <source media="(max-width: 570px)" srcset="/media/ember-mobile-preview.webp" width="390" height="844">
             <img src="/media/ember-workspace-preview.png" width="1440" height="900" fetchpriority="high" alt="The After Hours community in Trycord, with a sample rehearsal conversation">
           </picture>
-          <figcaption>After Hours, a sample community in the Trycord web app.</figcaption>
         </figure>
       </div>
-      <nav class="workbench-stage-caption" aria-label="More about Trycord">
-        <a href="#demos">Watch the demos <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-        <a href="#privacy-title">Privacy and self-hosting</a>
-      </nav>
     </div>
 
     <section class="wrap workbench-demos" id="demos" aria-labelledby="demos-title">
@@ -150,47 +144,38 @@
       <div class="workbench-demo-list">
           <article class="workbench-demo" data-live-demo data-video-src="/media/demos/threads.mp4" aria-labelledby="demo-threads-title">
             <div class="workbench-demo-media">
-              <video id="demo-threads-video" aria-describedby="demo-threads-description" poster="/media/demos/threads.webp" preload="none" playsinline muted tabindex="-1" aria-label="Take soundcheck into a thread video"></video>
-              <button type="button" class="workbench-demo-play" data-demo-play aria-controls="demo-threads-video" aria-label="Play demo: Take soundcheck into a thread" hidden><span class="workbench-demo-badge"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3.75v8.5L12 8z" fill="currentColor"/></svg> Play preview</span></button>
+              <video id="demo-threads-video" poster="/media/demos/threads.webp" preload="none" playsinline muted tabindex="-1" aria-label="Take soundcheck into a thread video"></video>
+              <a class="workbench-demo-play" data-demo-play href="/media/demos/threads.mp4" aria-controls="demo-threads-video" aria-label="Play demo: Take soundcheck into a thread"><span class="workbench-demo-badge"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3.75v8.5L12 8z" fill="currentColor"/></svg> Play</span></a>
             </div>
             <div class="workbench-demo-text">
               <h3 id="demo-threads-title">Take soundcheck into a thread</h3>
-              <p id="demo-threads-description">A phone reply appears in the desktop thread.</p>
-              <p class="workbench-demo-duration">8 sec · Silent recording</p>
               <p class="workbench-demo-status" data-demo-status role="status"></p>
-              <a class="workbench-demo-fallback" data-demo-fallback href="/media/demos/threads.mp4">Open threads video</a>
               <button type="button" class="workbench-demo-close" data-demo-close hidden>Close player</button>
-              <details class="workbench-transcript"><summary>Read the walkthrough</summary><p>Nora opens a thread about soundcheck. Elliot replies from a phone, and Nora sees the answer appear on desktop without reloading.</p></details>
+              <details class="workbench-transcript"><summary>Transcript</summary><p>Nora opens a thread about soundcheck. Elliot replies from a phone, and Nora sees the answer appear on desktop without reloading.</p></details>
             </div>
           </article>
           <article class="workbench-demo" data-live-demo data-video-src="/media/demos/search.mp4" aria-labelledby="demo-search-title">
             <div class="workbench-demo-media">
-              <video id="demo-search-video" aria-describedby="demo-search-description" poster="/media/demos/search.webp" preload="none" playsinline muted tabindex="-1" aria-label="Find the message about the mixer video"></video>
-              <button type="button" class="workbench-demo-play" data-demo-play aria-controls="demo-search-video" aria-label="Play demo: Find the message about the mixer" hidden><span class="workbench-demo-badge"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3.75v8.5L12 8z" fill="currentColor"/></svg> Play preview</span></button>
+              <video id="demo-search-video" poster="/media/demos/search.webp" preload="none" playsinline muted tabindex="-1" aria-label="Find the message about the mixer video"></video>
+              <a class="workbench-demo-play" data-demo-play href="/media/demos/search.mp4" aria-controls="demo-search-video" aria-label="Play demo: Find the message about the mixer"><span class="workbench-demo-badge"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3.75v8.5L12 8z" fill="currentColor"/></svg> Play</span></a>
             </div>
             <div class="workbench-demo-text">
               <h3 id="demo-search-title">Find the message about the mixer</h3>
-              <p id="demo-search-description">Search, then jump back to the original message.</p>
-              <p class="workbench-demo-duration">5 sec · Silent recording</p>
               <p class="workbench-demo-status" data-demo-status role="status"></p>
-              <a class="workbench-demo-fallback" data-demo-fallback href="/media/demos/search.mp4">Open search video</a>
               <button type="button" class="workbench-demo-close" data-demo-close hidden>Close player</button>
-              <details class="workbench-transcript"><summary>Read the walkthrough</summary><p>In the conversation, open Find and search for “mixer.” Choose Show in chat from the result to return to the matching message.</p></details>
+              <details class="workbench-transcript"><summary>Transcript</summary><p>In the conversation, open Find and search for “mixer.” Choose Show in chat from the result to return to the matching message.</p></details>
             </div>
           </article>
           <article class="workbench-demo" data-live-demo data-video-src="/media/demos/workspace.mp4" aria-labelledby="demo-workspace-title">
             <div class="workbench-demo-media">
-              <video id="demo-workspace-video" aria-describedby="demo-workspace-description" poster="/media/demos/workspace.webp" preload="none" playsinline muted tabindex="-1" aria-label="See what changed in the rehearsal plan video"></video>
-              <button type="button" class="workbench-demo-play" data-demo-play aria-controls="demo-workspace-video" aria-label="Play demo: See what changed in the rehearsal plan" hidden><span class="workbench-demo-badge"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3.75v8.5L12 8z" fill="currentColor"/></svg> Play preview</span></button>
+              <video id="demo-workspace-video" poster="/media/demos/workspace.webp" preload="none" playsinline muted tabindex="-1" aria-label="See what changed in the rehearsal plan video"></video>
+              <a class="workbench-demo-play" data-demo-play href="/media/demos/workspace.mp4" aria-controls="demo-workspace-video" aria-label="Play demo: See what changed in the rehearsal plan"><span class="workbench-demo-badge"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M5 3.75v8.5L12 8z" fill="currentColor"/></svg> Play</span></a>
             </div>
             <div class="workbench-demo-text">
               <h3 id="demo-workspace-title">See what changed in the rehearsal plan</h3>
-              <p id="demo-workspace-description">See what changed between saved versions.</p>
-              <p class="workbench-demo-duration">6 sec · Silent recording</p>
               <p class="workbench-demo-status" data-demo-status role="status"></p>
-              <a class="workbench-demo-fallback" data-demo-fallback href="/media/demos/workspace.mp4">Open workspace video</a>
               <button type="button" class="workbench-demo-close" data-demo-close hidden>Close player</button>
-              <details class="workbench-transcript"><summary>Read the walkthrough</summary><p>Open Workspace, choose Documents, and open the shared rehearsal plan. Select Revision history to see the saved version of that document.</p></details>
+              <details class="workbench-transcript"><summary>Transcript</summary><p>Open Workspace, choose Documents, and open the shared rehearsal plan. Select Revision history to see the saved version of that document.</p></details>
             </div>
           </article>
       </div>
@@ -203,19 +188,6 @@
         <div><dt>There’s a way to challenge a decision</dt><dd>Instance staff can review reports, issue warnings, suspend accounts for a set time or ban them. If a suspension or ban keeps you from signing in, use the action ID in your notice to submit an appeal. <a href="/app/support/tickets" data-app-link="support/tickets">Open moderation appeals</a>.</dd></div>
         <div><dt>Self-hosted doesn’t mean everything is encrypted</dt><dd>Check the conversation before relying on end-to-end encryption. Where it’s enabled, it protects message contents, not all account and operational data. Whoever runs the instance is still responsible for access, retention and backups. <a href="/docs#privacy-and-data">Check the privacy guide</a>.</dd></div>
       </dl>
-    </section>
-    <section class="workbench-close" aria-labelledby="start-title">
-      <div class="wrap">
-        <h2 id="start-title">Join one or run your own.</h2>
-        <div class="workbench-entries">
-          <a href="/docs#getting-started"><span><strong>Join a Trycord instance</strong></span><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-          <a href="/install"><span><strong>Host Trycord yourself</strong></span><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-        </div>
-        <div class="workbench-proof-links" aria-label="Operator shortcuts">
-          <a href="/install#start">Run the health checks</a>
-          <a href="/install#maintenance">Back up and restore</a>
-        </div>
-      </div>
     </section>
   </main>
 

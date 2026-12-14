@@ -10,7 +10,7 @@ test('public landing offers distinct real, equally styled entry points', () => {
   const home = page('home');
   assert.match(home, /class="ember-door" href="\/app\/" data-app-link/);
   assert.match(home, /class="ember-door" href="\/install"/);
-  assert.match(home, /<figcaption>[^<]+sample community[^<]+Trycord web app/);
+  assert.match(home, /alt="[^"]+Trycord[^"]+sample rehearsal conversation/);
 });
 
 test('docs chapter links have unique static targets without JavaScript', () => {
