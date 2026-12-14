@@ -1,4 +1,4 @@
-import { startBackendAvailability } from '../platform/backendAvailability';
+import { signalBackendFailure, startBackendAvailability } from '../platform/backendAvailability';
 import { RouteLoading, type LoadingView } from './RouteLoading';
 import { FEDERATED_ROUTES } from '../platform/federatedRoutes';
 import { SettingsSurface } from '../features/settings/SettingsSurface';
@@ -7,7 +7,7 @@ import { SettingsSurface } from '../features/settings/SettingsSurface';
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 
 import { backendUrl, chooseHealthyBackend, loadStaticConfig } from '../platform/config';
-import { setSharedBackend } from '../platform/legacy';
+import { realtime, setSharedBackend } from '../platform/legacy';
 import { ADMIN_COMPAT_ROUTES, matchRoute, navigate, resolveAdminSection, TWO_STEP_ENTRY, TWO_STEP_SETTINGS, usePathname } from '../platform/router';
 import { bootSession, recoverBootSession, session } from '../platform/session';
 import { useStore } from '../platform/useStore';
@@ -72,6 +72,7 @@ function boot(): Promise<void> {
       await chooseHealthyBackend();
       setSharedBackend(backendUrl());
       startBackendAvailability(recoverBootSession);
+      realtime.on('connection-lost', () => signalBackendFailure(backendUrl()));
       await bootSession();
     })();
   }
