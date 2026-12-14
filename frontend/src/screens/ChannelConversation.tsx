@@ -11,6 +11,7 @@ import { placeById, places } from '../platform/places';
 import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { useConversationDraft } from '../features/messages/useConversationDraft';
+import { useComposerWriteLock } from '../features/messages/useComposerWriteLock';
 import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
 import { useHistoryReconnect } from '../features/messages/useHistoryReconnect';
 import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
@@ -107,9 +108,9 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     channelId, sessionState.user?.id, voiceRoomType(channel?.type) === null, messages, setMessages,
     (after, limit) => Api.channelMessages(channelId, { after, limit }),
   );
-  const { draft, update: updateDraft, clearIfSent } = useConversationDraft('channel', channelId);
+  const { draft, update: updateDraft, nonceForSend, clearIfSent, isCurrentDraftOwner } = useConversationDraft('channel', channelId);
   const [skipPreview, setSkipPreview] = useState(false);
-  const [sending, setSending] = useState(false);
+  const { sending, beginWrite, finishWrite } = useComposerWriteLock();
   const [writeIssue, setWriteIssue] = useState<EmberNoticeData | null>(null);
   const [pinsOpen, setPinsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -251,13 +252,16 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   }, [channelId, sessionState.user?.id, isForum]);
 
 
-  async function deliver(payload: unknown): Promise<boolean> {
-    if (sending) return false;
-    setSending(true);
+  async function deliver(payload: unknown, clientNonce: string): Promise<boolean> {
+    if (!beginWrite()) return false;
     setWriteIssue(null);
     const write = trackChatWrite('message');
     try {
-      const sent = await encrypted.send(channelId, payload, (body) => write.post(() => Api.sendChannelMessage(channelId, previewPreference(body, skipPreview))));
+      const sent = await encrypted.send(channelId, payload, (body) => {
+        if (!isCurrentDraftOwner()) throw new Error('The active Trycord session changed.');
+        const prepared = previewPreference(body, skipPreview) as object;
+        return write.post(() => Api.sendChannelMessage(channelId, { ...prepared, clientNonce }));
+      });
       if (!sent) {
         if (write.confirmed) setWriteIssue(write.notice(null));
         return write.confirmed;
@@ -270,7 +274,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       setWriteIssue(write.notice(e));
       return write.confirmed;
     } finally {
-      setSending(false);
+      finishWrite();
     }
   }
 
@@ -287,7 +291,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     const content = (editing?.content ?? draft).trim();
     if (!content || sending) return;
     if (editing) {
-      setSending(true);
+      if (!beginWrite()) return;
       setWriteIssue(null);
       const write = trackChatWrite('edit');
       try {
@@ -306,19 +310,19 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         setWriteIssue(write.notice(e));
         if (write.confirmed) setEditing(null);
       } finally {
-        setSending(false);
+        finishWrite();
       }
       return;
     }
-    if (await deliver({ content })) {
-      clearIfSent(content);
+    const nonce = nonceForSend(content);
+    if (nonce && await deliver({ content }, nonce)) {
+      clearIfSent(content, nonce);
       setSkipPreview(false);
     }
   }
 
   async function sendFile(file: File | undefined): Promise<void> {
-    if (!file || sending) return;
-    setSending(true);
+    if (!file || !beginWrite()) return;
     setWriteIssue(null);
     const write = trackChatWrite('attachment');
     try {
@@ -344,7 +348,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
     } catch (e) {
       setWriteIssue(write.notice(e));
     } finally {
-      setSending(false);
+      finishWrite();
     }
   }
 

@@ -89,3 +89,16 @@ CHROME_BIN=/path/to/chrome NODE_PATH=/path/to/qa/node_modules \
 This is forward recovery of newly missed messages, not an event replay protocol for edits, reactions, or deletes that happened completely offline. No real mobile-device or production-network test, encryption-specific reconnect rehearsal, or rollout was done. No changes were required to the wire format or backend.
 
 Verified on the packaged frontend against local SQLite: DMs and channels at 390 and 1440 CSS pixels held the same visible message during paging, live arrival, and reconnect. A desktop DM recovered 55 missed messages across two forward pages, without duplicates. The production build and 415 modern plus 607 legacy frontend tests passed.
+
+## Composer delivery: response lost after saving
+
+Reproduced a duplicate on the mobile DM route: the server saved the message, the browser never received the reply, and manually sending the unchanged draft created a second copy. Trycord already had author- and conversation-scoped submission IDs on its channel and DM APIs. The modern composer now uses a fresh random ID for each text draft submission. Manual retries of the same draft use the same ID even after an in-app round trip. A confirmed send clears only the matching draft; a deliberately repeated, newly composed message gets a new ID. A synchronous local lock prevents a keyboard/form event pair from starting two writes before disabled controls paint.
+
+Account and instance boundaries still clear drafts; the prepared request is not posted if the active account or instance changed. The ID is attached only after the existing encryption adapter prepares the body, and no new plaintext persistence or automatic retry was introduced. The retry ID, like the draft, does not survive reloading the document. This covers top-level text in DMs and channels, not a guarantee of attachment or thread-reply deduplication. No new backend endpoint or migration was needed.
+
+```sh
+CHROME_BIN=/path/to/chrome NODE_PATH=/path/to/qa/node_modules \
+  bash frontend/scripts/qa/run-interface.sh composer
+```
+
+Packaged-browser checks passed on DM and channel routes at 390 and 1440 CSS pixels: two synchronous submits issued one request; a definite rejection preserved the draft; a lost acknowledgement did not auto-resend; an explicit retry after navigation left one persisted message; a deliberately retyped duplicate remained a separate message. The production frontend bundle and all 419 modern frontend tests passed.

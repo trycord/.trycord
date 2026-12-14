@@ -18,6 +18,7 @@ import { navigate } from '../platform/router';
 import { GroupSettings } from '../features/dms/GroupSettings';
 import { GroupInvitations } from '../features/dms/GroupDialogs';
 import { useConversationDraft } from '../features/messages/useConversationDraft';
+import { useComposerWriteLock } from '../features/messages/useComposerWriteLock';
 import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
 import { useHistoryReconnect } from '../features/messages/useHistoryReconnect';
 import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
@@ -101,9 +102,9 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
     conversationId, sessionState.user?.id, true, messages, setMessages,
     (after, limit) => Api.dmMessages(conversationId, { after, limit }),
   );
-  const { draft, update: updateDraft, clearIfSent } = useConversationDraft('dm', conversationId);
+  const { draft, update: updateDraft, nonceForSend, clearIfSent, isCurrentDraftOwner } = useConversationDraft('dm', conversationId);
   const [skipPreview, setSkipPreview] = useState(false);
-  const [sending, setSending] = useState(false);
+  const { sending, beginWrite, finishWrite } = useComposerWriteLock();
   const [writeIssue, setWriteIssue] = useState<EmberNoticeData | null>(null);
   const [pinsOpen, setPinsOpen] = useState(false);
   const [groupOpen, setGroupOpen] = useState(false);
@@ -218,16 +219,19 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   }, [conversationId, sessionState.user?.id]);
 
 
-  async function deliver(payload: unknown): Promise<boolean> {
-    if (sending) return false;
-    setSending(true);
+  async function deliver(payload: unknown, clientNonce: string): Promise<boolean> {
+    if (!beginWrite()) return false;
     setWriteIssue(null);
     const write = trackChatWrite('message');
     try {
       const sent = await encrypted.send(
         conversationId,
         payload,
-        (body) => write.post(() => Api.sendDm(conversationId, previewPreference(body, skipPreview))),
+        (body) => {
+          if (!isCurrentDraftOwner()) throw new Error('The active Trycord session changed.');
+          const prepared = previewPreference(body, skipPreview) as object;
+          return write.post(() => Api.sendDm(conversationId, { ...prepared, clientNonce }));
+        },
       );
       if (!sent) {
         if (write.confirmed) setWriteIssue(write.notice(null));
@@ -240,7 +244,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       setWriteIssue(write.notice(e));
       return write.confirmed;
     } finally {
-      setSending(false);
+      finishWrite();
     }
   }
 
@@ -257,7 +261,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
     const content = (editing?.content ?? draft).trim();
     if (!content || sending) return;
     if (editing) {
-      setSending(true);
+      if (!beginWrite()) return;
       setWriteIssue(null);
       const write = trackChatWrite('edit');
       try {
@@ -276,19 +280,19 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         setWriteIssue(write.notice(e));
         if (write.confirmed) setEditing(null);
       } finally {
-        setSending(false);
+        finishWrite();
       }
       return;
     }
-    if (await deliver({ content })) {
-      clearIfSent(content);
+    const nonce = nonceForSend(content);
+    if (nonce && await deliver({ content }, nonce)) {
+      clearIfSent(content, nonce);
       setSkipPreview(false);
     }
   }
 
   async function sendFile(file: File | undefined): Promise<void> {
-    if (!file || sending) return;
-    setSending(true);
+    if (!file || !beginWrite()) return;
     setWriteIssue(null);
     const write = trackChatWrite('attachment');
     try {
@@ -313,7 +317,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
     } catch (e) {
       setWriteIssue(write.notice(e));
     } finally {
-      setSending(false);
+      finishWrite();
     }
   }
 
