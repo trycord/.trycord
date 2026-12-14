@@ -1,6 +1,6 @@
 {
   "name": "trycord-tauri-shell",
-  "version": "1.0.0-rc7",
+  "version": "1.0.0-rc8",
   "private": true,
   "scripts": {
     "build:web": "npm --prefix ../../frontend run build",
