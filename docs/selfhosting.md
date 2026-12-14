@@ -41,6 +41,27 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ---
 
+## Restart the API cleanly
+
+Tell your supervisor to restart its existing Trycord service. Examples: use
+`docker compose restart` for the supplied Docker setup, `systemctl restart trycord`
+for the systemd service below, or `pm2 restart trycord-api` for the API entry
+in the checked-in PM2 configuration. For a manually run process, send SIGTERM
+(or stop it with Ctrl+C), wait for exit, then start the same command with the
+same environment, database and uploads. Do not start a second API worker to
+overlap a restart.
+
+On shutdown, `/health` stays live during the announcement window; `/ready`
+and `/api/health` return 503 with `status: "draining"` and `Retry-After`.
+New work is refused. Accepted HTTP work and running jobs can finish within
+`TRYCORD_SHUTDOWN_TIMEOUT_MS` (4 seconds by default, configurable from 1.5
+to 120 seconds). Configure the supervisor to wait longer than that deadline.
+Keep the database and signing secret unchanged to retain persisted data and
+sessions. Clients reconnect after the replacement is ready; typing and
+presence are transient, and active calls, screen shares and uploads cannot
+be guaranteed to survive. A timed-out shutdown exits unsuccessfully: verify
+the status of any interrupted write or job before trying it again.
+
 ## Method 1: Docker (recommended)
 
 ### 1. Get the config

@@ -35,6 +35,7 @@ const createRegistry = require('./ws/registry');
 const createRooms = require('./ws/rooms');
 const createPresence = require('./ws/presence');
 const createFrames = require('./ws/frames');
+const { RETRY_AFTER_SECONDS } = require('./shutdown');
 
 // 200 KB is generous for JSON chat traffic and far too small to buffer abuse.
 const MAX_PAYLOAD = parseInt(process.env.WS_MAX_PAYLOAD || '', 10) || 200 * 1024;
@@ -42,6 +43,14 @@ const HEARTBEAT_MS = 30 * 1000;
 
 function createGateway(server) {
   const wss = new WebSocket.Server({ noServer: true, maxPayload: MAX_PAYLOAD });
+
+  let draining = false;
+  let closing;
+  const inFlight = new Set();
+  function track(work) {
+    inFlight.add(work);
+    work.then(() => inFlight.delete(work), () => inFlight.delete(work));
+  }
 
   const tickets = createTickets();
   const registry = createRegistry();
@@ -164,8 +173,8 @@ function createGateway(server) {
     // handshake is the same shape as a user's - a short-lived, single-use
     // ticket - so the token never rides in a URL.
     if (params.get('application')) {
-      authenticateApplication(ws, params).then((application) => {
-        if (!application) return;
+      track(authenticateApplication(ws, params).then((application) => {
+        if (!application || draining || ws.readyState !== WebSocket.OPEN) return;
         const connection = gateway.register(application, ws);
         ws.gatewayConnection = connection;
 
@@ -173,6 +182,7 @@ function createGateway(server) {
         ws.on('error', () => { /* avoid an uncaught from racing terminate() */ });
 
         ws.on('message', (raw) => {
+          if (draining) return;
           let data;
           try { data = JSON.parse(raw); } catch { return; }
           if (!data || typeof data !== 'object') return;
@@ -192,12 +202,12 @@ function createGateway(server) {
             try { ws.send(JSON.stringify({ op: 'pong', at: Date.now() })); } catch { /* gone */ }
           }
         });
-      }).catch(() => ws.close());
+      }).catch(() => ws.close()));
       return;
     }
 
-    authenticate(ws, params).then((auth) => {
-      if (!auth) return;
+    track(authenticate(ws, params).then((auth) => {
+      if (!auth || draining || ws.readyState !== WebSocket.OPEN) return;
       const { claims: user, row } = auth;
 
       ws.user = user;
@@ -222,15 +232,19 @@ function createGateway(server) {
       });
 
       ws.on('message', (raw) => {
-        if (!frames.admitFrame(ws, Date.now())) return;
+        if (draining || !frames.admitFrame(ws, Date.now())) return;
         let data;
         try { data = JSON.parse(raw); } catch { return; }
-        frames.dispatch(ws, user, data).catch(() => { /* malformed payload: ignore */ });
+        track(frames.dispatch(ws, user, data).catch(() => { /* malformed payload: ignore */ }));
       });
-    }).catch(() => ws.close());
+    }).catch(() => ws.close()));
   });
 
   server.on('upgrade', (req, socket, head) => {
+    if (draining) {
+      socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nCache-Control: no-store\r\nRetry-After: ' + RETRY_AFTER_SECONDS + '\r\nContent-Length: 0\r\n\r\n');
+      return;
+    }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
 
@@ -248,7 +262,25 @@ function createGateway(server) {
   }, HEARTBEAT_MS);
   heartbeat.unref();
 
+  function drain() {
+    if (closing) return closing;
+    draining = true;
+    clearInterval(heartbeat);
+    for (const ws of wss.clients) {
+      // Sockets still authenticating do not yet have the ordinary error handler.
+      ws.on('error', () => {});
+      ws.close(1012, 'Service restart');
+    }
+    closing = Promise.all([
+      new Promise(resolve => wss.close(resolve)),
+      Promise.allSettled([...inFlight]),
+    ]);
+    return closing;
+  }
+
   return {
+    drain,
+    terminate: () => { for (const ws of wss.clients) ws.terminate(); },
     broadcast: rooms.broadcast,
     broadcastDm: rooms.broadcastDm,
     broadcastServer: rooms.broadcastServer,

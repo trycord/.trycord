@@ -39,6 +39,7 @@ const kindRunning = new Map();
 let workers = [];
 let stopping = false;
 let started = false;
+let stopPending;
 
 // CPU-aware default: half the logical CPUs, at least one, at most eight.
 // Container limits are not visible to Node here. The operator can pin the pool
@@ -144,7 +145,15 @@ async function worker(slot) {
       await sleep(POLL_MS);
       continue;
     }
-    if (!job) { await sleep(POLL_MS); continue; }
+    if (!job) { if (!stopping) await sleep(POLL_MS); continue; }
+    if (stopping) {
+      // The claim was already in flight; this job has not started yet.
+      await db.run(
+        'UPDATE jobs SET status = ?, updated_at = ? WHERE id = ? AND status = ?',
+        ['pending', now(), job.id, 'running']
+      );
+      return;
+    }
 
     const handler = handlers.get(job.kind);
     try {
@@ -234,17 +243,18 @@ async function start() {
 }
 
 async function stop() {
+  if (stopPending) return stopPending;
   if (!started) return;
   stopping = true;
-  const timeout = setTimeout(() => {
-    console.warn('[jobs] shutdown timeout: stopping workers mid-flight');
-    stopping = false; // let the waits return
-  }, 15000);
-  await Promise.all(workers);
-  clearTimeout(timeout);
-  workers = [];
-  started = false;
-  stopping = false;
+  stopPending = Promise.allSettled(workers).then(results => {
+    workers = [];
+    started = false;
+    stopping = false;
+    stopPending = undefined;
+    const failure = results.find(result => result.status === 'rejected');
+    if (failure) throw failure.reason;
+  });
+  return stopPending;
 }
 
 module.exports = {

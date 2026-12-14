@@ -30,6 +30,7 @@ const jobs = require('./services/jobs');
 const continuum = require('./services/continuum');
 const retention = require('./services/retention');
 const searchIndex = require('./services/search-index');
+const { createShutdown, maintenance, timeoutMs } = require('./shutdown');
 const { VERSION, API_VERSION, PROTOCOL_VERSION } = require('./version');
 
 // Where the shared pieces live. The security-headers policy and the origin
@@ -268,6 +269,7 @@ async function boot(options = {}) {
 
   const app = express();
   const server = http.createServer(app);
+  const lifecycle = createShutdown(server, { timeout: timeoutMs(process.env.TRYCORD_SHUTDOWN_TIMEOUT_MS) });
   // The dashboard's deployment mode. In bundled mode this only reports the
   // mode; in separate mode it also stops this process serving the console's
   // document, and points that address at the dashboard service instead.
@@ -275,6 +277,7 @@ async function boot(options = {}) {
     appMount: listen.mount,
     dashboardOrigin: String(process.env.DASHBOARD_URL || '').trim(),
   });
+
   // Proxy trust is deliberate and narrow: only a proxy on the loopback
   // interface (nginx on the same host, which fronts Cloudflare in the
   // documented production layout) may supply X-Forwarded-* headers. Arbitrary
@@ -299,7 +302,6 @@ async function boot(options = {}) {
   } else {
     console.log('[info] CORS dev profile: same-origin + localhost + file:// only');
   }
-  app.use(express.json({ limit: '1mb' }));
 
   // Request IDs for correlating logs and error reports. Cheap, no PII.
   app.use((req, res, next) => {
@@ -316,6 +318,16 @@ async function boot(options = {}) {
   // server produces, API answers included.
   app.use(headers.securityHeaders({ inst }));
 
+  // Keep the health contract reachable during the brief announcement
+  // window. Reject new work before parsing payloads or entering any route.
+  const healthPaths = new Set(['/health', '/ready', '/api/health']);
+  app.use((req, res, next) => {
+    if (lifecycle.isDraining() && !((req.method === 'GET' || req.method === 'HEAD') && healthPaths.has(req.path))) {
+      return maintenance(res);
+    }
+    next();
+  });
+  app.use(express.json({ limit: '1mb' }));
   // Attachments are never mounted as a public static directory, whether they
   // live on local disk or in an object store: every read goes through the
   // authenticated /api/attachments/:id route (see routes/attachments.js).
@@ -328,25 +340,31 @@ async function boot(options = {}) {
   // Readiness: process alive AND database answering. Load balancers and
   // the desktop smoke test use this to know traffic is safe.
   app.get('/ready', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const unavailable = () => maintenance(res, { instanceId: inst.instanceId });
+    if (lifecycle.isDraining()) return unavailable();
     try {
       await db.get('SELECT 1');
+      if (lifecycle.isDraining()) return unavailable();
       res.json({ ok: true, instanceId: inst.instanceId });
     } catch {
+      if (lifecycle.isDraining()) return unavailable();
       res.status(503).json({ ok: false });
     }
   });
   app.get('/api/health', async (req, res) => {
+    // A cached healthy answer would mask a planned restart.
+    res.set('Cache-Control', 'no-store');
+    const fields = { instanceId: inst.instanceId, client: !!clientDir, version: VERSION };
+    const unavailable = () => maintenance(res, fields);
+    if (lifecycle.isDraining()) return unavailable();
     try {
       await db.get('SELECT 1');
-      res.json({
-        ok: true, db: 'ok', instanceId: inst.instanceId, client: !!clientDir,
-        version: VERSION,
-      });
+      if (lifecycle.isDraining()) return unavailable();
+      res.json({ ok: true, db: 'ok', ...fields });
     } catch {
-      res.status(503).json({
-        ok: false, db: 'unreachable', instanceId: inst.instanceId, client: !!clientDir,
-        version: VERSION,
-      });
+      if (lifecycle.isDraining()) return unavailable();
+      res.status(503).json({ ok: false, db: 'unreachable', ...fields });
     }
   });
 
@@ -561,7 +579,8 @@ async function boot(options = {}) {
   }
 
 
-  const { broadcast, broadcastDm, sendToUser, isOnline, getPresence, announcePresence, refreshPresence, issueTicket, disconnectUser, broadcastServer, evictUserFromServer, invalidateMembers } = createGateway(server);
+  const gateway = createGateway(server);
+  const { broadcast, broadcastDm, sendToUser, isOnline, getPresence, announcePresence, refreshPresence, issueTicket, disconnectUser, broadcastServer, evictUserFromServer, invalidateMembers } = gateway;
   require('./routes/auth').setTicketIssuer(issueTicket);
   require('./routes/auth').setGateway({ disconnectUser });
   // Voice mesh (in-house, peer-to-peer real-time) uses the realtime gateway to
@@ -802,8 +821,19 @@ async function boot(options = {}) {
       await embeds.backfill(25);
     } catch { /* shutting down */ }
   };
+  const maintenanceWork = new Set();
+  function periodically(task, ms) {
+    const timer = setInterval(() => {
+      if (lifecycle.isDraining()) return;
+      const running = task();
+      maintenanceWork.add(running);
+      running.finally(() => maintenanceWork.delete(running));
+    }, ms);
+    timer.unref();
+    lifecycle.onDrain(() => clearInterval(timer));
+  }
   await purge();
-  setInterval(purge, 60 * 60 * 1000).unref();
+  periodically(purge, 60 * 60 * 1000);
 
   // Moderation expiry: suspensions, community bans, timeouts, warnings and
   // restrictions have end times. The enforcement checks treat an expired row
@@ -815,7 +845,7 @@ async function boot(options = {}) {
       console.error('[moderation-expiry]', e && e.message ? e.message : e);
     });
     await sweepExpired();
-    setInterval(sweepExpired, 5 * 60 * 1000).unref();
+    periodically(sweepExpired, 5 * 60 * 1000);
   }
 
   // Durable background jobs: bounded workers claim due jobs from the database,
@@ -914,27 +944,20 @@ async function boot(options = {}) {
     });
   });
 
-  // A way to shut the instance down that a caller owns.
-  //
-  // The process-level shutdown at the bottom of this file handles SIGTERM. A
-  // caller that started the instance itself - a verification run, an operator
-  // script that wants the port back - needs the same shutdown without the
-  // signal, and needs it to be safe to call twice.
-  let closed = false;
-  const close = async () => {
-    if (closed) return;
-    closed = true;
-    // Idle keep-alive sockets are closed too. server.close() alone waits for
-    // them, and a client that holds a connection open - which every browser
-    // does - keeps the instance alive long after the caller asked it to stop.
-    if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
-    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
-    await new Promise((resolve) => server.close(() => resolve()));
-    if (options.jobs !== false) {
-      try { await jobs.stop(); } catch { /* nothing left running */ }
-    }
-    try { await db.close(); } catch { /* already closed */ }
-  };
+  // Boot callers and the process entry point use exactly the same shutdown.
+  const close = () => lifecycle.close({
+    gateway,
+    stopWork: async () => {
+      const tasks = await Promise.allSettled([options.jobs === false ? null : jobs.stop(), ...maintenanceWork]);
+      const failed = tasks.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
+    },
+    closeDatabase: () => {
+      // Only remove this instance's bridge, not a later boot's bridge.
+      if (global.voiceRelayBridge?.sendToUser === sendToUser) delete global.voiceRelayBridge;
+      return db.close();
+    },
+  });
 
   return {
     app,
@@ -948,25 +971,21 @@ async function boot(options = {}) {
 }
 
 if (require.main === module) {
-  boot().then(({ server }) => {
-    // Graceful shutdown: stop accepting, let sockets drain, close the
-    // database, then exit. Never corrupt state on the way out.
+  boot().then(({ close }) => {
     let shuttingDown = false;
-    const shutdown = (signal) => {
+    const shutdown = async (signal) => {
       if (shuttingDown) return;
       shuttingDown = true;
       console.log(`[info] ${signal}: draining connections…`);
-      server.close(() => {
-        jobs.stop()
-          .then(() => db.close())
-          .catch(() => db.close())
-          .finally(() => {
-            console.log('[info] shutdown complete');
-            process.exit(0);
-          });
-      });
-      // Don't hang forever on stubborn keep-alives.
-      setTimeout(() => process.exit(0), 10000).unref();
+      try {
+        const clean = await close();
+        if (clean) console.log('[info] shutdown complete');
+        else console.error('[warn] shutdown deadline exceeded; unfinished operations may need review');
+        process.exit(clean ? 0 : 1);
+      } catch (error) {
+        console.error('[error] shutdown failed: ' + error.message);
+        process.exit(1);
+      }
     };
     process.on('SIGTERM', () => shutdown('SIGTERM'));
     process.on('SIGINT', () => shutdown('SIGINT'));
