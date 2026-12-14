@@ -116,6 +116,26 @@ describe('the contextual layer', () => {
     opener.remove();
   });
 
+  it('reveals offscreen keyboard focus by scrolling only the menu', () => {
+    const view = render(<Menu onClose={() => {}} items={[{ label: 'First' }, { label: 'Last' }]} />);
+    const menu = view.getByRole('menu');
+    const first = view.getByRole('menuitem', { name: 'First' });
+    const last = view.getByRole('menuitem', { name: 'Last' });
+    Object.defineProperty(menu, 'clientHeight', { value: 100 });
+    const rect = (top: number, height: number) => ({
+      x: 0, y: top, left: 0, top, bottom: top + height, right: 200, width: 200, height, toJSON: () => ({}),
+    });
+    vi.spyOn(menu, 'getBoundingClientRect').mockImplementation(() => rect(30, 100));
+    vi.spyOn(first, 'getBoundingClientRect').mockImplementation(() => rect(35 - menu.scrollTop, 42));
+    vi.spyOn(last, 'getBoundingClientRect').mockImplementation(() => rect(152 - menu.scrollTop, 42));
+    fireEvent.keyDown(first, { key: 'End' });
+    expect(document.activeElement).toBe(last);
+    expect(menu.scrollTop).toBe(64);
+    fireEvent.keyDown(last, { key: 'Home' });
+    expect(document.activeElement).toBe(first);
+    expect(menu.scrollTop).toBe(5);
+  });
+
   it('a tooltip carries its label for the stylesheet and the reader', () => {
     const html = renderToStaticMarkup(<Tooltip label="Search"><button type="button" aria-label="Search">s</button></Tooltip>);
     expect(html).toContain('data-tooltip="Search"');

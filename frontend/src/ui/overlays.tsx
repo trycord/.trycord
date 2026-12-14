@@ -187,7 +187,17 @@ export function Menu({ items, onClose, x, y, label = 'Actions', returnFocus }: M
       const step = event.key === 'ArrowDown' ? 1 : -1;
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
         : at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length;
-      items[next]?.focus({ preventScroll: true });
+      const target = items[next];
+      const menu = panel.current;
+      if (!target || !menu) return;
+      target.focus({ preventScroll: true });
+      // Reveal keyboard focus inside the menu, without moving the conversation
+      // or dialog behind this fixed overlay.
+      const bounds = target.getBoundingClientRect();
+      const top = menu.getBoundingClientRect().top + menu.clientTop;
+      const bottom = top + menu.clientHeight;
+      if (bounds.top < top) menu.scrollTop += bounds.top - top;
+      else if (bounds.bottom > bottom) menu.scrollTop += bounds.bottom - bottom;
     };
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);

@@ -935,7 +935,8 @@ input[type="checkbox"]:not([role="switch"]):disabled, .ui-switch-input:disabled,
   cursor: pointer;
 }
 .ui-menu-item:hover:not(:disabled),
-.ui-menu-item:focus-visible { background: var(--surface-2); outline: none; }
+.ui-menu-item:focus-visible { background: var(--surface-2); }
+.ui-menu-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .ui-menu-item:disabled { opacity: .5; cursor: not-allowed; }
 .ui-menu-item.is-danger { color: var(--bad); }
 .ui-menu-item.is-danger:hover:not(:disabled),
