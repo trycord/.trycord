@@ -9,7 +9,7 @@ vi.mock('../../src/platform/session', () => ({ session: {
 } }));
 vi.mock('../../src/platform/api', () => ({ request: f.request }));
 
-import { backToDmInbox, dmPreviewTime, mobileDmInboxPosition, openMobileDm, saveDmPreferences,
+import { backToDmInbox, dmPreviewTime, matchesInboxConversation, mobileDmInboxQuery, mobileDmInboxPosition, openMobileDm, saveDmPreferences,
   supportsDmPreferences, takeMobileDmReturnTarget, watchMobileDmWidth } from '../../src/features/dms/mobileInbox';
 
 afterEach(() => {
@@ -20,12 +20,14 @@ afterEach(() => {
 });
 
 it('restores inbox scroll and the opening row only for the current identity and instance', () => {
-  openMobileDm('conversation id', 167);
+  openMobileDm('conversation id', 167, '@mara');
+  expect(mobileDmInboxQuery()).toBe('@mara');
   expect(f.navigate).toHaveBeenLastCalledWith('/dms/conversation%20id');
   expect(mobileDmInboxPosition()).toBe(167);
   expect(takeMobileDmReturnTarget()).toBe('conversation id');
   expect(takeMobileDmReturnTarget()).toBeNull();
   f.host = 'https://another.test';
+  expect(mobileDmInboxQuery()).toBe('');
   expect(mobileDmInboxPosition()).toBe(0);
   expect(takeMobileDmReturnTarget()).toBeNull();
 });
@@ -72,4 +74,11 @@ it('tracks and cleans up DM layout changes on both modern and older WebKit media
     cleanup();
     expect(remove).toHaveBeenCalledWith(...(legacy ? [callback] : ['change', callback]));
   }
+});
+
+it('matches only available conversation names and usernames, not message content', () => {
+  const dm = { id: 'm', peer: { id: 'a', displayName: 'Mara QA', username: 'testpeer' }, lastMessage: { content: 'Private detail' } };
+  expect(matchesInboxConversation(dm, ' MARA @TestPeer ')).toBe(true);
+  expect(matchesInboxConversation(dm, 'Private detail')).toBe(false);
+  expect(matchesInboxConversation({ id: 'g', isGroup: true, name: 'Saturday Plans' }, 'plans')).toBe(true);
 });

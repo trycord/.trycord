@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 
-import { dmPreviewTime, mobileDmInboxPosition, openMobileDm, saveDmPreferences, supportsDmPreferences, takeMobileDmReturnTarget, watchMobileDmWidth, type DmPreferences, type MobileDmSummary } from '../features/dms/mobileInbox';
+import { dmPreviewTime, matchesInboxConversation, mobileDmInboxPosition, mobileDmInboxQuery, openMobileDm, saveDmPreferences, supportsDmPreferences, takeMobileDmReturnTarget, watchMobileDmWidth, type DmPreferences, type MobileDmSummary } from '../features/dms/mobileInbox';
 import '../features/dms/mobile-inbox.css';
 import { conversationName } from '../features/dms/preview';
 import { onInboxChanged } from '../features/dms/changeSignal';
@@ -37,6 +37,7 @@ export function DirectMessages() {
     setMobile(media.matches);
     return watchMobileDmWidth(media, setMobile);
   }, []);
+  const [query, setQuery] = useState(mobileDmInboxQuery);
   const [newGroup, setNewGroup] = useState(false);
   const [dms, setDms] = useState<MobileDmSummary[] | null>(null);
   const [invites, setInvites] = useState<DmInvitation[]>([]);
@@ -61,7 +62,7 @@ export function DirectMessages() {
     }, 470) };
   }
   function openFromInbox(id: string) {
-    if (mobile) openMobileDm(id, mobileList.current?.scrollTop || 0);
+    if (mobile) openMobileDm(id, mobileList.current?.scrollTop || 0, query);
     else navigate('/dms/' + encodeURIComponent(id));
   }
   function openMobile(event: MouseEvent<HTMLAnchorElement>, id: string) {
@@ -145,6 +146,12 @@ export function DirectMessages() {
     .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
   const mobileOrdered = ordered.slice().sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true));
 
+  const visibleMobile = mobileOrdered.filter(dm => matchesInboxConversation(dm, query));
+  function updateQuery(value: string) {
+    setQuery(value);
+    if (mobileList.current) mobileList.current.scrollTop = 0;
+  }
+
   return (
     <main className="tb-page tb-dm-inbox">
       {!mobile ? <header className="tb-page-head tb-dm-desktop-only">
@@ -166,6 +173,12 @@ export function DirectMessages() {
         </button>
       </header> : null}
       <div className="tb-dm-inbox-scroll" ref={mobileList}>
+      {mobile && (dms?.length || query) ? <form className="tb-dm-inbox-filter" role="search"
+        onSubmit={event => event.preventDefault()}>
+        <Icon name="search" size={17} />
+        <input type="search" aria-label="Search conversations" placeholder="Search conversations" value={query}
+          onChange={event => updateQuery(event.currentTarget.value)} />
+      </form> : null}
       {error ? <p className="ui-notice ui-notice--bad" role="alert">{error}</p> : null}
 
       {invites.length ? (
@@ -226,7 +239,8 @@ export function DirectMessages() {
         {error && !dms ? <Button tone="quiet" onClick={() => void load()}>Try again</Button> : dms === null
           ? <p className="tb-dm-mobile-state" role="status">Reading direct messages…</p>
           : ordered.length === 0 ? <p className="tb-dm-mobile-state">No conversations yet. Open a friend to start one.</p>
-          : <ul>{mobileOrdered.map(dm => {
+                    : visibleMobile.length === 0 ? <p className="tb-dm-mobile-state" role="status">No conversations match your search.</p>
+          : <ul>{visibleMobile.map(dm => {
             const name = conversationName(dm);
             const peer = dm.peer as (typeof dm.peer & { avatarUrl?: string | null; avatar_url?: string | null });
             const image = dm.isGroup ? dm.avatarUrl : peer?.avatarUrl || peer?.avatar_url;

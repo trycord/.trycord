@@ -1,26 +1,38 @@
 import { request, type DmSummary } from '../../platform/api';
 import { backendUrl } from '../../platform/config';
 import { session } from '../../platform/session';
+import { conversationName } from './preview';
 import { navigate } from '../../platform/router';
 
 let owner = '';
 let generation = 0;
 let scroll = 0;
+let inboxQuery = '';
 let returnTarget: string | null = null;
 const marker = 'trycordDmInbox';
 const scope = () => {
   const account = session.get();
   const next = account.status === 'signed-in' && account.user ? JSON.stringify([backendUrl(), account.user.id]) : '';
-  if (next !== owner) { owner = next; generation++; scroll = 0; returnTarget = null; }
+  if (next !== owner) { owner = next; generation++; scroll = 0; inboxQuery = ''; returnTarget = null; }
   return owner;
 };
 session.subscribe(scope);
 
-export function openMobileDm(id: string, top: number) {
+export function openMobileDm(id: string, top: number, query = '') {
   const identity = scope();
-  if (identity) { scroll = top; returnTarget = id; }
+  if (identity) { scroll = top; inboxQuery = query; returnTarget = id; }
   navigate('/dms/' + encodeURIComponent(id));
   if (identity) window.history.replaceState({ ...window.history.state, [marker]: generation }, '');
+}
+
+export function mobileDmInboxQuery() {
+  return scope() ? inboxQuery : '';
+}
+
+export function matchesInboxConversation(dm: DmSummary, query: string): boolean {
+  const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+  const names = [conversationName(dm), dm.peer?.username].filter(Boolean).join(' ').toLocaleLowerCase();
+  return terms.every(term => names.includes(term.replace(/^@/, '')));
 }
 
 export function mobileDmInboxPosition() {
