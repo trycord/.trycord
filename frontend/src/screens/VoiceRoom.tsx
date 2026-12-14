@@ -185,7 +185,6 @@ export function VoiceRoom({ channelId, meId, canDisconnect = false, canStream = 
               </Button>
               {seat.sharing ? <Button tone="quiet" disabled={mediaPending} onClick={() => void runMedia(() => voiceSession.stopScreenShare())}>Stop sharing</Button>
                 : shareEnabled ? <Button tone="quiet" disabled={mediaPending} onClick={() => void runMedia(() => voiceSession.startScreenShare())}>Share screen</Button> : null}
-              {canSketch ? <VoiceActivities key={channelId} channelId={channelId} /> : null}
               <Button tone="danger" disabled={busy} onClick={() => void leave()}>
                 {busy ? 'Leaving…' : 'Leave'}
               </Button>
@@ -195,6 +194,7 @@ export function VoiceRoom({ channelId, meId, canDisconnect = false, canStream = 
           ) : null}
         </div>
       </Card> : null}
+      {canSketch ? <div className="tb-voice-actions"><VoiceActivities key={channelId} channelId={channelId} joined={inRoom} /></div> : null}
       <Card title="Call stage">
         {screens.length ? <ul role="list" aria-label="Shared screens" className={'tb-call-screen-grid' + (expanded ? ' has-focus' : '')}>
           {(expanded ? [expanded] : screens).map(screen => <li key={screen.id} className="tb-call-screen-tile">

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { ApiError, request } from '../../platform/api';
 import { Icon } from '../../ui/Icon';
 import { Dialog } from '../../ui/overlays';
@@ -22,21 +22,47 @@ function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'The sketch could not be updated.';
 }
 
-export function VoiceActivities({ channelId }: { channelId: string }) {
-  const [available, setAvailable] = useState(false);
-  const [open, setOpen] = useState(false);
+const RelayPractice = lazy(() => import('../activities/RelayPractice'));
+type Capabilities = { sketch: boolean; relayPractice: boolean };
+
+export function VoiceActivities({ channelId, joined = true }: { channelId: string; joined?: boolean }) {
+  const [capabilities, setCapabilities] = useState<Capabilities>({ sketch: false, relayPractice: false });
+  const [open, setOpen] = useState<'list' | 'sketch' | 'relay' | null>(null);
   const api = endpoint(channelId);
   useEffect(() => {
     const controller = new AbortController();
-    void request<{ enabled: boolean }>('GET', api, { signal: controller.signal, cache: 'no-store' }).then(answer => {
-      if (!controller.signal.aborted) setAvailable(answer.enabled === true);
-    }).catch(() => {});
+    async function read() {
+      let enabled: Capabilities;
+      try {
+        enabled = await request<Capabilities>('GET', '/api/voice/activities', { signal: controller.signal, cache: 'no-store' });
+      } catch {
+        // Instances before the activities catalogue still support the seat-checked sketch route.
+        enabled = { sketch: true, relayPractice: false };
+      }
+      const sketch = enabled.sketch === true && joined && await request<{ enabled: boolean }>('GET', api, {
+        signal: controller.signal, cache: 'no-store',
+      }).then(answer => answer.enabled === true).catch(() => false);
+      if (!controller.signal.aborted) setCapabilities({ sketch, relayPractice: enabled.relayPractice === true });
+    }
+    void read();
     return () => controller.abort();
-  }, [api]);
-  if (!available) return null;
+  }, [api, joined]);
+  const desktop = typeof window !== 'undefined' && !window.matchMedia('(pointer: coarse)').matches;
+  if (!capabilities.sketch && !capabilities.relayPractice) return null;
+  const close=()=>setOpen(null);
   return <>
-    <Button tone="quiet" onClick={() => setOpen(true)}><Icon name="layers" size={16} /> Activities</Button>
-    {open ? <SketchDialog api={api} onClose={() => setOpen(false)} /> : null}
+    <Button tone="quiet" onClick={() => setOpen('list')}><Icon name="layers" size={16} /> Activities</Button>
+    {open === 'list' ? <Dialog open title="Activities" onClose={close}>
+      <div className="tb-stack">
+        {capabilities.sketch ? <Button tone="quiet" onClick={() => setOpen('sketch')}>Sketch Together</Button> : null}
+        {capabilities.relayPractice && desktop ? <Button tone="quiet" onClick={() => setOpen('relay')}>Relay Practice</Button> : null}
+        {capabilities.relayPractice && !desktop ? <p className="tb-muted">Relay Practice currently requires a desktop and keyboard.</p> : null}
+      </div>
+    </Dialog> : null}
+    {open === 'sketch' && capabilities.sketch ? <SketchDialog api={api} onClose={close} /> : null}
+    {open === 'relay' && capabilities.relayPractice && desktop ? <Suspense fallback={<Dialog open title="Opening Relay Practice" onClose={close}><p role="status">Loading the practice field…</p></Dialog>}>
+      <RelayPractice onClose={close} />
+    </Suspense> : null}
   </>;
 }
 

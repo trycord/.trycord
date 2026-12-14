@@ -83,15 +83,27 @@ function voiceFailure(res, error) {
 // loop against it would otherwise be a free way to spend the instance's provider budget.
 router.get('/capabilities', limit({ windowMs: 60000, max: 30, key: 'voice-capabilities' }), wrap(async (req, res) => {
   const f = require('../features').current;
-  res.json({
+  res.set('Cache-Control', 'no-store').json({
     voiceVideo: await voice.available(),
     features: require('../features').capabilities(f),
+    activities: activities(f.voiceVideo.enabled),
   });
 }));
 
 const sketch = require('../services/voice/sketch');
-const sketchEnabled = () => /^(?:true|1|on)$/i.test(String(process.env.TRYCORD_SKETCH_ENABLED || '').trim())
-  && require('../features').current.voiceVideo.enabled;
+const settings = require('../services/settings');
+function activities(voiceEnabled = require('../features').current.voiceVideo.enabled) {
+  return {
+    sketch: voiceEnabled && settings.read('activities.sketch', false),
+    relayPractice: voiceEnabled && settings.read('activities.relayPractice', false),
+  };
+}
+const sketchEnabled = () => activities().sketch;
+
+// The activity launcher only needs switches, not a media-provider session.
+router.get('/activities', limit({ windowMs: 60000, max: 60, key: 'voice-activities' }), (req, res) => {
+  res.set('Cache-Control', 'no-store').json(activities());
+});
 
 async function sketchSeat(req, res, next) {
   const channelId = req.params.channelId;

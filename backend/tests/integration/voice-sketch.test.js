@@ -81,3 +81,39 @@ test('the client can detect when sketching is disabled by the instance', async t
   assert.deepEqual((await owner.get('/api/voice/channels/unused/sketch')).data, { enabled: false });
   assert.equal((await owner.post('/api/voice/channels/unused/sketch/join', {})).status, 403);
 });
+
+test('instance admins configure live activities independently with persisted typed settings', async t => {
+  const instance = await startInstance({ env: {
+    ADMIN_USERNAMES: 'activity_operator',
+    VOICE_VIDEO_ENABLED: 'true', VOICE_VIDEO_PROVIDER: 'mesh', TRYCORD_TURN_PORT: '14028',
+    TRYCORD_SKETCH_ENABLED: 'true',
+  } });
+  t.after(() => instance.stop());
+  const staff = await registerUser(instance, 'activity_operator');
+  const viewer = await registerUser(instance, 'activity_viewer');
+  const flags = '/api/voice/activities';
+  assert.equal((await fetch(instance.baseUrl + flags)).status, 401);
+  const caps = async () => {
+    const response = await viewer.get(flags);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    return response.data;
+  };
+  const config = '/api/admin/settings';
+  assert.deepEqual(await caps(), { sketch: true, relayPractice: false });
+  assert.deepEqual((await viewer.get('/api/voice/capabilities')).data.activities, await caps());
+  assert.equal((await viewer.put(config, { 'activities.relayPractice': true })).status, 403);
+  const updated = await staff.put(config, { 'activities.sketch': false, 'activities.relayPractice': true });
+  assert.equal(updated.status, 200, JSON.stringify(updated.data));
+  const read = await staff.get(config);
+  const options = read.data.categories.find(category => category.id === 'activities').settings;
+  assert.deepEqual(options.map(row => [row.key, row.value]), [
+    ['activities.sketch', false], ['activities.relayPractice', true],
+  ]);
+  assert.deepEqual(await caps(), { sketch: false, relayPractice: true });
+  const persisted = await instance.db.get('SELECT value FROM instance_settings WHERE `key` = ?', ['activities.relayPractice']);
+  assert.equal(JSON.parse(persisted.value), true);
+  assert.deepEqual((await viewer.get('/api/voice/channels/missing/sketch')).data, { enabled: false });
+  assert.equal((await staff.put(config, { 'activities.relayPractice': 'not-a-boolean' })).status, 400);
+  assert.deepEqual(await caps(), { sketch: false, relayPractice: true });
+});

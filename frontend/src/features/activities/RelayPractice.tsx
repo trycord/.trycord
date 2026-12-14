@@ -1,0 +1,103 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button, Notice } from '../../ui/primitives';
+import { Dialog } from '../../ui/overlays';
+import { fire, newRound, render, step } from './relayEngine';
+import './relay-practice.css';
+
+const WIDTH=480,HEIGHT=270;
+export default function RelayPractice({onClose}:{onClose:()=>void}) {
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const model=useRef(newRound());
+  const keys=useRef(new Set<string>());
+  const [retro,setRetro]=useState(true);
+  const [running,setRunning]=useState(false);
+  const [unsupported,setUnsupported]=useState(false);
+  const [mouseLocked,setMouseLocked]=useState(false);
+  const [mouseError,setMouseError]=useState(false);
+  const lastSummary=useRef({hit:0,total:5,seconds:45,finished:false});
+  const [summary,setSummary]=useState(lastSummary.current);
+  function refresh() {
+    const m=model.current;
+    const next={hit:m.targets.filter(t=>t.hit).length,total:m.targets.length,seconds:Math.ceil(m.remaining),finished:m.state==='ended'};
+    const last=lastSummary.current;
+    if(last.hit!==next.hit||last.seconds!==next.seconds||last.finished!==next.finished){lastSummary.current=next;setSummary(next);}
+  }
+  function start() {
+    model.current=newRound();model.current.state='playing';
+    keys.current.clear();setRunning(true);refresh();canvas.current?.focus();
+  }
+  async function toggleMouseAim() {
+    const node=canvas.current;
+    if (!node || !running) return;
+    if (document.pointerLockElement===node) { document.exitPointerLock(); return; }
+    setMouseError(false);
+    node.focus();
+    try { await node.requestPointerLock(); }
+    catch { setMouseError(true); }
+  }
+  useEffect(()=>{
+    const node=canvas.current;
+    const sync=()=>setMouseLocked(document.pointerLockElement===node);
+    const error=()=>setMouseError(true);
+    document.addEventListener('pointerlockchange',sync);
+    node?.addEventListener('pointerlockerror',error);
+    return ()=>{
+      document.removeEventListener('pointerlockchange',sync);
+      node?.removeEventListener('pointerlockerror',error);
+      if(document.pointerLockElement===node) document.exitPointerLock();
+    };
+  },[]);
+  useEffect(()=>{
+    const node=canvas.current,ctx=node?.getContext('2d');
+    if(!node||!ctx){setUnsupported(true);return;}
+    render(ctx,model.current,WIDTH,HEIGHT);
+    if(!running)return;
+    let frame=0,last=0;
+    const update=(now:number)=>{
+      const dt=last?(now-last)/1000:0;last=now;
+      const k=keys.current, active=document.visibilityState==='visible' && document.activeElement===node;
+      const axis=(pos:string,neg:string)=>Number(k.has(pos))-Number(k.has(neg));
+      if(active) {
+        step(model.current,dt,axis('w','s'),axis('d','a'),axis('arrowright','arrowleft')*Math.min(dt,.08)*1.8);
+        refresh();
+        render(ctx,model.current,WIDTH,HEIGHT);
+      }
+      if(model.current.state==='ended'){if(document.pointerLockElement===node)document.exitPointerLock();setRunning(false);return;}
+      frame=requestAnimationFrame(update);
+    };
+    frame=requestAnimationFrame(update);
+    return ()=>cancelAnimationFrame(frame);
+  },[running]);
+  return <Dialog wide open title="Relay Practice" description="Solo target practice. It runs on your device; there is no multiplayer match or leaderboard." onClose={onClose}>
+    <div className="tc-relay">
+      <div className="tc-relay-toolbar">
+        <Button type="button" onClick={start} disabled={unsupported}>{running?'Restart':summary.finished?'Play again':'Start practice'}</Button>
+        <Button type="button" tone="quiet" aria-pressed={retro} onClick={()=>{setRetro(v=>!v);if(running)canvas.current?.focus();}}>Retro filter</Button>
+        {running && typeof document.exitPointerLock==='function' ? <Button type="button" tone="quiet"
+          aria-pressed={mouseLocked} onClick={()=>void toggleMouseAim()}>Mouse aim</Button> : null}
+        <span className="tc-relay-hud" aria-label="Score and time">{summary.hit}/{summary.total} targets · {summary.seconds}s</span>
+      </div>
+      {mouseError?<Notice tone="info">Mouse capture is unavailable here. You can still aim with the arrow keys.</Notice>:null}
+      {unsupported?<Notice tone="bad">This device could not open the game canvas.</Notice>:null}
+      <div className="tc-relay-stage" data-retro={retro?'on':'off'}>
+        <canvas width={WIDTH} height={HEIGHT} ref={canvas} tabIndex={0} aria-label="Practice field" aria-describedby="tc-relay-guide"
+          onBlur={()=>keys.current.clear()}
+          onMouseMove={event=>{
+            if(!running || document.pointerLockElement!==canvas.current) return;
+            step(model.current,0,0,0,event.movementX*.006);
+          }}
+          onPointerDown={(event)=>{if(event.button===0){canvas.current?.focus();fire(model.current);refresh();}}}
+          onKeyDown={event=>{
+            if(!running||event.ctrlKey||event.metaKey||event.altKey) return;
+            const key=event.key.toLowerCase();
+            if(!['a','d','w','s','arrowleft','arrowright',' '].includes(key))return;
+            event.preventDefault();keys.current.add(key);
+            if(key===' '&&!event.repeat){fire(model.current);refresh();}
+          }}
+          onKeyUp={event=>keys.current.delete(event.key.toLowerCase())}/>
+      </div>
+      <p className="tb-muted" id="tc-relay-guide">WASD moves. Left and right arrows turn, or enable Mouse aim. Space or click tags a drone. The clock pauses if you leave the field.</p>
+      {summary.finished?<p role="status">{summary.hit===summary.total?'Relay clear.':'Time up.'} {summary.hit} of {summary.total} tagged.</p>:null}
+    </div>
+  </Dialog>;
+}

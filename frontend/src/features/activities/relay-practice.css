@@ -1,0 +1,8 @@
+.tc-relay { display:grid; gap:.65rem; }
+.tc-relay-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; }
+.tc-relay-toolbar .ui-button { min-height:44px; }
+.tc-relay-stage { position:relative; border:1px solid var(--edge); border-radius:var(--radius-md); background:#192036; }
+.tc-relay-stage canvas { image-rendering:pixelated; display:block; width:100%; height:auto; border-radius:inherit; }
+.tc-relay-stage[data-retro="on"]::after { content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; background:radial-gradient(circle,#10101655 .45px,transparent 1px) 0 0/3px 3px; }
+.tc-relay-stage canvas:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.tc-relay-hud { margin-inline-start:auto; color:var(--text); font-variant-numeric:tabular-nums; }

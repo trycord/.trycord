@@ -289,6 +289,19 @@ const SCHEMA = [
     live: true,
   },
 
+  {
+    key: 'activities.sketch', env: 'TRYCORD_SKETCH_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Sketch Together',
+    description: 'Enable a shared canvas for joined voice participants. The board stays in memory; use it only on a single API process, not replicas.',
+    live: true,
+  },
+  {
+    key: 'activities.relayPractice', env: 'TRYCORD_RELAY_PRACTICE_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Relay Practice',
+    description: 'Offer a solo first-person target game in voice channels. The game runs in each player’s browser; no multiplayer match or shared scores.',
+    live: true,
+  },
+
   // ---- the media providers.
   //
   // Each provider owns its own settings, so choosing a different one cannot
@@ -885,6 +898,7 @@ const CATEGORIES = [
   { id: 'messaging', label: 'Messaging and realtime' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'voice', label: 'Voice and video' },
+  { id: 'activities', label: 'Activities' },
   { id: 'mail', label: 'Email' },
   { id: 'storage', label: 'Storage' },
   { id: 'search', label: 'Search' },
