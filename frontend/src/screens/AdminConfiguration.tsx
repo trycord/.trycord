@@ -32,6 +32,14 @@ const basicKeys = new Set([
   'security.require2fa', 'content.discovery', 'features.uploads', 'features.bots',
   'storage.provider', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas',
 ]);
+const configurationGroups = [
+  { label: 'Instance', ids: ['general', 'features', 'registration', 'security'] },
+  { label: 'Communication', ids: ['messaging', 'notifications', 'voice', 'mail', 'content'] },
+  { label: 'Appearance and language', ids: ['themes', 'localisation'] },
+  { label: 'Infrastructure', ids: ['deployment', 'limits', 'storage', 'search', 'retention', 'continuum', 'incidents'] },
+] as const;
+const groupedAreas = new Set<string>(configurationGroups.flatMap(group => [...group.ids]));
+
 const sensitiveAction = new Set([
   'content.discovery', 'instance.discoverable', 'instance.backendRole', 'instance.publicUrl',
   'server.port', 'server.hostType', 'continuum.enabled', 'limits.rateMax',
@@ -226,17 +234,18 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
     settings: category.settings.filter(setting => {
       if (voiceEditorKeys.has(setting.key) || mailEditorKeys.has(setting.key)) return false;
       if (credentialsAvailable && setting.key === 'storage.s3SecretKey') return false;
-      return !basic || basicKeys.has(setting.key);
+      return true;
     }),
   })).filter(category => category.settings.length);
   const needle = query.trim().toLocaleLowerCase();
   const explicitlySelected = categories.some(category => category.id === selected) ? selected : '';
   const defaultArea = categories.find(category => category.id === 'general')?.id || categories[0]?.id || '';
-  const visibleArea = explicitlySelected || (needle || selected === '__all' ? '' : defaultArea);
+  const visibleArea = needle || selected === '__all' ? '' : explicitlySelected || defaultArea;
   const values = new Map(sourceCategories.flatMap(category => category.settings.map(setting => [setting.key, setting.value] as const)));
   const visible = categories.filter(category => !visibleArea || category.id === visibleArea).map(category => ({
     ...category,
-    settings: category.settings.filter(setting => (!setting.showIf || values.get(setting.showIf.key) === setting.showIf.value)
+    settings: category.settings.filter(setting => (!basic || needle || explicitlySelected || selected==='__all' || category.id === 'features' || basicKeys.has(setting.key))
+      && (!setting.showIf || values.get(setting.showIf.key) === setting.showIf.value)
       && (!needle || [setting.key, setting.label, setting.description, category.label]
         .some(value => value?.toLocaleLowerCase().includes(needle)))),
   })).filter(category => category.settings.length);
@@ -285,7 +294,14 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
           <label htmlFor="ta-config-area">Configuration area</label>
           <select id="ta-config-area" className="ui-input" value={visibleArea || '__all'} onChange={event => setSelected(event.currentTarget.value)}>
             <option value="__all">All areas</option>
-            {categories.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}
+            {configurationGroups.map(group => {
+              const entries=group.ids.flatMap(id=>categories.filter(category=>category.id===id));
+              return entries.length ? <optgroup key={group.label} label={group.label}>
+                {entries.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}
+              </optgroup> : null;
+            })}
+            {categories.filter(category=>!groupedAreas.has(category.id))
+              .map(category=><option key={category.id} value={category.id}>{category.label}</option>)}
           </select>
         </div>
         <div className="ui-field">
@@ -298,7 +314,9 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
           Features and availability
         </Button> : null}
       </div>
-      {basic ? <p className="ta-config-copy">Basic lists common settings. Choose Advanced above for all settings and deployment details.</p> : null}
+      {basic && !selected && !needle ? <p className="ta-config-copy">Choose an area or search to see its complete settings.</p> : null}
+      {visibleArea === 'features' && !flagChoices.has('activities.relayPractice')
+        ? <p className="ta-config-copy">This backend does not report Relay controls. Update the connected instance if you expect Relay here.</p> : null}
       {visible.length === 0 ? <LoadState empty="No settings match this filter." /> : null}
       {visible.map(category => {
         const local = category.settings;

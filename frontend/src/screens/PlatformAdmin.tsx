@@ -40,19 +40,19 @@ const sections = [
   { id: 'approvals', name: 'Approvals', icon: 'check', permission: 'platform.approvals.manage', group: 'Access', summary: 'Review registrations that need administrator approval.' },
   { id: 'gdpr', name: 'Data requests', icon: 'lock', permission: 'platform.gdpr.manage', group: 'Records', summary: 'Review account data and privacy requests.' },
   { id: 'roles', name: 'Platform roles', icon: 'shield', permission: 'platform.admin', group: 'Access', summary: 'See who holds instance privileges and what each role can do.' },
-  { id: 'credentials', name: 'Service credentials', icon: 'lock', permission: 'platform.admin', group: 'Access', summary: 'Add or rotate saved credentials for mail, storage, and voice without revealing them.' },
-  { id: 'settings', name: 'Configuration Centre', icon: 'settings', permission: 'platform.admin', group: 'Operations', summary: 'Edit instance settings, see what the host controls, and check what needs a restart.' },
-  { id: 'federation', name: 'Instance federation', icon: 'globe', permission: 'platform.admin', group: 'Operations', summary: 'Link Trycord peers and manage how signed events are exchanged.' },
-  { id: 'diagnostics', name: 'Diagnostics', icon: 'activity', permission: 'platform.admin', group: 'Operations', summary: 'Inspect the instance runtime and deployment checks.' },
-  { id: 'database', name: 'Database', icon: 'database', permission: 'platform.admin', group: 'Operations', summary: 'Check the active database connection and available host backups.' },
-  { id: 'mail', name: 'Mail', icon: 'mail', permission: 'platform.admin', group: 'Operations', summary: 'Inspect the instance’s mail configuration and validation.' },
-  { id: 'voice', name: 'Voice infrastructure', icon: 'mic', permission: 'platform.admin', group: 'Operations', summary: 'Review the configuration used for voice services.' },
+  { id: 'credentials', name: 'Service credentials', icon: 'lock', permission: 'platform.admin', group: 'Infrastructure', summary: 'Add or rotate saved credentials for mail, storage, and voice without revealing them.' },
+  { id: 'settings', name: 'Configuration Centre', icon: 'settings', permission: 'platform.admin', group: 'Configuration', summary: 'Edit instance settings, see what the host controls, and check what needs a restart.' },
+  { id: 'federation', name: 'Instance federation', icon: 'globe', permission: 'platform.admin', group: 'Infrastructure', summary: 'Link Trycord peers and manage how signed events are exchanged.' },
+  { id: 'diagnostics', name: 'Diagnostics', icon: 'activity', permission: 'platform.admin', group: 'Infrastructure', summary: 'Inspect the instance runtime and deployment checks.' },
+  { id: 'database', name: 'Database', icon: 'database', permission: 'platform.admin', group: 'Infrastructure', summary: 'Check the active database connection and available host backups.' },
+  { id: 'mail', name: 'Mail', icon: 'mail', permission: 'platform.admin', group: 'Infrastructure', summary: 'Inspect the instance’s mail configuration and validation.' },
+  { id: 'voice', name: 'Voice infrastructure', icon: 'mic', permission: 'platform.admin', group: 'Infrastructure', summary: 'Review the configuration used for voice services.' },
   { id: 'incidents', name: 'Operational notices', icon: 'activity', permission: 'platform.admin', group: 'Publishing', summary: 'Maintain incidents and notices shown on the public status timeline.' },
   { id: 'pages', name: 'Public pages', icon: 'book', permission: 'platform.admin', group: 'Publishing', summary: 'Review drafts and publish the pages visitors see.' },
   { id: 'announcements', name: 'Announcements', icon: 'bell', permission: 'platform.admin', group: 'Publishing', summary: 'Post and manage notices shown inside Trycord.' },
 ] as const;
 const workspaces = [
-  { id: 'instance', label: 'Instance Admin', home: 'overview', icon: 'settings', groups: ['Workspace', 'Operations', 'Access', 'Publishing'] },
+  { id: 'instance', label: 'Instance Admin', home: 'overview', icon: 'settings', groups: ['Workspace', 'Configuration', 'Infrastructure', 'Access', 'Publishing'] },
   { id: 'trust', label: 'Trust & Safety', home: 'trust', icon: 'shield', groups: ['Trust desk', 'Investigations', 'Records'] },
 ] as const;
 type AdminWorkspace = typeof workspaces[number];
@@ -126,22 +126,40 @@ function WorkspaceBar({ identity, area }: { identity: PlatformIdentity | null; a
 function ToolIndex({ identity, area, current, basic }: {
   identity: PlatformIdentity; area: AdminWorkspace; current?: ConsoleSection; basic: boolean;
 }) {
-  return <nav className="ta-tool-index" aria-label="Administration sections">
-    {area.groups.filter(group => group !== 'Workspace').map(group => {
-      const entries = sections.filter(entry => entry.group === group && entry.id !== area.home && canOpen(identity, entry)
-        && (!basic || !allowed(identity, 'platform.admin') || basicDestinations.has(entry.id) || current === entry.id));
-      return entries.length ? <section className="ta-tool-group" key={group} aria-label={group}>
-        <h2>{group === 'Trust desk' ? 'Other intake' : group}</h2>
-        <ul>{entries.map(entry => <li key={entry.id}><Link to={consoleRoute(entry.id)}
-          aria-current={entry.id === current ? 'page' : undefined}>
+  const [more,setMore]=useState(false);
+  const groups=area.groups.filter(group=>group!=='Workspace');
+  const simple=basic&&allowed(identity,'platform.admin');
+  const entries=(group:string)=>sections.filter(entry=>entry.group===group&&entry.id!==area.home&&canOpen(identity,entry));
+  const later=(entry:AdminDestination)=>simple&&!basicDestinations.has(entry.id)&&current!==entry.id;
+  const renderGroup=(group:string,items:AdminDestination[],shortcut=false)=>items.length ? (
+    <section className="ta-tool-group" key={group} aria-label={group}>
+      <h2>{group==='Trust desk'?'Other intake':group}</h2>
+      <ul>{items.flatMap(entry=>{
+        const link=<li key={entry.id}><Link to={consoleRoute(entry.id)} aria-current={entry.id===current?'page':undefined}>
           <Icon name={entry.icon} size={17} /><span><strong>{entry.name}</strong><small>{entry.summary}</small></span>
           <Icon name="chevron-right" size={14} />
-        </Link></li>)}</ul>
-      </section> : null;
-    })}
-    {basic && allowed(identity, 'platform.admin') ? <p className="ta-tool-foot">More operator tools appear in Advanced.{' '}
-      <PageLink to="/settings/appearance#setting-settings-view">Change settings view in Appearance</PageLink></p> : null}
+        </Link></li>;
+        return shortcut&&entry.id==='settings' ? [<li key="feature-availability">
+          <Link to="/admin/settings?area=features"><Icon name="settings" size={17}/>
+            <span><strong>Features and availability</strong><small>Relay, activities, and instance feature switches</small></span>
+            <Icon name="chevron-right" size={14}/>
+          </Link>
+        </li>,link]:[link];
+      })}</ul>
+    </section>
+  ):null;
+  const extraCount=groups.reduce((count,group)=>count+entries(group).filter(later).length,0);
+  return <nav className="ta-tool-index" aria-label="Administration sections">
+    {extraCount ? <div className="ta-more-tools">
+      <Button tone="quiet" type="button" aria-expanded={more} onClick={()=>setMore(open=>!open)}>
+        {more?'Fewer tools':'More tools'} <span>{extraCount}</span>
+      </Button>
+    </div> : null}
+    {groups.map(group=>renderGroup(group,entries(group).filter(entry=>more||!later(entry)),current!=='settings'))}
+    {simple ? <p className="ta-tool-foot">Choose which tools open by default in{' '}
+      <PageLink to="/settings/appearance#setting-settings-view">Change settings view in Appearance</PageLink>.</p> : null}
   </nav>;
+
 }
 
 export function PlatformAdmin({ section, item }: { section?: string; item?: string }) {
