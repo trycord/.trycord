@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CommunityEmojiPicker, useCommunityEmojis } from '../community/CommunityEmoji';
 import { EmberNotice, type EmberNoticeData } from '../../ui/EmberNotice';
 import { Button, Spinner } from '../../ui/primitives';
@@ -61,6 +61,46 @@ export function MessageComposer({
     onChange(replaced.value);
     requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(replaced.caret, replaced.caret); });
   }
+
+  // Older webviews need a measured height; modern engines size the field in CSS.
+  const measureInput = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field || globalThis.CSS?.supports('field-sizing', 'content')) return;
+    let width = field.offsetWidth;
+    const probe = document.createElement('textarea');
+    probe.hidden = true;
+    probe.tabIndex = -1;
+    probe.setAttribute('aria-hidden', 'true');
+    Object.assign(probe.style, {
+      position: 'fixed', inset: '0 auto auto 0', visibility: 'hidden', pointerEvents: 'none',
+      boxSizing: 'border-box', height: '0', minHeight: '0', overflow: 'hidden',
+    });
+    const measure = () => {
+      const style = getComputedStyle(field);
+      Object.assign(probe.style, {
+        display: 'block', width: style.width, padding: style.padding, border: style.border,
+        font: style.font, letterSpacing: style.letterSpacing, lineHeight: style.lineHeight,
+        wordBreak: style.wordBreak, overflowWrap: style.overflowWrap, tabSize: style.tabSize,
+      });
+      probe.value = field.value;
+      // Measuring the live input would briefly resize and clamp the chat scroll.
+      field.parentElement?.append(probe);
+      const borders = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+      field.style.height = `${probe.scrollHeight + borders}px`;
+      probe.remove();
+      probe.value = '';
+    };
+    measureInput.current = measure;
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (width === field.offsetWidth) return;
+      width = field.offsetWidth;
+      measure();
+    });
+    observer?.observe(field);
+    return () => { observer?.disconnect(); measureInput.current = null; field.style.removeProperty('height'); };
+  }, []);
+  useLayoutEffect(() => { measureInput.current?.(); }, [value]);
 
   useEffect(() => { if (editing || focusRequest) input.current?.focus(); }, [editing, focusRequest]);
   const placeholder = editing ? 'Edit message' : label;

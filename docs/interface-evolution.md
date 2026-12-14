@@ -102,3 +102,16 @@ CHROME_BIN=/path/to/chrome NODE_PATH=/path/to/qa/node_modules \
 ```
 
 Packaged-browser checks passed on DM and channel routes at 390 and 1440 CSS pixels: two synchronous submits issued one request; a definite rejection preserved the draft; a lost acknowledgement did not auto-resend; an explicit retry after navigation left one persisted message; a deliberately retyped duplicate remained a separate message. The production frontend bundle and all 419 modern frontend tests passed.
+
+## Composer sizing and scroll position
+
+The mobile composer was already capable of growing in recent browsers, but typing could leave the latest message below the viewport. The desktop composer stayed at one row. The shared field now grows with line breaks or wrapping, then scrolls within a height cap that leaves room for the conversation and keeps attachment and Send controls visible. Older webviews without CSS field sizing use a separate measurement field so measuring the draft does not resize the live textarea. Conversation history follows a composer resize only when it was already following the latest message.
+
+Run the packaged-browser check against the disposable local backend:
+
+```sh
+CHROME_BIN=/path/to/chrome NODE_PATH=/path/to/qa/node_modules \
+  bash frontend/scripts/qa/run-interface.sh sizing
+```
+
+Set `QA_COMPOSER_FALLBACK=1` to exercise the measured sizing path in the same browser. Browser checks cover DMs and channels at 390 and 1440 CSS pixels, in-app draft restoration, keyboard access to Send, and preserving an older reading position. A physical phone keyboard and native webviews were not tested.

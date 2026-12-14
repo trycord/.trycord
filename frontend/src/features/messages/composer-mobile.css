@@ -23,7 +23,6 @@
     border: 0;
     border-radius: 18px;
     background: transparent;
-    field-sizing: content;
   }
   /* Remove the inset under frosted/custom theme variables too. */
   :root .tb-message-composer.tb-message-composer--compact > .tb-composer > .tb-composer-input,

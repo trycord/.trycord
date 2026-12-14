@@ -586,7 +586,11 @@ button.tb-column-link {
   flex: 1;
   min-width: 0;
   min-height: 38px;
-  max-height: 180px;
+  max-height: min(180px, 30vh);
+  max-height: min(180px, 30dvh);
+  field-sizing: content;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   resize: none;
   padding: 9px 11px;
   border-radius: var(--radius-md);
@@ -595,6 +599,7 @@ button.tb-column-link {
   color: var(--text);
   line-height: 1.4;
 }
+.tb-composer-input[rows="2"] { min-height: calc(20px + 2.8em); }
 .tb-composer-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 @media (max-width: 900px) {

@@ -87,6 +87,20 @@ export function ConversationHistory({ rows, setRows, fetchOlder, initialMayHaveM
     measure(box);
   }, [rows, done]);
 
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    let height = box.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (height === box.clientHeight) return;
+      height = box.clientHeight;
+      // The composer can resize without changing the message collection.
+      if (started.current && following.current) box.scrollTop = box.scrollHeight;
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+
   async function loadOlder() {
     const start = rows?.[0];
     if (!start || !fetchOlder || loading.current || done) return;
