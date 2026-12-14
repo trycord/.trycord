@@ -25,7 +25,11 @@ test('relay lobby enforces administrator cap, current permissions, balanced team
   assert.equal((await peer.put(setting,{'activities.relayVersus':true})).status,403);
   assert.equal((await admin.put(setting,{'activities.relayMaxTeamSize':6})).status,400);
   assert.equal((await admin.put(setting,{'activities.relayVersus':true,'activities.relayMaxTeamSize':5})).status,200);
+  assert.equal((await peer.put(setting,{'activities.relayPhysics':'enhanced'})).status,403);
+  assert.equal((await admin.put(setting,{'activities.relayPhysics':'anything'})).status,400);
+  assert.equal((await admin.put(setting,{'activities.relayPhysics':'lightweight'})).status,200);
   const read=await admin.get(endpoint);
+  assert.equal(read.data.physics,'lightweight');
   assert.equal(read.status,200);
   assert.equal(read.headers.get('Cache-Control'),'no-store');
   assert.equal(read.data.maxTeamSize,5);

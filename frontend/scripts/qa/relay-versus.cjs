@@ -10,10 +10,11 @@ const until = async (check, name, timeout=10000) => {
   throw new Error('Timed out: '+name);
 };
 (async()=>{
+  const policy=process.env.RELAY_PHYSICS==='enhanced'?'enhanced':'lightweight';
   const port=Number(process.env.QA_PORT||10074), origin='http://127.0.0.1:'+port;
   const instance=await startInstance({port,env:{TRYCORD_APP_MOUNT:'/app',TRYCORD_CLIENT_DIR:path.join(project,'frontend/dist'),
     TRYCORD_PUBLIC_URL:origin,TRYCORD_API_URL:origin,VOICE_VIDEO_ENABLED:'on',VOICE_VIDEO_PROVIDER:'mesh',
-    TRYCORD_TURN_PORT:'14039',ADMIN_USERNAMES:'fixture_versus'}});
+    TRYCORD_TURN_PORT:String(port+4000),ADMIN_USERNAMES:'fixture_versus'}});
   let browser;
   try {
     const owner=await registerUser(instance,'fixture_versus');
@@ -45,7 +46,7 @@ const until = async (check, name, timeout=10000) => {
     await a.page.goto(channelUrl);
     assert.equal((await (await flags).json()).relayVersus,false);
     assert.equal(await a.page.getByRole('button',{name:'Activities',exact:true}).count(),0);
-    const save=await owner.put('/api/admin/settings',{'activities.relayVersus':true,'activities.relayMaxTeamSize':5});
+    const save=await owner.put('/api/admin/settings',{'activities.relayVersus':true,'activities.relayMaxTeamSize':5,'activities.relayPhysics':policy});
     assert.equal(save.status,200,JSON.stringify(save.data));
     async function lobby(actor) {
       await actor.page.goto(channelUrl);
@@ -74,6 +75,18 @@ const until = async (check, name, timeout=10000) => {
     assert.equal(a.frame.arena.id,'signal-ring'); assert.deepEqual(a.frame.arena,b.frame.arena);
     console.log('PASS two real browser sessions enter same match.');
     const pos=(actor,target)=>actor.frame?.players.find(p=>p.id===target.account.user.id);
+    assert.equal(a.frame.physics,policy); assert.equal(b.frame.physics,policy);
+    if(policy==='enhanced'){
+      await a.page.keyboard.press('j');
+      await until(()=>(pos(a,a).lift??0)>0 && (pos(b,a).lift??0)>0,'server jump height reaches both browsers');
+      await until(()=>pos(a,a).lift===0 && pos(b,a).lift===0,'both browsers see the player land');
+      await a.page.getByText('J jumps.',{exact:false}).waitFor();
+      console.log('PASS enhanced: both players see a server-owned jump and landing.');
+      assert.deepEqual(a.errors,[]); assert.deepEqual(b.errors,[]);
+      return;
+    }
+    await a.page.keyboard.press('j');
+    assert.equal(pos(a,a).lift,undefined);
     // Take both first-person players around the middle cover into the north corridor.
     await Promise.all([a.page.keyboard.down('a'),b.page.keyboard.down('d')]);
     await until(()=>pos(a,a).y<29&&pos(b,b).y<29,'server receives both client movements');

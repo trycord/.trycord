@@ -43,6 +43,18 @@ core with two outer lanes). Solo players choose before starting. Versus hosts
 select the map before locking teams; the server validates and fixes that map
 for everyone in the match. The minimap shows layout and your own heading only.
 
+Relay Practice can toggle Enhanced physics before starting; both solo modes
+run without server game-state traffic. In Versus, Configuration Centre →
+Activities → Relay Versus physics defaults to **Auto**: it uses the smaller
+known host/container memory ceiling and enables Enhanced at 4 GiB or more.
+Choose **Lightweight** to force classic movement or **Enhanced** to override
+the memory check. The equivalent deployment setting is
+`TRYCORD_RELAY_PHYSICS=auto|lightweight|enhanced`. Changes apply only to new
+matches. Enhanced adds acceleration, floor friction, air steering, gravity,
+jumping (J), vertical aim, and wall sliding. The server owns Versus motion
+and scoring. At most eight enhanced matches can run at once, within the
+existing combined cap. Memory is an eligibility rule, not a capacity benchmark.
+
 Relay Capture and additional modes are coming soon. This is a local preview,
 not a hosted rollout; it uses one API process and has no ranked matchmaking,
 mobile match controls, or cross-instance lobbies. Full 5v5 capacity is

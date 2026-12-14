@@ -100,3 +100,54 @@ test('all mapped spawns can reach both lanes, with authoritative collision for e
     assert.equal(a.x,w.x-12,map.id+' wall stops movement');
   }
 });
+
+test('enhanced 3D jumps, inertia and pitch are server-owned; lightweight rejects no old input', async () => {
+  const motion=await import('../../src/services/voice/relay-motion.mjs');
+  const game=createMatch([['a'],['b']],0,'ember-yard',motion);
+  const a=game.players.get('a');
+  assert.equal(setInput(game,'a',{seq:0,x:1,y:0,jump:'yes'}),false);
+  assert.equal(setInput(game,'a',{seq:0,x:1,y:0,pitch:2}),false);
+  assert.equal(setInput(game,'a',{seq:0,x:1,y:0,pitch:.7,jump:true,lift:9999}),true);
+  stepMatch(game,125);
+  assert.equal(matchSnapshot(game).physics,'enhanced');
+  assert.ok(a.body.lift>0 && a.body.lift<28);
+  assert.ok(a.x>54);
+  const x=a.x;
+  setInput(game,'a',{seq:1,x:0,y:0,jump:true});
+  for(let t=250;t<=1125;t+=125){
+    setInput(game,'a',{seq:t,x:0,y:0,jump:true});
+    stepMatch(game,t);
+  }
+  assert.ok(a.x>x,'airborne players carry horizontal velocity');
+  assert.equal(a.body.lift,0,'held jump does not retrigger on landing');
+
+  Object.assign(a,{x:188,y:100,body:motion.makeBody(188,100)});
+  setInput(game,'a',{seq:1126,x:0,y:0,jump:false});
+  stepMatch(game,1250);
+  setInput(game,'a',{seq:1127,x:1,y:0,jump:true});
+  stepMatch(game,1375);
+  assert.equal(a.x,188,'jumping cannot bypass walls');
+  assert.ok(a.body.lift>0);
+
+  const flat=createMatch([['a'],['b']],0);
+  assert.equal(setInput(flat,'a',{seq:0,x:0,y:0,jump:true}),true);
+  stepMatch(flat,100);
+  assert.equal(matchSnapshot(flat).physics,'lightweight');
+  assert.equal('lift' in matchSnapshot(flat).players[0],false);
+});
+
+test('enhanced aim tests elevation as well as bearing', async () => {
+  const motion=await import('../../src/services/voice/relay-motion.mjs');
+  const game=createMatch([['a'],['b']],0,'ember-yard',motion);
+  const b=game.players.get('b');
+  Object.assign(b,{x:72,y:216,body:motion.makeBody(72,216)});
+  b.body.lift=27;
+  setInput(game,'a',{seq:0,x:0,y:0,pitch:-.8,tag:true});
+  stepMatch(game,15);
+  assert.deepEqual(game.scores,[0,0]);
+  stepMatch(game,600);
+  b.body.lift=26;
+  setInput(game,'a',{seq:1,x:0,y:0,pitch:.85,tag:true});
+  stepMatch(game,625);
+  assert.deepEqual(game.scores,[1,0]);
+});

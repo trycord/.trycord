@@ -44,3 +44,19 @@ it.each(['ember-yard','switchback','signal-ring'])('loads and plays %s with soli
   for(let i=0;i<100;i++) step(round,.06,-1,0,0);
   expect(round.player.x).toBeGreaterThanOrEqual(.29);
 });
+
+it('raises and lands the camera only in enhanced mode; pitch changes where tags go',()=>{
+  const round=newRound(undefined,true);
+  round.state='playing';
+  step(round,0,0,0,0,-.8);
+  expect(fire(round)).toBe(false);
+  step(round,.06,0,0,0,.8,true);
+  expect(round.player.y).toBeGreaterThan(1.55);
+  for(let i=0;i<16;i++)step(round,.06,0,0,0);
+  expect(round.player.y).toBeCloseTo(1.55);
+  expect(fire(round)).toBe(true);
+  const flat=newRound();
+  flat.state='playing';
+  step(flat,.06,0,0,0,-.8,true);
+  expect(flat.player.y).toBe(1.55);
+});

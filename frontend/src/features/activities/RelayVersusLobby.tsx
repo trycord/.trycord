@@ -12,7 +12,7 @@ type Lobby = {
   id: string; hostId: string; teamSize: number; mapId?: string; locked: boolean;
   players: Array<{ id: string; name: string; team: Team }>;
 };
-type State = { maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null };
+type State = { maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null; physics?: 'lightweight' | 'enhanced' };
 type Action = 'create' | 'join' | 'leave' | 'format' | 'map' | 'lock' | 'unlock' | 'start';
 const RelayMatchView = lazy(()=>import('./RelayMatchView'));
 const teams: Team[] = ['ember', 'frost'];
@@ -92,6 +92,7 @@ export default function RelayVersusLobby({ channelId, onClose }: { channelId: st
           </section>;
         })}</div>
       </> : state ? <p>No lobby in this channel yet.</p> : null}
+      {state?.physics && !state.matchId ? <p className="tb-muted">Movement: {state.physics === 'enhanced' ? 'Enhanced physics' : 'Lightweight'}</p> : null}
       {state ? <RelayMapPicker value={lobby?.mapId??mapId} disabled={busy}
         onChange={!lobby ? setMapId : host && !lobby.locked ? id=>move('map',id) : undefined}/> : null}
       {state && (!lobby || host && !lobby.locked) ? <label className="tp-field">Players per team

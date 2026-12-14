@@ -93,6 +93,8 @@ router.get('/capabilities', limit({ windowMs: 60000, max: 30, key: 'voice-capabi
 const sketch = require('../services/voice/sketch');
 const relayLobbies = require('../services/voice/relay-lobby').createRelayLobbyStore();
 const relayLive = require('../services/voice/relay-live');
+const { physicsFor } = require('../services/voice/relay-physics');
+const relayPhysics = () => physicsFor(settings.read('activities.relayPhysics', 'auto'));
 const enforcement = require('../services/enforcement');
 const settings = require('../services/settings');
 function activities(voiceEnabled = require('../features').current.voiceVideo.enabled) {
@@ -135,7 +137,7 @@ async function relayAccess(req,res,next) {
   next();
 }
 function relayView(channelId, userId) {
-  return {...relayLobbies.view(channelId,userId,relayTeamCap()), matchId:relayLive.matchId(channelId)};
+  return {...relayLobbies.view(channelId,userId,relayTeamCap()), matchId:relayLive.matchId(channelId), physics:relayPhysics()};
 }
 router.get(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-lobby-read'}), wrap(relayAccess), (req,res) =>
   res.json(relayView(req.relayChannel.id,req.user.id)));
@@ -151,7 +153,8 @@ router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-
       return fail(res,'RELAY_LOBBY_STATE','Lock eligible full teams before starting.',409);
     }
     const before=relayLobbies.snapshot(channel.id);
-    const allowed=await Promise.all(lobby.players.map(p=>mayUseRelay(channel,p.id)));
+    const [allowed, motion]=await Promise.all([Promise.all(lobby.players.map(p=>mayUseRelay(channel,p.id))),
+      current.physics==='enhanced' ? import('../services/voice/relay-motion.mjs') : null]);
     const after=relayLobbies.snapshot(channel.id);
     if (!after || after.id!==before?.id || after.revision!==before.revision || !allowed.every(Boolean)) {
       return fail(res,'RELAY_ROSTER_CHANGED','One or more players lost access. Unlock and refresh the teams.',409);
@@ -159,9 +162,10 @@ router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-
     if (!activities().relayVersus || lobby.teamSize>relayTeamCap()) {
       return fail(res,'FEATURE_DISABLED','The instance no longer allows this setup.',403);
     }
+    if (relayPhysics()!==current.physics) return fail(res,'RELAY_RULES_CHANGED','Movement settings changed. Start the match again.',409);
     const matchId=relayLive.start(channel.id,lobby,id=>mayUseRelay(channel,id),()=>activities().relayVersus,()=>{
       relayLobbies.change(channel.id,{id:lobby.hostId},{action:'unlock',lobbyId:lobby.id},relayTeamCap());
-    });
+    },motion);
     if (!matchId) return fail(res,'ROOM_FULL','No room for another match right now.',409);
     return res.json(relayView(channel.id,req.user.id));
   }

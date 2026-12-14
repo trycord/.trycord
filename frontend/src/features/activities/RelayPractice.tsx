@@ -9,8 +9,10 @@ import './relay-practice.css';
 const WIDTH=480,HEIGHT=270;
 export default function RelayPractice({onClose}:{onClose:()=>void}) {
   const canvas=useRef<HTMLCanvasElement>(null);
-  const model=useRef(newRound());
+  const model=useRef(newRound(undefined,true));
+  const jump=useRef(false);
   const keys=useRef(new Set<string>());
+  const [enhanced,setEnhanced]=useState(true);
   const [mapId,setMapId]=useState(defaultRelayMap.id);
   const [retro,setRetro]=useState(true);
   const [running,setRunning]=useState(false);
@@ -26,8 +28,8 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
     if(last.hit!==next.hit||last.seconds!==next.seconds||last.finished!==next.finished){lastSummary.current=next;setSummary(next);}
   }
   function start() {
-    model.current=newRound(mapId);model.current.state='playing';
-    keys.current.clear();setRunning(true);refresh();canvas.current?.focus();
+    model.current=newRound(mapId,enhanced);model.current.state='playing';
+    keys.current.clear();jump.current=false;setRunning(true);refresh();canvas.current?.focus();
   }
   async function toggleMouseAim() {
     const node=canvas.current;
@@ -62,7 +64,9 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
       const k=keys.current, active=document.visibilityState==='visible' && document.activeElement===node;
       const axis=(pos:string,neg:string)=>Number(k.has(pos))-Number(k.has(neg));
       if(active) {
-        step(model.current,dt,axis('w','s'),axis('d','a'),axis('arrowright','arrowleft')*Math.min(dt,.08)*1.8);
+        step(model.current,dt,axis('w','s'),axis('d','a'),axis('arrowright','arrowleft')*Math.min(dt,.08)*1.8,
+          axis('arrowup','arrowdown')*Math.min(dt,.08)*1.65,dt>0&&jump.current);
+        if(dt>0)jump.current=false;
         refresh();
         render(ctx,model.current,WIDTH,HEIGHT,scene);
       }
@@ -71,11 +75,14 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
     };
     frame=requestAnimationFrame(update);
     return ()=>cancelAnimationFrame(frame);
-  },[running,mapId]);
+  },[running,mapId,enhanced]);
   return <Dialog wide open title="Relay Practice" description="Solo target practice. It runs on your device; there is no multiplayer match or leaderboard." onClose={onClose}>
     <div className="tc-relay">
-      <RelayMapPicker value={mapId} disabled={running} onChange={id=>{model.current=newRound(id);setMapId(id);refresh();}}/>
+      <RelayMapPicker value={mapId} disabled={running} onChange={id=>{model.current=newRound(id,enhanced);setMapId(id);refresh();}}/>
       <div className="tc-relay-toolbar">
+        <Button type="button" tone="quiet" disabled={running} aria-pressed={enhanced} onClick={()=>{
+          model.current=newRound(mapId,!enhanced);setEnhanced(v=>!v);refresh();
+        }}>Enhanced physics</Button>
         <Button type="button" onClick={start} disabled={unsupported}>{running?'Restart':summary.finished?'Play again':'Start practice'}</Button>
         <Button type="button" tone="quiet" aria-pressed={retro} onClick={()=>{setRetro(v=>!v);if(running)canvas.current?.focus();}}>Retro filter</Button>
         {running && typeof document.exitPointerLock==='function' ? <Button type="button" tone="quiet"
@@ -86,22 +93,24 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
       {unsupported?<Notice tone="bad">This device could not open the game canvas.</Notice>:null}
       <div className="tc-relay-stage" data-retro={retro?'on':'off'}>
         <canvas width={WIDTH} height={HEIGHT} ref={canvas} tabIndex={0} aria-label="Practice field" aria-describedby="tc-relay-guide"
-          onBlur={()=>keys.current.clear()}
+          onBlur={()=>{keys.current.clear();jump.current=false;}}
           onMouseMove={event=>{
             if(!running || document.pointerLockElement!==canvas.current) return;
-            step(model.current,0,0,0,event.movementX*.006);
+            step(model.current,0,0,0,event.movementX*.006,-event.movementY*.006);
           }}
           onPointerDown={(event)=>{if(event.button===0){canvas.current?.focus();fire(model.current);refresh();}}}
           onKeyDown={event=>{
             if(!running||event.ctrlKey||event.metaKey||event.altKey) return;
             const key=event.key.toLowerCase();
-            if(!['a','d','w','s','arrowleft','arrowright',' '].includes(key))return;
+            if(!['a','d','w','s','arrowleft','arrowright',' '].includes(key) &&
+              !(enhanced&&['j','arrowup','arrowdown'].includes(key)))return;
+            if(key==='j'&&!event.repeat)jump.current=true;
             event.preventDefault();keys.current.add(key);
             if(key===' '&&!event.repeat){fire(model.current);refresh();}
           }}
           onKeyUp={event=>keys.current.delete(event.key.toLowerCase())}/>
       </div>
-      <p className="tb-muted" id="tc-relay-guide">WASD moves. Left and right arrows turn, or enable Mouse aim. Space or click tags a drone. The clock pauses if you leave the field.</p>
+      <p className="tb-muted" id="tc-relay-guide">WASD moves. Left and right arrows turn, or enable Mouse aim. Space or click tags a drone. The clock pauses if you leave the field. {enhanced?'J jumps. Up and Down look vertically.':''}</p>
       {summary.finished?<p role="status">{summary.hit===summary.total?'Relay clear.':'Time up.'} {summary.hit} of {summary.total} tagged.</p>:null}
     </div>
   </Dialog>;

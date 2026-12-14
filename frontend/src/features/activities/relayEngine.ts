@@ -1,15 +1,17 @@
+import { eyeHeight, makeBody, moveBody, pitchLimit, sight, type Body } from '../../../../backend/src/services/voice/relay-motion.mjs';
+export { eyeHeight, pitchLimit };
 import { defaultRelayMap, relayMap, type Arena } from './relayMaps';
 export type { Arena } from './relayMaps';
 export type Vec = { x: number; y: number; z: number };
 type Box = { x: number; z: number; w: number; d: number; h: number };
 type Target = Vec & { hit: boolean; frost?: boolean };
-export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena };
+export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body };
 export const ROUND_SECONDS = 45;
 export const DRONE_RADIUS = .43;
 export const arenaScale = .025;
-export function newRound(mapId?: string): State {
+export function newRound(mapId?: string, enhanced=false): State {
   const arena = relayMap(mapId);
-  return { arena, player:{x:54*arenaScale,y:1.55,z:arena.height*arenaScale/2}, yaw:Math.PI/2,
+  return { arena, pitch:0, body:enhanced?makeBody(54,arena.height/2):undefined, player:{x:54*arenaScale,y:1.55,z:arena.height*arenaScale/2}, yaw:Math.PI/2,
     targets:arena.drones.map(([x,z])=>({x:x!*arenaScale,y:1.55,z:z!*arenaScale,hit:false})),
     remaining:ROUND_SECONDS,state:'ready',pulse:0 };
 }
@@ -18,13 +20,23 @@ function solid(arena: Arena, x:number,z:number,margin:number) {
   return x<margin || z<margin || x>arena.width-margin || z>arena.height-margin ||
     arena.walls.some(r=>x>r.x-margin && x<r.x+r.w+margin && z>r.y-margin && z<r.y+r.h+margin);
 }
-export function step(state: State, seconds: number, forward: number, side: number, turn: number) {
+export function step(state: State, seconds: number, forward: number, side: number, turn: number, tilt=0, jump=false) {
   if (state.state !== 'playing') return;
   const dt = Math.min(.08, Math.max(0, seconds));
   state.remaining = Math.max(0, state.remaining-dt);
   state.pulse = Math.max(0,state.pulse-dt);
   if (!state.remaining) { state.state='ended'; return; }
   state.yaw = (state.yaw+turn+Math.PI*2)%(Math.PI*2);
+  if(state.body){
+    state.pitch=Math.max(-pitchLimit,Math.min(pitchLimit,(state.pitch??0)+tilt));
+    const a=Math.sin(state.yaw), b=Math.cos(state.yaw);
+    moveBody(state.body,dt,a*forward+b*side,b*forward-a*side,jump,
+      (x,z)=>!solid(state.arena??defaultRelayMap,x*arenaScale,z*arenaScale,.29));
+    state.player.x=state.body.x*arenaScale;
+    state.player.z=state.body.y*arenaScale;
+    state.player.y=(eyeHeight+state.body.lift)*arenaScale;
+    return;
+  }
   const a=Math.sin(state.yaw), b=Math.cos(state.yaw), speed=3.55*dt/Math.max(1,Math.hypot(forward,side));
   const dx=(a*forward+b*side)*speed,dz=(b*forward-a*side)*speed;
   if (!solid(state.arena??defaultRelayMap,state.player.x+dx,state.player.z,.29)) state.player.x+=dx;
@@ -33,14 +45,16 @@ export function step(state: State, seconds: number, forward: number, side: numbe
 export function fire(state: State) {
   if (state.state!=='playing'|| state.pulse>0) return false;
   state.pulse=.19;
-  const sx=Math.sin(state.yaw), cz=Math.cos(state.yaw);
+  const [sx,cz,up]=sight(Math.PI/2-state.yaw,state.pitch??0);
   const aligned = state.targets.filter(t=>!t.hit).map(target=>{
     const dx=target.x-state.player.x,dz=target.z-state.player.z;
-    return { target, depth: dx*sx+dz*cz, cross:Math.hypot(dx*cz-dz*sx,target.y-state.player.y) };
+    const dy=target.y-state.player.y;
+    const depth=dx*sx+dz*cz+dy*up;
+    return {target,depth,cross:Math.sqrt(Math.max(0,dx*dx+dz*dz+dy*dy-depth*depth))};
   }).filter(c=>c.depth>0 && c.cross<DRONE_RADIUS).sort((a,b)=>a.depth-b.depth)[0];
   if (!aligned) return false;
   for(let t=.08;t<aligned.depth-DRONE_RADIUS;t+=.08) {
-    if (solid(state.arena??defaultRelayMap,state.player.x+sx*t,state.player.z+cz*t,0)) return false;
+    if (state.player.y+up*t<2.55 && solid(state.arena??defaultRelayMap,state.player.x+sx*t,state.player.z+cz*t,0)) return false;
   }
   aligned.target.hit=true;
   if (state.targets.every(t=>t.hit)) state.state='ended';
@@ -132,7 +146,11 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
   const sky=ctx.createLinearGradient(0,0,0,height*.68);
   sky.addColorStop(0,'#181e2c');sky.addColorStop(1,'#515461');
   ctx.fillStyle=sky;ctx.fillRect(0,0,width,height);
-  const toCamera=(v:Vec)=>{const x=v.x-player.x,z=v.z-player.z;return p(x*c-z*s,v.y-player.y,x*s+z*c);};
+  const cp=Math.cos(state.pitch??0), sp=Math.sin(state.pitch??0);
+  const toCamera=(v:Vec)=>{
+    const x=v.x-player.x,z=v.z-player.z,y=v.y-player.y,d=x*s+z*c;
+    return p(x*c-z*s,y*cp-d*sp,d*cp+y*sp);
+  };
   const seen=[...scene,...state.targets.flatMap(drone)].flatMap(({points,color,normal,details})=>{
     const a=points[0]!;
     if(normal&&(player.x-a.x)*normal.x+(player.y-a.y)*normal.y+(player.z-a.z)*normal.z<=0) return [];

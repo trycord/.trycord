@@ -4,6 +4,8 @@ const { randomUUID } = require('node:crypto');
 const active = new Map();
 const MAX_MATCHES = 16;
 const TICK_MS = 125;
+const ENHANCED_TICK_MS = 60;
+const MAX_ENHANCED_MATCHES = 8;
 const WATCH_RECHECK_MS = 10000;
 const BUFFER_LIMIT = 65536;
 const open = ws => ws.readyState === 1;
@@ -29,10 +31,11 @@ function leaveSocket(ws) {
   if (previous) active.get(previous.channel)?.watchers.delete(ws);
   ws.relayWatch=null;
 }
-function start(channel, lobby, canWatch, enabled, onEnd) {
-  if (active.has(channel) || active.size>=MAX_MATCHES) return null;
+function start(channel, lobby, canWatch, enabled, onEnd, motion = null) {
+  if (active.has(channel) || active.size>=MAX_MATCHES ||
+      (motion && [...active.values()].filter(match=>match.game.motion).length>=MAX_ENHANCED_MATCHES)) return null;
   const teams=['ember','frost'].map(team=>lobby.players.filter(row=>row.team===team).map(row=>row.id));
-  const game=createMatch(teams,Date.now(),lobby.mapId);
+  const game=createMatch(teams,Date.now(),lobby.mapId,motion);
   const record={id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now()};
   active.set(channel,record);
   record.interval=setInterval(()=>{
@@ -63,7 +66,7 @@ function start(channel, lobby, canWatch, enabled, onEnd) {
       const timeout=setTimeout(()=>{if(active.get(channel)===record) { stop(channel,'The round is over.'); onEnd(); }},8000);
       timeout.unref();
     }
-  },TICK_MS);
+  },motion ? ENHANCED_TICK_MS : TICK_MS);
   record.interval.unref();
   return record.id;
 }

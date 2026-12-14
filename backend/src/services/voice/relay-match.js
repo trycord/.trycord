@@ -4,6 +4,7 @@ const maps = require('./relay-maps.json').map(({ id, name, accent, surface, widt
   ({ id, name, accent, surface, width, height, walls }));
 const ARENA = maps[0];
 function getArena(id) { return maps.find(map => map.id === id); }
+const PITCH_LIMIT = 1.15;
 const PLAYER_RADIUS = 12;
 const SPEED = 172;
 const TAG_RANGE = 75;
@@ -40,7 +41,7 @@ function visible(arena, a, b) {
   });
 }
 
-function createMatch(teams, now = Date.now(), mapId = ARENA.id) {
+function createMatch(teams, now = Date.now(), mapId = ARENA.id, motion = null) {
   if (!Number.isFinite(now) || !Array.isArray(teams) || teams.length !== 2 ||
       teams.some(team => !Array.isArray(team) || team.length < 1 || team.length > 5) ||
       teams[0].length !== teams[1].length) throw new TypeError('Expected two equal teams of up to five players.');
@@ -51,10 +52,10 @@ function createMatch(teams, now = Date.now(), mapId = ARENA.id) {
     throw new TypeError('Expected unique player IDs.');
   const players = new Map(teams.flatMap((team, index) => team.map((id, slot) => {
     const spawn = { x: index ? arena.width - 54 : 54, y: arena.height / 2 + (slot - (team.length - 1) / 2) * 55 };
-    return [id, { id, team: index, ...spawn, spawn, yaw: index ? Math.PI : 0, respawnAt: null, protectedUntil: now,
+    return [id, { id, team: index, ...spawn, body:motion?.makeBody(spawn.x,spawn.y), pitch:0, jump:false, jumpDown:false, spawn, yaw: index ? Math.PI : 0, respawnAt: null, protectedUntil: now,
       nextTagAt: now, seq: -1, xInput: 0, yInput: 0, tag: false, inputAt: now }];
   })));
-  return { arena, phase: 'playing', endsAt: now + DURATION, lastAt: now, scores: [0, 0], players, winner: null };
+  return { arena, motion, phase: 'playing', endsAt: now + DURATION, lastAt: now, scores: [0, 0], players, winner: null };
 }
 
 function setInput(match, id, input) {
@@ -63,10 +64,17 @@ function setInput(match, id, input) {
       input.seq < 0 || input.seq <= player.seq || !Number.isFinite(input.x) || !Number.isFinite(input.y) ||
       Math.abs(input.x) > 1 || Math.abs(input.y) > 1 ||
       (input.yaw !== undefined && (!Number.isFinite(input.yaw) || Math.abs(input.yaw) > Math.PI)) ||
+      (input.pitch !== undefined && (!Number.isFinite(input.pitch) || Math.abs(input.pitch) > PITCH_LIMIT)) ||
+      (input.jump !== undefined && typeof input.jump !== 'boolean') ||
       (input.tag !== undefined && typeof input.tag !== 'boolean')) return false;
   player.seq = input.seq;
   if (input.yaw !== undefined) player.yaw = input.yaw;
+  if (match.motion && input.pitch !== undefined) player.pitch=input.pitch;
   if (player.respawnAt !== null) return true;
+  if (match.motion) {
+    player.jump ||= input.jump === true && !player.jumpDown;
+    player.jumpDown = input.jump === true;
+  }
   const length = Math.max(1, Math.hypot(input.x, input.y));
   player.xInput = input.x / length;
   player.yInput = input.y / length;
@@ -83,15 +91,20 @@ function endMatch(match) {
 function stepMatch(match, now = Date.now()) {
   if (match.phase !== 'playing' || !Number.isFinite(now) || now <= match.lastAt) return;
   if (now >= match.endsAt) { endMatch(match); return; }
-  const elapsed = Math.min(100, now - match.lastAt);
+  const elapsed = Math.min(match.motion ? 150 : 100, now - match.lastAt);
   match.lastAt = now;
   const players = [...match.players.values()];
   for (const p of players) {
     if (p.respawnAt !== null) {
       if (now < p.respawnAt) continue;
-      Object.assign(p, p.spawn, { respawnAt: null, protectedUntil: now + RESPAWN_PROTECTION });
+      Object.assign(p, p.spawn, { body:match.motion?.makeBody(p.spawn.x,p.spawn.y), respawnAt: null, protectedUntil: now + RESPAWN_PROTECTION });
     }
-    if (now - p.inputAt > INPUT_TTL) { p.xInput = p.yInput = 0; p.tag = false; }
+    if (now - p.inputAt > INPUT_TTL) { p.xInput = p.yInput = 0; p.tag = false; p.jump=false; p.jumpDown=false; }
+    if (match.motion) {
+      match.motion.moveBody(p.body, elapsed/1000,p.xInput,p.yInput,p.jump,(x,y)=>validPoint(match.arena,x,y));
+      p.x=p.body.x; p.y=p.body.y; p.jump=false;
+      continue;
+    }
     const distance = SPEED * elapsed / 1000;
     const nx = p.x + p.xInput * distance, ny = p.y + p.yInput * distance;
     if (validPoint(match.arena, nx, p.y)) p.x = nx;
@@ -104,25 +117,27 @@ function stepMatch(match, now = Date.now()) {
     if (p.nextTagAt > now) continue;
     p.nextTagAt = now + TAG_COOLDOWN;
     let nearest = null, range = TAG_RANGE;
+    const [lookX,lookY,lookZ] = match.motion ? match.motion.sight(p.yaw,p.pitch) : [Math.cos(p.yaw),Math.sin(p.yaw),0];
     for (const target of players) {
       if (p.team === target.team || tagged.has(target) || target.respawnAt !== null || target.protectedUntil > now) continue;
       const dx = target.x - p.x, dy = target.y - p.y;
-      const distance = Math.hypot(dx, dy);
-      const aim = Math.cos(p.yaw) * dx + Math.sin(p.yaw) * dy;
+      const dz=(target.body?.lift??0)-(p.body?.lift??0);
+      const distance = Math.hypot(dx, dy, dz);
+      const aim = lookX*dx + lookY*dy + lookZ*dz;
       if (distance <= range && aim >= distance * TAG_AIM_DOT && visible(match.arena, p, target)) { nearest = target; range = distance; }
     }
     if (nearest) { tagged.add(nearest); match.scores[p.team]++; }
   }
   for (const p of tagged) {
     p.respawnAt = now + RESPAWN_DELAY;
-    p.xInput = p.yInput = 0; p.tag = false;
+    p.xInput = p.yInput = 0; p.tag = false; p.jump = p.jumpDown = false;
   }
   if (Math.max(...match.scores) >= SCORE_LIMIT) endMatch(match);
 }
 
 function matchSnapshot(match) {
-  return { phase: match.phase, endsAt: match.endsAt, scores: [...match.scores], winner: match.winner, arena: match.arena,
-    players: [...match.players.values()].map(({ id, team, x, y, yaw, respawnAt }) => ({ id, team, x, y, yaw, respawnAt })) };
+  return { phase: match.phase, endsAt: match.endsAt, scores: [...match.scores], winner: match.winner, arena: match.arena, physics: match.motion ? 'enhanced' : 'lightweight',
+    players: [...match.players.values()].map(({ id, team, x, y, yaw, respawnAt, body }) => ({ id, team, x, y, yaw, respawnAt, ...(body ? { lift:body.lift } : {}) })) };
 }
 
 module.exports = { ARENA, getArena, createMatch, setInput, stepMatch, matchSnapshot };

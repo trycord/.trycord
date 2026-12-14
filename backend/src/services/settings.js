@@ -315,6 +315,13 @@ const SCHEMA = [
     min: 1, max: 5, live: true,
   },
 
+  {
+    key: 'activities.relayPhysics', env: 'TRYCORD_RELAY_PHYSICS', type: 'string', default: 'auto',
+    category: 'activities', label: 'Relay Versus physics',
+    description: 'Auto enables enhanced movement with 4 GiB or more of host or container memory. Lightweight keeps classic movement. Enhanced overrides the memory check. Changes apply to new matches.',
+    allowed: ['auto','lightweight','enhanced'], live: true,
+  },
+
   // ---- the media providers.
   //
   // Each provider owns its own settings, so choosing a different one cannot

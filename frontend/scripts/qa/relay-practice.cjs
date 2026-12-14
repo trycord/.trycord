@@ -59,6 +59,11 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     const dialog=page.getByRole('dialog',{name:'Relay Practice'});
     const canvas=dialog.locator('canvas');
     const picker=dialog.getByRole('combobox',{name:'Map',exact:true});
+    const motion=dialog.getByRole('button',{name:'Enhanced physics'});
+    assert.equal(await motion.getAttribute('aria-pressed'),'true');
+    await motion.click();
+    assert.equal(await motion.getAttribute('aria-pressed'),'false');
+    await motion.click();
     const views=new Set();
     for(const map of ['switchback','signal-ring','ember-yard']){
       await picker.selectOption(map);
@@ -70,6 +75,7 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     await dialog.getByRole('button',{name:'Start practice'}).click();
     assert.equal(await picker.isDisabled(),true);
 
+    assert.equal(await motion.isDisabled(),true);
     const before=await canvas.evaluate(node=>node.toDataURL());
     active=true;
     await canvas.press('Space');
