@@ -9,6 +9,7 @@ import { Button, Card, Notice } from '../ui/primitives';
 import { Icon } from '../ui/Icon';
 import { joinVoiceRoom, useVoiceEntry, useVoiceSeat } from '../features/voice/roomEntry';
 import { VoiceDevices, SharedScreen } from './VoiceMedia';
+import { VoiceActivities } from '../features/voice/VoiceActivities';
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
@@ -56,13 +57,14 @@ function VoiceAvatar({ person }: { person: VoiceParticipant }) {
   </span>;
 }
 
-export function VoiceRoom({ channelId, meId, canDisconnect = false, canStream = false }: {
+export function VoiceRoom({ channelId, meId, canDisconnect = false, canStream = false, canSketch = false }: {
   serverId: string;
   channelId: string;
   channelName: string;
   meId?: string;
   canDisconnect?: boolean;
   canStream?: boolean;
+  canSketch?: boolean;
 }) {
   const seat = useVoiceSeat();
   const entry = useVoiceEntry();
@@ -183,6 +185,7 @@ export function VoiceRoom({ channelId, meId, canDisconnect = false, canStream = 
               </Button>
               {seat.sharing ? <Button tone="quiet" disabled={mediaPending} onClick={() => void runMedia(() => voiceSession.stopScreenShare())}>Stop sharing</Button>
                 : shareEnabled ? <Button tone="quiet" disabled={mediaPending} onClick={() => void runMedia(() => voiceSession.startScreenShare())}>Share screen</Button> : null}
+              {canSketch ? <VoiceActivities key={channelId} channelId={channelId} /> : null}
               <Button tone="danger" disabled={busy} onClick={() => void leave()}>
                 {busy ? 'Leaving…' : 'Leave'}
               </Button>

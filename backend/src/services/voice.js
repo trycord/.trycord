@@ -345,6 +345,7 @@ async function endParticipant(channelId, userId) {
     'UPDATE voice_provider_sessions SET left_at = ? WHERE channel_id = ? AND user_id = ? AND left_at IS NULL',
     [now(), channelId, userId]
   );
+  require('./voice/sketch').leaveVoice(channelId, userId);
   return row;
 }
 
@@ -525,6 +526,7 @@ async function moderate(channelId, actorId, targetUserId, { mute, deafen, discon
   let sessionId = target.session_id;
   if (disconnect) {
     await db.run('UPDATE voice_participants SET left_at = ? WHERE id = ?', [now(), target.id]);
+    require('./voice/sketch').leaveVoice(channelId, targetUserId);
     await db.run(
       'UPDATE voice_provider_sessions SET left_at = ? WHERE channel_id = ? AND user_id = ? AND left_at IS NULL',
       [now(), channelId, targetUserId]

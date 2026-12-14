@@ -1,0 +1,17 @@
+.tc-sketch { display: grid; gap: .75rem; }
+.tc-sketch-tools, .tc-sketch-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.tc-sketch-tools label { display: inline-flex; align-items: center; gap: .45rem; color: var(--text-dim); }
+.tc-sketch-tools :is(button, select), .tc-sketch-foot button { min-height: 44px; }
+.tc-sketch-foot { justify-content: space-between; color: var(--text-dim); font-size: .85rem; }
+.tc-sketch-board {
+  display: block; width: 100%; aspect-ratio: 4 / 3;
+  color: var(--text); background: var(--glass-charcoal, var(--canvas));
+  border: 1px solid var(--glass-edge, var(--edge)); border-radius: var(--radius-md);
+  touch-action: none; user-select: none; cursor: crosshair;
+}
+.tc-sketch-board:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.tc-sketch-board path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.tc-sketch-board path[data-ink="ember"] { stroke: #e85a38; }
+.tc-sketch-board path[data-ink="teal"] { stroke: #13a88c; }
+.tc-sketch-board path[data-ink="violet"] { stroke: #876dd8; }
+.tc-sketch-cursor { fill: none; stroke: currentColor; stroke-width: 3; pointer-events: none; }

@@ -89,6 +89,62 @@ router.get('/capabilities', limit({ windowMs: 60000, max: 30, key: 'voice-capabi
   });
 }));
 
+const sketch = require('../services/voice/sketch');
+const sketchEnabled = () => /^(?:true|1|on)$/i.test(String(process.env.TRYCORD_SKETCH_ENABLED || '').trim())
+  && require('../features').current.voiceVideo.enabled;
+
+async function sketchSeat(req, res, next) {
+  const channelId = req.params.channelId;
+  if (!sketchEnabled()) return fail(res, 'FEATURE_DISABLED', 'Activities are off on this instance.', 403);
+  const channel = await db.get('SELECT id, server_id, type FROM channels WHERE id = ?', [channelId]);
+  const userId = req.user.id;
+  const seat = channel?.type === 'voice' ? await voice.liveSession(channelId, userId) : null;
+  const member = seat && await db.get('SELECT timeout_expires_at FROM server_members WHERE server_id = ? AND user_id = ?', [channel.server_id, userId]);
+  if (!seat || !member || await require('../services/enforcement').isRestricted(userId, 'VOICE')
+    || !await permissions.hasChannelPermission(userId, channel.server_id, channelId, 'CONNECT')) {
+    return fail(res, 'PERMISSION_DENIED', 'Join a voice channel you can access to use Activities.', 403);
+  }
+  const ban = await db.get('SELECT expires_at FROM server_bans WHERE server_id = ? AND user_id = ?', [channel.server_id, userId]);
+  if (ban && (!ban.expires_at || new Date(ban.expires_at).getTime() > Date.now())) {
+    return fail(res, 'PERMISSION_DENIED', 'Join a voice channel you can access to use Activities.', 403);
+  }
+  const writing = req.body?.stroke !== undefined || req.body?.undo === true;
+  if (writing && ((member.timeout_expires_at && new Date(member.timeout_expires_at).getTime() > Date.now())
+    || !await permissions.hasChannelPermission(userId, channel.server_id, channelId, 'SEND_MESSAGES'))) {
+    return fail(res, 'SKETCH_DRAW_RESTRICTED', 'You don’t have permission to draw in this channel.', 403);
+  }
+  res.set('Cache-Control', 'no-store');
+  req.sketchSeat = seat.session_id + ':' + seat.joined_at;
+  next();
+}
+const sketchPath = '/channels/:channelId/sketch';
+router.get(sketchPath, requireVerified, limit({ max: 30, key: 'voice-sketch-availability' }), wrap(async (req, res, next) => {
+  if (!sketchEnabled()) return res.json({ enabled: false });
+  await sketchSeat(req, res, next);
+}), (req, res) => res.json({ enabled: true }));
+router.post(sketchPath + '/join', requireVerified, limit({ max: 20, key: 'voice-sketch-join' }),
+  wrap(sketchSeat), wrap(async (req, res) => {
+    const rows = await db.all('SELECT user_id, session_id, joined_at FROM voice_participants WHERE channel_id = ? AND left_at IS NULL', [req.params.channelId]);
+    const liveSeats = new Map(rows.map(row => [row.user_id, row.session_id + ':' + row.joined_at]));
+    if (liveSeats.get(req.user.id) !== req.sketchSeat) return fail(res, 'PERMISSION_DENIED', 'Your voice seat ended.', 403);
+    const board = sketch.join(req.params.channelId, req.user.id, req.sketchSeat, liveSeats);
+    if (!board) return fail(res, 'ROOM_FULL', 'There is no room for another sketch participant.', 429);
+    res.json(board);
+  }));
+router.post(sketchPath + '/sync', requireVerified, limit({ max: 100, key: 'voice-sketch-sync' }),
+  wrap(sketchSeat), wrap(async (req, res) => {
+    const input = req.body || {};
+    const board = sketch.sync(req.params.channelId, req.user.id, req.sketchSeat, input);
+    if (!board) return fail(res, 'NOT_FOUND', 'Your sketch session ended. Join the board again.', 404);
+    if (board.invalid) return fail(res, 'VALIDATION_ERROR', 'That stroke does not fit the sketch board.', 400);
+    if (board.full) return fail(res, 'ROOM_FULL', 'The board is full. Undo one of your strokes before adding more.', 409);
+    res.json(board);
+  }));
+router.post(sketchPath + '/leave', limit({ max: 30, key: 'voice-sketch-leave' }), wrap(async (req, res) => {
+  sketch.leave(req.params.channelId, req.user.id, req.body?.lease);
+  res.status(204).end();
+}));
+
 // ---- the administrative surface ---------------------------------------------
 
 // Every provider, its own settings, and what state it is in.

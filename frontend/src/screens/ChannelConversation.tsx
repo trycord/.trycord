@@ -416,6 +416,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
             channelId={channelId}
             canDisconnect={can('MOVE_MEMBERS')}
             canStream={can('STREAM')}
+            canSketch={roomType === 'voice'}
             channelName={channel?.name || 'voice'}
             meId={sessionState.user?.id}
           />
