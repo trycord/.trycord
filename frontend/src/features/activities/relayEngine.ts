@@ -2,10 +2,11 @@ import { eyeHeight, makeBody, moveBody, pitchLimit, sight, type Body } from '../
 export { eyeHeight, pitchLimit };
 import { defaultRelayMap, relayMap, type Arena } from './relayMaps';
 export type { Arena } from './relayMaps';
-export type Vec = { x: number; y: number; z: number };
+import { drawTagger, operative, type Face, type Tagger, type Vec } from './relayModels';
+export type { Vec } from './relayModels';
 type Box = { x: number; z: number; w: number; d: number; h: number };
-type Target = Vec & { hit: boolean; frost?: boolean };
-export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body };
+type Target = Vec & { hit: boolean; frost?: boolean; modelYaw?: number; gait?:number };
+export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean };
 export const ROUND_SECONDS = 45;
 export const DRONE_RADIUS = .43;
 export const arenaScale = .025;
@@ -61,7 +62,6 @@ export function fire(state: State) {
   return true;
 }
 
-type Face = { points: Vec[]; color: string; normal?: Vec; details?: Face[] };
 const p=(x:number,y:number,z:number):Vec=>({x,y,z});
 function block(b:Box, accent:string, surface:string):Face[] {
   const x=b.x-b.w/2,z=b.z-b.d/2,X=b.x+b.w/2,Z=b.z+b.d/2,h=b.h;
@@ -95,6 +95,7 @@ function block(b:Box, accent:string, surface:string):Face[] {
 function drone(t: Target):Face[] {
   if (t.hit) return [];
   const {x,y,z}=t,r=DRONE_RADIUS;
+  if(t.modelYaw!==undefined)return operative(x,y-1.55,z,t.modelYaw,!!t.frost,t.gait??0);
   const corners=[p(x-r,y,z),p(x,y,z-r),p(x+r,y,z),p(x,y,z+r)];
   return corners.flatMap((a,i)=>{
     const b=corners[(i+1)%4]!;
@@ -177,7 +178,7 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
   ctx.moveTo(x,y-6);ctx.lineTo(x,y-2);ctx.moveTo(x,y+2);ctx.lineTo(x,y+6);ctx.stroke();
   if(state.pulse>.13){
     ctx.fillStyle='rgba(255,136,68,.10)';ctx.fillRect(0,0,width,height);
-    ctx.strokeStyle='#ffe3ba';ctx.beginPath();ctx.moveTo(width*.78,height);ctx.lineTo(x,y);ctx.stroke();
   }
+  if(!state.hideTagger)drawTagger(ctx,width,height,state.tagger??'carbine',state.pulse,!!state.frost);
   minimap(ctx,state,state.arena??defaultRelayMap,width);
 }

@@ -3,6 +3,8 @@ import { realtime } from '../../platform/legacy';
 import { Button, Notice } from '../../ui/primitives';
 import { Dialog } from '../../ui/overlays';
 import { arenaScale, arenaScene, eyeHeight, pitchLimit, render, type Arena } from './relayEngine';
+import RelayTaggerPicker from './RelayTaggerPicker';
+import type { Tagger } from './relayModels';
 import './relay-practice.css';
 
 type Player = { id:string; team:number; x:number; y:number; yaw:number; lift?:number; respawnAt:number|null };
@@ -19,6 +21,8 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   const node=useRef<HTMLCanvasElement>(null);
   const recent=useRef<Snapshot|null>(null);
   const angle=useRef<number|null>(null);
+  const selectedTagger=useRef<Tagger>('carbine');
+  const [tagger,setTagger]=useState<Tagger>('carbine');
   const pitch=useRef(0);
   const jump=useRef(false);
   const input=useRef(new Set<string>());
@@ -39,7 +43,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
     if(!canvas||!ctx){setDisconnected('This device could not open the game canvas.');return;}
     let raf=0,last=0;
     let scene:ReturnType<typeof arenaScene>|undefined;
-    const shown=new Map<string,{x:number;y:number;lift:number}>();
+    const shown=new Map<string,{x:number;y:number;lift:number;stride:number}>();
     let closed=false;
     const watch=()=>{if(!closed)realtime.relayFrame('relay:watch',{channelId,matchId});};
     const stopFrame=realtime.on('relay:closed',message=>{
@@ -105,12 +109,18 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
           const k=1-Math.exp(-dt*20);
           const next=old&&Math.hypot(p.x-old.x,p.y-old.y)<88
             ? {x:old.x+(p.x-old.x)*k,y:old.y+(p.y-old.y)*k,lift:old.lift+((p.lift??0)-old.lift)*k}:{x:p.x,y:p.y,lift:p.lift??0};
-          shown.set(p.id,next);return {...p,...next};
+          const moved=old ? Math.hypot(next.x-old.x,next.y-old.y) : 0;
+          const stride=((old?.stride??0)+Math.min(4,moved)*.15)%(Math.PI*2);
+          const gait=Math.sin(stride)*Math.min(1,moved/(Math.max(.001,dt)*45));
+          shown.set(p.id,{...next,stride});
+          return {...p,...next,gait};
+
         });
         const camera=visual.find(p=>p.id===viewerId)??mine;
         render(ctx,{arena:m.arena,player:{x:camera.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:camera.y*arenaScale},yaw:Math.PI/2-angle.current,
           pitch:m.physics==='enhanced'?pitch.current:0,
-          targets:visual.filter(p=>p.id!==viewerId).map(p=>({x:p.x*arenaScale,y:(eyeHeight+(p.lift??0))*arenaScale,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1})),
+          tagger:selectedTagger.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,
+          targets:visual.filter(p=>p.id!==viewerId).map(p=>({x:p.x*arenaScale,y:(eyeHeight+(p.lift??0))*arenaScale,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1,modelYaw:Math.PI/2-p.yaw,gait:p.gait})),
           state:m.phase==='playing'?'playing':'ended',remaining:0,pulse:Math.max(0,(pulse.current-at)/1000)},size.w,size.h,scene);
       }
       raf=requestAnimationFrame(paint);
@@ -139,6 +149,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   return <Dialog open wide title={mapName ? `Relay · ${mapName}` : "Relay · Team Tag"} description="Local graphics, server-owned positions and score." onClose={onClose}>
     <div className="tc-relay">
       <div className="tc-relay-toolbar">
+        <RelayTaggerPicker value={tagger} onChange={value=>{selectedTagger.current=value;setTagger(value);}}/>
         <Button type="button" tone="quiet" aria-pressed={retro} onClick={()=>{setRetro(v=>!v);node.current?.focus();}}>Retro filter</Button>
         {typeof document.exitPointerLock==='function' && !result ? <Button type="button" tone="quiet" aria-pressed={locked} onClick={()=>void mouse()}>Mouse aim</Button>:null}
         <span className="tc-relay-hud" aria-label="Match score and time">{scores}</span>

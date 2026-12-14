@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Notice } from '../../ui/primitives';
 import { Dialog } from '../../ui/overlays';
 import RelayMapPicker from './RelayMapPicker';
+import RelayTaggerPicker from './RelayTaggerPicker';
+import type { Tagger } from './relayModels';
 import { defaultRelayMap } from './relayMaps';
 import { arenaScene, fire, newRound, render, step } from './relayEngine';
 import './relay-practice.css';
@@ -12,6 +14,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   const model=useRef(newRound(undefined,true));
   const jump=useRef(false);
   const keys=useRef(new Set<string>());
+  const [tagger,setTagger]=useState<Tagger>('carbine');
   const [enhanced,setEnhanced]=useState(true);
   const [mapId,setMapId]=useState(defaultRelayMap.id);
   const [retro,setRetro]=useState(true);
@@ -28,7 +31,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
     if(last.hit!==next.hit||last.seconds!==next.seconds||last.finished!==next.finished){lastSummary.current=next;setSummary(next);}
   }
   function start() {
-    model.current=newRound(mapId,enhanced);model.current.state='playing';
+    model.current=newRound(mapId,enhanced);model.current.tagger=tagger;model.current.state='playing';
     keys.current.clear();jump.current=false;setRunning(true);refresh();canvas.current?.focus();
   }
   async function toggleMouseAim() {
@@ -55,6 +58,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   useEffect(()=>{
     const node=canvas.current,ctx=node?.getContext('2d');
     if(!node||!ctx){setUnsupported(true);return;}
+    model.current.tagger=tagger;
     const scene=arenaScene(model.current.arena??defaultRelayMap);
     render(ctx,model.current,WIDTH,HEIGHT,scene);
     if(!running)return;
@@ -75,11 +79,12 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
     };
     frame=requestAnimationFrame(update);
     return ()=>cancelAnimationFrame(frame);
-  },[running,mapId,enhanced]);
+  },[running,mapId,enhanced,tagger]);
   return <Dialog wide open title="Relay Practice" description="Solo target practice. It runs on your device; there is no multiplayer match or leaderboard." onClose={onClose}>
     <div className="tc-relay">
       <RelayMapPicker value={mapId} disabled={running} onChange={id=>{model.current=newRound(id,enhanced);setMapId(id);refresh();}}/>
       <div className="tc-relay-toolbar">
+        <RelayTaggerPicker value={tagger} onChange={setTagger}/>
         <Button type="button" tone="quiet" disabled={running} aria-pressed={enhanced} onClick={()=>{
           model.current=newRound(mapId,!enhanced);setEnhanced(v=>!v);refresh();
         }}>Enhanced physics</Button>

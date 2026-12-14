@@ -107,6 +107,7 @@ const until = async (check, name, timeout=10000) => {
       await a.page.keyboard.up(key);
       await a.page.waitForTimeout(250);
     }
+    if(process.env.RELAY_ART) await a.page.getByRole('dialog',{name:'Relay · Signal Ring'}).screenshot({path:process.env.RELAY_ART});
     await a.page.keyboard.press('Space');
     try {await until(()=>a.frame?.scores[0]===1&&b.frame?.scores[0]===1,'one player tags the other and both see authoritative score',5000);}
     catch(e){console.error('Tag positions:',pos(a,a),pos(a,b));throw e;}

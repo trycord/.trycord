@@ -55,6 +55,12 @@ jumping (J), vertical aim, and wall sliding. The server owns Versus motion
 and scoring. At most eight enhanced matches can run at once, within the
 existing combined cap. Memory is an eligibility rule, not a capacity benchmark.
 
+Five original low-poly tagger silhouettes are available in either mode.
+The choice is local and cosmetic: it never changes cooldown, range, or
+scoring. Versus uses team-specific player models; Practice keeps the drones.
+Higher-detail graphics are deferred; any future graphics tier should run on
+the player device independently from the server's movement mode.
+
 Relay Capture and additional modes are coming soon. This is a local preview,
 not a hosted rollout; it uses one API process and has no ranked matchmaking,
 mobile match controls, or cross-instance lobbies. Full 5v5 capacity is

@@ -58,6 +58,15 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     await page.getByRole('button',{name:'Relay Practice',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'Relay Practice'});
     const canvas=dialog.locator('canvas');
+    const tagger=dialog.getByRole('combobox',{name:'Tagger'});
+    const models=new Set();
+    for(const id of ['sidearm','compact','bullpup','scout','carbine']){
+      await tagger.selectOption(id);
+      const data=await canvas.evaluate(node=>node.toDataURL());
+      models.add(data);
+      if(process.env.RELAY_ART) await dialog.screenshot({path:process.env.RELAY_ART.replace('.png','-'+id+'.png')});
+    }
+    assert.equal(models.size,5,'cosmetic choices render distinct first-person silhouettes');
     const picker=dialog.getByRole('combobox',{name:'Map',exact:true});
     const motion=dialog.getByRole('button',{name:'Enhanced physics'});
     assert.equal(await motion.getAttribute('aria-pressed'),'true');
