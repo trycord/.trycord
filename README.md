@@ -1,271 +1,70 @@
-# Trycord
+<div align="center">
+  <img src="frontend/assets/trycord-assets/app/trycord-app-icon.svg" width="72" alt="Trycord logo">
+  <h1>Trycord</h1>
+  <p><strong>A place for your community, on a server you can own.</strong></p>
+  <p>
+    <a href="https://trycord.dev">Try Trycord</a> ·
+    <a href="docs/selfhosting.md">Self-host it</a> ·
+    <a href="docs/api/README.md">Build with it</a> ·
+    <a href="https://github.com/trycord/.trycord/releases">Releases</a>
+  </p>
+</div>
 
-**Your community. Your server. Your rules.**
+Trycord is open-source chat for communities. Text channels, threads, DMs and voice rooms live on the same instance, alongside the roles and moderation tools that keep the community running. Join an existing instance or run one under your own domain.
 
-Trycord is a self-hostable communication platform for communities that want to own their conversations, identity and data. Run it on your own hardware or use an instance someone else operates — the platform works the same way in both.
+![After Hours, an example community in the Trycord web app](public/media/ember-workspace-preview.webp)
 
-[![Release: 1.0.0-rc8](https://img.shields.io/badge/release-1.0.0--rc8-FF4D24?style=for-the-badge)](https://github.com/trycord/.trycord/releases)
-![Self-hosted](https://img.shields.io/badge/self--hosted-yes-3ECF8E?style=for-the-badge)
-![License: MIT](https://img.shields.io/badge/license-MIT-5B9CF6?style=for-the-badge)
+[Mobile preview](public/media/ember-mobile-preview.webp) · [Project roadmap](public/roadmap.html) · [MIT license](LICENSE)
 
-### See it
+## Quick start
 
-| The web client | The phone | The public site |
-|---|---|---|
-| ![The Trycord web client](docs/screenshots/desktop.png) | ![Trycord on the phone](docs/screenshots/phone.png) | ![The Trycord website](docs/screenshots/website.png) |
-
-The visual system is built from the shared `trycord-assets` tokens: one palette, one type scale, one spacing language across the server, the web client, the phone and the public site.
-
-## Table of Contents
-
-- [Overview](#overview)
-- [Project Structure](#project-structure)
-- [Quick Start](#quick-start)
-- [Running Trycord](#running-trycord)
-- [Clients](#clients)
-- [Configuration](#configuration)
-- [Voice Subsystem](#voice-subsystem)
-- [Deployment](#deployment)
-- [Security](#security)
-- [License](#license)
-
-## Why Trycord
-
-- **Own the whole stack.** One instance holds the accounts, communities, channels, files and moderation history.
-- **Two clients, one platform.** A full desktop web client and a purpose-built phone client, both speaking the same API.
-- **Moderation that means it.** Reports, cases, timeouts, bans, appeals and an audit chain that actually enforce on the account.
-- **Your look.** Community themes, custom emojis, light and dark palettes, and an optional glass surface, all from one token library.
-
-
-## Overview
-
-Trycord is designed around self-hosted instances and community ownership.
-
-### Core terminology
-
-| Term | Definition |
-|---|---|
-| **Community** | A group of people with channels, roles, and permissions. |
-| **Instance** | One running Trycord server. |
-| **Client** | An application used to access an instance, including the Web Application Client (WAC) and Desktop Application Client (DAC). |
-
-## Project Structure
-
-The repository is organized into distinct components, each with its own responsibilities.
-
-```text
-Trycord/
-├── backend/             # REST API, WebSocket gateway, authentication,
-│                        # permissions, moderation, uploads, and database access
-├── frontend/            # Web client, including desktop and mobile modules
-├── trycord-desktop/     # Desktop application shell
-├── public/              # Public website and legal pages
-└── docs/                # Self-hosting, theming, and architecture documentation
-```
-
-## Quick Start
-
-### 1. Install dependencies
+For a local instance from source, use **Node.js 22 LTS (22.13 or newer) or Node.js 24+** and npm. The example configuration uses SQLite and serves the API, public site and web app from one server.
 
 ```bash
+npm --prefix frontend ci
+npm --prefix frontend run build
+
 cd backend
-npm install
-```
-
-### 2. Configure the environment
-
-Create your environment configuration:
-
-```bash
+npm ci
 cp .env.example .env
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-At minimum, configure:
-
-- `JWT_SECRET`
-- The database profile
-
-Generate a secure JWT secret using:
-
-```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
-
-### 3. Initialize and start the server
+Set `JWT_SECRET` in `backend/.env` to the generated value. Keep the example's SQLite settings for a local trial, or use the [database and deployment guide](docs/selfhosting.md) for a public instance. Then, from `backend/`:
 
 ```bash
 npm run migrate
 npm start
 ```
 
-By default, Trycord starts on:
+Open [localhost:9971/app/](http://localhost:9971/app/) and register an account. To make it an instance administrator, add its username to `ADMIN_USERNAMES` as described in the [self-hosting guide](docs/selfhosting.md).
 
-```text
-http://localhost:9971
-```
+## Run an instance
 
-The server provides the API, web client, and public website through a single port.
-
-**Development credentials**
-
-```text
-Username: demo
-Password: demo1234
-```
-
-These credentials are intended exclusively for local development.
-
-### Client directory configuration
-
-Trycord automatically locates the web client using the repository's default directory structure.
-
-If your deployment uses a different layout, such as a single directory, a backend-only checkout, or a custom container image, explicitly specify the directory containing `index.html`:
-
-```bash
-TRYCORD_CLIENT_DIR=/srv/trycord npm start
-```
-
-Relative paths are resolved against `backend/`, not against the current working directory from which Node.js was launched.
-
-If the configured directory does not contain `index.html`, or an explicitly configured client directory cannot be found, the API will still start. The server will also report every path it attempted to inspect.
-
-## Running Trycord
-
-The following commands are available from the `backend/` directory:
-
-```bash
-npm start
-npm run migrate
-npm run db:backup
-```
-
-| Command | Description |
+| If you want to… | Start here |
 |---|---|
-| `npm start` | Starts the API, web client, and public website. |
-| `npm run migrate` | Applies the database schema to the configured database. |
-| `npm run db:backup` | Creates a read-only dump of the live database. |
+| Deploy with Docker, Express, or Nginx | [Self-hosting](docs/selfhosting.md) |
+| Configure the instance | [Environment reference](backend/.env.example) |
+| Set up voice, video, and relays | [Voice setup](docs/voice.md) |
+| Back up or restore your data | [Backups](docs/backups.md) |
+| Run multiple instances | [Instances](docs/instances.md) |
+| Monitor your instance | [Status monitor](docs/status-monitor.md) |
 
-### Verification
+The server normally serves the built app from `frontend/dist`. Set `TRYCORD_CLIENT_DIR` to point to a different directory containing the built `index.html`. Relative paths are resolved from `backend/`. Rebuild the web app when you update its source.
 
-The previous automated checks under `backend/scripts/check-*.js` have been removed.
+## Repository
 
-Those scripts booted entire instances, rendered every route, and launched browser processes. On smaller hosts, their resource consumption was disproportionate to their value and could trigger process storms during API restarts.
-
-Verification is now performed against a running instance.
-
-See [`docs/verification-matrix.md`](docs/verification-matrix.md) for the documented verification procedures, application surfaces, and instructions for exercising each area.
-
-## Clients
-
-Trycord provides a unified web client and a separate desktop application shell.
-
-### Web Application Client (WAC)
-
-The web client lives under `frontend/` and supports:
-
-- Desktop browsers.
-- Mobile browsers through a purpose-built mobile module.
-
-Both experiences are served by the same client when accessing a Trycord instance.
-
-### Desktop Application Client (DAC)
-
-The desktop application lives under `trycord-desktop/`.
-
-It acts as a window around the existing web client rather than operating as an independent platform.
-
-Its responsibilities are deliberately limited:
-
-- It does not own a database.
-- It does not have independent authority over an instance.
-- It can connect to any compatible Trycord instance.
-- Its releases are published alongside the project's GitHub releases.
-
-Additional documentation:
-
-- [`docs/desktop.md`](docs/desktop.md)
-- [`docs/launcher.md`](docs/launcher.md)
-
-## Configuration
-
-The complete environment variable reference is maintained in:
-
-[`backend/.env.example`](backend/.env.example)
-
-### Required configuration
-
-The following settings have no defaults and are mandatory for startup:
-
-| Variable | Purpose |
+| Path | What it contains |
 |---|---|
-| `JWT_SECRET` | Secret used for JWT-related authentication operations. |
-| `SERVER_HOST_TYPE` | Selects the server's network deployment topology. |
-| Database profile | Defines the database configuration used by the instance. |
+| [`backend/`](backend/) | REST API, realtime gateway, storage and instance services |
+| [`frontend/`](frontend/) | Web app for desktop and mobile browsers |
+| [`trycord-desktop/`](trycord-desktop/) | Desktop shell for the web app |
+| [`native/`](native/) | Native app source |
+| [`public/`](public/) | Public website, developer portal, and legal pages |
+| [`sdk/`](sdk/) | Bot and integration tooling |
 
-### Documentation
+For development, start with the [API docs](docs/api/README.md), [architecture](docs/architecture.md), and [verification matrix](docs/verification-matrix.md). The [desktop](docs/desktop.md) and [launcher](docs/launcher.md) guides cover packaged clients. Run `npm --prefix frontend test` and `npm --prefix backend test` from the repository root after installing the corresponding dependencies.
 
-Additional configuration and deployment documentation:
+## Security and license
 
-| Document | Description |
-|---|---|
-| [`docs/selfhosting.md`](docs/selfhosting.md) | Deployment, Nginx topology, and Docker volume configuration. |
-| [`docs/status-monitor.md`](docs/status-monitor.md) | Optional instance status monitor. |
-| [`docs/backups.md`](docs/backups.md) | Database backup and restoration procedures. |
-| [`docs/instances.md`](docs/instances.md) | Running multiple instances alongside one another. |
-| [`docs/architecture.md`](docs/architecture.md) | Overview of the platform's internal architecture. |
-
-## Voice Subsystem
-
-The voice subsystem operates as a separate process and manages the instance's STUN and TURN relay functionality.
-
-It exposes a local HTTP interface on port `9973`.
-
-### Available endpoints
-
-| Endpoint | Description |
-|---|---|
-| `http://127.0.0.1:9973/` | Reports whether the voice subsystem is working and provides diagnostic information. |
-| `http://127.0.0.1:9973/config` | Returns the relay's configuration. |
-| `http://127.0.0.1:9973/credentials` | Generates a credential on demand. |
-
-The voice subsystem also uses a `stunkey` from which its credentials are derived.
-
-For the complete configuration, implementation details, and information about how external hosts generate their own credentials, see [`docs/voice.md`](docs/voice.md).
-
-## Deployment
-
-The `SERVER_HOST_TYPE` environment variable explicitly selects the server's deployment topology.
-
-Two configurations are supported:
-
-### Express
-
-```env
-SERVER_HOST_TYPE=express
-```
-
-The Express server acts as the public-facing endpoint.
-
-### Nginx
-
-```env
-SERVER_HOST_TYPE=nginx
-```
-
-Nginx operates as a reverse proxy in front of Express, while Express binds to loopback.
-
-Any value other than `express` or `nginx` results in a startup error.
-
-## Security
-
-Security vulnerabilities must be reported privately.
-
-Please follow the disclosure instructions in [`SECURITY.md`](SECURITY.md).
-
-**Do not open public issues containing security vulnerabilities.**
-
-## License
-
-Trycord is distributed under the **MIT License**.
-
-See [`LICENSE`](LICENSE) for the complete license text.
+Report vulnerabilities privately using [SECURITY.md](SECURITY.md), not a public issue. Trycord is available under the [MIT License](LICENSE).
