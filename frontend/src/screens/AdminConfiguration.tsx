@@ -10,7 +10,7 @@ import './admin-configuration.css';
 // Generic catalogue metadata does not make an arbitrary value safe to display.
 // New keys intentionally stay read-only and unrendered until reviewed.
 const safeKeys = new Set([
-  'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay',
+  'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas',
   'instance.name', 'instance.description', 'instance.publicUrl', 'instance.supportUrl',
   'instance.backendRole', 'instance.discoverable', 'instance.quickSetup',
   'registration.enabled', 'registration.approval', 'registration.emailVerification',
@@ -30,7 +30,7 @@ const basicKeys = new Set([
   'instance.name', 'instance.description', 'instance.publicUrl', 'instance.supportUrl', 'instance.discoverable',
   'registration.enabled', 'registration.approval', 'registration.emailVerification',
   'security.require2fa', 'content.discovery', 'features.uploads', 'features.bots',
-  'storage.provider', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay',
+  'storage.provider', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas',
 ]);
 const sensitiveAction = new Set([
   'content.discovery', 'instance.discoverable', 'instance.backendRole', 'instance.publicUrl',

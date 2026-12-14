@@ -10,7 +10,7 @@ import './relay-practice.css';
 
 type Team = 'ember' | 'frost';
 type Lobby = {
-  id: string; hostId: string; teamSize: number; mapId?: string; locked: boolean;
+  id: string; hostId: string; teamSize: number; mapId?: string; locked: boolean; elevated?: boolean;
   players: Array<{ id: string; name: string; team: Team }>;
 };
 type State = { maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null; physics?: 'lightweight' | 'enhanced' };
@@ -65,6 +65,7 @@ export default function RelayVersusLobby({ channelId, onClose, standalone=false 
     if (action !== 'create' && !lobby) return;
     void exchange({
       action,
+      ...(['create','join','start'].includes(action) ? { terrainVersion: 1 } : {}),
       ...(action === 'map' || action === 'create' ? { mapId:selectedMap } : {}),
       ...(action !== 'create' && lobby ? { lobbyId: lobby.id } : {}),
       ...(action === 'create' || action === 'format' ? { teamSize: size } : {}),
@@ -79,23 +80,39 @@ export default function RelayVersusLobby({ channelId, onClose, standalone=false 
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {!state && busy ? <p role="status">Reading the lobby…</p> : null}
       {lobby ? <>
-        <p role="status">{lobby.teamSize} vs {lobby.teamSize} · {lobby.locked ? 'Locked' : 'Open'}</p>
+        <header className="tc-relay-lobby-brief">
+          <div><h3>Team Tag</h3><p>{lobby.teamSize} vs {lobby.teamSize} · {lobby.players.length}/{lobby.teamSize * 2} seats filled</p></div>
+          <p role="status" className="tc-relay-lobby-state" data-locked={lobby.locked}>
+            {state?.matchId ? 'Match in progress' : lobby.locked ? 'Teams locked' : full ? 'Ready to lock' : 'Waiting for players'}
+          </p>
+        </header>
         <div className="tc-relay-teams">{teams.map(team => {
           const players = lobby.players.filter(player => player.team === team);
           return <section key={team} data-team={team}>
             <h3>{team === 'ember' ? 'Ember' : 'Frost'} <span>{players.length}/{lobby.teamSize}</span></h3>
-            {players.length ? <ul>
-              {players.map(player => <li key={player.id}>{player.name}
-                {player.id === lobby.hostId ? <span>Host</span> : null}
-                {player.id === state?.viewerId ? <span>You</span> : null}
+            <ul aria-label={(team === 'ember' ? 'Ember' : 'Frost') + ' roster'}>
+              {players.map(player => <li key={player.id}>
+                <strong>{player.name}</strong>
+                <span className="tc-relay-seat-label">
+                  {player.id === lobby.hostId ? <span>Host</span> : null}
+                  {player.id === state?.viewerId ? <span>You</span> : null}
+                </span>
               </li>)}
-            </ul> : <p>No players yet.</p>}
+              {Array.from({ length: Math.max(0, lobby.teamSize - players.length) }, (_, index) =>
+                <li key={'empty-' + index} className="tc-relay-seat-empty"><span>Open seat</span></li>)}
+            </ul>
           </section>;
         })}</div>
+        {!host && !state?.matchId ? <p className="tb-muted">{lobby.locked
+          ? 'The host can start the match now.' : full ? 'The host can lock both teams now.' : 'The host chooses when to lock the teams.'}</p> : null}
       </> : state ? <p>No lobby in this channel yet.</p> : null}
       {state?.physics && !state.matchId ? <p className="tb-muted">Movement: {state.physics === 'enhanced' ? 'Enhanced physics' : 'Lightweight'}</p> : null}
-      {state ? <RelayMapPicker value={lobby?.mapId??mapId} disabled={busy}
-        onChange={!lobby ? setMapId : host && !lobby.locked ? id=>move('map',id) : undefined}/> : null}
+      {state ? <section className="tc-relay-lobby-arena" aria-label="Arena preparation">
+        <h3>Arena</h3>
+        {lobby?.mapId === 'signal-ring' && lobby.elevated === true ? <p className="tb-muted">Elevated terrain enabled</p> : null}
+        <RelayMapPicker value={lobby?.mapId??mapId} disabled={busy}
+          onChange={!lobby ? setMapId : host && !lobby.locked ? id=>move('map',id) : undefined}/>
+      </section> : null}
       {state && (!lobby || host && !lobby.locked) ? <label className="tp-field">Players per team
         <select className="ui-input" value={size} disabled={busy} onChange={event => setSize(Number(event.currentTarget.value))}>
           {Array.from({ length: max }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} vs {i + 1}</option>)}

@@ -159,8 +159,14 @@ router.post('/relay/quick-play', requireVerified, limit({windowMs:60000,max:28,k
   res.json(result);
 }));
 
+const elevationEnabled=()=>settings.read('activities.relayElevatedArenas',false)===true;
 function relayView(channelId, userId) {
-  return {...relayLobbies.view(channelId,userId,relayTeamCap()), matchId:relayLive.matchId(channelId), physics:relayPhysics()};
+  const physics=relayPhysics();
+  const view=relayLobbies.view(channelId,userId,relayTeamCap());
+  if(view.lobby?.mapId==='signal-ring'&&physics==='enhanced'&&elevationEnabled()&&relayLobbies.snapshot(channelId)?.terrainReady){
+    view.lobby.elevated=true;
+  }
+  return {...view, matchId:relayLive.matchId(channelId), physics};
 }
 router.get(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-lobby-read'}), wrap(relayAccess), (req,res) =>
   res.json(relayView(req.relayChannel.id,req.user.id)));
@@ -188,7 +194,7 @@ router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-
     if (relayPhysics()!==current.physics) return fail(res,'RELAY_RULES_CHANGED','Movement settings changed. Start the match again.',409);
     const matchId=relayLive.start(channel.id,lobby,id=>mayUseRelay(channel,id),()=>activities().relayVersus,()=>{
       relayLobbies.change(channel.id,{id:lobby.hostId},{action:'unlock',lobbyId:lobby.id},relayTeamCap());
-    },motion);
+    },motion,{elevated:lobby.elevated===true&&after.terrainReady&&elevationEnabled()&&input.terrainVersion===1});
     if (!matchId) return fail(res,'ROOM_FULL','No room for another match right now.',409);
     return res.json(relayView(channel.id,req.user.id));
   }

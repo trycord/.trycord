@@ -10,7 +10,8 @@ const until = async (check, name, timeout=10000) => {
   throw new Error('Timed out: '+name);
 };
 (async()=>{
-  const policy=process.env.RELAY_PHYSICS==='enhanced'?'enhanced':'lightweight';
+  const elevated=process.env.RELAY_ELEVATED==='1';
+  const policy=elevated||process.env.RELAY_PHYSICS==='enhanced'?'enhanced':'lightweight';
   const port=Number(process.env.QA_PORT||10074), origin='http://127.0.0.1:'+port;
   const instance=await startInstance({port,env:{TRYCORD_APP_MOUNT:'/app',TRYCORD_CLIENT_DIR:path.join(project,'frontend/dist'),
     TRYCORD_PUBLIC_URL:origin,TRYCORD_API_URL:origin,VOICE_VIDEO_ENABLED:'on',VOICE_VIDEO_PROVIDER:'mesh',
@@ -47,7 +48,7 @@ const until = async (check, name, timeout=10000) => {
     await a.page.goto(channelUrl);
     assert.equal((await (await flags).json()).relayVersus,false);
     assert.equal(await a.page.getByRole('button',{name:'Activities',exact:true}).count(),0);
-    const save=await owner.put('/api/admin/settings',{'activities.relayVersus':true,'activities.relayMaxTeamSize':5,'activities.relayPhysics':policy});
+    const save=await owner.put('/api/admin/settings',{'activities.relayVersus':true,'activities.relayMaxTeamSize':5,'activities.relayPhysics':policy,'activities.relayElevatedArenas':elevated});
     assert.equal(save.status,200,JSON.stringify(save.data));
     if(process.env.RELAY_QUICK==='1'){
       assert.equal((await owner.put('/api/admin/settings',{'activities.relayQuickPlay':true})).status,200);
@@ -83,7 +84,7 @@ const until = async (check, name, timeout=10000) => {
     await la.getByRole('combobox',{name:'Players per team'}).getByRole('option',{name:'5 vs 5'}).waitFor({state:'attached'});
     await la.getByRole('combobox',{name:'Map',exact:true}).selectOption('signal-ring');
     await la.getByRole('button',{name:'Create lobby'}).click();
-    await la.getByText('1 vs 1 · Open').waitFor();
+    await la.getByText(/Waiting for players|1 vs 1 · Open/).waitFor();
     const lb=await lobby(b);
     await lb.getByText('Signal Ring',{exact:true}).waitFor();
     await lb.getByRole('button',{name:'Join lobby'}).click();
@@ -104,6 +105,26 @@ const until = async (check, name, timeout=10000) => {
     console.log('PASS two real browser sessions enter same match.');
     const pos=(actor,target)=>actor.frame?.players.find(p=>p.id===target.account.user.id);
     assert.equal(a.frame.physics,policy); assert.equal(b.frame.physics,policy);
+    if(elevated){
+      assert.ok(a.frame.arena.relief);
+      try {
+        await a.page.keyboard.down('d');
+        await until(()=>pos(a,a).y>=380,'reaches the south ramp lane');
+      } finally {await a.page.keyboard.up('d');}
+      await a.page.waitForTimeout(300);
+      try {
+        await a.page.keyboard.down('w');
+        await until(()=>pos(a,a).lift===32&&pos(b,a).lift===32,'both clients see authoritative deck elevation');
+      } finally {await a.page.keyboard.up('w');}
+      if(process.env.RELAY_DETAIL)await a.page.getByRole('region',{name:'Relay · Signal Ring'}).screenshot({path:process.env.RELAY_DETAIL});
+      try {
+        await a.page.keyboard.down('a');
+        await until(()=>pos(a,a).lift===0&&pos(b,a).lift===0,'both clients see the drop to the floor');
+      } finally {await a.page.keyboard.up('a');}
+      assert.deepEqual(a.errors,[]); assert.deepEqual(b.errors,[]);
+      console.log('PASS both real browsers see the same ramp traversal and drop.');return;
+    }
+    assert.equal(a.frame.arena.relief,undefined);
     if(policy==='enhanced'){
       await a.page.keyboard.press('j');
       await until(()=>(pos(a,a).lift??0)>0 && (pos(b,a).lift??0)>0,'server jump height reaches both browsers');

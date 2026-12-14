@@ -33,7 +33,7 @@ function createRelayLobbyStore({ now = Date.now, capacity = MAX_LOBBIES, idleMs 
   }
   function snapshot(channel) {
     const lobby = get(channel);
-    return lobby ? { id:lobby.id, revision:lobby.revision, users:[...lobby.players.keys()] } : null;
+    return lobby ? { id:lobby.id, revision:lobby.revision, users:[...lobby.players.keys()], terrainReady:[...lobby.players.values()].every(player=>player.terrainReady) } : null;
   }
   function change(channel, actor, input, maxTeamSize, checkedRoster) {
     const action = input?.action;
@@ -49,7 +49,7 @@ function createRelayLobbyStore({ now = Date.now, capacity = MAX_LOBBIES, idleMs 
       for (const key of rooms.keys()) get(key);
       if (rooms.size >= capacity) return fail(429,'ROOM_FULL','This instance has reached its limit of relay lobbies.');
       rooms.set(channel,{ id:randomUUID(), hostId:actor.id, teamSize:size, mapId:map.id, locked:false, lastActivity:now(), revision:0,
-        players:new Map([[actor.id,{ id:actor.id, name:actor.name, team:'ember' }]]) });
+        players:new Map([[actor.id,{ id:actor.id, name:actor.name, team:'ember', terrainReady:input.terrainVersion===1 }]]) });
       return ok();
     }
     if (!['join','leave','format','map','lock','unlock'].includes(action)) return fail(400,'VALIDATION_ERROR','Unknown relay lobby action.');
@@ -62,7 +62,7 @@ function createRelayLobbyStore({ now = Date.now, capacity = MAX_LOBBIES, idleMs 
       const n = counts(lobby);
       const team = n.ember <= n.frost ? 'ember' : 'frost';
       if (n[team] >= lobby.teamSize) return fail(409,'ROOM_FULL','Both teams are full.');
-      lobby.players.set(actor.id,{id:actor.id,name:actor.name,team});
+      lobby.players.set(actor.id,{id:actor.id,name:actor.name,team,terrainReady:input.terrainVersion===1});
     } else if (action === 'leave') {
       if (!present) return ok();
       drop(lobby,actor.id);

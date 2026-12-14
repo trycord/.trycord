@@ -36,11 +36,11 @@ function leaveSocket(ws) {
   if (previous) active.get(previous.channel)?.watchers.delete(ws);
   ws.relayWatch=null;
 }
-function start(channel, lobby, canWatch, enabled, onEnd, motion = null, {anonymous=false} = {}) {
+function start(channel, lobby, canWatch, enabled, onEnd, motion = null, {anonymous=false,elevated=false} = {}) {
   if (active.has(channel) || active.size>=MAX_MATCHES ||
       (motion && [...active.values()].filter(match=>match.game.motion).length>=MAX_ENHANCED_MATCHES)) return null;
   const teams=['ember','frost'].map(team=>lobby.players.filter(row=>row.team===team).map(row=>row.id));
-  const game=createMatch(teams,Date.now(),lobby.mapId,motion);
+  const game=createMatch(teams,Date.now(),lobby.mapId,motion,elevated);
   const record={anonymous,started:!anonymous,id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now()};
   active.set(channel,record);
   record.interval=setInterval(()=>{
@@ -98,6 +98,10 @@ async function watch(ws,userId,data) {
   const generation=(ws.relayGeneration||0)+1;
   ws.relayGeneration=generation;
   if (!await record.canWatch(userId) || ws.relayGeneration!==generation || !open(ws) || active.get(channel)!==record) return;
+  if(record.game.arena.relief && data.terrainVersion!==1){
+    send(ws,{type:'relay:closed',channelId:channel,matchId:record.id,reason:'Update Trycord to play on an elevated arena.'});
+    return;
+  }
   leaveSocket(ws);
   // One socket owns a player's controls at a time.
   for (const [other,info] of record.watchers) {

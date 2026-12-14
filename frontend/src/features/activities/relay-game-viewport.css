@@ -70,3 +70,28 @@
 @media (pointer:coarse) and (orientation:landscape) {
   .tc-game-menu-content { justify-content:safe center; }
 }
+
+.tc-game-hud { opacity:var(--relay-hud-opacity, 1); }
+.tc-game-hud .tc-relay-score { transform:scale(var(--relay-hud-scale, 1)); transform-origin:top center; }
+.tc-game-crosshair {
+  position:absolute; z-index:2; left:50%; top:46%; transform:translate(-50%, -50%);
+  display:block; width:15px; height:15px; color:#ffddb7; pointer-events:none;
+  filter:drop-shadow(0 0 1px #0b1018) drop-shadow(0 0 1px #0b1018);
+}
+.tc-game-crosshair[data-color="white"] { color:#fff; }
+.tc-game-crosshair[data-color="mint"] { color:#99ffce; }
+.tc-game-crosshair[data-shape="cross"] {
+  background:
+    linear-gradient(to right, currentColor 32%, transparent 32% 68%, currentColor 68%) center / 100% 1px no-repeat,
+    linear-gradient(to bottom, currentColor 32%, transparent 32% 68%, currentColor 68%) center / 1px 100% no-repeat;
+}
+.tc-game-crosshair[data-shape="dot"] { width:5px; height:5px; border-radius:50%; background:currentColor; }
+.tc-game-crosshair[data-shape="ring"] { width:13px; height:13px; border:2px solid currentColor; border-radius:50%; }
+.tc-game-hud-settings { min-width:0; display:grid; gap:.3rem; margin:.2rem 0 0; padding:.55rem; border:1px solid #475366; border-radius:.45rem; }
+.tc-game-hud-settings legend { color:#ffd2b8; padding-inline:.25rem; font-weight:700; }
+.tc-game-range { min-width:0; display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) auto; align-items:center; gap:.3rem .55rem; font-size:.86rem; }
+.tc-game-range > :is(input, select) { min-width:0; max-width:100%; min-height:44px; }
+.tc-game-range > input { accent-color:#ff965e; }
+.tc-game-range > output { color:#d5dce7; font-variant-numeric:tabular-nums; min-width:3ch; text-align:end; }
+.tc-game-hud-preview { position:relative; height:36px; border:1px solid #475366; border-radius:.35rem; background:linear-gradient(90deg, #121b26 50%, #30404a 50%); }
+.tc-game-hud-preview .tc-game-crosshair { top:50%; }

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject, type CSSProperties } from 'react';
+import { DEFAULT_HUD, normalizeRelayHud, readRelayHud, saveRelayHud, type RelayHudPreferences } from './relayHudPreferences';
 import { LandscapePrompt } from './RelayTouch';
 import './relay-game-viewport.css';
 
@@ -22,6 +23,37 @@ export function useRelayPreference(key:string, fallback:boolean){
   return [value,choose] as const;
 }
 
+function HudControls({ value, change }: { value: RelayHudPreferences; change: (next: RelayHudPreferences) => void }) {
+  const edit = (field: keyof RelayHudPreferences, next: unknown) => change(normalizeRelayHud({ ...value, [field]: next }));
+  return <fieldset className="tc-game-hud-settings">
+    <legend>HUD and crosshair</legend>
+    <label className="tc-game-range"><span>HUD scale</span>
+      <input type="range" min={75} max={125} step={5} value={value.scale} aria-label="HUD scale" aria-valuetext={value.scale + '%'}
+        onChange={event => edit('scale', event.currentTarget.valueAsNumber)} />
+      <output aria-hidden="true">{value.scale}%</output>
+    </label>
+    <label className="tc-game-range"><span>HUD opacity</span>
+      <input type="range" min={50} max={100} step={5} value={value.opacity} aria-label="HUD opacity" aria-valuetext={value.opacity + '%'}
+        onChange={event => edit('opacity', event.currentTarget.valueAsNumber)} />
+      <output aria-hidden="true">{value.opacity}%</output>
+    </label>
+    <label className="tc-game-range"><span>Crosshair shape</span>
+      <select className="ui-input" value={value.crosshair} onChange={event => edit('crosshair', event.currentTarget.value)}>
+        <option value="cross">Cross</option><option value="dot">Dot</option><option value="ring">Ring</option>
+      </select>
+    </label>
+    <label className="tc-game-range"><span>Crosshair color</span>
+      <select className="ui-input" value={value.color} onChange={event => edit('color', event.currentTarget.value)}>
+        <option value="warm">Warm white</option><option value="white">White</option><option value="mint">Mint</option>
+      </select>
+    </label>
+    <div className="tc-game-hud-preview" aria-hidden="true">
+      <span className="tc-game-crosshair" data-shape={value.crosshair} data-color={value.color} />
+    </div>
+    <button type="button" className="tc-game-menu-action" onClick={() => change({ ...DEFAULT_HUD })}>Reset HUD and crosshair</button>
+  </fieldset>;
+}
+
 export default function RelayGameViewport({title,mode,menu,canvas,stage,settings,loadout,help,hud,notice,landscape,touch,retro,mouseAim,
   onPlay,onResume,onExit,controls,reducedMotion,highContrast,equipment,disabled=false}:{
   title:string;mode:string;menu:ReturnType<typeof useRelayMenu>;canvas:RefObject<HTMLCanvasElement|null>;
@@ -31,6 +63,15 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
 }){
   const {page,setPage,played}=menu;
   const [group,setGroup]=useState(0);
+  const [hudPreferences, setHudPreferences] = useState(readRelayHud);
+  const changeHud = (value: RelayHudPreferences) => { setHudPreferences(value); saveRelayHud(value); };
+  const displayGroups = settings.some(setting => setting.label === 'Interface')
+    ? settings : [...settings, { label: 'Interface', content: null }];
+  const activeSetting = displayGroups[group];
+  const hudStyle = {
+    '--relay-hud-scale': hudPreferences.scale / 100,
+    '--relay-hud-opacity': hudPreferences.opacity / 100,
+  } as CSSProperties;
   const [captureIssue,setCaptureIssue]=useState(false);
   const first=useRef<HTMLButtonElement>(null);
   const menuContent=useRef<HTMLDivElement>(null);
@@ -93,7 +134,8 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
     }}>
     <div className="tc-game-canvas">{stage}</div>
     {playing ? <>
-      <div className="tc-game-hud">{hud}</div>
+      <div className="tc-game-hud" style={hudStyle}>{hud}</div>
+      <span className="tc-game-crosshair" data-shape={hudPreferences.crosshair} data-color={hudPreferences.color} aria-hidden="true" />
       {equipment?<p className="tc-game-equipment">{equipment}</p>:null}
       <button type="button" className="tc-game-pause" aria-keyshortcuts="Escape" onClick={()=>{setPage('paused');release();}}>Menu</button>
       {controls}
@@ -110,11 +152,12 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
         {landscape?<LandscapePrompt/>:null}
         {settingsPage ? <>
           <div className="tc-game-settings-nav" role="group" aria-label="Settings categories">
-            {settings.map(({label},index)=><button type="button" key={label} aria-pressed={group===index} onClick={()=>setGroup(index)}>{label}</button>)}
+            {displayGroups.map(({label},index)=><button type="button" key={label} aria-pressed={group===index} onClick={()=>setGroup(index)}>{label}</button>)}
           </div>
-          {settings[group] ? <section className="tc-game-settings" aria-label={settings[group].label}>
-            <h3>{settings[group].label}</h3>
-            {settings[group].content}
+          {activeSetting ? <section className="tc-game-settings" aria-label={activeSetting.label}>
+            <h3>{activeSetting.label}</h3>
+            {activeSetting.content}
+            {activeSetting.label === 'Interface' ? <HudControls value={hudPreferences} change={changeHud} /> : null}
           </section> : <p>No settings are available here.</p>}
           <button ref={first} type="button" className="tc-game-menu-action" onClick={goBack}>Back</button>
         </>:loadoutPage||helpPage ? <>

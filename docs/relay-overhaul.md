@@ -63,3 +63,26 @@ before transport framing. Server source and snapshot format did not change.
 The two-client browser checks covered a shared tag and score, local pause while
 the peer’s clock advances, and server-owned jumps in Enhanced mode. Device
 Safari, controller play, public-network jitter and full WAN voice were not tested.
+
+## Next pass: elevated Signal Ring
+
+Private Signal Ring matches can opt into a raised service deck with two walkable
+ramps. The same shared height profile drives the browser geometry and the
+authoritative server's movement and terrain visibility. Its steep sides cannot
+be climbed from floor level, and the player falls when leaving the edge. This
+is a raised solid surface, not a second overlapping floor. Lightweight matches
+and Quick Play stay flat. Enhanced solo practice can preview the raised map.
+
+The instance setting **Relay elevated arenas** is off by default
+(`TRYCORD_RELAY_ELEVATED_ARENAS=false`). It is listed under Features and
+availability. Private matches require Enhanced physics and updated clients in
+both teams. If a lobby includes an older client, the server starts the flat
+variant. The server validates movement independently; clients don't send height.
+The setting affects new matches only.
+
+The local interface also includes persistent HUD scale, HUD opacity, and
+crosshair shape/colour; the lobby distinguishes actual hosted, filled, locked,
+and active states. First-person tagger sway is purely cosmetic and is disabled
+with reduced motion. Further work includes overlapping floors, larger map
+reworks, controller bindings, asset/texture acceleration, and network quality
+tests on physical devices.

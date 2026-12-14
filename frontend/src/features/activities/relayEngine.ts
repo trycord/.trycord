@@ -1,20 +1,21 @@
 import { arenaPaint, arenaTheme } from './relayArenaSets';
-import { eyeHeight, makeBody, moveBody, pitchLimit, sight, type Body } from '../../../../backend/src/services/voice/relay-motion.mjs';
+import { eyeHeight, makeBody, moveBody, pitchLimit, sight, terrainHeight, terrainOccludes, type Body } from '../../../../backend/src/services/voice/relay-motion.mjs';
 export { eyeHeight, pitchLimit };
 import { graphicsProfile, type RelayQuality } from './RelayGraphics';
 import { defaultRelayMap, relayMap, type Arena } from './relayMaps';
 export type { Arena } from './relayMaps';
-import { detailedOperative, drawTagger, operative, type Face, type Tagger, type Vec } from './relayModels';
+import { detailedOperative, drawTagger, operative, type Face, type Tagger, type TaggerMotion, type Vec } from './relayModels';
 export type { Vec } from './relayModels';
 type Target = Vec & { hit: boolean; frost?: boolean; modelYaw?: number; gait?:number };
-export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean; confirmTime?:number; preview?:boolean };
+export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean; confirmTime?:number; preview?:boolean; taggerMotion?:TaggerMotion };
 export const ROUND_SECONDS = 45;
 export const DRONE_RADIUS = .43;
 export const arenaScale = .025;
 export function newRound(mapId?: string, enhanced=false): State {
-  const arena = relayMap(mapId);
+  const map=relayMap(mapId);
+  const arena=enhanced?map:{...map,relief:undefined};
   return { arena, pitch:0, body:enhanced?makeBody(54,arena.height/2):undefined, player:{x:54*arenaScale,y:1.55,z:arena.height*arenaScale/2}, yaw:Math.PI/2,
-    targets:arena.drones.map(([x,z])=>({x:x!*arenaScale,y:1.55,z:z!*arenaScale,hit:false})),
+    targets:arena.drones.map(([x,z])=>({x:x!*arenaScale,y:(eyeHeight+terrainHeight(arena.relief,x!,z!))*arenaScale,z:z!*arenaScale,hit:false})),
     remaining:ROUND_SECONDS,state:'ready',pulse:0 };
 }
 function solid(arena: Arena, x:number,z:number,margin:number) {
@@ -34,7 +35,7 @@ export function step(state: State, seconds: number, forward: number, side: numbe
     state.pitch=Math.max(-pitchLimit,Math.min(pitchLimit,(state.pitch??0)+tilt));
     const a=Math.sin(state.yaw), b=Math.cos(state.yaw);
     moveBody(state.body,dt,a*forward+b*side,b*forward-a*side,jump,
-      (x,z)=>!solid(state.arena??defaultRelayMap,x*arenaScale,z*arenaScale,.29));
+      (x,z)=>!solid(state.arena??defaultRelayMap,x*arenaScale,z*arenaScale,.29),state.arena?.relief);
     state.player.x=state.body.x*arenaScale;
     state.player.z=state.body.y*arenaScale;
     state.player.y=(eyeHeight+state.body.lift)*arenaScale;
@@ -56,6 +57,8 @@ export function fire(state: State) {
     return {target,depth,cross:Math.sqrt(Math.max(0,dx*dx+dz*dz+dy*dy-depth*depth))};
   }).filter(c=>c.depth>0 && c.cross<DRONE_RADIUS).sort((a,b)=>a.depth-b.depth)[0];
   if (!aligned) return false;
+  const position=(v:Vec)=>({x:v.x/arenaScale,y:v.z/arenaScale,z:v.y/arenaScale});
+  if(terrainOccludes(state.arena?.relief,position(state.player),position(aligned.target)))return false;
   for(let t=.08;t<aligned.depth-DRONE_RADIUS;t+=.08) {
     if (state.player.y+up*t<2.55 && solid(state.arena??defaultRelayMap,state.player.x+sx*t,state.player.z+cz*t,0)) return false;
   }
@@ -142,6 +145,7 @@ function minimap(ctx:CanvasRenderingContext2D, state:State, arena:Arena, width:n
   ctx.stroke();
   ctx.fillStyle='#8997a8';
   for(const r of arena.walls) ctx.fillRect(x+r.x*s,y+r.y*s,r.w*s,r.h*s);
+  if(arena.relief){const r=arena.relief;ctx.strokeStyle='#c2b9ec';ctx.strokeRect(x+r.x*s,y+r.y*s,r.w*s,r.h*s);}
   const a=x+state.player.x/arenaScale*s,b=y+state.player.z/arenaScale*s;
   ctx.translate(a,b);ctx.rotate(-state.yaw);
   ctx.fillStyle='#fff4e6';ctx.strokeStyle='#0e151f';ctx.lineWidth=1;
@@ -207,9 +211,6 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
   }
   if(state.preview)return;
   const x=width*.5,y=height*.46;
-  ctx.lineWidth=1;ctx.strokeStyle='#ffddb7';ctx.beginPath();
-  ctx.moveTo(x-6,y);ctx.lineTo(x-2,y);ctx.moveTo(x+2,y);ctx.lineTo(x+6,y);
-  ctx.moveTo(x,y-6);ctx.lineTo(x,y-2);ctx.moveTo(x,y+2);ctx.lineTo(x,y+6);ctx.stroke();
   if((state.confirmTime??0)>0){
     ctx.strokeStyle='#fff2d6';ctx.lineWidth=1.5;ctx.beginPath();
     for(const dx of [-1,1])for(const dy of [-1,1]){
@@ -217,6 +218,6 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
     }
     ctx.stroke();
   }
-  if(!state.hideTagger)drawTagger(ctx,width,height,state.tagger??'carbine',state.suppressFlash?0:state.pulse,!!state.frost);
+  if(!state.hideTagger)drawTagger(ctx,width,height,state.tagger??'carbine',state.suppressFlash?0:state.pulse,!!state.frost,state.taggerMotion);
   if(!state.hideMinimap)minimap(ctx,state,state.arena??defaultRelayMap,width,height);
 }

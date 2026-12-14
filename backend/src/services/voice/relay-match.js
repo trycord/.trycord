@@ -3,6 +3,7 @@
 const maps = require('./relay-maps.json').map(({ id, name, accent, surface, width, height, walls }) =>
   ({ id, name, accent, surface, width, height, walls }));
 const ARENA = maps[0];
+const relief = require('./relay-maps.json').find(map=>map.id==='signal-ring').relief;
 function getArena(id) { return maps.find(map => map.id === id); }
 const PITCH_LIMIT = 1.15;
 const PLAYER_RADIUS = 12;
@@ -41,11 +42,12 @@ function visible(arena, a, b) {
   });
 }
 
-function createMatch(teams, now = Date.now(), mapId = ARENA.id, motion = null) {
+function createMatch(teams, now = Date.now(), mapId = ARENA.id, motion = null, elevated = false) {
   if (!Number.isFinite(now) || !Array.isArray(teams) || teams.length !== 2 ||
       teams.some(team => !Array.isArray(team) || team.length < 1 || team.length > 5) ||
       teams[0].length !== teams[1].length) throw new TypeError('Expected two equal teams of up to five players.');
-  const arena = getArena(mapId);
+  const base = getArena(mapId);
+  const arena = elevated && motion && base?.id==='signal-ring' ? {...base,relief} : base;
   if (!arena) throw new TypeError('Unknown Relay map.');
   const ids = teams.flat();
   if (new Set(ids).size !== ids.length || ids.some(id => typeof id !== 'string' || !id || id.length > 128))
@@ -101,7 +103,7 @@ function stepMatch(match, now = Date.now()) {
     }
     if (now - p.inputAt > INPUT_TTL) { p.xInput = p.yInput = 0; p.tag = false; p.jump=false; p.jumpDown=false; }
     if (match.motion) {
-      match.motion.moveBody(p.body, elapsed/1000,p.xInput,p.yInput,p.jump,(x,y)=>validPoint(match.arena,x,y));
+      match.motion.moveBody(p.body, elapsed/1000,p.xInput,p.yInput,p.jump,(x,y)=>validPoint(match.arena,x,y),match.arena.relief);
       p.x=p.body.x; p.y=p.body.y; p.jump=false;
       continue;
     }
@@ -124,7 +126,10 @@ function stepMatch(match, now = Date.now()) {
       const dz=(target.body?.lift??0)-(p.body?.lift??0);
       const distance = Math.hypot(dx, dy, dz);
       const aim = lookX*dx + lookY*dy + lookZ*dz;
-      if (distance <= range && aim >= distance * TAG_AIM_DOT && visible(match.arena, p, target)) { nearest = target; range = distance; }
+      if (distance <= range && aim >= distance * TAG_AIM_DOT && visible(match.arena, p, target) &&
+        (!match.arena.relief || !match.motion.terrainOccludes(match.arena.relief,
+          {x:p.x,y:p.y,z:match.motion.eyeHeight+p.body.lift},
+          {x:target.x,y:target.y,z:match.motion.eyeHeight+target.body.lift}))) { nearest = target; range = distance; }
     }
     if (nearest) { tagged.add(nearest); match.scores[p.team]++; }
   }

@@ -1,3 +1,4 @@
+import type { Relief } from '../../../../backend/src/services/voice/relay-motion.mjs';
 import maps from '../../../../backend/src/services/voice/relay-maps.json';
 
 export type Arena = {
@@ -7,6 +8,7 @@ export type Arena = {
   surface?: string;
   width: number;
   height: number;
+  relief?: Relief;
   walls: Array<{ x: number; y: number; w: number; h: number; kind?:string }>;
 };
 export const relayMaps = maps;

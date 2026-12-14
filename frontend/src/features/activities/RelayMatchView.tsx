@@ -72,11 +72,11 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
     const canvas=node.current, ctx=canvas?.getContext('2d',{alpha:false});
     if(!canvas||!ctx){setDisconnected('This device could not open the game canvas.');return;}
     let raf=0,last=0;
-    let lastHidden=false;
+    let lastHidden=false, priorYaw:number|null=null;
     let scene:ReturnType<typeof arenaScene>|undefined;
     const shown=new Map<string,{x:number;y:number;lift:number;stride:number;yaw:number}>();
     let closed=false;
-    const watch=()=>{if(!closed)realtime.relayFrame('relay:watch',{channelId,matchId});};
+    const watch=()=>{if(!closed)realtime.relayFrame('relay:watch',{channelId,matchId,terrainVersion:1});};
     const stopFrame=realtime.on('relay:closed',message=>{
       const frame=message as Frame;
       if(frame.channelId!==channelId||frame.matchId!==matchId)return;
@@ -170,8 +170,12 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
         if(playingRef.current){
           if('gait' in camera&&typeof camera.gait==='number'&&Math.abs(camera.gait)>.16&&(camera.lift??0)<1)audio.play('step');
         }
+        const speed=Math.hypot(mine.x-camera.x,mine.y-camera.y);
+        const turn=priorYaw===null?0:Math.max(-1,Math.min(1,wrapAngle(angle.current-priorYaw)/Math.max(.008,dt)/5));
+        priorYaw=angle.current;
         render(ctx,{arena:m.arena,player:{x:camera.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:camera.y*arenaScale},yaw:Math.PI/2-angle.current,
           pitch:m.physics==='enhanced'?pitch.current:0,
+          taggerMotion:{timeMs:at,move:Math.min(1,speed/9),strafe:Number(input.current.has('d'))-Number(input.current.has('a')),turn,reducedMotion:lessMotion.current},
           tagger:selectedTagger.current,quality:currentQuality.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,preview:!playingRef.current,
           targets:visual.filter(p=>p.id!==viewerId).map(p=>({x:p.x*arenaScale,y:(eyeHeight+(p.lift??0))*arenaScale,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1,modelYaw:Math.PI/2-p.yaw,gait:lessMotion.current?0:p.gait})),
           state:m.phase==='playing'?'playing':'ended',remaining:0,pulse:lessMotion.current?0:Math.max(0,(pulse.current-at)/1000)},canvas.width,canvas.height,scene);

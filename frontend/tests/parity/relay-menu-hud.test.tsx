@@ -42,3 +42,32 @@ it('formats a low practice clock without making it a ticking live announcement',
   expect(time.getAttribute('data-low')).toBe('true');
   expect(time.closest('[aria-live]')).toBeNull();
 });
+
+it('applies HUD and reticle choices to gameplay and restores them on a new mount', () => {
+  localStorage.clear();
+  function Fixture() {
+    const canvas = useRef<HTMLCanvasElement>(null);
+    const menu = useRelayMenu();
+    return <RelayGameViewport title="Relay Practice" mode="Practice" menu={menu} canvas={canvas}
+      stage={<canvas ref={canvas} tabIndex={0} />} landscape={false} touch={false} retro={false} mouseAim={false}
+      reducedMotion={false} highContrast={false} onPlay={vi.fn()} onExit={vi.fn()}
+      settings={[{label:'Interface',content:<p>Existing interface controls</p>}]}
+      help={<p>Move with WASD.</p>} hud={<PracticeHud hit={0} total={5} seconds={30}/>}/>;
+  }
+  const view = render(<Fixture />);
+  fireEvent.click(view.getByRole('button', {name:'Settings'}));
+  expect(view.getByText('Existing interface controls')).toBeTruthy();
+  fireEvent.change(view.getByRole('slider',{name:'HUD scale'}), { target:{value:'125'} });
+  fireEvent.change(view.getByRole('slider',{name:'HUD opacity'}), { target:{value:'55'} });
+  fireEvent.change(view.getByRole('combobox',{name:'Crosshair shape'}), { target:{value:'ring'} });
+  fireEvent.change(view.getByRole('combobox',{name:'Crosshair color'}), { target:{value:'mint'} });
+  expect(view.getByRole('slider',{name:'HUD opacity'}).getAttribute('aria-valuetext')).toBe('55%');
+  view.unmount();
+  const next = render(<Fixture />);
+  fireEvent.click(next.getByRole('button',{name:'Play'}));
+  const hud = next.container.querySelector<HTMLElement>('.tc-game-hud');
+  expect(hud?.style.getPropertyValue('--relay-hud-scale')).toBe('1.25');
+  expect(hud?.style.getPropertyValue('--relay-hud-opacity')).toBe('0.55');
+  expect(next.container.querySelector('.tc-game-crosshair[data-shape="ring"][data-color="mint"]')).toBeTruthy();
+  localStorage.clear();
+});

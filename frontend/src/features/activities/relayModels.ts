@@ -147,14 +147,47 @@ const rigs={
   bullpup:{ reach:126, top:36, bottom:93, opening:37, style:'cradle' },
   scout:{ reach:160, top:44, bottom:74, opening:20, style:'prism' },
 } as const;
-export function drawTagger(ctx:CanvasRenderingContext2D,width:number,height:number,model:Tagger,pulse:number,frost:boolean) {
-  const scale=height/300, kick=Math.max(0,Math.min(1,(pulse-.05)*7));
-  const ax=width*.94+kick*4,ay=height-124*scale+kick*5;
+export type TaggerMotion = {
+  timeMs: number;
+  move?: number;
+  strafe?: number;
+  turn?: number;
+  reducedMotion?: boolean;
+};
+
+function bounded(value: number | undefined, min: number, max: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : 0;
+}
+
+// Pixel offsets are defined in the same 300px reference space as the rig art.
+// No viewport transforms, camera motion, game-state mutation or timing change.
+export function taggerSway(motion?: TaggerMotion): { x: number; y: number; roll: number } {
+  if (!motion || motion.reducedMotion) return { x: 0, y: 0, roll: 0 };
+  const time = bounded(motion.timeMs, 0, Number.MAX_SAFE_INTEGER);
+  const move = bounded(motion.move, 0, 1);
+  const strafe = bounded(motion.strafe, -1, 1);
+  const turn = bounded(motion.turn, -1, 1);
+  const cycle = (time % 720) * Math.PI / 360;
+  const idle = (time % 3300) * Math.PI / 1650;
+  return {
+    x: Math.sin(cycle) * 2.4 * move - strafe * 2.5 - turn * 2,
+    y: Math.sin(idle) * .55 + (1 - Math.cos(cycle * 2)) * 1.65 * move,
+    roll: Math.sin(cycle) * .013 * move - strafe * .015 - turn * .019,
+  };
+}
+
+export function drawTagger(ctx:CanvasRenderingContext2D,width:number,height:number,model:Tagger,pulse:number,frost:boolean,motion?:TaggerMotion) {
+  const scale=height/300, kick=motion?.reducedMotion?0:bounded((pulse-.05)*7,0,1);
+  const sway=taggerSway(motion), c=Math.cos(sway.roll), s=Math.sin(sway.roll);
+  const ax=width*.94+(sway.x+kick*4)*scale,ay=height-124*scale+(sway.y+kick*5)*scale;
   const team=frost?'#8cc8d8':'#e9ad75', rim=frost?'#4c6875':'#785a48';
   const draw=({tint,points}:Poly)=>{
     ctx.beginPath();
     for(let i=0;i<points.length;i+=2){
-      const x=ax-points[i]!*scale,y=ay+points[i+1]!*scale;
+      // Rotate around a palm near the screen edge, so the two hands
+      // and the rig stay joined during motion.
+      const lx=56-points[i]!,ly=points[i+1]!-103;
+      const x=ax+(lx*c-ly*s-56)*scale,y=ay+(lx*s+ly*c+103)*scale;
       if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);
     }
     ctx.closePath();ctx.fillStyle=tint;ctx.fill();
@@ -182,7 +215,7 @@ export function drawTagger(ctx:CanvasRenderingContext2D,width:number,height:numb
   paint('#60727a',53,94,60,85,67,86,67,91,59,97);
   paint('#36454d',94,106,96,98,105,87,112,86,116,91,110,96,104,104,101,110);
   paint('#71858b',99,98,105,90,111,90,110,94,104,101);
-  if(pulse>.13){
+  if(pulse>.13 && !motion?.reducedMotion){
     // A compact ribbon leaves the lattice, not a realistic muzzle flash.
     paint(team,r+1,m,r+8,m-6,r+16,m-4,r+12,m,r+16,m+4,r+8,m+6);
   }

@@ -136,7 +136,34 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
         {points:[p(x,.001,z+offset+.13),p(X,.001,z+offset+.13),p(X,.001,z+offset+.18),p(x,.001,z+offset+.18)],color:theme.edge},
       ];
     }
-    result.push(floor);
+    const relief=arena.relief;
+    const rx=(relief?.x??0)*scale, rz=(relief?.y??0)*scale,
+      RX=rx+(relief?.w??0)*scale, RZ=rz+(relief?.h??0)*scale;
+    if(relief&&x<RX&&X>rx&&z<RZ&&Z>rz){
+      const section=(a:number,b:number,A:number,B:number)=>{
+        if(A-a>.008&&B-b>.008)result.push({normal:floor.normal,color:floor.color,
+          points:[p(a,0,b),p(A,0,b),p(A,0,B),p(a,0,B)]});
+      };
+      section(x,z,Math.min(rx,X),Z);
+      section(Math.max(RX,x),z,X,Z);
+      section(Math.max(x,rx),z,Math.min(X,RX),Math.min(rz,Z));
+      section(Math.max(x,rx),Math.max(z,RZ),Math.min(X,RX),Z);
+    }else result.push(floor);
+  }
+  if(arena.relief){
+    const r=arena.relief,left=r.x*scale,right=(r.x+r.w)*scale,z=r.y*scale,end=(r.y+r.h)*scale;
+    const rise=r.rise*scale,run=r.run*scale;
+    const heights=[{x:left,h:0},{x:left+run,h:rise},{x:right-run,h:rise},{x:right,h:0}];
+    for(let i=0;i<heights.length-1;i++){
+      const a=heights[i]!,b=heights[i+1]!;
+      const surface=(x:number,z0:number)=>p(x,a.h+(b.h-a.h)*(x-a.x)/(b.x-a.x),z0);
+      const trim=(z0:number):Face=>({color:'#bbb2e3',points:[
+        surface(a.x,z0),surface(b.x,z0),surface(b.x,z0+.05),surface(a.x,z0+.05)]});
+      result.push({points:[surface(a.x,z),surface(b.x,z),surface(b.x,end),surface(a.x,end)],
+        normal:p(a.h-b.h,b.x-a.x,0),color:i===1?'#575e71':'#6c757e',details:[trim(z+.06),trim(end-.11)]});
+      for(const [side,n] of [[z,-1],[end,1]] as const)result.push({color:'#393e53',
+        points:[p(a.x,0,side),p(b.x,0,side),p(b.x,b.h,side),p(a.x,a.h,side)],normal:p(0,0,n)});
+    }
   }
   return result;
 }

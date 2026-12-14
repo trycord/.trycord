@@ -328,6 +328,13 @@ const SCHEMA = [
     allowed: ['auto','lightweight','enhanced'], live: true,
   },
 
+  {
+    key: 'activities.relayElevatedArenas', env: 'TRYCORD_RELAY_ELEVATED_ARENAS', type: 'boolean', default: false,
+    category: 'activities', label: 'Relay elevated arenas',
+    description: 'Allow the raised Signal Ring variant in private matches with Enhanced physics and an updated client. Does not affect Quick Play.',
+    live: true,
+  },
+
   // ---- the media providers.
   //
   // Each provider owns its own settings, so choosing a different one cannot

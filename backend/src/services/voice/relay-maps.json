@@ -24,7 +24,8 @@
   {
     "id": "signal-ring",
     "name": "Signal Ring",
-    "description": "A high-security relay lab with a raised signal core and two perimeter corridors.",
+    "description": "A high-security relay lab with a signal core and two perimeter corridors.",
+    "relief": {"x":232,"y":346,"w":256,"h":74,"run":80,"rise":32},
     "accent": "#b2a1ff",
     "surface": "#505773",
     "width": 720,
