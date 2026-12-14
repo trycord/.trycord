@@ -82,6 +82,9 @@ router.post('/login', (req, res, next) => loginLimit()(req, res, next), async (r
         actionId: action ? action.id : null,
       });
     }
+    if (require('../../auth/admission').pendingApproval(user)) {
+      return fail(res, 'ACCOUNT_PENDING', 'This account is waiting for administrator approval.', 403);
+    }
     // Same promotion at login: covers listed names whose accounts
     // postdate the last boot, with case-insensitive matching.
     await enforcement.ensureListedAdmin(user.id, user.username);
@@ -139,6 +142,9 @@ router.post('/2fa/verify', rateLimit({ windowMs: 60000, max: 10 }), async (req, 
     }
     await twofactor.recordSuccess(user.id);
 
+    if (require('../../auth/admission').pendingApproval(user)) {
+      return fail(res, 'ACCOUNT_PENDING', 'This account is waiting for administrator approval.', 403);
+    }
     issued(res, user, req, { usedRecoveryCode: result.via === 'recovery' });
   } catch (e) { next(e); }
 });

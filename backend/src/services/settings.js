@@ -147,13 +147,13 @@ const SCHEMA = [
   {
     key: 'registration.enabled', env: 'REGISTRATION_ENABLED', type: 'boolean', default: true,
     category: 'registration', label: 'Open registration',
-    description: 'Whether anyone may create an account. Turn this off for an invite-only instance.',
+    description: 'Whether anyone may create an account. Turn this off to close new account registration.',
     live: true, consequential: true,
   },
   {
     key: 'registration.approval', env: 'REGISTRATION_APPROVAL', type: 'boolean', default: false,
     category: 'registration', label: 'Approve new accounts',
-    description: 'New accounts can sign in but cannot do anything until an administrator approves them. Accounts that already exist are unaffected.',
+    description: 'Hold new accounts until an administrator approves them. Turning this off does not approve new applications already waiting.',
     live: true, consequential: true,
   },
   {

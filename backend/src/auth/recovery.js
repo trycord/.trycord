@@ -102,6 +102,9 @@ async function resetPassword(token, newPassword) {
   // rather than a session: otherwise whoever can read the recovery email takes
   // the account outright, skipping the factor that is supposed to survive a
   // compromised credential. The password change stands; only the session waits.
+  if (require('./admission').pendingApproval(user)) {
+    throw { code: 'ACCOUNT_PENDING', message: 'Password updated. This account is still waiting for administrator approval.' };
+  }
   if (user.totp_enabled_at) {
     const challenge = require('../routes/auth/challenge');
     return {

@@ -332,7 +332,7 @@ test('a registration reads the legal versions and keeps the returned session', a
 test('a registration that waits for approval keeps the reader and says why', async () => {
   const env = await loadAuth('register', {
     instance: async () => ({ name: 'Test Instance', registration: { enabled: true, approvalRequired: true } }),
-    register: async () => ({ token: 'pending-token', pendingApproval: true }),
+    register: async () => ({ pendingApproval: true }),
   });
   const accepted = env.form.querySelector('[data-legal-accepted]');
   accepted.checked = true;
@@ -347,7 +347,7 @@ test('a registration that waits for approval keeps the reader and says why', asy
   assert.match(env.top['[data-register-done-text]'].textContent, /administrator/,
     'the waiting state does not explain the approval');
   assert.deepEqual(env.calls.assigned, [], 'a waiting account was opened as if it were ready');
-  assert.deepEqual(env.calls.stored, ['pending-token'], 'the waiting session was not kept');
+  assert.deepEqual(env.calls.stored, [], 'a pending account must not have a session');
 });
 
 test('recovery is generic and announces the same result either way', async () => {

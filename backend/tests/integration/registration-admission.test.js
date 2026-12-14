@@ -1,0 +1,31 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const {startInstance, apiClient, registerUser} = require('../helpers/instance');
+
+test('pending signups stay held when future registration no longer requires approval', async t => {
+  const instance = await startInstance({env:{ADMIN_USERNAMES:'admission_owner'}});
+  t.after(() => instance.stop());
+  const owner = await registerUser(instance,'admission_owner');
+  const publicApi = apiClient(instance.baseUrl);
+  const credentials = {username:'admission_pending', password:'correct-horse-battery'};
+  const change = value => owner.put('/api/admin/settings',{__confirm:true,'registration.approval':value});
+  assert.equal((await change(true)).status,200);
+  const registered = await publicApi.post('/api/auth/register',{...credentials,termsVersion:'1.0',privacyVersion:'1.0'});
+  assert.equal(registered.status,200,JSON.stringify(registered.data));
+  assert.deepEqual(registered.data,{pendingApproval:true});
+  assert.equal((await publicApi.post('/api/auth/login',credentials)).data.error.code,'ACCOUNT_PENDING');
+  assert.equal((await change(false)).status,200);
+  const blocked = await publicApi.post('/api/auth/login',credentials);
+  assert.equal(blocked.status,403);
+  assert.equal(blocked.data.error.code,'ACCOUNT_PENDING');
+  assert.equal((await owner.get('/api/admin/me')).status,200);
+  const alternate = await registerUser(instance,'admission_clear');
+  assert.ok(alternate.user.id);
+  const queue = await owner.get('/api/admin/approvals');
+  const pending = queue.data.pending.find(row=>row.username===credentials.username);
+  assert.ok(pending);
+  assert.equal((await owner.post('/api/admin/users/'+pending.id+'/approve',{})).status,200);
+  const approved = await publicApi.post('/api/auth/login',credentials);
+  assert.equal(approved.status,200);
+  assert.ok(approved.data.token);
+});

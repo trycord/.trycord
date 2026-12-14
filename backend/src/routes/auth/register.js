@@ -51,16 +51,14 @@ router.post('/register', rateLimit({ windowMs: 60000, max: 20 }), async (req, re
     }
     const id = uuid();
     const hash = await bcrypt.hash(String(password), BCRYPT_COST);
-    // Approval on means the account exists but cannot be used until an admin says
-    // so. Accounts created while it is off are approved at creation, and accounts
-    // that existed before the column are NULL, which the auth gate reads as
-    // "not pending" so switching the setting on never locks out existing members.
+    // Record the per-account decision at signup. A later policy change
+    // governs new applicants without implicitly approving this account.
     const awaitingApproval = require('../../features').current.registrationApproval;
     try {
       await db.run(
-        'INSERT INTO users (id, username, display_name, password_hash, created_at, terms_version, privacy_version, terms_accepted_at, email, approved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO users (id, username, display_name, password_hash, created_at, terms_version, privacy_version, terms_accepted_at, email, approved_at, registration_pending) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [id, name, String(displayName || name).slice(0, 32), hash, now(), TERMS_VERSION,
-          PRIVACY_VERSION, now(), email, awaitingApproval ? null : now()]
+          PRIVACY_VERSION, now(), email, awaitingApproval ? null : now(), awaitingApproval ? 1 : 0]
       );
     } catch (e) {
       if (isUniqueViolation(e)) return fail(res, 'CONFLICT', 'That username is already taken. Try another one, or sign in if it is yours.');
@@ -70,8 +68,7 @@ router.post('/register', rateLimit({ windowMs: 60000, max: 20 }), async (req, re
     // Listed platform admins are promoted at creation too, not just at
     // boot, so accounts made after the server started must not miss it.
     await enforcement.ensureListedAdmin(id, name);
-    // A pending account gets a token so it can see the waiting screen, which is
-    // the only thing that token can reach. Everything else refuses it.
+    if (awaitingApproval) return res.json({ pendingApproval: true });
     //
     // The session is issued through the one shared path, so the session that
     // registration creates is recorded like any other: it appears in the

@@ -557,16 +557,15 @@ router.post('/servers/:id/restore', can('platform.communities.restore'), async (
 
 router.get('/approvals', can('platform.approvals.manage'), async (req, res, next) => {
   try {
-    if (!require('../features').current.registrationApproval) {
-      return res.json({ enabled: false, pending: [] });
-    }
+    const enabled = !!require('../features').current.registrationApproval;
     const rows = await db.all(
       'SELECT id, username, display_name, email, created_at FROM users '
-      + "WHERE approved_at IS NULL AND enforcement_state IS NULL AND is_bot = 0 "
-      + 'ORDER BY created_at LIMIT 200'
+      + "WHERE approved_at IS NULL AND (registration_pending = 1 OR (? = 1 AND registration_pending IS NULL)) "
+      + "AND enforcement_state IS NULL AND is_bot = 0 ORDER BY created_at LIMIT 200",
+      [enabled ? 1 : 0]
     );
     res.json({
-      enabled: true,
+      enabled: enabled || rows.length > 0,
       pending: rows.map((u) => ({
         id: u.id, username: u.username, displayName: u.display_name,
         email: u.email, createdAt: u.created_at,
@@ -581,7 +580,7 @@ router.post('/users/:id/approve', can('platform.approvals.manage'), async (req, 
     if (!target) return fail(res, 'NOT_FOUND', 'user not found');
     if (target.approved_at) return fail(res, 'CONFLICT', 'that account is already approved');
     const at = now();
-    await db.run('UPDATE users SET approved_at = ? WHERE id = ?', [at, req.params.id]);
+    await db.run('UPDATE users SET approved_at = ?, registration_pending = 0 WHERE id = ?', [at, req.params.id]);
     await enforcement.audit(req.user.id, 'ACCOUNT_APPROVED', 'user', req.params.id,
       'approved by an administrator');
     res.json({ ok: true, approvedAt: at });

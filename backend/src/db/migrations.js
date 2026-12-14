@@ -500,6 +500,19 @@ const MIGRATIONS = [
       if (!(await actualColumns(conn, 'users')).includes('profile_decoration')) throw new Error('profile decoration column is missing');
     },
   },
+  {
+    version: 17,
+    name: 'Durable registration approval',
+    transactional: false,
+    async up(conn) {
+      if (!(await actualColumns(conn, 'users')).includes('registration_pending')) {
+        await conn.exec('ALTER TABLE users ADD COLUMN registration_pending INTEGER NULL');
+      }
+    },
+    async verify(conn) {
+      if (!(await actualColumns(conn, 'users')).includes('registration_pending')) throw new Error('registration approval column is missing');
+    },
+  },
 ];
 
 // The version this build knows about.
