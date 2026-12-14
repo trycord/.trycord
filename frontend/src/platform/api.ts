@@ -1,6 +1,7 @@
 // Normalize HTTP failures into ApiError so screens can use error codes.
 
 import { runningInNativeShell } from '../features/native/instanceBridge';
+import { isBackendFailure, signalBackendFailure } from './backendAvailability';
 import { backendUrl } from './config';
 import { readToken, rejectCurrentSession } from './token';
 
@@ -104,6 +105,7 @@ export async function request<T = unknown>(
       ...(runningInNativeShell() ? { redirect: 'error' as const } : {}),
     });
     if (!res.ok) {
+      if (path !== '/api/health' && isBackendFailure(res.status)) signalBackendFailure(backend);
       const error = await readError(res);
       if (token && error.status === 401 && (error.code === 'AUTH_REQUIRED' || error.code === 'SESSION_REVOKED')) {
         rejectCurrentSession(token, backend);
@@ -120,6 +122,7 @@ export async function request<T = unknown>(
     }
   } catch (error) {
     if (error instanceof ApiError) throw error;
+    if (!options.signal?.aborted && path !== '/api/health') signalBackendFailure(backend);
     const aborted = error instanceof Error && error.name === 'AbortError';
     if (aborted) {
       throw new ApiError('TIMEOUT', 'The server took too long to answer. Try again.', 0);

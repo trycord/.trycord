@@ -1,4 +1,6 @@
 import { Component, type ReactNode } from 'react';
+import { routeHref } from '../platform/router';
+import './app-load-boundary.css';
 
 export class AppLoadBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -6,11 +8,19 @@ export class AppLoadBoundary extends Component<{ children: ReactNode }, { failed
 
   render() {
     if (!this.state.failed) return this.props.children;
-    return <main className="tb-page">
-      <section className="tb-page-head" role="alert">
-        <h1 className="tb-title">Trycord couldn’t load this screen</h1>
-        <p className="tb-lede">Check your connection or reload to get the latest version.</p>
-        <button type="button" className="ui-button" onClick={() => window.location.reload()}>Reload Trycord</button>
+    return <main className="tc-load-failure">
+      <section className="tc-load-failure-inner" aria-labelledby="tc-load-failure-title">
+        <div role="alert">
+          <p className="tc-load-failure-label">Screen unavailable</p>
+          <h1 id="tc-load-failure-title">Trycord couldn’t load this screen</h1>
+          <p className="tc-load-failure-summary">Reload this page to try again, or go back to Home.</p>
+        </div>
+        <div className="tc-load-failure-actions">
+          <button type="button" className="ui-button" onClick={() => window.location.reload()}>Reload Trycord</button>
+          {/* These intentionally reload the document, rather than routing inside a failed tree. */}
+          <a className="ui-button ui-button--quiet" href={routeHref('/')}>Go home</a>
+          <a className="ui-button ui-button--quiet" href={routeHref('/status')}>Service status</a>
+        </div>
       </section>
     </main>;
   }

@@ -1,0 +1,31 @@
+.trycord-readiness:not([hidden]) {
+  position: fixed;
+  inset-block-start: max(0.65rem, env(safe-area-inset-top));
+  inset-inline-end: max(0.65rem, env(safe-area-inset-right));
+  z-index: 81;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 1rem;
+  inline-size: min(28rem, calc(100vw - 1.3rem));
+  padding: 1rem;
+  color: var(--text, #fff5eb);
+  background: var(--surface-1, #221917);
+  border: 1px solid var(--border, #6c4a3e);
+  border-block-start: 2px solid var(--accent, #f49867);
+  border-radius: 0.9rem;
+  box-shadow: 0 0.5rem 1.75rem #0005;
+}
+.trycord-readiness-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.16em; }
+.trycord-readiness h2 { font-size: 1.15rem; line-height: 1.2; margin: 0.25rem 0; }
+.trycord-readiness p { font-size: 0.85rem; margin: 0; }
+.trycord-readiness button {
+  min-block-size: 44px;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid currentColor;
+  border-radius: 0.55rem;
+  color: inherit;
+  background: transparent;
+  white-space: nowrap;
+}
+.trycord-readiness button[aria-disabled=true] { opacity: 0.68; cursor: wait; }

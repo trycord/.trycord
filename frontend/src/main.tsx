@@ -1,6 +1,7 @@
 import { StrictMode, Suspense, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { BackendAvailabilityNotice } from './app/BackendAvailabilityNotice';
 import { App } from './app/App';
 import { AppRouteLoading } from './app/RouteLoading';
 import { AppLoadBoundary } from './app/AppLoadBoundary';
@@ -51,6 +52,7 @@ createRoot(mount).render(
       <Suspense fallback={<AppRouteLoading />}>
         {nativeShell ? <PackagedTrycord /> : <App />}
       </Suspense>
+      <BackendAvailabilityNotice />
     </AppLoadBoundary>
   </StrictMode>,
 );

@@ -1,0 +1,38 @@
+.tc-load-failure {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  padding: clamp(24px, 8vw, 110px);
+  color: var(--text);
+  background: radial-gradient(40rem 30rem at 12% 30%, color-mix(in srgb, var(--brand) 11%, transparent), transparent 78%), var(--canvas);
+}
+.tc-load-failure-inner { max-width: 46rem; min-width: 0; }
+.tc-load-failure-label {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  color: var(--text-dim);
+  margin: 0 0 .85rem;
+  font-size: .79rem;
+  font-weight: 650;
+}
+.tc-load-failure-label::before {
+  content: "";
+  width: .48rem;
+  height: .48rem;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.tc-load-failure h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(2.1rem, 6vw, 4.8rem);
+  line-height: .99;
+  letter-spacing: -.055em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.tc-load-failure-summary { color: var(--text-dim); margin: 1.15rem 0 0; }
+.tc-load-failure-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; }
+.tc-load-failure-actions > :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }

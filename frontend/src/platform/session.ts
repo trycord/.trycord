@@ -6,6 +6,7 @@
 // down - so only a 401 clears it.
 
 import { Api, ApiError, type SessionAnswer, type SessionUser } from './api';
+import { isBackendFailure } from './backendAvailability';
 import { syncLegacyAccount } from './legacy';
 import { createStore } from './store';
 import { observeSessionRejection, readToken, writeToken } from './token';
@@ -31,17 +32,28 @@ observeSessionRejection(() => {
 });
 
 
+let unavailableToken: string | null = null;
+
+export function recoverBootSession(): void {
+  if (unavailableToken && unavailableToken === readToken() && session.get().status === 'signed-out') void bootSession();
+}
+
 export async function bootSession(): Promise<void> {
-  if (!readToken()) {
+  const token = readToken();
+  unavailableToken = null;
+  if (!token) {
     syncLegacyAccount(null);
     session.set({ status: 'signed-out', user: null, error: null });
     return;
   }
   try {
     const user = await Api.me();
+    if (readToken() !== token) return;
     syncLegacyAccount(user);
     session.set({ status: 'signed-in', user, error: null });
   } catch (error) {
+    if (readToken() !== token) return;
+    if (error instanceof ApiError && isBackendFailure(error.status)) unavailableToken = token;
     if (error instanceof ApiError && error.code === 'MFA_REQUIRED') {
       syncLegacyAccount(null);
       session.set({ status: 'two-step-required', user: null, error: null });
