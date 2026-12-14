@@ -8,8 +8,8 @@ export type Tagger = keyof typeof taggerName;
 
 const point=(x:number,y:number,z:number):Vec=>({x,y,z});
 const teams={
-  ember:{base:'#a54b37',bright:'#e78658',visor:'#ffe2a0'},
-  frost:{base:'#346b94',bright:'#7cbeeb',visor:'#c9f9ff'},
+  ember:{base:'#634b43',bright:'#a77056',visor:'#ffe2a0'},
+  frost:{base:'#405566',bright:'#688da5',visor:'#c9f9ff'},
 };
 export function operative(x:number, ground:number, z:number, yaw:number, frost:boolean, gait:number):Face[] {
   const palette=teams[frost?'frost':'ember'], c=Math.cos(yaw),s=Math.sin(yaw);
@@ -32,17 +32,21 @@ export function operative(x:number, ground:number, z:number, yaw:number, frost:b
   }
   for(const side of [-1,1]){
     const stride=side*gait*.15;
-    part(side*.14,.12,stride,.24,.66,.29,'#474e5b','#252b35');
-    part(side*.14,0,stride+.06,.26,.18,.38,'#77808b','#2d333b');
-    part(side*.42,.63,.1-stride*.33,.20,.51,.22,palette.base,'#262d36');
-    part(side*(frost ? .34 : .38),1.04,.02,frost ? .19 : .34,.23,.36,palette.bright,palette.base,.03);
+    part(side*.135,.12,stride,.211,.66,.23,'#42464a','#272b30',.025);
+    part(side*.135,0,stride+.055,.228,.17,.34,'#3f454a','#272b30',.028);
+    part(side*.135,.40,stride*.7+.115,.153,.12,.064,'#57595a','#444749',.02);
+    part(side*.34,.77,.07-stride*.33,.158,.45,.17,'#41474c','#2d3237',.023);
+    part(side*.313,1.055,.006,.173,.172,.24,palette.base,'#30353a',.023);
   }
-  part(0,.60,0,.54,.24,.37,'#67737e','#272e36');
-  part(0,.79,0,.65,.49,.43,palette.base,'#333a47',.055);
-  part(0,.90,.211,.27,.11,.056,palette.bright,palette.base);
-  part(0,1.26,0,.43,.43,.40,'#778592','#323a47',.045);
-  part(0,1.48,.185,frost ? .35 : .28,frost ? .067 : .103,.08,palette.visor,palette.bright);
-  if(frost)part(-.17,1.61,-.12,.055,.23,.05,palette.bright,'#263944');
+  part(0,.63,0,.457,.17,.305,'#3e4144','#282c2f',.024);
+  part(0,.765,0,.467,.078,.34,'#65594d','#44403b',.015);
+  part(0,.84,0,.511,.4,.329,'#474b50','#2c3136',.018);
+  part(0,.877,.167,.339,.303,.087,palette.base,'#383a3b',.025);
+  part(0,1.287,.008,.319,.238,.322,'#454e56','#2b3239',.025);
+  part(0,1.487,frost ? -.02 : -.008,frost ? .355 : .383,.224,.348,'#555d64','#31373e',.05);
+  part(0,1.469,.167,.262,.074,.05,'#20272d','#20272d',.01);
+  for(const side of [-1,1])part(side*.067,1.492,.193,.052,.025,.023,palette.visor,palette.visor,.004);
+  if(frost)part(-.148,1.58,-.095,.033,.162,.04,palette.bright,'#303945',.008);
   part(.24,.88,.36,.19,.16,.50,'#8997a8','#222b36',.018);
   part(.24,.91,.60,.155,.05,.024,palette.visor,palette.bright);
   return mesh;
@@ -55,7 +59,7 @@ export function detailedOperative(x:number, ground:number, z:number, yaw:number,
   const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b,z+d*c-a*s);
   const rotate=(a:number,b:number,d:number)=>point(a*c+d*s,b,d*c-a*s);
   const mesh:Face[]=[];
-  const shell='#7d8794', mid='#4b5867', shadow='#293340', joint='#293441';
+  const shell='#535c63', mid='#414950', shadow='#262d33', joint='#30373d';
   function plate(cx:number,y:number,cz:number,width:number,h:number,depth:number,lit:string,dark:string,cap=.04,taper=0){
     const a=width/2,b=depth/2,u=Math.min(cap,a*.46,b*.46);
     const outline=[[-a+u,-b],[a-u,-b],[a,-b+u],[a,b-u],[a-u,b],[-a+u,b],[-a,b-u],[-a,-b+u]] as const;
@@ -67,39 +71,43 @@ export function detailedOperative(x:number, ground:number, z:number, yaw:number,
       mesh.push({points:[base[i]!,base[n]!,top[n]!,top[i]!],color:i===0||i===1||i>=5?lit:dark,normal:rotate(ax,ay,az)});
     }
     mesh.push({points:top,color:lit,normal:rotate(0,1,0)});
-    mesh.push({points:base,color:dark,normal:rotate(0,-1,0)});
   }
   for(const side of [-1,1]){
     const stride=side*gait*.145,lift=Math.max(0,side*gait)*.055;
-    const leg=side*.147;
-    plate(leg,lift,stride+.058,.227,.118,.41,mid,shadow,.032);
-    plate(leg,lift+.10,stride,.166,.35,.21,shell,shadow,.032,.17);
-    plate(leg,lift+.16,stride+.109,.11,.21,.045,mid,joint,.012,.12);
-    plate(leg,.416,stride*.68,.18,.108,.20,joint,shadow,.024);
-    plate(leg,.427,stride*.68+.105,.148,.085,.081,palette.bright,palette.base,.019,.1);
-    plate(leg,.51,stride*.38,.221,.28,.255,mid,shadow,.042,.08);
+    const leg=side*.135;
+    plate(leg,lift,stride+.054,.222,.129,.367,mid,shadow,.037,.13);
+    plate(leg,lift+.10,stride,.177,.36,.202,mid,shadow,.032,.15);
+    plate(leg,.416,stride*.68,.174,.122,.198,joint,shadow,.027,.09);
+    plate(leg,.407,stride*.68+.105,.141,.129,.065,shell,joint,.021,.12);
+    plate(leg,.51,stride*.38,.213,.28,.238,mid,shadow,.04,.05);
     const handZ=.22-stride*.28;
-    plate(side*.37,.955,.008,.18,.22,.21,joint,shadow,.035);
-    plate(side*(frost ? .365 : .40),1.094,.008,frost ? .20 : .30,.19,.32,palette.bright,palette.base,.068,.20);
-    plate(side*.402,.795,handZ*.48,.163,.18,.172,palette.base,shadow,.045,.18);
-    plate(side*.345,.79,handZ,.154,.13,.215,shell,shadow,.035,.16);
-    plate(side*.29,.81,handZ+.11,.133,.107,.144,joint,shadow,.028);
+    plate(side*.33,.938,.007,.155,.266,.186,mid,shadow,.033);
+    plate(side*.307,1.091,.012,.162,.147,.219,palette.base,shadow,.052,.17);
+    plate(side*.367,.809,handZ*.48,.139,.17,.156,mid,shadow,.041,.14);
+    plate(side*.326,.785,handZ,.134,.139,.19,mid,shadow,.03,.17);
+    plate(side*.28,.812,handZ+.109,.121,.092,.127,joint,shadow,.025);
+    plate(side*.145,.811,.211,.112,.129,.084,palette.base,shadow,.019,.1);
+    plate(side*.122,1.072,.166,.064,.148,.049,palette.bright,palette.base,.011,.09);
   }
-  plate(0,.66,0,.47,.16,.31,mid,shadow,.05);
-  plate(0,.785,.012,.33,.13,.27,joint,shadow,.05);
-  plate(0,.91,.008,.588,.33,.37,palette.base,shadow,.082,.14);
-  plate(0,.943,.178,.382,.234,.106,palette.bright,palette.base,.034,.21);
-  plate(0,1.005,.246,.13,.07,.032,palette.visor,palette.bright,.01);
-  plate(0,.986,-.18,.34,.228,.104,mid,joint,.03);
-  plate(0,1.22,0,.137,.115,.154,joint,shadow,.033);
-  plate(0,1.307,0,.348,.144,.345,mid,shadow,.059,.02);
-  plate(0,1.444,-.012,frost ? .354 : .385,.266,.36,shell,mid,.087,.23);
-  plate(0,1.51,.161,frost ? .306 : .275,frost ? .055 : .079,.049,palette.visor,palette.base,.016,.06);
-  plate(0,1.38,.146,.204,.088,.089,frost?mid:palette.base,shadow,.031,.2);
-  if(frost)plate(-.15,1.59,-.106,.037,.24,.039,palette.bright,shadow,.009);
+  plate(0,.655,0,.44,.155,.308,mid,shadow,.046,.09);
+  plate(0,.782,.006,.462,.056,.344,'#655a4e','#403b35',.025,.06);
+  plate(0,.787,.193,.084,.043,.037,shell,joint,.008);
+  plate(0,.837,.008,.489,.397,.328,mid,shadow,.064,.12);
+  plate(0,.866,.156,.333,.295,.106,palette.base,shadow,.034,.15);
+  plate(0,.908,.217,.236,.127,.039,mid,joint,.014,.1);
+  plate(0,1.052,-.166,.275,.14,.08,palette.base,joint,.028,.13);
+  plate(0,1.222,.004,.137,.104,.158,joint,shadow,.03);
+  plate(0,1.299,.004,.307,.19,.305,mid,shadow,.057,.06);
+  plate(0,1.475,frost ? -.026 : -.012,frost ? .352 : .383,.235,.358,shell,mid,.084,.19);
+  plate(0,1.464,.161,.267,.079,.063,'#20272c','#20272c',.015,.08);
+  for(const side of [-1,1]){
+    plate(side*.068,1.487,.195,.054,.03,.026,palette.visor,palette.visor,.005,.12);
+  }
+  plate(0,1.337,.146,.19,.123,.064,frost?joint:palette.base,shadow,.023,.1);
+  if(frost)plate(-.142,1.542,-.13,.028,.20,.035,palette.bright,shadow,.007);
   else {
-    plate(-.169,1.435,-.032,.084,.173,.181,palette.base,shadow,.021);
-    plate(.169,1.435,-.032,.084,.173,.181,palette.base,shadow,.021);
+    plate(-.160,1.489,-.057,.069,.10,.138,palette.base,shadow,.013);
+    plate(.160,1.489,-.057,.069,.10,.138,palette.base,shadow,.013);
   }
   plate(.207,.89,.394,.153,.136,.395,mid,shadow,.028);
   plate(.207,.922,.586,.117,.044,.023,palette.visor,palette.bright,.009);
@@ -177,7 +185,7 @@ const scout=[
 const panels={carbine,sidearm,compact,bullpup,scout};
 const tip={carbine:[148,56],sidearm:[133,52],compact:[120,66],bullpup:[140,62],scout:[173,31]} as const;
 export function drawTagger(ctx:CanvasRenderingContext2D,width:number,height:number,model:Tagger,pulse:number,frost:boolean) {
-  const scale=height/300;
+  const scale=Math.min(height/300,width/530);
   const kick=Math.max(0,Math.min(1,(pulse-.05)*7));
   const ax=width*.94+kick*4,ay=height-124*scale+kick*5;
   const tint=frost?'#8cd4ff':'#ffb16d';

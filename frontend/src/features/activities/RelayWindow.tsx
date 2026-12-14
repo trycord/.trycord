@@ -3,7 +3,7 @@ import { backendUrl } from '../../platform/config';
 import { bootSession } from '../../platform/session';
 import { tokenKey } from '../../platform/token';
 import { request } from '../../platform/api';
-import { routeHref } from '../../platform/router';
+import { navigate, routeHref } from '../../platform/router';
 import { Button, Notice } from '../../ui/primitives';
 import RelaySurface from './RelaySurface';
 
@@ -11,21 +11,27 @@ const Practice=lazy(()=>import('./RelayPractice'));
 const Versus=lazy(()=>import('./RelayVersusLobby'));
 const Quick=lazy(()=>import('./RelayQuickPlay'));
 
-export default function RelayWindow({mode,server,channel}:{mode?:string;server?:string;channel?:string}){
+export default function RelayWindow({mode,server,channel,onClose,popout=false}:{mode?:string;server?:string;channel?:string;onClose?:()=>void;popout?:boolean}){
   const [ready,setReady]=useState(false);
   const [issue,setIssue]=useState('');
   const [retry,setRetry]=useState(0);
   const title=mode==='quick'?'Relay Quick Play':mode==='versus'?'Relay Versus':'Relay Practice';
   const channelRoute=server&&channel?'/server/'+encodeURIComponent(server)+'/channel/'+encodeURIComponent(channel):'/home';
-  const close=()=>{window.close();setTimeout(()=>{if(!window.closed)location.replace(routeHref(channelRoute));},100);};
+  const close=()=>{
+    if(onClose){onClose();return;}
+    if(!popout){navigate(channelRoute);return;}
+    window.close();
+    setTimeout(()=>{if(!window.closed)location.replace(routeHref(channelRoute));},100);
+  };
   useEffect(()=>{
     const sync=(event:StorageEvent)=>{if(event.key===null||event.key===tokenKey(backendUrl()))void bootSession();};
     addEventListener('storage',sync);return ()=>removeEventListener('storage',sync);
   },[]);
   useEffect(()=>{
+    if(!popout)return;
     document.title=title+' | Trycord';
     return ()=>{document.title='Trycord';};
-  },[title]);
+  },[title,popout]);
   useEffect(()=>{
     const controller=new AbortController();
     const get=async()=>{
@@ -47,9 +53,9 @@ export default function RelayWindow({mode,server,channel}:{mode?:string;server?:
   const loading=<RelaySurface standalone title={title} onClose={close}>
     {issue?<><Notice tone="bad">{issue}</Notice><Button tone="quiet" onClick={()=>{setIssue('');setRetry(x=>x+1);}}>Retry</Button></>:<p role="status">Opening Relay…</p>}
   </RelaySurface>;
-  return <main className="tc-relay-page" aria-label="Relay game window">
+  return <div className="tc-relay-page" data-popout={popout?"yes":"no"}>
     {!ready?loading:<Suspense fallback={loading}>
-      {mode==='quick'?<Quick onClose={close}/>:mode==='versus'&&channel?<Versus channelId={channel} onClose={close} standalone/>:<Practice onClose={close} standalone/>}
+      {mode==='quick'?<Quick onClose={close}/>:mode==='versus'&&channel?<Versus channelId={channel} onClose={close} standalone/>:<Practice onClose={close}/>}
     </Suspense>}
-  </main>;
+  </div>;
 }

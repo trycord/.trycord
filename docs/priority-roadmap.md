@@ -61,12 +61,20 @@ scoring. Versus uses team-specific player models; Practice keeps the drones.
 Higher-detail graphics are deferred; any future graphics tier should run on
 the player device independently from the server's movement mode.
 
-Relay Practice and private Versus open in a separate same-origin game window
-from the voice channel, without moving the chat page or joining voice. Pop-up
-blockers have a new-tab fallback. Private activity links recheck current
-channel access. Touch players see a rotate prompt in portrait, then direction
-buttons, drag aim and Tag in landscape (plus Jump with Enhanced physics).
-Fullscreen/orientation lock depends on the browser.
+Relay Practice and private Versus default to the voice channel’s activity
+viewport, preserving the Trycord shell and existing voice connection. The
+Activities lobby can still pop either one out separately, with a new-tab
+fallback if blocked. Private entry always rechecks channel access.
+
+Relay’s shared game viewport keeps Play, Loadout, Settings and How to Play
+on the rendered scene, not in application chrome. Escape (or touch Menu)
+opens a local pause overlay and releases pointer lock; server simulation and
+other players continue. Loadout, graphics, and preferences are hidden
+during play. Graphics, pointer capture, minimap visibility, stronger HUD
+contrast and reduced visual motion are local preferences. There are no
+audio settings until Relay actually has audio. Touch players get direction
+buttons, drag aim and Tag in landscape (plus Jump with Enhanced physics);
+orientation lock depends on the browser.
 
 Enable **Relay Quick Play** separately in the Activities configuration
 (`TRYCORD_RELAY_QUICK_PLAY_ENABLED=on`). It is off by default. From Home or

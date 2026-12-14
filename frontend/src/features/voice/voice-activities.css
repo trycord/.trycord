@@ -15,3 +15,15 @@
 .tc-sketch-board path[data-ink="teal"] { stroke: #13a88c; }
 .tc-sketch-board path[data-ink="violet"] { stroke: #876dd8; }
 .tc-sketch-cursor { fill: none; stroke: currentColor; stroke-width: 3; pointer-events: none; }
+
+/* Keep the voice room mounted while its activity owns the channel content slot. */
+.tc-channel-activity:empty { display:none; }
+.tc-channel-activity:not(:empty) { min-width:0; min-height:0; overflow:auto; padding:6px; }
+.tb-conversation:has(> .tc-channel-activity:not(:empty)) > .tb-convo-history { display:none; }
+.tc-channel-activity .tc-embedded-activity, .tc-channel-activity .tc-relay-page { height:100%; min-height:0; }
+.tc-channel-activity .tc-game-viewport { height:100%; min-height:0; max-height:none; }
+@media (pointer:coarse) and (orientation:landscape) {
+  .tc-channel-activity .tc-game-hud { inset-block-start:5px; }
+  .tc-channel-activity .tc-game-viewport .tc-relay-score { padding:.23rem .45rem; }
+  .tc-channel-activity .tc-game-equipment { inset-block-end:3px; inset-inline-end:68px; }
+}

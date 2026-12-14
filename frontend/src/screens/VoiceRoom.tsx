@@ -57,10 +57,11 @@ function VoiceAvatar({ person }: { person: VoiceParticipant }) {
   </span>;
 }
 
-export function VoiceRoom({ serverId, channelId, meId, canDisconnect = false, canStream = false, canSketch = false }: {
+export function VoiceRoom({ serverId, channelId, meId, activityHost, canDisconnect = false, canStream = false, canSketch = false }: {
   serverId: string;
   channelId: string;
   channelName: string;
+  activityHost?:HTMLElement|null;
   meId?: string;
   canDisconnect?: boolean;
   canStream?: boolean;
@@ -194,7 +195,7 @@ export function VoiceRoom({ serverId, channelId, meId, canDisconnect = false, ca
           ) : null}
         </div>
       </Card> : null}
-      {canSketch ? <div className="tb-voice-actions"><VoiceActivities key={channelId} serverId={serverId} channelId={channelId} joined={inRoom} /></div> : null}
+      {canSketch ? <div className="tb-voice-actions"><VoiceActivities key={channelId} serverId={serverId} channelId={channelId} joined={inRoom} activityHost={activityHost} /></div> : null}
       <Card title="Call stage">
         {screens.length ? <ul role="list" aria-label="Shared screens" className={'tb-call-screen-grid' + (expanded ? ' has-focus' : '')}>
           {(expanded ? [expanded] : screens).map(screen => <li key={screen.id} className="tb-call-screen-tile">

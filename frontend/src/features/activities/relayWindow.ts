@@ -8,6 +8,7 @@ export function channelRelayPath(server:string,channel:string,mode:'practice'|'v
 export function openRelayWindow(path:string) {
   const target=new URL(routeHref(path),location.href);
   if(target.origin!==location.origin)return false;
+  target.searchParams.set('popout','1');
   const popup=window.open('about:blank','_blank','popup,width=1080,height=780,resizable=yes,scrollbars=yes');
   if(!popup)return false;
   try {

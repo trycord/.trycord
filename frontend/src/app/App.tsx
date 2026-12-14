@@ -188,10 +188,10 @@ export function App() {
     }
   }
   if(signedIn && match && (path==='/home/relay' || path==='/server/:id/channel/:channel/relay/:mode')) {
-    return <Suspense fallback={<RouteLoading pathname={canonical} frame />}>
-      <RelayWindow key={canonical} mode={path==='/home/relay'?'quick':match.params.mode}
-        server={match.params.id} channel={match.params.channel}/>
-    </Suspense>;
+    const popout=new URLSearchParams(location.search).get('popout')==='1';
+    const game=<RelayWindow key={canonical} mode={path==='/home/relay'?'quick':match.params.mode}
+      server={match.params.id} channel={match.params.channel} popout={popout}/>;
+    return popout ? <Suspense fallback={<RouteLoading pathname={canonical} frame />}>{game}</Suspense> : inside(game);
   }
   if (!signedIn) return <SignIn sessionIssue={state.error || undefined} />;
   if (path === TWO_STEP_ENTRY) return <TwoStepSetupEntry />;

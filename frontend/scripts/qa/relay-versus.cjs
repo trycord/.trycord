@@ -53,30 +53,29 @@ const until = async (check, name, timeout=10000) => {
       assert.equal((await owner.put('/api/admin/settings',{'activities.relayQuickPlay':true})).status,200);
       for(const actor of [a,b]){
         await actor.page.goto(origin+'/app/home');
-        const ready=actor.ctx.waitForEvent('page');
         await actor.page.getByRole('link',{name:/Relay Quick Play/}).click();
-        actor.page=await ready;
         await actor.page.getByRole('button',{name:'Find opponent'}).click();
       }
-      for(const actor of [a,b])await actor.page.getByRole('button',{name:'Enter match'}).click();
+      for(const actor of [a,b]){
+        await actor.page.getByRole('button',{name:'Enter match'}).click();
+        await actor.page.getByRole('button',{name:'Play',exact:true}).click();
+      }
       await until(()=>a.frame?.phase==='playing'&&b.frame?.phase==='playing','both Quick Play players are checked in');
       for(const actor of [a,b]){
         assert.ok(actor.frame.players.some(p=>p.id===actor.account.user.id));
         assert.ok(actor.frame.players.some(p=>p.id.startsWith('opponent-')));
       }
       assert.equal(a.frame.arena.id,b.frame.arena.id);
-      if(process.env.RELAY_ART)await a.page.getByRole('main',{name:'Relay game window'}).screenshot({path:process.env.RELAY_ART});
+      if(process.env.RELAY_ART)await a.page.getByRole('region',{name:/Relay ·/}).screenshot({path:process.env.RELAY_ART});
       console.log('PASS Quick Play launched from Home, opted-in players paired and only see anonymous opponents.');
       return;
     }
     async function lobby(actor) {
       await actor.page.goto(channelUrl);
       await actor.page.getByRole('button',{name:'Activities',exact:true}).click();
-      const parent=actor.page;
-      const game=actor.ctx.waitForEvent('page');
-      await parent.getByRole('button',{name:'Relay Versus lobby'}).click();
-      actor.page=await game;
-      assert.equal(parent.url(),channelUrl);
+      await actor.page.getByRole('button',{name:'Relay Versus lobby'}).click();
+      assert.equal(actor.page.url(),channelUrl);
+      assert.equal(actor.ctx.pages().length,1);
       return actor.page.getByRole('region',{name:'Relay Versus',exact:true});
     }
     const la=await lobby(a);
@@ -95,7 +94,11 @@ const until = async (check, name, timeout=10000) => {
     await la.getByRole('button',{name:'Enter match'}).click();
     await lb.getByRole('button',{name:'Refresh lobby'}).click();
     await lb.getByRole('button',{name:'Enter match'}).click();
-    for(const actor of [a,b])await actor.page.getByRole('region',{name:'Relay · Signal Ring'}).locator('canvas').waitFor();
+    for(const actor of [a,b]){
+      const game=actor.page.getByRole('region',{name:'Relay · Signal Ring'});
+      await game.getByRole('button',{name:'Play',exact:true}).click();
+      assert.equal(await game.getByRole('combobox').count(),0);
+    }
     await until(()=>a.frame?.players.length===2&&b.frame?.players.length===2,'two authenticated clients receive match frames');
     assert.equal(a.frame.arena.id,'signal-ring'); assert.deepEqual(a.frame.arena,b.frame.arena);
     console.log('PASS two real browser sessions enter same match.');
@@ -105,7 +108,7 @@ const until = async (check, name, timeout=10000) => {
       await a.page.keyboard.press('j');
       await until(()=>(pos(a,a).lift??0)>0 && (pos(b,a).lift??0)>0,'server jump height reaches both browsers');
       await until(()=>pos(a,a).lift===0 && pos(b,a).lift===0,'both browsers see the player land');
-      await a.page.getByText('J jumps.',{exact:false}).waitFor();
+      assert.equal(await a.page.getByRole('region',{name:'Relay · Signal Ring'}).getByRole('combobox').count(),0);
       console.log('PASS enhanced: both players see a server-owned jump and landing.');
       assert.deepEqual(a.errors,[]); assert.deepEqual(b.errors,[]);
       return;
@@ -120,18 +123,25 @@ const until = async (check, name, timeout=10000) => {
     try {await until(()=>pos(a,b).x-pos(a,a).x<122,'opponents approach the wide corridor');}
     finally {await Promise.all([a.page.keyboard.up('w'),b.page.keyboard.up('w')]);}
     await a.page.waitForTimeout(380);
-    if(process.env.RELAY_DETAIL){
-      const region=a.page.getByRole('region',{name:'Relay · Signal Ring'});
-      const graphics=region.getByRole('combobox',{name:'Graphics'});
-      assert.equal(await region.locator('canvas').getAttribute('width'),'640');
-      await region.screenshot({path:process.env.RELAY_DETAIL.replace('.png','-balanced.png')});
-      await graphics.selectOption('performance');
-      assert.equal(await region.locator('canvas').getAttribute('width'),'480');
-      await a.page.waitForTimeout(200);
-      await region.screenshot({path:process.env.RELAY_DETAIL.replace('.png','-performance.png')});
-      await graphics.selectOption('balanced');
-      await region.locator('canvas').focus();
-    }
+    const scene=a.page.getByRole('region',{name:'Relay · Signal Ring'});
+    const peerClock=b.page.getByRole('region',{name:'Relay · Signal Ring'}).locator('time');
+    const beforeTime=await peerClock.textContent();
+    const frameBefore=b.frame.endsAt;
+    await scene.locator('canvas').press('Escape');
+    await scene.getByRole('heading',{name:'Paused'}).waitFor();
+    assert.equal(a.frame.endsAt,frameBefore);
+    await until(()=>b.frame.phase==='playing'&&b.frame.endsAt===frameBefore,'peer stays in the match');
+    await b.page.waitForFunction(previous=>document.querySelector('.tc-game-hud time')?.textContent!==previous,beforeTime);
+    await scene.getByRole('button',{name:'Settings',exact:true}).click();
+    const graphics=scene.getByRole('combobox',{name:'Graphics'});
+    await graphics.selectOption('performance');
+    assert.ok(await scene.locator('canvas').evaluate(node=>node.width*node.height<140000));
+    await graphics.selectOption('balanced');
+    await scene.getByRole('button',{name:'Back',exact:true}).click();
+    await scene.getByRole('button',{name:'Resume',exact:true}).click();
+    assert.equal(await scene.getByRole('combobox').count(),0);
+    console.log('PASS Escape pauses only the input; settings never replace the multiplayer session.');
+    if(process.env.RELAY_DETAIL)await scene.screenshot({path:process.env.RELAY_DETAIL});
     await a.page.keyboard.down('w');
     try {await until(()=>pos(a,b).x-pos(a,a).x<70,'Ember approaches tag range');}
     finally {await a.page.keyboard.up('w');}

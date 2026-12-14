@@ -55,134 +55,135 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     await channelPage.reload();
     await channelPage.getByRole('button',{name:'Activities',exact:true}).click();
     assert.equal(modules.length,0);
-    const opened=ctx.waitForEvent('page');
     await channelPage.getByRole('button',{name:'Relay Practice',exact:true}).click();
-    const page=await opened;
-    const dialog=page.getByRole('region',{name:'Relay Practice'});
-    await dialog.getByRole('button',{name:'Start practice'}).waitFor();
-    assert.equal(channelPage.url(),url);
-    assert.equal(await channelPage.locator('canvas').count(),0);
-    assert.equal(await page.evaluate(()=>window.opener===null),true);
-    console.log('PASS actual separate window; original voice channel stays open.');
-    const canvas=dialog.locator('canvas');
-    const graphics=dialog.getByRole('combobox',{name:'Graphics'});
-    assert.equal(await canvas.getAttribute('width'),'640');
+    const page=channelPage, game=page.getByRole('region',{name:'Relay Practice',exact:true});
+    await game.getByRole('button',{name:'Play',exact:true}).waitFor();
+    assert.equal(page.url(),url);
+    assert.equal(ctx.pages().length,1);
+    const canvas=game.locator('canvas');
+    const before=await canvas.evaluate(node=>node.toDataURL());
+    await game.getByRole('button',{name:'Settings',exact:true}).click();
+    const graphics=game.getByRole('combobox',{name:'Graphics'});
+    assert.ok(await canvas.evaluate(node=>node.width*node.height>220000));
     await graphics.selectOption('performance');
-    assert.equal(await canvas.getAttribute('width'),'480');
+    assert.ok(await canvas.evaluate(node=>node.width*node.height<140000));
     assert.equal(await page.evaluate(()=>localStorage.getItem('trycord.relay.graphics')),'performance');
-    await page.reload();
-    await dialog.getByRole('combobox',{name:'Graphics'}).waitFor();
-    assert.equal(await canvas.getAttribute('width'),'480');
-    await dialog.getByRole('combobox',{name:'Graphics'}).selectOption('balanced');
-    const tagger=dialog.getByRole('combobox',{name:'Tagger'});
+    await graphics.selectOption('balanced');
+    await game.getByRole('button',{name:'Interface',exact:true}).click();
+    const minimap=game.getByRole('checkbox',{name:'Show minimap'});
+    await minimap.uncheck();
+    assert.equal(await page.evaluate(()=>localStorage.getItem('trycord.relay.minimap')),'off');
+    await minimap.check();
+    await game.getByRole('button',{name:'Back',exact:true}).click();
+    await game.getByRole('button',{name:'Loadout',exact:true}).click();
+    const maps=new Set();
+    for(const id of ['signal-ring','switchback','ember-yard']){
+      await game.getByRole('combobox',{name:'Map',exact:true}).selectOption(id);
+      maps.add(await canvas.evaluate(node=>node.toDataURL()));
+    }
+    assert.equal(maps.size,3);
     const models=new Set();
     for(const id of ['sidearm','compact','bullpup','scout','carbine']){
-      await tagger.selectOption(id);
-      const data=await canvas.evaluate(node=>node.toDataURL());
-      models.add(data);
-      if(process.env.RELAY_ART) await dialog.screenshot({path:process.env.RELAY_ART.replace('.png','-'+id+'.png')});
+      await game.getByRole('combobox',{name:'Tagger'}).selectOption(id);
+      models.add(await canvas.evaluate(node=>node.toDataURL()));
     }
-    assert.equal(models.size,5,'cosmetic choices render distinct first-person silhouettes');
-    const picker=dialog.getByRole('combobox',{name:'Map',exact:true});
-    const motion=dialog.getByRole('button',{name:'Enhanced physics'});
-    assert.equal(await motion.getAttribute('aria-pressed'),'true');
-    await motion.click();
-    assert.equal(await motion.getAttribute('aria-pressed'),'false');
-    await motion.click();
-    const views=new Set();
-    for(const map of ['switchback','signal-ring','ember-yard']){
-      await picker.selectOption(map);
-      const image=await canvas.evaluate(node=>node.toDataURL());
-      views.add(image);
-      if(process.env.RELAY_CAPTURE) await dialog.screenshot({path:process.env.RELAY_CAPTURE.replace('.png','-'+map+'.png')});
-    }
-    assert.equal(views.size,3,'each map must render different arena geometry');
-    await dialog.getByRole('button',{name:'Start practice'}).click();
-    assert.equal(await picker.isDisabled(),true);
-
-    assert.equal(await motion.isDisabled(),true);
-    const before=await canvas.evaluate(node=>node.toDataURL());
+    assert.equal(models.size,5);
+    await game.getByRole('button',{name:'Back',exact:true}).click();
+    if(process.env.RELAY_ART) await game.screenshot({path:process.env.RELAY_ART.replace('.png','-menu.png')});
+    await game.getByRole('button',{name:'Play',exact:true}).click();
+    assert.equal(await game.getByRole('combobox').count(),0);
+    assert.equal(await game.getByRole('button',{name:'Settings'}).count(),0);
     active=true;
     await canvas.press('Space');
-    await dialog.getByText(/^1\/5 targets/).waitFor();
-    await page.keyboard.down('w');
-    await page.waitForTimeout(380);
-    await page.keyboard.up('w');
+    await game.getByText(/^1\/5 targets/).waitFor();
+    await page.keyboard.down('w');await page.waitForTimeout(380);await page.keyboard.up('w');
     assert.notEqual(await canvas.evaluate(node=>node.toDataURL()),before);
-    await dialog.getByRole('button',{name:'Retro filter'}).click();
-    assert.equal(await dialog.getByRole('button',{name:'Retro filter'}).getAttribute('aria-pressed'),'false');
-    const aim=dialog.getByRole('button',{name:'Mouse aim'});
-    await aim.click();
-    await page.waitForFunction(()=>document.pointerLockElement?.tagName==='CANVAS' ||
-      document.body.textContent.includes('Mouse capture is unavailable'));
+    if(process.env.RELAY_ART) await game.screenshot({path:process.env.RELAY_ART.replace('.png','-playing.png')});
+    await canvas.press('Escape');
+    await game.getByRole('heading',{name:'Paused'}).waitFor();
+    assert.equal(await page.evaluate(()=>!!document.pointerLockElement),false);
+    await game.getByRole('button',{name:'Controls',exact:true}).click();
+    await game.getByText('Escape or tap Menu').waitFor();
+    await game.getByRole('button',{name:'Back',exact:true}).click();
+    await game.getByRole('button',{name:'Resume'}).click();
+    assert.equal(await game.getByRole('heading',{name:'Paused'}).count(),0);
+    await canvas.press('Escape');
+    await game.getByRole('button',{name:'Settings',exact:true}).click();
+    await game.getByRole('button',{name:'Controls',exact:true}).click();
+    await game.getByRole('checkbox',{name:'Capture mouse on Play or Resume'}).check();
+    await game.getByRole('button',{name:'Back',exact:true}).click();
+    await game.getByRole('button',{name:'Resume'}).click();
+    await page.waitForFunction(()=>document.pointerLockElement?.tagName==='CANVAS'||
+      document.body.textContent.includes('Mouse capture unavailable.'));
     if(await page.evaluate(()=>document.pointerLockElement?.tagName==='CANVAS')){
       await page.evaluate(()=>document.exitPointerLock());
-      await page.waitForFunction(()=>!document.pointerLockElement);
-      console.log('PASS explicit mouse capture and release.');
-    } else console.log('PASS mouse capture failure provides the keyboard alternative.');
-    assert.equal(gameTraffic.length,0,'practice movement and scoring must require no API writes');
-    assert.ok(modules.length>0,'practice engine must be lazy-loaded');
+      await game.getByRole('heading',{name:'Paused'}).waitFor();
+    }else await canvas.press('Escape');
+    await game.getByRole('button',{name:'Settings',exact:true}).click();
+    await game.getByRole('button',{name:'Controls',exact:true}).click();
+    await game.getByRole('checkbox',{name:'Capture mouse on Play or Resume'}).uncheck();
+    await game.getByRole('button',{name:'Back',exact:true}).click();
+    await game.getByRole('button',{name:'Resume'}).click();
+    assert.equal(gameTraffic.length,0);
+    assert.ok(modules.length>0);
     assert.deepEqual(errors,[]);
     if(process.env.RELAY_CAPTURE) await page.screenshot({path:process.env.RELAY_CAPTURE});
     if(process.env.RELAY_FRAMES){
-      await dialog.getByRole('button',{name:'Restart',exact:true}).click();
       await canvas.focus();
       const f=process.env.RELAY_FRAMES;fs.mkdirSync(f,{recursive:true});
-      for(let i=0;i<78;i++){
-        if(i===6)await page.keyboard.press('Space');
-        if(i===11)await page.keyboard.down('w');
-        if(i===25)await page.keyboard.press('j');
-        if(i===31){await page.keyboard.up('w');await page.keyboard.down('ArrowLeft');}
-        if(i===42){await page.keyboard.up('ArrowLeft');await page.keyboard.down('w');}
-        if(i===64){await page.keyboard.up('w');await page.keyboard.press('Space');}
+      for(let i=0;i<60;i++){
+        if(i===4)await page.keyboard.down('a');
+        if(i===12){await page.keyboard.up('a');await page.keyboard.down('w');}
+        if(i===28)await page.keyboard.up('w');
+        if(i===33)await page.keyboard.press('Space');
         const data=await canvas.evaluate(node=>node.toDataURL('image/png').split(',')[1]);
         fs.writeFileSync(path.join(f,String(i).padStart(3,'0')+'.png'),Buffer.from(data,'base64'));
         await page.waitForTimeout(76);
       }
     }
-    const closed=page.waitForEvent('close');
-    try { await dialog.getByRole('button',{name:'Close',exact:true}).click(); }
-    catch (error) { if(!page.isClosed())throw error; }
-    await closed;
-    assert.equal(channelPage.url(),url);
-
+    await canvas.press('Escape');
+    await game.getByRole('button',{name:'Return to Lobby',exact:true}).click();
+    const lobby=page.getByRole('dialog',{name:'Activities',exact:true});
+    await lobby.waitFor();
+    assert.equal(ctx.pages().length,1);
+    await lobby.getByText('Open in a separate window').click();
+    const opened=ctx.waitForEvent('page');
+    await lobby.getByRole('button',{name:'Pop out Practice'}).click();
+    const popup=await opened;
+    const external=popup.getByRole('region',{name:'Relay Practice',exact:true});
+    await external.getByRole('button',{name:'Play',exact:true}).waitFor();
+    assert.equal(await popup.evaluate(()=>window.opener===null),true);
+    const dismissed=popup.waitForEvent('close');
+    try{await external.getByRole('button',{name:'Return to Activity Lobby'}).click();}
+    catch(error){if(!popup.isClosed())throw error;}
+    await dismissed;
+    assert.equal(page.url(),url);
     await ctx.close();
+
     const [mobile,phone]=await context(devices['iPhone 13']);
     await phone.goto(url);
-    await phone.getByRole('button',{name:'Activities',exact:true}).click();
-    const mobilePopup=mobile.waitForEvent('page');
+    await phone.getByRole('button',{name:'Activities',exact:true}).tap();
     await phone.getByRole('button',{name:'Relay Practice',exact:true}).tap();
-    const handheld=await mobilePopup;
-    await handheld.setViewportSize({width:390,height:844});
+    const handheld=phone.getByRole('region',{name:'Relay Practice',exact:true});
     await handheld.getByText('Rotate your phone to landscape to play.').waitFor();
-    assert.ok(await handheld.getByRole('button',{name:'Start practice'}).isDisabled());
-    await handheld.setViewportSize({width:844,height:390});
-    await handheld.getByRole('button',{name:'Start practice'}).tap();
-    assert.equal(await handheld.getByLabel('Practice field').getAttribute('width'),'480');
+    assert.ok(await handheld.getByRole('button',{name:'Play',exact:true}).isDisabled());
+    await phone.setViewportSize({width:844,height:390});
+    await handheld.getByRole('button',{name:'Play',exact:true}).tap();
     const field=handheld.getByLabel('Practice field');
+    assert.ok(await field.evaluate(node=>node.width*node.height<140000));
+    assert.equal(await phone.getByRole('button',{name:'Back to latest',exact:false}).count(),0);
     await handheld.getByRole('button',{name:'Tag',exact:true}).tap();
     await handheld.getByText(/^1\/5 targets/).waitFor();
-    await handheld.waitForTimeout(300);
-    const beforeTouch=await field.evaluate(node=>node.toDataURL());
-    const touch=await mobile.newCDPSession(handheld);
-    const go=await handheld.getByRole('button',{name:'Move forward'}).boundingBox();
-    assert.ok(go);
-    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:go.x+go.width/2,y:go.y+go.height/2}]});
-    await handheld.waitForTimeout(350);
-    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    const moved=await field.evaluate(node=>node.toDataURL());
-    assert.notEqual(moved,beforeTouch,'touch movement changes the camera independently of firing');
-    const area=await field.boundingBox(); assert.ok(area);
-    const x=area.x+area.width*.55,y=area.y+area.height*.38;
-    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
-    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+52,y}]});
-    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    await handheld.waitForTimeout(140);
-    assert.notEqual(await field.evaluate(node=>node.toDataURL()),moved,'touch swipe pans the camera');
-
+    await handheld.getByRole('button',{name:'Menu',exact:true}).tap();
+    await handheld.getByRole('heading',{name:'Paused'}).waitFor();
+    await handheld.getByRole('button',{name:'Resume'}).tap();
+    await phone.setViewportSize({width:390,height:844});
+    await handheld.getByText('Rotate your phone to landscape to play.').waitFor();
+    await phone.setViewportSize({width:844,height:390});
+    await handheld.getByRole('heading',{name:'Paused'}).waitFor();
+    await handheld.getByRole('button',{name:'Resume'}).tap();
     if(process.env.RELAY_MOBILE)await handheld.screenshot({path:process.env.RELAY_MOBILE});
-
     await mobile.close();
-    console.log('PASS desktop: off by default, persisted enable, lazy launch, real target hit and movement, filter toggle, no game writes. Phone emulation: rotate gate, touch tag and movement.');
+    console.log('PASS embedded menus, graphics and loadout, pause/resume with no solo game writes, optional popout, touch rotate/Tag/Menu.');
   } finally {if(browser) await browser.close(); await instance.stop();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

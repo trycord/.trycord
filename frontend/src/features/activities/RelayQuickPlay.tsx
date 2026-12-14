@@ -40,7 +40,7 @@ export default function RelayQuickPlay({onClose}:{onClose:()=>void}){
   if(entered&&seat?.room&&seat.matchId)return <Suspense fallback={<RelaySurface standalone title="Relay Quick Play" onClose={()=>setEntered(false)}>
     <p role="status">Loading the arena…</p>
   </RelaySurface>}>
-    <Match standalone channelId={seat.room} matchId={seat.matchId} viewerId={seat.viewerId} onClose={()=>{
+    <Match channelId={seat.room} matchId={seat.matchId} viewerId={seat.viewerId} onClose={()=>{
       setEntered(false);void send('leave');
     }}/>
   </Suspense>;

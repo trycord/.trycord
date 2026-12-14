@@ -90,6 +90,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   membersOpen?: boolean;
   onToggleMembers?: () => void;
 }) {
+  const [activityHost,setActivityHost]=useState<HTMLDivElement|null>(null);
   const sessionState = useStore(session);
   const placeState = useStore(places);
   const [channel, setChannel] = useState<ChannelRow | null>(() => channelById(serverId, channelId));
@@ -428,6 +429,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         </div>
       </header></StageToolbar>
 
+      {isVoice?<div className="tc-channel-activity" ref={setActivityHost}/>:null}
       <ConversationHistory rows={showingTopics ? null : messages} setRows={setMessages} initialMayHaveMore={!showingTopics && initialMayHaveMore}
         onFollowingChange={showingTopics ? undefined : onFollowingChange} fetchOlder={isVoice || showingTopics ? undefined : fetchOlder}>
         {historySync.needsRetry && <EmberNotice title="Some newer messages haven’t synced" tone="warning">
@@ -443,6 +445,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
             canDisconnect={can('MOVE_MEMBERS')}
             canStream={can('STREAM')}
             canSketch={roomType === 'voice'}
+            activityHost={activityHost}
             channelName={channel?.name || 'voice'}
             meId={sessionState.user?.id}
           />

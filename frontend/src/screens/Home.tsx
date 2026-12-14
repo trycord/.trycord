@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LiveAnnouncements } from '../features/account-surfaces/Announcements';
 import { request, type SessionUser } from '../platform/api';
-import { openRelayWindow, quickPlayPath } from '../features/activities/relayWindow';
-import { routeHref } from '../platform/router';
+import { quickPlayPath } from '../features/activities/relayWindow';
 import { communityRoute } from '../platform/pagesApi';
 import { loadPlaces, places } from '../platform/places';
 import { useStore } from '../platform/useStore';
@@ -47,11 +46,10 @@ export function Home({ user }: { user: SessionUser | null }) {
           <small id="thome-communities-hint">{joined ? 'See the communities you’ve joined.' : 'Browse public communities you can join.'}</small></span>
         <Icon name="chevron-right" size={16} />
       </Link>
-      {quick?<a href={routeHref(quickPlayPath)} target="_blank" rel="noopener noreferrer" className="thome-door"
-        onClick={event=>{if(!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&openRelayWindow(quickPlayPath))event.preventDefault();}}>
+      {quick?<Link to={quickPlayPath} className="thome-door">
         <span className="thome-door-mark"><Icon name="layers" size={19}/></span>
         <span><strong>Relay Quick Play</strong><small>Find a 1v1 opponent.</small></span><Icon name="chevron-right" size={16}/>
-      </a>:null}
+      </Link>:null}
     </nav>
 
     <LiveAnnouncements />

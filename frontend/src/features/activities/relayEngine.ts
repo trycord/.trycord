@@ -7,7 +7,7 @@ import { detailedOperative, drawTagger, operative, type Face, type Tagger, type 
 export type { Vec } from './relayModels';
 type Box = { x: number; z: number; w: number; d: number; h: number };
 type Target = Vec & { hit: boolean; frost?: boolean; modelYaw?: number; gait?:number };
-export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality };
+export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean };
 export const ROUND_SECONDS = 45;
 export const DRONE_RADIUS = .43;
 export const arenaScale = .025;
@@ -134,7 +134,7 @@ export function arenaScene(arena: Arena): Face[] {
   return faces;
 }
 function minimap(ctx:CanvasRenderingContext2D, state:State, arena:Arena, width:number) {
-  const w=Math.round(width*.217),h=w*arena.height/arena.width,s=w/arena.width,x=width-w-width*.025,y=width*.025;
+  const w=Math.round(width*.18),h=w*arena.height/arena.width,s=w/arena.width,x=width-w-width*.025,y=width*.025;
   ctx.fillStyle='#11151ee8';ctx.fillRect(x-4,y-4,w+8,h+8);
   ctx.strokeStyle='#888d9b';ctx.strokeRect(x,y,w,h);
   ctx.fillStyle='#9ca5af';
@@ -182,9 +182,9 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
   ctx.lineWidth=1;ctx.strokeStyle='#ffddb7';ctx.beginPath();
   ctx.moveTo(x-6,y);ctx.lineTo(x-2,y);ctx.moveTo(x+2,y);ctx.lineTo(x+6,y);
   ctx.moveTo(x,y-6);ctx.lineTo(x,y-2);ctx.moveTo(x,y+2);ctx.lineTo(x,y+6);ctx.stroke();
-  if(state.pulse>.13){
+  if(state.pulse>.13&&!state.suppressFlash){
     ctx.fillStyle='rgba(255,136,68,.10)';ctx.fillRect(0,0,width,height);
   }
-  if(!state.hideTagger)drawTagger(ctx,width,height,state.tagger??'carbine',state.pulse,!!state.frost);
-  minimap(ctx,state,state.arena??defaultRelayMap,width);
+  if(!state.hideTagger)drawTagger(ctx,width,height,state.tagger??'carbine',state.suppressFlash?0:state.pulse,!!state.frost);
+  if(!state.hideMinimap)minimap(ctx,state,state.arena??defaultRelayMap,width);
 }

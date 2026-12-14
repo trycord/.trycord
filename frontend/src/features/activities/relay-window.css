@@ -15,3 +15,7 @@
   .tc-relay-window { padding:max(7px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(7px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
   .tc-relay-window .tc-relay-stage { min-width:min(100%,360px); max-width:min(100%,calc((100dvh - 100px) * 1.77)); }
 }
+.tc-embedded-activity { width:100%; min-width:0; flex:1 1 100%; }
+.tc-relay-page[data-popout="yes"] { padding:clamp(5px,2vw,24px); }
+.tc-relay-page[data-popout="yes"] .tc-game-viewport { height:calc(100dvh - clamp(10px,4vw,48px)); max-height:none; }
+.tc-relay-page[data-popout="no"]>.tc-relay-window { padding:12px 0; }

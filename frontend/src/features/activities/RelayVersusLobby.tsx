@@ -71,7 +71,7 @@ export default function RelayVersusLobby({ channelId, onClose, standalone=false 
     });
   }
   if(match && state) return <Suspense fallback={<RelaySurface standalone={standalone} title="Opening the match" onClose={()=>setMatch(null)}><p role="status">Loading the arena…</p></RelaySurface>}>
-    <RelayMatchView standalone={standalone} channelId={channelId} matchId={match} viewerId={state.viewerId} onClose={()=>{setMatch(null);void exchange();}}/>
+    <RelayMatchView channelId={channelId} matchId={match} viewerId={state.viewerId} onClose={()=>{setMatch(null);void exchange();}}/>
   </Suspense>;
   return <RelaySurface standalone={standalone} title="Relay Versus" onClose={onClose}
     description="Team Tag is the first mode. Relay Capture and more modes are coming soon.">
