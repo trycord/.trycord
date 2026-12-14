@@ -115,3 +115,11 @@ CHROME_BIN=/path/to/chrome NODE_PATH=/path/to/qa/node_modules \
 ```
 
 Set `QA_COMPOSER_FALLBACK=1` to exercise the measured sizing path in the same browser. Browser checks cover DMs and channels at 390 and 1440 CSS pixels, in-app draft restoration, keyboard access to Send, and preserving an older reading position. A physical phone keyboard and native webviews were not tested.
+
+## Reply recovery, attachment sharing, and keyboard menus
+
+- Thread drafts are isolated by conversation, thread, account and instance. Closing a thread or switching chats does not discard its unsent reply. Drafts remain in tab memory and do not survive a full reload. Reply submission uses the existing server nonce: if a reply is saved but the acknowledgement is lost, retrying the same draft sends no duplicate. Acknowledgements clear only their original draft, including when the thread has been reopened. Thread reads have an explicit retry and temporary connection errors no longer discard a loaded thread.
+- Attachment controls show preparation and message submission as separate states. Cancel sharing prevents the message POST if it hasn't started. It does not abort, delete, or roll back an upload already underway. Upload errors are surfaced and users can reselect the file. Once the message POST starts, an unconfirmed delivery is not automatically repeated.
+- In message menus, Tab and Shift+Tab now dismiss the menu and move to the next or previous control in one press. Escape restores the opener, and arrow/Home/End still navigate actions without moving the conversation. Releasing a touch hold no longer activates the item under the finger; the next deliberate tap selects the action.
+
+Run the disposable local browser checks with `frontend/scripts/qa/run-interface.sh reply`, `attachment`, `menu`, or `composer`. The messaging browser checks block non-loopback HTTP and WebSocket requests. There is no backend migration. Encrypted transport and on-device screen readers were not independently exercised in these checks.

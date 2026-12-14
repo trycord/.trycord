@@ -12,6 +12,10 @@ vi.mock('../../src/platform/legacy', () => ({
   createIcon: () => document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
 }));
 
+vi.mock('../../src/platform/session', () => ({
+  session: { get: () => ({ status: 'signed-in', user: { id: 'local-reader' } }), subscribe: () => () => {} },
+}));
+
 import { ThreadDialog } from '../../src/features/messages/ThreadDialog';
 
 afterEach(cleanup);
@@ -30,7 +34,7 @@ describe('the thread dialog', () => {
     expect(load).toHaveBeenCalledWith('child');
     fireEvent.change(view.getByRole('textbox', { name: 'Reply in thread' }), { target: { value: 'Another reply' } });
     fireEvent.click(view.getByRole('button', { name: 'Reply' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith({ content: 'Another reply', replyToId: 'root' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ content: 'Another reply', replyToId: 'root', clientNonce: expect.stringMatching(/^[a-f0-9]{32}$/) }));
     await waitFor(() => expect(posted).toHaveBeenCalledOnce());
   });
 });

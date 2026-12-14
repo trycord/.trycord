@@ -4,7 +4,7 @@ const root = 'http://127.0.0.1:' + (process.env.QA_PORT || '10021');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function req(method, route, body, token) {
   const res = await fetch(root + route, {
-    method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+    redirect: 'error', method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   assert.ok(res.ok, method + ' ' + route + ': ' + res.status);
@@ -29,13 +29,15 @@ async function register(username) {
     { name: 'DM', view: '/app/dms/' + dm.id, endpoint: '/api/dms/' + dm.id + '/messages' },
     { name: 'Channel', view: '/app/server/' + community.serverId + '/channel/' + channel.id, endpoint: '/api/channels/' + channel.id + '/messages' },
   ];
-  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, args: ['--no-sandbox', '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] });
   const errors = [];
   try {
     for (const fixture of fixtures) {
       for (const viewport of [devices['iPhone 13'].viewport, { width: 1440, height: 900 }]) {
-        const ctx = await browser.newContext({ ...(viewport.width < 500 ? devices['iPhone 13'] : {}), viewport });
+        const ctx = await browser.newContext({ serviceWorkers: 'block', ...(viewport.width < 500 ? devices['iPhone 13'] : {}), viewport });
         try {
+          await ctx.route(url => url.origin !== root, route => route.abort('blockedbyclient'));
+          await ctx.routeWebSocket(url => url.origin !== root.replace('http:', 'ws:'), socket => socket.close());
           const label = fixture.name + ' ' + viewport.width;
           let scenario = 'reject', posted = 0;
           await ctx.route(u => u.origin === root && u.pathname === fixture.endpoint, async route => {
@@ -47,7 +49,7 @@ async function register(username) {
             }
             if (scenario === 'lost') {
               scenario = 'normal';
-              const accepted = await route.fetch();
+              const accepted = await route.fetch({maxRedirects:0});
               assert.ok(accepted.ok(), 'must really reach the database before discarding the reply');
               return route.abort('failed');
             }

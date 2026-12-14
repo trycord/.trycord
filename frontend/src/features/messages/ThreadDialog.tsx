@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { DmMessage, MessageThread } from '../../platform/api';
+import { ApiError, type DmMessage, type MessageThread } from '../../platform/api';
 import { encrypted, mediaUrl } from '../../platform/legacy';
 import { EmberNotice, type EmberNoticeData } from '../../ui/EmberNotice';
 import { trackChatWrite } from './WriteNotice';
@@ -10,6 +10,8 @@ import type { MessageReportScope } from '../reports/ReportDialog';
 import { MessageTimeline } from './Timeline';
 import { messageRow } from './rows';
 import { MessageComposer, previewPreference } from './Composer';
+import { useConversationDraft } from './useConversationDraft';
+import { useComposerWriteLock } from './useComposerWriteLock';
 
 export function ThreadDialog({
   scopeId, messageId, meId, history, channelBackfill, liveVersion, load, post, onPosted, onClose, docked, parentLabel, focusRequest, reportScope, jumpTarget,
@@ -33,9 +35,11 @@ export function ThreadDialog({
   const flowRef = useRef<HTMLDivElement>(null);
   const jumped = useRef<string | null>(null);
   const [thread, setThread] = useState<MessageThread | null>(null);
-  const [draft, setDraft] = useState('');
+  const { draft, update: setDraft, nonceForSend, clearIfSent, isCurrentDraftOwner } =
+    useConversationDraft('thread', JSON.stringify([scopeId, messageId]));
   const [skipPreview, setSkipPreview] = useState(false);
-  const [sending, setSending] = useState(false);
+  const { sending, beginWrite, finishWrite } = useComposerWriteLock();
+  const [reload, retryLoad] = useState(0);
   const [error, setError] = useState('');
   const [writeIssue, setWriteIssue] = useState<EmberNoticeData | null>(null);
 
@@ -46,10 +50,13 @@ export function ThreadDialog({
       const [root, ...replies] = (await encrypted.readRows([data.root, ...data.replies], scopeId)).map(messageRow);
       if (current && root) setThread({ root, replies });
     }).catch((failure: unknown) => {
-      if (current) { setThread(null); setError(failure instanceof Error ? failure.message : 'The thread could not be opened.'); }
+      if (!current) return;
+      const transient = failure instanceof ApiError && (failure.status === 0 || failure.status >= 500);
+      if (!transient) setThread(null);
+      setError(transient ? 'Check your connection, then try again.' : 'The thread could not be opened.');
     });
     return () => { current = false; };
-  }, [scopeId, messageId, liveVersion, load]);
+  }, [scopeId, messageId, liveVersion, load, reload]);
 
   useEffect(() => {
     if (!thread || !jumpTarget || jumped.current === jumpTarget) return;
@@ -67,17 +74,21 @@ export function ThreadDialog({
 
   async function reply() {
     const content = draft.trim();
-    if (!thread || !post || !content || sending) return;
-    setSending(true);
+    if (!thread || !post || !content) return;
+    const nonce = nonceForSend(content);
+    if (!nonce || !beginWrite()) return;
     setWriteIssue(null);
     const write = trackChatWrite('reply');
     const clearSent = () => {
-      setDraft(current => current.trim() === content ? '' : current);
+      clearIfSent(content, nonce);
       setSkipPreview(false);
     };
     try {
       const sent = await encrypted.send(scopeId, { content, replyToId: thread.root.id },
-        (body) => write.post(() => post(previewPreference(body, skipPreview))));
+        (body) => {
+          if (!isCurrentDraftOwner()) throw new Error('The active account changed.');
+          return write.post(() => post({ ...(previewPreference(body, skipPreview) as object), clientNonce: nonce }));
+        });
       if (sent) {
         const row = messageRow(await encrypted.readRow(sent, scopeId));
         setThread((prev) => prev && !prev.replies.some((item) => item.id === row.id)
@@ -92,7 +103,7 @@ export function ThreadDialog({
       setWriteIssue(write.notice(failure));
       if (write.confirmed) clearSent();
     } finally {
-      setSending(false);
+      finishWrite();
     }
   }
 
@@ -109,7 +120,9 @@ export function ThreadDialog({
   const actions = { resolveMedia: mediaUrl, reportScope };
   const flow = (
     <div className="tb-thread-flow" ref={flowRef}>
-      {error ? <EmberNotice title="Thread unavailable" tone="warning">{error}</EmberNotice> : null}
+      {error ? <EmberNotice title={thread ? 'Thread could not refresh' : 'Thread unavailable'} tone="warning">
+        {error} <Button tone="quiet" onClick={() => retryLoad(n => n + 1)}>Retry thread</Button>
+      </EmberNotice> : null}
       {!thread && !error ? <p role="status" className="tb-muted">Reading the thread…</p> : null}
       {threadRows[0] ? <>
         <section className="tb-thread-root" aria-label="Original message">

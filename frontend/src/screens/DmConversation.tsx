@@ -23,6 +23,7 @@ import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../featu
 import { useHistoryReconnect } from '../features/messages/useHistoryReconnect';
 import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
 import { EmberNotice, type EmberNoticeData } from '../ui/EmberNotice';
+import { useAttachmentShare } from '../features/messages/AttachmentShare';
 import { trackChatWrite } from '../features/messages/WriteNotice';
 import { useReadPosition } from '../features/messages/ReadPosition';
 import { HistoryPlaceholder } from '../features/messages/HistoryPlaceholder';
@@ -105,6 +106,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const { draft, update: updateDraft, nonceForSend, clearIfSent, isCurrentDraftOwner } = useConversationDraft('dm', conversationId);
   const [skipPreview, setSkipPreview] = useState(false);
   const { sending, beginWrite, finishWrite } = useComposerWriteLock();
+  const attachment = useAttachmentShare();
   const [writeIssue, setWriteIssue] = useState<EmberNoticeData | null>(null);
   const [pinsOpen, setPinsOpen] = useState(false);
   const [groupOpen, setGroupOpen] = useState(false);
@@ -294,6 +296,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   async function sendFile(file: File | undefined): Promise<void> {
     if (!file || !beginWrite()) return;
     setWriteIssue(null);
+    const attempt = attachment.start();
     const write = trackChatWrite('attachment');
     try {
       const uploaded = await encrypted.upload(
@@ -301,12 +304,16 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
         file,
         (plain) => Api.uploadDmAttachment(conversationId, plain),
       );
+      if (attempt.cancelled) return;
       const id = typeof uploaded === 'object' && uploaded ? (uploaded as { id?: string }).id : uploaded;
       if (!id) throw new Error('The file was uploaded but the server gave no id for it.');
       const sent = await encrypted.send(
         conversationId,
         { content: '', attachmentIds: [id] },
-        (body) => write.post(() => Api.sendDm(conversationId, body)),
+        (body) => {
+          if (!isCurrentDraftOwner()) throw new Error('The active Trycord session changed.');
+          return attempt.post(() => write.post(() => Api.sendDm(conversationId, body)));
+        },
       );
       if (!sent) {
         if (write.confirmed) setWriteIssue(write.notice(null));
@@ -315,8 +322,13 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       const opened = await encrypted.readRow(sent, conversationId);
       setMessages((previous) => receiveMessage(previous, messageRow(opened)));
     } catch (e) {
-      setWriteIssue(write.notice(e));
+      if (!attempt.cancelled) setWriteIssue(write.notice(e));
     } finally {
+      if (attempt.cancelled) setWriteIssue({
+        title: 'Attachment not shared', detail: 'No attachment message was sent. Select the file again if you want to share it.',
+        tone: 'info',
+      });
+      attempt.finish();
       finishWrite();
     }
   }
@@ -436,7 +448,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       <MessageComposer label={'Message ' + title} value={editing?.content ?? draft} busy={sending} editing={!!editing} onEditLatest={editLatest}
         skipPreview={skipPreview} onSkipPreview={setSkipPreview}
         notice={writeIssue} onDismissNotice={() => setWriteIssue(null)}
-        onSend={() => void send()} onFile={(file) => void sendFile(file)}
+        before={attachment.control} onSend={() => void send()} onFile={(file) => void sendFile(file)}
         onCancel={() => { setEditing(null); setWriteIssue(null); }}
         onChange={(value) => {
           if (editing) { setEditing({ ...editing, content: value }); return; }

@@ -173,7 +173,9 @@ export function Menu({ items, onClose, x, y, label = 'Actions', returnFocus }: M
     const onKey = (event: KeyboardEvent) => {
       if (!panel.current?.contains(document.activeElement)) return;
       if (event.key === 'Escape' || event.key === 'Tab') {
-        event.preventDefault();
+        // Escape returns to the opener. Tab (including Shift+Tab) must
+        // continue the page's tab order from that opener in the same press.
+        if (event.key === 'Escape') event.preventDefault();
         event.stopPropagation();
         dismiss(true);
         return;
@@ -224,6 +226,7 @@ export function Menu({ items, onClose, x, y, label = 'Actions', returnFocus }: M
           type="button"
           role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
           aria-checked={item.checked}
+          tabIndex={-1}
           disabled={item.disabled}
           className={'ui-menu-item' + (item.danger ? ' is-danger' : '')}
           onClick={() => { dismiss(true); item.onSelect?.(); }}

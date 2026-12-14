@@ -13,7 +13,9 @@ case "$mode" in
   timeline) script=timeline-reconnect.cjs ;;
   composer) script=composer-retry.cjs ;;
   sizing) script=composer-sizing.cjs ;;
-  *) echo "Usage: $0 [baseline|menu|timeline|composer|sizing]" >&2; exit 2 ;;
+  reply) script=reply-retry.cjs ;;
+  attachment) script=attachment-share.cjs ;;
+  *) echo "Usage: $0 [baseline|menu|timeline|composer|sizing|reply|attachment]" >&2; exit 2 ;;
 esac
 trap 'if [[ -n "${pid:-}" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; rm -rf "$qa"' EXIT
 (

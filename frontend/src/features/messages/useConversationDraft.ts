@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { backendUrl } from '../../platform/config';
 import { session } from '../../platform/session';
 
@@ -6,6 +6,7 @@ import { session } from '../../platform/session';
 // drop them when the signed-in identity changes. Never sync or persist them.
 type Draft = { text: string; nonce?: string };
 const drafts = new Map<string, Draft>();
+const confirmations = new Map<string, Set<(owner: string) => void>>();
 let identity = '';
 function currentIdentity() {
   const state = session.get();
@@ -18,10 +19,24 @@ function syncIdentity() {
 }
 session.subscribe(syncIdentity);
 
-export function useConversationDraft(kind: 'channel' | 'dm', scope: string) {
+export function useConversationDraft(kind: 'channel' | 'dm' | 'thread', scope: string) {
   const owner = currentIdentity();
   const key = JSON.stringify([kind, scope]);
   const [draft, setText] = useState(() => syncIdentity() ? drafts.get(key)?.text || '' : '');
+  useEffect(() => {
+    const listeners = confirmations.get(key) ?? new Set();
+    function refresh(confirmedOwner: string) {
+      if (confirmedOwner === owner && owner === syncIdentity()) setText(drafts.get(key)?.text || '');
+    }
+    listeners.add(refresh);
+    confirmations.set(key, listeners);
+    // A previous mount may have finished sending while this one was opening.
+    refresh(owner);
+    return () => {
+      listeners.delete(refresh);
+      if (!listeners.size) confirmations.delete(key);
+    };
+  }, [key, owner]);
   function update(value: string) {
     if (owner && syncIdentity() === owner) {
       const previous = drafts.get(key);
@@ -51,7 +66,7 @@ export function useConversationDraft(kind: 'channel' | 'dm', scope: string) {
     const current = drafts.get(key);
     if (current?.nonce === nonce && current.text.trim() === content) {
       drafts.delete(key);
-      setText(text => text.trim() === content ? '' : text);
+      confirmations.get(key)?.forEach(listener => listener(owner));
     }
   }
   function isCurrentDraftOwner() {
