@@ -30,7 +30,8 @@ const jobs = require('./services/jobs');
 const continuum = require('./services/continuum');
 const retention = require('./services/retention');
 const searchIndex = require('./services/search-index');
-const { createShutdown, maintenance, timeoutMs } = require('./shutdown');
+const { createShutdown, maintenance, timeoutMs, RETRY_AFTER_SECONDS } = require('./shutdown');
+const { sendErrorDocument, wantsErrorDocument } = require('./http-error-page');
 const { VERSION, API_VERSION, PROTOCOL_VERSION } = require('./version');
 
 // Where the shared pieces live. The security-headers policy and the origin
@@ -323,6 +324,10 @@ async function boot(options = {}) {
   const healthPaths = new Set(['/health', '/ready', '/api/health']);
   app.use((req, res, next) => {
     if (lifecycle.isDraining() && !((req.method === 'GET' || req.method === 'HEAD') && healthPaths.has(req.path))) {
+      if (wantsErrorDocument(req)) {
+        res.set({ 'Retry-After': String(RETRY_AFTER_SECONDS), Connection: 'close' });
+        return sendErrorDocument(req, res, 503);
+      }
       return maintenance(res);
     }
     next();
@@ -785,7 +790,7 @@ async function boot(options = {}) {
     if (res.headersSent) return next(err);
     const hint = Number(err && (err.statusCode || err.status));
     const status = Number.isInteger(hint) && hint >= 400 && hint <= 599 ? hint : 500;
-    if (require('./http-error-page').sendErrorDocument(req, res, status)) {
+    if (sendErrorDocument(req, res, status)) {
       if (status >= 500) console.error('[error]', err && err.message ? err.message : err);
       return;
     }
