@@ -4093,7 +4093,7 @@ dependencies = [
 
 [[package]]
 name = "trycord-shell"
-version = "1.0.0-rc3"
+version = "1.0.0-rc4"
 dependencies = [
  "reqwest 0.12.28",
  "serde",
