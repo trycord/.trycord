@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionSelector, instanceSignIn } from '../../src/features/connection/ConnectionSelector';
 import { loadStaticConfig, resetStaticConfigForTests } from '../../src/platform/config';
-import { writeToken } from '../../src/platform/token';
+import { readToken, writeToken } from '../../src/platform/token';
 
 afterEach(() => {
   cleanup(); resetStaticConfigForTests(); window.localStorage.clear();
@@ -47,5 +47,13 @@ describe('authentication instance selection', () => {
     writeToken('synthetic-token');
     view.rerender(<ConnectionSelector />);
     expect(screen.queryByRole('combobox')).toBeNull();
+
+    view.rerender(<ConnectionSelector recoveringSession />);
+    const picker = screen.getByRole('combobox', { name: /connection endpoint/i });
+    expect(picker).toBeTruthy();
+    fireEvent.change(picker, { target: { value: 'https://backup.example.test' } });
+    expect(localStorage.getItem('trycord.backendUrl')).toBe('https://backup.example.test');
+    expect(readToken('https://backup.example.test')).toBeNull();
+    expect(readToken('https://api.example.test')).toBe('synthetic-token');
   });
 });

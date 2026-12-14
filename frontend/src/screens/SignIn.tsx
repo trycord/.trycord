@@ -63,7 +63,8 @@ export function SignIn({ sessionIssue }: { sessionIssue?: string } = {}) {
     const setup = current.replace(/\/$/, '') === TWO_STEP_ENTRY || safeRequested === TWO_STEP_ENTRY ? TWO_STEP_SETTINGS : null;
     const resume = current === '/federation' || !!federatedLocation(current)
       || /^\/developer(?:\/(?:keys|applications|webhooks))?$/.test(current);
-    navigate(consent || setup || safeRequested || encryptionReturnPath(current, location.hash) || (resume ? current : '/'), { replace: true });
+    const adminReturn = /^\/admin(?:\/|$)/.test(current) ? loginReturnPath(current) : null;
+    navigate(consent || setup || safeRequested || encryptionReturnPath(current, location.hash) || adminReturn || (resume ? current : '/'), { replace: true });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -90,7 +91,7 @@ export function SignIn({ sessionIssue }: { sessionIssue?: string } = {}) {
     summary={challenge ? 'Confirm it’s you to finish signing in.' : botInstall
       ? 'Sign in on this instance to review the bot, its permissions, and where to install it.' : 'Use your account on this instance.'}
     phase={challenge ? 'challenge' : 'login'}
-    tools={!challenge && !botInstall ? <ConnectionSelector disabled={busy} /> : undefined}
+    tools={!challenge && !botInstall ? <ConnectionSelector disabled={busy} recoveringSession={Boolean(sessionIssue)} /> : undefined}
     foot={!challenge ? <><p>New to this instance?</p><Link to={consentAuthLink('/register', consent)}>Create account</Link></> : undefined}>
     {challenge ? <AuthChallenge challenge={challenge} onSuccess={finish} onBack={() => {
       returnFocus.current = true; setChallenge(null); setError(null);

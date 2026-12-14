@@ -19,13 +19,16 @@ const host = (address: string) => {
   try { return new URL(address).host; } catch { return address; }
 };
 
-export function ConnectionSelector({ disabled = false }: { disabled?: boolean }) {
+export function ConnectionSelector({ disabled = false, recoveringSession = false }: { disabled?: boolean; recoveringSession?: boolean }) {
   const [error, setError] = useState(false);
   const [address, setAddress] = useState('');
   const [visited, setVisited] = useState(false);
   const addressId = useId();
   const endpoints = connectionEndpoints();
-  if (readToken()) return null;
+  // A failed session lookup can leave the issuing origin's token intact.
+  // Let hosted sign-in recover from a dead pinned endpoint without copying it.
+  const recoveringHosted = recoveringSession && endpoints.length > 0 && !runningInNativeShell();
+  if (readToken() && !recoveringHosted) return null;
 
   if (runningInNativeShell()) return <div className="tc-instance-switch">
     <button type="button" className="tc-instance-trigger" disabled={disabled} onClick={requestNativeInstancePicker}>
