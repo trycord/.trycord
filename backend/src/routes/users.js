@@ -9,6 +9,7 @@ const enforcement = require('../services/enforcement');
 const privacy = require('../services/privacy');
 const presenceService = require('../services/presence');
 const uploads = require('../services/uploads');
+const decoration = require('../services/profileDecoration');
 const profileTags = require('../services/profileBadges');
 const { earnedProfileBadges } = require('../services/earnedProfileBadges');
 const events = require('../services/events');
@@ -34,6 +35,7 @@ function publicUser(row) {
     profileTags: tags,
     profileBadges: tags, // Deprecated interest-tag alias for older clients. Never earned badges.
     earnedBadges: earnedProfileBadges(row),
+    decoration: decoration.read(row.profile_decoration),
     avatarUrl: row.avatar_url || null,
     bannerUrl: row.banner_url || null,
     statusText: row.status_text || null,
@@ -137,6 +139,10 @@ router.patch('/me', async (req, res, next) => {
       try { selected = profileTags.validate('profileTags' in body ? body.profileTags : body.profileBadges); }
       catch (error) { return fail(res, error.code, error.message); }
       out.profile_badges = selected.length ? JSON.stringify(selected) : null;
+    }
+    if ('decoration' in body) {
+      if (!decoration.valid(body.decoration)) return fail(res, 'VALIDATION_ERROR', 'Unknown profile decoration.');
+      out.profile_decoration = body.decoration;
     }
     if (!Object.keys(out).length) return fail(res, 'VALIDATION_ERROR', 'nothing to update');
 
@@ -242,7 +248,7 @@ router.get('/presence', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     const row = await db.get(
-      'SELECT id, username, display_name, created_at, bio, avatar_url, banner_url, status_text, is_bot, profile_badges FROM users WHERE id = ?',
+      'SELECT id, username, display_name, created_at, bio, avatar_url, banner_url, status_text, is_bot, profile_badges, profile_decoration FROM users WHERE id = ?',
       [req.params.id]
     );
     if (!row) return fail(res, 'NOT_FOUND', 'user not found');

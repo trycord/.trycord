@@ -1,3 +1,4 @@
+import { ProfileAmbience, ProfileBanner } from '../features/profiles/ProfileAmbience';
 import { AdvancedSettings, SettingsPage, SettingsPanel } from '../features/settings/SettingsSurface';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { EarnedProfileBadges, ProfileTags, ProfileTagEditor } from '../features/profiles/ProfileBadges';
@@ -5,7 +6,7 @@ import { Music } from '../features/music/Music';
 import { ReportDialog } from '../features/reports/ReportDialog';
 import { Api } from '../platform/api';
 import { mediaUrl, syncLegacyAccount } from '../platform/legacy';
-import { PagesApi, type PresenceChoice, type ProfileRow } from '../platform/pagesApi';
+import { PagesApi, type PresenceChoice, type ProfileDecoration, type ProfileRow } from '../platform/pagesApi';
 import { navigate } from '../platform/router';
 import { session } from '../platform/session';
 import { Dialog } from '../ui/overlays';
@@ -14,7 +15,7 @@ import './people-panels.css';
 import '../features/profiles/profile-sheet.css';
 import { DateLabel, LoadState, PageLink, readable, useRead } from './PageDirectory';
 
-function ProfilePhoto({ src, kind, name }: { src?: string | null; kind: 'avatar' | 'banner'; name: string }) {
+function ProfilePhoto({ src, kind, name, decoration }: { src?: string | null; kind: 'avatar' | 'banner'; name: string; decoration?: ProfileDecoration }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -23,7 +24,7 @@ function ProfilePhoto({ src, kind, name }: { src?: string | null; kind: 'avatar'
     return () => { live = false; };
   }, [src]);
   if (kind === 'banner') return url ? <img className="tp-profile-banner" src={url} alt="" onError={() => setUrl(null)} /> : null;
-  return <span className="tp-letter tp-letter--profile" aria-hidden="true">
+  return <span className="tp-letter tp-letter--profile" data-profile-frame={decoration || undefined} aria-hidden="true">
     {url ? <img src={url} alt="" onError={() => setUrl(null)} /> : Array.from(name)[0]?.toLocaleUpperCase() || '?'}
   </span>;
 }
@@ -51,11 +52,11 @@ export function Profile({ userId, viewerId, onClose }: { userId: string; viewerI
     <LoadState waiting={result.waiting && 'Loading profile…'} error={result.error} retry={result.retry} />
     {user ? <>
       <header className="p9-profile-hero">
-        <div className="p9-profile-banner" aria-hidden="true">
+        <ProfileBanner className="p9-profile-banner" decoration={user.decoration}>
           <ProfilePhoto src={user.bannerUrl} kind="banner" name={user.displayName || user.username} />
-        </div>
+        </ProfileBanner>
         <div className="p9-profile-identity">
-          <ProfilePhoto src={user.avatarUrl} kind="avatar" name={user.displayName || user.username} />
+          <ProfilePhoto src={user.avatarUrl} kind="avatar" name={user.displayName || user.username} decoration={user.decoration} />
           <div className="p9-profile-name">
             <h1 className="tb-title">{user.displayName || user.username}</h1>
             <p className="tb-muted">@{user.username}{onClose && shownPresence ? <span className="tc-profile-sheet-presence">{shownPresence}</span> : null}</p>
@@ -124,6 +125,8 @@ function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () =>
   const [presence, setPresence] = useState<PresenceChoice>(() =>
     initial.presence === 'idle' || initial.presence === 'dnd' || initial.presence === 'invisible' ? initial.presence : 'online');
   const [pendingPresence, setPendingPresence] = useState(false);
+  const [decoration, setDecoration] = useState<ProfileDecoration>(initial.decoration ?? null);
+  const [savedDecoration, setSavedDecoration] = useState<ProfileDecoration>(initial.decoration ?? null);
   const [bio, setBio] = useState(initial.bio || '');
   const [status, setStatus] = useState(initial.statusText || '');
   const [busy, setBusy] = useState(false);
@@ -198,6 +201,29 @@ function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () =>
         <div><Button type="submit" disabled={busy}>{pendingPresence ? 'Saving…' : 'Save presence'}</Button></div>
       </form>
     </SettingsPanel>
+    {initial.decoration !== undefined ? <SettingsPanel id="profile-decoration" title="Profile decoration">
+      <form className="tp-stack" onSubmit={event => {
+        event.preventDefault();
+        if (busy || decoration === savedDecoration) return;
+        void execute(async () => {
+          const updated = await PagesApi.updateProfile({ decoration });
+          if (updated.decoration !== decoration) throw new Error('This instance did not save the decoration.');
+          setSavedDecoration(updated.decoration);
+        }, 'Profile decoration saved.');
+      }}>
+        <p className="tp-meta">Off by default. Decorations follow your existing profile visibility and never start music.</p>
+        <label className="tp-field">Decoration
+          <select className="ui-input" value={decoration ?? ''} disabled={busy} onChange={event => {
+            const value = event.currentTarget.value;
+            setDecoration(value === 'ember' || value === 'dusk' ? value : null);
+          }}>
+            <option value="">Off</option><option value="ember">Ember glow</option><option value="dusk">Dusk light</option>
+          </select>
+        </label>
+        <div className="tc-profile-ambience-preview" aria-hidden="true"><ProfileAmbience decoration={decoration} /></div>
+        <div><Button type="submit" disabled={busy || decoration === savedDecoration}>Save decoration</Button></div>
+      </form>
+    </SettingsPanel> : null}
     <SettingsPanel id="images" title="Profile images">
       <p className="tp-meta">Image changes apply immediately. Save any profile text before replacing an image.</p>
       <ProfilePhoto src={initial.bannerUrl} kind="banner" name={name} />

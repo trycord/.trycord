@@ -487,6 +487,19 @@ const MIGRATIONS = [
       if (!(await actualColumns(conn, 'bot_applications')).includes('installation_id')) throw new Error('bot installation marker is missing');
     },
   },
+  {
+    version: 16,
+    name: 'Optional profile decorations',
+    transactional: false,
+    async up(conn) {
+      if (!(await actualColumns(conn, 'users')).includes('profile_decoration')) {
+        await conn.exec('ALTER TABLE users ADD COLUMN profile_decoration VARCHAR(12) NULL');
+      }
+    },
+    async verify(conn) {
+      if (!(await actualColumns(conn, 'users')).includes('profile_decoration')) throw new Error('profile decoration column is missing');
+    },
+  },
 ];
 
 // The version this build knows about.

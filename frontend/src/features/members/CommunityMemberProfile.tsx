@@ -1,3 +1,4 @@
+import { ProfileBanner } from '../profiles/ProfileAmbience';
 import { useEffect, useState, type FormEvent, type CSSProperties } from 'react';
 import { EarnedProfileBadges, ProfileTags } from '../profiles/ProfileBadges';
 import { Music } from '../music/Music';
@@ -106,10 +107,10 @@ export function CommunityMemberProfile({ serverId, member, viewerId, editingAtSt
         <Button tone="quiet" disabled={busy} onClick={() => setEditing(false)}>Cancel edit</Button>
       </div>
     </form> : <div className="tc-member-profile">
-      <div className="tc-member-profile-banner" aria-hidden="true">{banner ? <img src={banner} alt="" /> : null}</div>
+      <ProfileBanner className="tc-member-profile-banner" decoration={profile.global?.decoration}>{banner ? <img src={banner} alt="" /> : null}</ProfileBanner>
       <div className="tc-member-profile-content">
         <div className="tc-member-profile-identity">
-          <span className="tc-member-profile-avatar" aria-hidden="true">
+          <span className="tc-member-profile-avatar" data-profile-frame={profile.global?.decoration || undefined} aria-hidden="true">
             {avatar ? <img src={avatar} alt="" /> : Array.from(cardName)[0]?.toUpperCase()}
           </span>
           <div><h3>{cardName}</h3><span className="tb-muted">@{profile.username}</span></div>
