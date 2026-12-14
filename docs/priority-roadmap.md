@@ -37,9 +37,11 @@ to off. The authenticated activity listing does not probe media providers.
   browser draws the first-person scene. The server owns position, collision,
   tagging, respawns, scoring, and round completion.
 
-Both modes share three arenas: **Ember Yard** (open freight floor and cover
-islands), **Switchback** (staggered bulkheads), and **Signal Ring** (a central
-core with two outer lanes). Solo players choose before starting. Versus hosts
+Both modes share three arenas: **Ember Yard** (a freight terminal with real
+container rows and loading bays), **Switchback** (an underground maintenance
+plant with alternated service gates), and **Signal Ring** (a relay lab with a
+central core and perimeter corridors). Each has dedicated landmarks, signage,
+and route markings backed by the same browser and server collision layout. Solo players choose before starting. Versus hosts
 select the map before locking teams; the server validates and fixes that map
 for everyone in the match. The minimap shows layout and your own heading only.
 
@@ -71,8 +73,9 @@ on the rendered scene, not in application chrome. Escape (or touch Menu)
 opens a local pause overlay and releases pointer lock; server simulation and
 other players continue. Loadout, graphics, and preferences are hidden
 during play. Graphics, pointer capture, minimap visibility, stronger HUD
-contrast and reduced visual motion are local preferences. There are no
-audio settings until Relay actually has audio. Touch players get direction
+contrast and reduced visual motion are local preferences. Relay also has
+synthesized game sounds with a separate mute and volume; audio unlocks
+only after Play or an explicit sound preview. Touch players get direction
 buttons, drag aim and Tag in landscape (plus Jump with Enhanced physics);
 orientation lock depends on the browser.
 

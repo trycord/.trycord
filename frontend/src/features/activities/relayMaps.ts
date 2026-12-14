@@ -7,7 +7,7 @@ export type Arena = {
   surface?: string;
   width: number;
   height: number;
-  walls: Array<{ x: number; y: number; w: number; h: number }>;
+  walls: Array<{ x: number; y: number; w: number; h: number; kind?:string }>;
 };
 export const relayMaps = maps;
 export const defaultRelayMap = maps[0]!;

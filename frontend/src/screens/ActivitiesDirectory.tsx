@@ -1,0 +1,102 @@
+import { useState } from 'react';
+import { ApiError, request, type ChannelTree } from '../platform/api';
+import { communityRoute } from '../platform/pagesApi';
+import { loadPlaces, places } from '../platform/places';
+import { useStore } from '../platform/useStore';
+import { Card } from '../ui/primitives';
+import { LoadState, Page, PageLink, useRead } from './PageDirectory';
+
+type Flags = { sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
+const launchers = [
+  { key: 'relayPractice', mode: 'practice', title: 'Relay Practice' },
+  { key: 'relayVersus', mode: 'versus', title: 'Relay Versus' },
+] as const;
+
+export function ActivitiesDirectory() {
+  const communities = useStore(places);
+  const flags = useRead<Flags>(async signal => {
+    try {
+      return await request<Flags>('GET', '/api/voice/activities', { signal, cache: 'no-store' });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return {};
+      throw error;
+    }
+  }, []);
+  const [server, setServer] = useState('');
+  const [channel, setChannel] = useState('');
+  const local = communities.servers.find(row => row.id === server);
+  const data = flags.data;
+  const roomActivities = !!(data?.sketch || data?.relayPractice || data?.relayVersus);
+  return <Page group="Workspace" title="Activities" summary="Play across this instance or choose a voice channel for private activities.">
+    <LoadState waiting={flags.waiting && 'Checking available activities…'} error={flags.error} retry={flags.retry}
+      empty={data && !data.relayQuickPlay && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
+    {data?.relayQuickPlay ? <Card title="Relay Quick Play">
+      <p className="tp-description">Anonymous one-on-one Team Tag. No voice call or shared chat.</p>
+      <PageLink to="/home/relay">Open Quick Play</PageLink>
+    </Card> : null}
+    {roomActivities && data ? <Card title="Voice channel activities">
+      <p className="tp-description">Choose a community and voice channel you can access.</p>
+      <LoadState waiting={communities.status === 'loading' && 'Reading your communities…'} error={communities.error}
+        retry={() => void loadPlaces(true)}
+        empty={communities.status === 'ready' && !communities.servers.length ? 'Join a community to see its voice channels.' : undefined} />
+      {communities.servers.length ? <label className="tp-field">Community
+        <select aria-label="Community" className="ui-input" value={local?.id || ''} onChange={event => {
+          setServer(event.currentTarget.value); setChannel('');
+        }}>
+          <option value="">Choose a community</option>
+          {communities.servers.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+        </select>
+      </label> : null}
+      {local ? <VoiceChannels key={local.id} server={local.id} channel={channel} setChannel={setChannel} flags={data} /> : null}
+    </Card> : null}
+  </Page>;
+}
+
+function VoiceChannels({ server, channel, setChannel, flags }: {
+  server: string; channel: string; setChannel: (id: string) => void; flags: Flags;
+}) {
+  const response = useRead(signal => request<ChannelTree>('GET', '/api/servers/' + encodeURIComponent(server) + '/channels', { signal }), [server]);
+  const rows = response.data?.channels?.filter(row => row.type === 'voice') || [];
+  const selected = rows.find(row => row.id === channel);
+  return <div className="tp-stack">
+    <LoadState waiting={response.waiting && 'Reading visible voice channels…'} error={response.error} retry={response.retry}
+      empty={response.data && !rows.length ? 'No voice channels are visible in this community.' : undefined} />
+    {rows.length ? <label className="tp-field">Voice channel
+      <select aria-label="Voice channel" className="ui-input" value={selected?.id || ''} onChange={event => setChannel(event.currentTarget.value)}>
+        <option value="">Choose a voice channel</option>
+        {rows.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+      </select>
+    </label> : null}
+    {selected ? <ChannelLaunchers key={selected.id} server={server} channel={selected.id} flags={flags} /> : null}
+  </div>;
+}
+
+function ChannelLaunchers({ server, channel, flags }: { server: string; channel: string; flags: Flags }) {
+  const response = useRead(async signal => {
+    async function permitted<T>(path: string, accepts: (value: T) => boolean) {
+      try { return accepts(await request<T>('GET', path, { signal, cache: 'no-store' })); }
+      catch (error) {
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return false;
+        throw error;
+      }
+    }
+    const relay = await Promise.all(launchers.map(mode => flags[mode.key] === true
+      && permitted<{ serverId: string }>('/api/voice/channels/' + encodeURIComponent(channel) + '/relay/entry?mode=' + mode.mode,
+        value => value.serverId === server)));
+    const sketch = flags.sketch === true && await permitted<{ effective: string[] }>(
+      '/api/servers/' + encodeURIComponent(server) + '/channels/' + encodeURIComponent(channel) + '/overrides',
+      value => value.effective.includes('CONNECT') || value.effective.includes('*'));
+    return { relay, sketch };
+  }, [server, channel, flags]);
+  const base = communityRoute(server, channel);
+  const result = response.data;
+  return <>
+    <LoadState waiting={response.waiting && 'Checking access to activities…'} error={response.error} retry={response.retry}
+      empty={result && !result.sketch && !result.relay.some(Boolean) ? 'You don’t have access to activities in this voice channel.' : undefined} />
+    {result ? <div className="tp-actions">
+      {launchers.map((mode, index) => result.relay[index]
+        ? <PageLink key={mode.mode} to={base + '/relay/' + mode.mode}>{mode.title}</PageLink> : null)}
+      {result.sketch ? <PageLink to={base}>Open voice channel for Sketch Together</PageLink> : null}
+    </div> : null}
+  </>;
+}

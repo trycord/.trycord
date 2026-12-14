@@ -7,7 +7,7 @@ export const SETTINGS_GROUPS = [
   ] },
   { label: 'Preferences', entries: [
     { to: '/settings/notifications', title: 'Notifications', icon: 'bell', description: 'Set quiet hours, community alerts and muted channels.', keywords: 'mute mention alerts quiet hours do not disturb' },
-    { to: '/settings/appearance', title: 'Appearance', icon: 'palette', description: 'Tune colours, surfaces, readability and spacing.', keywords: 'font scale contrast dark light motion color colour density glass' },
+    { to: '/settings/appearance', title: 'Appearance', icon: 'palette', description: 'Tune colours, surfaces, readability and spacing.', keywords: 'font scale contrast dark light motion interface sounds audio feedback mute color colour density glass' },
     { to: '/settings/themes', title: 'Theme tools', icon: 'image', description: 'Build, import and export a personal colour palette.', keywords: 'palette custom css import export colours' },
     { to: '/settings/language', title: 'Language', icon: 'globe', description: 'Choose from the languages your instance offers.', keywords: 'locale translation formats' },
   ] },

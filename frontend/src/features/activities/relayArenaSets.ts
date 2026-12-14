@@ -1,0 +1,117 @@
+import type { Arena } from './relayMaps';
+import type { Face, Vec } from './relayModels';
+
+export type SetBox = {x:number;z:number;w:number;d:number;h:number;kind?:string;name?:string;base?:number};
+const p=(x:number,y:number,z:number):Vec=>({x,y,z});
+const themes={
+  'ember-yard':{sky:['#303544','#b17964'],floor:['#454344','#51494a'],path:'#e5a667',edge:'#251f26',name:'FREIGHT 01'},
+  switchback:{sky:['#181f28','#2f454a'],floor:['#34484c','#3d5152'],path:'#72baa9',edge:'#253339',name:'MAINTENANCE'},
+  'signal-ring':{sky:['#131727','#49516d'],floor:['#414962','#4a5269'],path:'#a8a6f1',edge:'#272c46',name:'RELAY LAB'},
+} as const;
+export function arenaTheme(id?:string){
+  return id==='switchback'||id==='signal-ring'?themes[id]:themes['ember-yard'];
+}
+
+export function paintBox(b:SetBox,accent:string,surface:string):Face[]{
+  const x=b.x-b.w/2,z=b.z-b.d/2,X=b.x+b.w/2,Z=b.z+b.d/2,bottom=b.base??0,top=bottom+b.h;
+  const corners=[p(x,bottom,z),p(X,bottom,z),p(X,bottom,Z),p(x,bottom,Z)];
+  const normals=[p(0,0,-1),p(1,0,0),p(0,0,1),p(-1,0,0)];
+  const kit=b.kind??'boundary';
+  const facePalette:Record<string,[string,string,string]>={
+    container:['#88503b','#5b382e','#473136'], loading:['#60656e','#46505b','#303847'],
+    machine:['#4b6962','#3f5555','#202e36'], service:['#576069','#3a4b54','#1f3038'],
+    bulkhead:['#52696c','#384e54','#233441'], core:['#5f6282','#424961','#2a324f'],
+    console:['#46516d','#344263','#252d43'], beam:['#3b434f','#28323f','#282d3c'],
+    boundary:[surface,'#353c46','#29313d'],
+  };
+  const [light,dark,trim]=facePalette[kit]??facePalette.boundary!;
+  const faces:Face[]=[];
+  corners.forEach((start,i)=>{
+    const end=corners[(i+1)%4]!,normal=normals[i]!;
+    const length=Math.hypot(end.x-start.x,end.z-start.z);
+    const line=(u:number,y:number)=>p(start.x+(end.x-start.x)*u,y,start.z+(end.z-start.z)*u);
+    const count=Math.ceil(length/(kit==='boundary'?2:1.55));
+    for(let n=0;n<count;n++){
+      const lo=n/count,hi=(n+1)/count,span=hi-lo,U=(u:number)=>lo+u*span,Y=(y:number)=>bottom+y*b.h;
+      const quad=(a:number,b:number,l:number,t:number,color:string,mark?:string):Face=>({
+        points:[line(U(a),Y(l)),line(U(b),Y(l)),line(U(b),Y(t)),line(U(a),Y(t))],color,mark,
+      });
+      const face=quad(0,1,0,1,i%2?dark:light);
+      face.normal=normal;
+      const detail:Face[]=[];
+      if(kit==='container'){
+        for(let r=1;r<=5;r++)detail.push(quad(r/6-.02,r/6+.027,.09,.91,r%2?trim:dark));
+        detail.push(quad(0,1,0,.065,trim),quad(0,1,.93,1,'#b48164'));
+        if(n===0)detail.push(quad(.12,.87,.60,.77,'#322c30',b.name??'CARGO'));
+      }else if(kit==='core'||kit==='console'){
+        detail.push(quad(.06,.94,.13,.86,trim),quad(.12,.88,.40,.77,'#202938'),
+          quad(.16,.84,.69,.74,accent),quad(.16,.66,.48,.52,'#7088af'),quad(.16,.77,.57,.60,'#4b658d'));
+        if(n===0)detail.push(quad(.09,.91,.20,.37,'#2d3853',b.name??'RELAY'));
+      }else if(kit==='machine'||kit==='service'){
+        detail.push(quad(.10,.90,.14,.83,'#23393d'));
+        for(let r=0;r<4;r++)detail.push(quad(.17,.83,.26+r*.09,.285+r*.09,'#708984'));
+        detail.push(quad(.17,.34,.69,.75,accent),quad(.39,.50,.69,.75,'#dfba73'));
+        if(n===0)detail.push(quad(.09,.91,.81,.95,trim,b.name??'SERVICE'));
+      }else if(kit==='loading'||kit==='bulkhead'){
+        detail.push(quad(.06,.94,.07,.94,trim));
+        for(let r=0;r<6;r++)detail.push(quad(.11,.89,.16+r*.11,.235+r*.11,kit==='bulkhead'?'#3e5a60':'#566270'));
+        detail.push(quad(0,.08,.08,.88,accent),quad(.92,1,.08,.88,accent));
+        if(n===0)detail.push(quad(.12,.88,.78,.91,'#242f39',b.name??'ACCESS'));
+      }else if(kit==='beam'){
+        detail.push(quad(.02,.98,.14,.23,accent));
+      }else{
+        detail.push(quad(0,1,0,.11,trim),quad(.03,.97,.18,.78,dark),quad(.08,.92,.72,.76,light),quad(0,1,.92,1,light));
+        if(n%4===0)detail.push(quad(.22,.78,.44,.60,trim,b.name??''));
+      }
+      face.details=detail;
+      faces.push(face);
+    }
+  });
+  const ends={color:light,points:[p(x,top,z),p(X,top,z),p(X,top,Z),p(x,top,Z)],normal:p(0,1,0)};
+  faces.push(ends);
+  if(bottom>0)faces.push({color:dark,points:[p(x,bottom,z),p(X,bottom,z),p(X,bottom,Z),p(x,bottom,Z)],normal:p(0,-1,0)});
+  return faces;
+}
+export function arenaPaint(arena:Arena,scale:number):Face[]{
+  const w=arena.width*scale,d=arena.height*scale,theme=arenaTheme(arena.id);
+  const accent=arena.accent??'#fa8b4e',surface=arena.surface??'#535963';
+  const walls:SetBox[]=[
+    {x:w/2,z:-.2,w,d:.4,h:3.2,name:theme.name},{x:w/2,z:d+.2,w,d:.4,h:3.2,name:theme.name},
+    {x:-.2,z:d/2,w:.4,d,h:3.2,name:theme.name},{x:w+.2,z:d/2,w:.4,d,h:3.2,name:theme.name},
+    ...arena.walls.map((r,i)=>({x:(r.x+r.w/2)*scale,z:(r.y+r.h/2)*scale,w:r.w*scale,d:r.h*scale,h:2.55,
+      kind:r.kind,name:r.kind==='core'?'SIGNAL CORE':r.kind==='container'?'FRT / 0'+(i+1):r.kind==='bulkhead'?'SERVICE '+(i+1):r.kind==='loading'?'LOAD '+(i+1):undefined})),
+  ];
+  const overhead:SetBox[]=arena.id==='switchback'?
+    [1.35,d-.8].map(z=>({x:w/2,z,w,d:.34,h:.3,base:2.88,kind:'beam'})):
+    arena.id==='signal-ring'?[{x:w/2,z:d/2,w:3.55,d:2.6,h:.33,base:2.57,kind:'core'}]:
+    [1.6,w-1.6].map(x=>({x,z:d/2,w:.28,d,h:.24,base:3.1,kind:'beam'}));
+  const result=[...walls,...overhead].flatMap(box=>paintBox(box,accent,surface));
+  // Maintenance is enclosed; the lab has a recessed perimeter ceiling.
+  // Ceiling lamps sit above the jump apex and never affect movement.
+  if(arena.id==='switchback'||arena.id==='signal-ring'){
+    const height=3.45;
+    for(let x=0;x<w;x+=2.25)for(let z=0;z<d;z+=2.2){
+      if(arena.id==='signal-ring'&&z>=d*.27&&z<=d*.57)continue;
+      const X=Math.min(w,x+2.25),Z=Math.min(d,z+2.2);
+      const points=(a:number,b:number,c:number,end:number)=>[p(a,height,c),p(b,height,c),p(b,height,end),p(a,height,end)];
+      const detail=z<2.3||z>d-3.1?[{points:points(x+.18,X-.12,z+.19,z+.27),color:theme.path}]:[];
+      result.push({points:points(x,X-.018,z,Z-.018),normal:p(0,-1,0),color:theme.edge,details:detail});
+    }
+  }
+  const tile=1.2;
+  for(let z=0,j=0;z<d;z+=tile,j++)for(let x=0,i=0;x<w;x+=tile,i++){
+    const X=Math.min(w,x+tile),Z=Math.min(d,z+tile);
+    const floor:Face={points:[p(x,0,z),p(X-.013,0,z),p(X-.013,0,Z-.013),p(x,0,Z-.013)],color:theme.floor[(i+j)%2]!};
+    const track=arena.id==='signal-ring'?j===1||j===Math.floor(d/tile)-2:arena.id==='switchback'?j===0||j===Math.floor(d/tile)-1:j===Math.floor(d/tile/2);
+    if(track){
+      const offset=arena.id==='signal-ring' ? .43 : .18;
+      floor.details=[
+        {points:[p(x,.001,z+offset),p(x+(arena.id==='ember-yard' ? .63 : Math.min(tile,X-x)),.001,z+offset),
+          p(x+(arena.id==='ember-yard' ? .63 : Math.min(tile,X-x)),.001,z+offset+.076),p(x,.001,z+offset+.076)],color:theme.path},
+        {points:[p(x,.001,z+offset+.13),p(X,.001,z+offset+.13),p(X,.001,z+offset+.18),p(x,.001,z+offset+.18)],color:theme.edge},
+      ];
+    }
+    result.push(floor);
+  }
+  return result;
+}

@@ -33,6 +33,14 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
         localStorage.setItem('trycord.backendUrl',local);
         localStorage.setItem('trycord.token.'+local,token);
       },{local,token:staff.token});
+      await ctx.addInitScript(()=>{
+        window.__relayOscillators=0;
+        const make=AudioContext.prototype.createOscillator;
+        AudioContext.prototype.createOscillator=function(...args){
+          window.__relayOscillators++;
+          return make.apply(this,args);
+        };
+      });
       const page=await ctx.newPage();page.setDefaultTimeout(7500);
       return [ctx,page];
     }
@@ -69,6 +77,14 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     assert.ok(await canvas.evaluate(node=>node.width*node.height<140000));
     assert.equal(await page.evaluate(()=>localStorage.getItem('trycord.relay.graphics')),'performance');
     await graphics.selectOption('balanced');
+    assert.equal(await page.evaluate(()=>window.__relayOscillators),0,'loading the game is silent');
+    await game.getByRole('button',{name:'Audio',exact:true}).click();
+    const gameSound=game.getByRole('checkbox',{name:'Game sounds'});
+    await game.getByRole('button',{name:'Test sound',exact:true}).click();
+    await page.waitForFunction(()=>window.__relayOscillators>0);
+    await gameSound.uncheck();
+    assert.ok(await game.getByRole('button',{name:'Test sound',exact:true}).isDisabled());
+    await gameSound.check();
     await game.getByRole('button',{name:'Interface',exact:true}).click();
     const minimap=game.getByRole('checkbox',{name:'Show minimap'});
     await minimap.uncheck();
@@ -79,7 +95,9 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     const maps=new Set();
     for(const id of ['signal-ring','switchback','ember-yard']){
       await game.getByRole('combobox',{name:'Map',exact:true}).selectOption(id);
-      maps.add(await canvas.evaluate(node=>node.toDataURL()));
+      const image=await canvas.evaluate(node=>node.toDataURL());
+      maps.add(image);
+      if(process.env.RELAY_ART)fs.writeFileSync(process.env.RELAY_ART.replace('.png','-'+id+'.png'),Buffer.from(image.split(',')[1],'base64'));
     }
     assert.equal(maps.size,3);
     const models=new Set();
@@ -94,8 +112,11 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     assert.equal(await game.getByRole('combobox').count(),0);
     assert.equal(await game.getByRole('button',{name:'Settings'}).count(),0);
     active=true;
+    const soundsBefore=await page.evaluate(()=>window.__relayOscillators);
     await canvas.press('Space');
     await game.getByText(/^1\/5 targets/).waitFor();
+    await page.waitForFunction(before=>window.__relayOscillators>before,soundsBefore);
+    console.log('PASS explicit settings test and real tag playback use local Web Audio.');
     await page.keyboard.down('w');await page.waitForTimeout(380);await page.keyboard.up('w');
     assert.notEqual(await canvas.evaluate(node=>node.toDataURL()),before);
     if(process.env.RELAY_ART) await game.screenshot({path:process.env.RELAY_ART.replace('.png','-playing.png')});

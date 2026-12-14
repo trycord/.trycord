@@ -227,9 +227,10 @@ function createGateway(server) {
       ws.on('close', () => {
         rooms.leaveRoom(ws);
         rooms.leaveServerRoom(ws);
-        voiceMesh.cleanupUser(user.id);
         require('./services/voice/relay-live').leaveSocket(ws);
         registry.trackClose(ws, user.id);
+        // Closing one tab (or a popout) is not leaving the account's room.
+        if (!registry.isOnline(user.id)) voiceMesh.cleanupUser(user.id);
       });
 
       ws.on('message', (raw) => {

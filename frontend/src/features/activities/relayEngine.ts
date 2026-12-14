@@ -1,3 +1,4 @@
+import { arenaPaint, arenaTheme } from './relayArenaSets';
 import { eyeHeight, makeBody, moveBody, pitchLimit, sight, type Body } from '../../../../backend/src/services/voice/relay-motion.mjs';
 export { eyeHeight, pitchLimit };
 import type { RelayQuality } from './RelayGraphics';
@@ -5,7 +6,6 @@ import { defaultRelayMap, relayMap, type Arena } from './relayMaps';
 export type { Arena } from './relayMaps';
 import { detailedOperative, drawTagger, operative, type Face, type Tagger, type Vec } from './relayModels';
 export type { Vec } from './relayModels';
-type Box = { x: number; z: number; w: number; d: number; h: number };
 type Target = Vec & { hit: boolean; frost?: boolean; modelYaw?: number; gait?:number };
 export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean };
 export const ROUND_SECONDS = 45;
@@ -64,35 +64,6 @@ export function fire(state: State) {
 }
 
 const p=(x:number,y:number,z:number):Vec=>({x,y,z});
-function block(b:Box, accent:string, surface:string):Face[] {
-  const x=b.x-b.w/2,z=b.z-b.d/2,X=b.x+b.w/2,Z=b.z+b.d/2,h=b.h;
-  const corners=[p(x,0,z),p(X,0,z),p(X,0,Z),p(x,0,Z)];
-  const normals=[p(0,0,-1),p(1,0,0),p(0,0,1),p(-1,0,0)];
-  const faces:Face[]=[];
-  corners.forEach((start,i)=>{
-    const end=corners[(i+1)%4]!, normal=normals[i]!;
-    const length=Math.hypot(end.x-start.x,end.z-start.z);
-    const line=(u:number,y:number)=>p(start.x+(end.x-start.x)*u,y,start.z+(end.z-start.z)*u);
-    const count=Math.ceil(length/1.5);
-    for(let n=0;n<count;n++){
-      const lo=n/count,hi=(n+1)/count, gap=Math.min((hi-lo)/5,.035/length);
-      const quad=(u:number,v:number,low:number,high:number,color:string):Face=>({points:[line(u,low),line(v,low),line(v,high),line(u,high)],color});
-      const color=n%2===0 ? surface : '#353c46';
-      const face=quad(lo,hi,0,h,color);
-      face.normal=normal;
-      face.details=[
-        quad(lo,hi,0,.15,'#20272f'),
-        quad(lo,lo+gap,.15,h,'#222630'),
-        quad(lo,hi,h-.14,h,'#8a949c'),
-        quad(lo+gap,hi-gap,.26,.31,accent),
-      ];
-      if(n%3===0) face.details.push(quad(lo+gap,Math.min(hi-gap,lo+.21/length),.37,Math.min(h-.25,2.1),accent));
-      faces.push(face);
-    }
-  });
-  faces.push({points:[p(x,h,z),p(X,h,z),p(X,h,Z),p(x,h,Z)],normal:p(0,1,0),color:'#89939b'});
-  return faces;
-}
 function drone(t: Target,detailed:boolean):Face[] {
   if (t.hit) return [];
   const {x,y,z}=t,r=DRONE_RADIUS;
@@ -116,23 +87,7 @@ function clip(points: Vec[]) {
   }
   return out;
 }
-export function arenaScene(arena: Arena): Face[] {
-  const scale=arenaScale,w=arena.width*scale,d=arena.height*scale;
-  const accent=arena.accent??'#fa8b4e', surface=arena.surface??'#535963';
-  const walls: Box[]=[
-    {x:w/2,z:-.2,w,d:.4,h:3.2},{x:w/2,z:d+.2,w,d:.4,h:3.2},
-    {x:-.2,z:d/2,w:.4,d,h:3.2},{x:w+.2,z:d/2,w:.4,d,h:3.2},
-    ...arena.walls.map(r=>({x:(r.x+r.w/2)*scale,z:(r.y+r.h/2)*scale,w:r.w*scale,d:r.h*scale,h:2.55})),
-  ];
-  const faces=walls.flatMap(b=>block(b,accent,surface));
-  const tile=.9;
-  for(let z=0,j=0;z<d;z+=tile,j++) for(let x=0,i=0;x<w;x+=tile,i++) {
-    const edge=i===0||j===0||x+tile>=w||z+tile>=d;
-    const color=edge?(i+j)%3===0?'#a3704b':'#30323a':(i+j)%2?'#444951':'#3e434b';
-    faces.push({points:[p(x,0,z),p(Math.min(w,x+tile-.013),0,z),p(Math.min(w,x+tile-.013),0,Math.min(d,z+tile-.013)),p(x,0,Math.min(d,z+tile-.013))],color});
-  }
-  return faces;
-}
+export function arenaScene(arena:Arena){return arenaPaint(arena,arenaScale);}
 function minimap(ctx:CanvasRenderingContext2D, state:State, arena:Arena, width:number) {
   const w=Math.round(width*.18),h=w*arena.height/arena.width,s=w/arena.width,x=width-w-width*.025,y=width*.025;
   ctx.fillStyle='#11151ee8';ctx.fillRect(x-4,y-4,w+8,h+8);
@@ -146,7 +101,8 @@ function minimap(ctx:CanvasRenderingContext2D, state:State, arena:Arena, width:n
 export function render(ctx: CanvasRenderingContext2D, state: State, width: number, height: number, scene: Face[]=arenaScene(state.arena??defaultRelayMap)) {
   const player=state.player,c=Math.cos(state.yaw),s=Math.sin(state.yaw);
   const sky=ctx.createLinearGradient(0,0,0,height*.68);
-  sky.addColorStop(0,'#181e2c');sky.addColorStop(1,'#515461');
+  const theme=arenaTheme(state.arena?.id);
+  sky.addColorStop(0,theme.sky[0]);sky.addColorStop(1,theme.sky[1]);
   ctx.fillStyle=sky;ctx.fillRect(0,0,width,height);
   const cp=Math.cos(state.pitch??0), sp=Math.sin(state.pitch??0);
   const toCamera=(v:Vec)=>{
@@ -175,7 +131,19 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
   };
   for(const {view,color,depth,details} of seen){
     polygon(view,color);
-    if(details) for(const detail of details) polygon(clip(detail.points.map(toCamera)),detail.color);
+    if(details)for(const detail of details){
+      const face=detail.points.map(toCamera);
+      polygon(clip(face),detail.color);
+      if(!detail.mark||face.some(point=>point.z<.24))continue;
+      const project=(point:Vec)=>[width/2+point.x/point.z*focal,height*.46-point.y/point.z*focal] as const;
+      const left=project(face[3]!),right=project(face[2]!),base=project(face[0]!);
+      const ax=right[0]-left[0], ay=right[1]-left[1], bx=base[0]-left[0], by=base[1]-left[1];
+      if(Math.hypot(ax,ay)<25||Math.hypot(bx,by)<7)continue;
+      ctx.save();
+      ctx.transform(ax/100,ay/100,bx/24,by/24,left[0],left[1]);
+      ctx.fillStyle='#efe6d6';ctx.font='700 13px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(detail.mark,50,12,88);ctx.restore();
+    }
     polygon(view,'rgba(15,21,32,'+Math.min(.46,Math.max(0,(depth-2)*.027))+')');
   }
   const x=width*.5,y=height*.46;

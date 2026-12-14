@@ -7,6 +7,8 @@ import RelayTouch, { useRelayTouch, useTouchLook } from './RelayTouch';
 import { arenaScale, arenaScene, eyeHeight, pitchLimit, render, type Arena } from './relayEngine';
 import RelayTaggerPicker from './RelayTaggerPicker';
 import { taggerName, type Tagger } from './relayModels';
+import { useRelayAudio } from './relayAudio';
+import RelayAudioSettings from './RelayAudioSettings';
 import './relay-practice.css';
 
 type Player = { id:string; team:number; x:number; y:number; yaw:number; lift?:number; respawnAt:number|null };
@@ -43,6 +45,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   const [minimap,setMinimap]=useRelayPreference('minimap',true);
   const showMap=useRef(true);showMap.current=minimap;
   const menu=useRelayMenu();
+  const sound=useRelayAudio(),audio=sound.audio;
   const lessMotion=useRef(false);lessMotion.current=reduced;
   const ui=useRelayTouch();
   const playing=menu.page==='playing'&&!ui.locked;
@@ -78,8 +81,12 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
     const dataFrame=realtime.on('relay:state',message=>{
       const frame=message as Frame;
       if(frame.channelId!==channelId||frame.matchId!==matchId||!frame.snapshot)return;
-      const state=frame.snapshot;
+      const state=frame.snapshot, previous=recent.current;
       recent.current=state;scene??=arenaScene(state.arena);
+      if(previous&&playingRef.current){
+        if(state.scores.some((score,i)=>score>(previous.scores[i]??0)))audio.play('confirm');
+        if(state.phase==='finished'&&previous.phase!=='finished')audio.play('finish');
+      }
       setMapName(state.arena.name??'');
       setEnhanced(state.physics==='enhanced');
       const mine=state.players.find(p=>p.id===viewerId);
@@ -143,6 +150,9 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
 
         });
         const camera=visual.find(p=>p.id===viewerId)??mine;
+        if(playingRef.current){
+          if('gait' in camera&&typeof camera.gait==='number'&&Math.abs(camera.gait)>.16&&(camera.lift??0)<1)audio.play('step');
+        }
         render(ctx,{arena:m.arena,player:{x:camera.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:camera.y*arenaScale},yaw:Math.PI/2-angle.current,
           pitch:m.physics==='enhanced'?pitch.current:0,
           tagger:selectedTagger.current,quality:currentQuality.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,
@@ -158,16 +168,16 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
       realtime.relayFrame('relay:leave',{channelId,matchId});
       if(document.pointerLockElement===canvas)document.exitPointerLock();
     };
-  },[channelId,matchId,viewerId]);
+  },[channelId,matchId,viewerId,audio]);
   function tag() {
     const m=recent.current;
     if(playing&&m?.phase==='playing' && m.players.find(p=>p.id===viewerId)?.respawnAt===null) {
-      queued.current=true;pulse.current=performance.now()+190;
+      queued.current=true;pulse.current=performance.now()+190;audio.play('tag');
     }
   }
   return <RelayGameViewport title={mapName ? `Relay · ${mapName}` : 'Relay · Team Tag'} mode="Team Tag" menu={menu} canvas={node}
     landscape={ui.locked} touch={ui.touch} retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast}
-    onPlay={()=>{}} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={taggerName[tagger]} disabled={!!result}
+    onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={taggerName[tagger]} disabled={!!result}
     notice={disconnected||result||respawning?<span role="status">{disconnected||result||'Respawning…'}</span>:null}
     loadout={<><RelayTaggerPicker value={tagger} onChange={value=>{selectedTagger.current=value;setTagger(value);}}/>
       <p className="tb-muted">Tagger styles are cosmetic and don’t affect anyone else.</p></>}
@@ -175,6 +185,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
       {label:'Graphics',content:<><RelayGraphics value={quality} onChange={setQuality}/>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={retro} onChange={event=>setRetro(event.currentTarget.checked)}/> Retro filter</label></>},
       {label:'Controls',content:<label className="tc-game-setting-toggle"><input type="checkbox" checked={mouseAim} onChange={event=>setMouseAim(event.currentTarget.checked)}/> Capture mouse on Play or Resume</label>},
+      {label:'Audio',content:<RelayAudioSettings sound={sound}/>},
       {label:'Interface',content:<label className="tc-game-setting-toggle"><input type="checkbox" checked={minimap} onChange={event=>setMinimap(event.currentTarget.checked)}/> Show minimap</label>},
       {label:'Accessibility',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={reduced} onChange={event=>setReduced(event.currentTarget.checked)}/> Reduce visual motion</label>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={contrast} onChange={event=>setContrast(event.currentTarget.checked)}/> Stronger HUD contrast</label></>},

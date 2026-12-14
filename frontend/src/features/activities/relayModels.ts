@@ -1,5 +1,5 @@
 export type Vec = { x: number; y: number; z: number };
-export type Face = { points: Vec[]; color: string; normal?: Vec; details?: Face[] };
+export type Face = { points: Vec[]; color: string; normal?: Vec; details?: Face[]; mark?: string };
 export const taggerName = {
   carbine:'Cinder carbine', sidearm:'Flint sidearm', compact:'Drift compact',
   bullpup:'Arc bullpup', scout:'Beacon scout',
@@ -11,6 +11,25 @@ const teams={
   ember:{base:'#634b43',bright:'#a77056',visor:'#ffe2a0'},
   frost:{base:'#405566',bright:'#688da5',visor:'#c9f9ff'},
 };
+// A ceramic faceplate follows the head rather than sitting like goggles.
+// Front-facing surfaces keep its small paired sensors readable at both LODs.
+function faceplate(position:(x:number,y:number,z:number)=>Vec, normal:Vec, frost:boolean):Face[] {
+  const shape=(color:string,z:number,outline:readonly (readonly [number,number])[]):Face=>({
+    color,normal,points:outline.map(([x,y])=>position(x,y,z)),
+  });
+  const result=[
+    shape(frost?'#657884':'#6d7172',.185,[[-.128,1.538],[.128,1.538],[.110,1.467],[.044,1.467],[0,1.480],[-.044,1.467],[-.110,1.467]]),
+    shape(frost?'#8a9ba3':'#89908d',.187,[[-.084,1.531],[.084,1.531],[.047,1.507],[0,1.484],[-.047,1.507]]),
+  ];
+  for(const sign of [-1,1]){
+    const recess=[ [.038,1.509],[.060,1.517],[.096,1.515],[.109,1.508],[.088,1.499],[.059,1.499] ] as const;
+    result.push(shape('#262e33',.190,recess.map(([x,y])=>[x*sign,y])));
+    result.push(shape('#43505a',.192,[[.048*sign,1.508],[.071*sign,1.514],[.098*sign,1.509],[.078*sign,1.502]]));
+    result.push(shape(frost?'#accdd9':'#e0b984',.194,[[.068*sign,1.514],[.081*sign,1.514],[.083*sign,1.503],[.068*sign,1.503]]));
+  }
+  return result;
+}
+
 export function operative(x:number, ground:number, z:number, yaw:number, frost:boolean, gait:number):Face[] {
   const palette=teams[frost?'frost':'ember'], c=Math.cos(yaw),s=Math.sin(yaw);
   const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b,z+d*c-a*s);
@@ -35,18 +54,19 @@ export function operative(x:number, ground:number, z:number, yaw:number, frost:b
     part(side*.135,.12,stride,.211,.66,.23,'#42464a','#272b30',.025);
     part(side*.135,0,stride+.055,.228,.17,.34,'#3f454a','#272b30',.028);
     part(side*.135,.40,stride*.7+.115,.153,.12,.064,'#57595a','#444749',.02);
-    part(side*.34,.77,.07-stride*.33,.158,.45,.17,'#41474c','#2d3237',.023);
-    part(side*.313,1.055,.006,.173,.172,.24,palette.base,'#30353a',.023);
+    part(side*.326,.77,.07-stride*.33,.152,.43,.17,'#41474c','#2d3237',.023);
+    part(side*.29,1.055,.006,.181,.172,.24,palette.base,'#30353a',.023);
   }
   part(0,.63,0,.457,.17,.305,'#3e4144','#282c2f',.024);
   part(0,.765,0,.467,.078,.34,'#65594d','#44403b',.015);
   part(0,.84,0,.511,.4,.329,'#474b50','#2c3136',.018);
   part(0,.877,.167,.339,.303,.087,palette.base,'#383a3b',.025);
-  part(0,1.287,.008,.319,.238,.322,'#454e56','#2b3239',.025);
-  part(0,1.487,frost ? -.02 : -.008,frost ? .355 : .383,.224,.348,'#555d64','#31373e',.05);
-  part(0,1.469,.167,.262,.074,.05,'#20272d','#20272d',.01);
-  for(const side of [-1,1])part(side*.067,1.492,.193,.052,.025,.023,palette.visor,palette.visor,.004);
-  if(frost)part(-.148,1.58,-.095,.033,.162,.04,palette.bright,'#303945',.008);
+  part(0,1.231,0,.146,.114,.166,'#353737','#282c2e',.029);
+  part(0,1.301,.012,.285,.221,.313,'#303437','#272a2c',.033);
+  part(0,1.533,-.018,frost ? .337 : .357,.175,.332,'#4b4d4b','#313533',.05);
+  part(0,1.443,.137,.24,.055,.092,'#323431','#292d2b',.017);
+  mesh.push(...faceplate(position,direction(0,0,1),frost));
+  if(frost)part(-.154,1.522,-.028,.051,.080,.13,palette.base,'#303945',.01);
   part(.24,.88,.36,.19,.16,.50,'#8997a8','#222b36',.018);
   part(.24,.91,.60,.155,.05,.024,palette.visor,palette.bright);
   return mesh;
@@ -81,9 +101,9 @@ export function detailedOperative(x:number, ground:number, z:number, yaw:number,
     plate(leg,.407,stride*.68+.105,.141,.129,.065,shell,joint,.021,.12);
     plate(leg,.51,stride*.38,.213,.28,.238,mid,shadow,.04,.05);
     const handZ=.22-stride*.28;
-    plate(side*.33,.938,.007,.155,.266,.186,mid,shadow,.033);
-    plate(side*.307,1.091,.012,.162,.147,.219,palette.base,shadow,.052,.17);
-    plate(side*.367,.809,handZ*.48,.139,.17,.156,mid,shadow,.041,.14);
+    plate(side*.315,.938,.007,.158,.266,.186,mid,shadow,.033);
+    plate(side*.284,1.091,.012,.173,.147,.219,palette.base,shadow,.052,.17);
+    plate(side*.347,.809,handZ*.48,.137,.17,.156,mid,shadow,.041,.14);
     plate(side*.326,.785,handZ,.134,.139,.19,mid,shadow,.03,.17);
     plate(side*.28,.812,handZ+.109,.121,.092,.127,joint,shadow,.025);
     plate(side*.145,.811,.211,.112,.129,.084,palette.base,shadow,.019,.1);
@@ -96,18 +116,16 @@ export function detailedOperative(x:number, ground:number, z:number, yaw:number,
   plate(0,.866,.156,.333,.295,.106,palette.base,shadow,.034,.15);
   plate(0,.908,.217,.236,.127,.039,mid,joint,.014,.1);
   plate(0,1.052,-.166,.275,.14,.08,palette.base,joint,.028,.13);
-  plate(0,1.222,.004,.137,.104,.158,joint,shadow,.03);
-  plate(0,1.299,.004,.307,.19,.305,mid,shadow,.057,.06);
-  plate(0,1.475,frost ? -.026 : -.012,frost ? .352 : .383,.235,.358,shell,mid,.084,.19);
-  plate(0,1.464,.161,.267,.079,.063,'#20272c','#20272c',.015,.08);
-  for(const side of [-1,1]){
-    plate(side*.068,1.487,.195,.054,.03,.026,palette.visor,palette.visor,.005,.12);
-  }
-  plate(0,1.337,.146,.19,.123,.064,frost?joint:palette.base,shadow,.023,.1);
-  if(frost)plate(-.142,1.542,-.13,.028,.20,.035,palette.bright,shadow,.007);
+  plate(0,1.221,.011,.147,.122,.16,joint,shadow,.040,.075);
+  plate(0,1.302,.013,.284,.211,.311,'#343837','#272b29',.065,.025);
+  plate(0,1.523,-.02,frost ? .339 : .363,.185,.347,'#4a4e4b',mid,.090,.21);
+  plate(0,1.534,.011,.329,.046,.314,'#3b3e39','#303331',.067,.06);
+  plate(0,1.37,.157,.181,.113,.055,'#363a37','#30332f',.034,.11);
+  mesh.push(...faceplate(position,rotate(0,0,1),frost));
+  if(frost)plate(-.160,1.493,-.033,.055,.108,.122,palette.base,shadow,.016);
   else {
-    plate(-.160,1.489,-.057,.069,.10,.138,palette.base,shadow,.013);
-    plate(.160,1.489,-.057,.069,.10,.138,palette.base,shadow,.013);
+    plate(-.158,1.495,-.056,.054,.107,.120,palette.base,shadow,.016);
+    plate(.159,1.526,-.071,.041,.046,.084,palette.bright,shadow,.012);
   }
   plate(.207,.89,.394,.153,.136,.395,mid,shadow,.028);
   plate(.207,.922,.586,.117,.044,.023,palette.visor,palette.bright,.009);

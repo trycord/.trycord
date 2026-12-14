@@ -8,6 +8,8 @@ import RelayTaggerPicker from './RelayTaggerPicker';
 import { taggerName, type Tagger } from './relayModels';
 import { defaultRelayMap } from './relayMaps';
 import { arenaScene, fire, newRound, render, step } from './relayEngine';
+import { useRelayAudio } from './relayAudio';
+import RelayAudioSettings from './RelayAudioSettings';
 import './relay-practice.css';
 
 export default function RelayPractice({onClose}:{onClose:()=>void}) {
@@ -27,6 +29,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   const lastSummary=useRef({hit:0,total:5,seconds:45,finished:false});
   const [summary,setSummary]=useState(lastSummary.current);
   const menu=useRelayMenu();
+  const sound=useRelayAudio(),audio=sound.audio;
   const ui=useRelayTouch();
   const [quality,setQuality]=useRelayGraphics();
   const {width,height}=useRelayResolution(canvas,quality);
@@ -40,8 +43,17 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
     const last=lastSummary.current;
     if(last.hit!==next.hit||last.seconds!==next.seconds||last.finished!==next.finished){lastSummary.current=next;setSummary(next);}
   }
-  function tag(){if(!active)return;canvas.current?.focus({preventScroll:true});fire(model.current);refresh();}
+  function tag(){
+    if(!active)return;
+    canvas.current?.focus({preventScroll:true});
+    const canPlay=model.current.state==='playing'&&model.current.pulse===0;
+    const tagged=fire(model.current);
+    if(canPlay)audio.play('tag');
+    if(tagged)audio.play('confirm');
+    refresh();
+  }
   function start() {
+    audio.unlock();
     model.current=newRound(mapId,enhanced);model.current.state='playing';
     model.current.tagger=tagger;model.current.quality=quality;model.current.hideMinimap=!minimap;model.current.suppressFlash=reduced;clear();refresh();
   }
@@ -59,21 +71,27 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
       const k=keys.current, focused=document.visibilityState==='visible'&&document.activeElement===node;
       const axis=(pos:string,neg:string)=>Number(k.has(pos))-Number(k.has(neg));
       if(focused) {
+        const {x,z,y}=model.current.player;
+        const seconds=Math.ceil(model.current.remaining);
         step(model.current,dt,axis('w','s'),axis('d','a'),axis('arrowright','arrowleft')*Math.min(dt,.08)*1.8,
           axis('arrowup','arrowdown')*Math.min(dt,.08)*1.65,dt>0&&jump.current);
         if(dt>0)jump.current=false;
+        const now=model.current.player;
+        if(now.y>y+.035&&y<1.56)audio.play('jump');
+        if(now.y<1.57&&Math.hypot(now.x-x,now.z-z)>.002)audio.play('step');
+        if(seconds<=4&&seconds>Math.ceil(model.current.remaining)&&model.current.remaining>0)audio.play('tick');
         refresh();
         render(ctx,model.current,width,height,scene);
       }
-      if(model.current.state==='ended'){menu.played.current=false;setPage('main');return;}
+      if(model.current.state==='ended'){audio.play('finish');menu.played.current=false;setPage('main');return;}
       frame=requestAnimationFrame(update);
     };
     frame=requestAnimationFrame(update);
     return ()=>cancelAnimationFrame(frame);
-  },[active,mapId,tagger,quality,width,height,setPage,menu.played,minimap,reduced]);
+  },[active,mapId,tagger,quality,width,height,setPage,menu.played,minimap,reduced,audio]);
   return <RelayGameViewport title="Relay Practice" mode="Practice" menu={menu} canvas={canvas} landscape={ui.locked} touch={ui.touch}
     retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast} disabled={unsupported}
-    onPlay={start} onExit={onClose} equipment={taggerName[tagger]} hud={<PracticeHud {...summary}/>}
+    onPlay={start} onResume={()=>audio.unlock()} onExit={onClose} equipment={taggerName[tagger]} hud={<PracticeHud {...summary}/>}
     notice={unsupported?<span role="alert">This device could not open the game canvas.</span>:summary.finished?
       <span role="status">{summary.hit===summary.total?'Relay clear.':'Time up.'} {summary.hit} of {summary.total} tagged.</span>:null}
     loadout={<><RelayMapPicker value={mapId} disabled={menu.played.current&&!summary.finished} onChange={id=>{model.current=newRound(id,enhanced);setMapId(id);refresh();}}/>
@@ -83,6 +101,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={retro} onChange={event=>setRetro(event.currentTarget.checked)}/> Retro filter</label></>},
       {label:'Controls',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={mouseAim} onChange={event=>setMouseAim(event.currentTarget.checked)}/> Capture mouse on Play or Resume</label>
         <label className="tc-game-setting-toggle"><input type="checkbox" disabled={menu.played.current&&!summary.finished} checked={enhanced} onChange={event=>setEnhanced(event.currentTarget.checked)}/> Enhanced physics for next round</label></>},
+      {label:'Audio',content:<RelayAudioSettings sound={sound}/>},
       {label:'Interface',content:<label className="tc-game-setting-toggle"><input type="checkbox" checked={minimap} onChange={event=>setMinimap(event.currentTarget.checked)}/> Show minimap</label>},
       {label:'Accessibility',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={reduced} onChange={event=>setReduced(event.currentTarget.checked)}/> Reduce visual motion</label>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={contrast} onChange={event=>setContrast(event.currentTarget.checked)}/> Stronger HUD contrast</label></>},

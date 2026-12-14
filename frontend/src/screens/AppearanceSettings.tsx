@@ -7,6 +7,7 @@ import { APPEARANCE_PRESETS, applyAppearancePreset, storedAppearancePreset, type
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 import { applyTheme, storedTheme, type ThemeChoice } from '../platform/theme';
 import { applyVisualPreferences, DEFAULT_VISUAL, GLASS_TRANSPARENCY_MAX, storedVisualPreferences, type VisualPreferences } from '../platform/visualPreferences';
+import { interfaceSoundsEnabled, setInterfaceSounds } from '../platform/interfaceSounds';
 import { Button } from '../ui/primitives';
 
 const THEMES: ReadonlyArray<readonly [ThemeChoice, string, string]> = [
@@ -82,6 +83,8 @@ function VisualSettings() {
 export function AppearanceSettings() {
   const [preset, setPreset] = useState(storedAppearancePreset);
   const [theme, setTheme] = useState<ThemeChoice>(storedTheme);
+  const [sounds, setSounds] = useState(interfaceSoundsEnabled);
+  const [soundError, setSoundError] = useState(false);
   const [density, setDensity] = useState<Density>(() => storedDensity(undefined, preset));
   const changeDensity = (choice: Density) => setDensity(applyDensity(choice, document.documentElement, undefined, preset));
   const mode = useSettingsPresentation();
@@ -102,6 +105,18 @@ export function AppearanceSettings() {
     <SettingsPage title="Appearance" summary="Choose how Trycord looks and how much detail it shows. Changes apply immediately.">
       <SettingsPanel id="settings-view" title="Settings view" description="Basic shows common settings first. Advanced shows all sections and controls. Switching views does not change your settings.">
         <SettingsModeControl />
+      </SettingsPanel>
+
+      <SettingsPanel id="interface-sounds" title="Interface sounds"
+        description="Quiet feedback for navigation and selected controls. Off by default and saved in this browser. This does not change call audio, music or notifications.">
+        <label className="tb-inline-field" data-no-interface-sound>
+          <input type="checkbox" role="switch" checked={sounds} onChange={event => {
+            const enabled = event.currentTarget.checked;
+            if (setInterfaceSounds(enabled)) { setSounds(enabled); setSoundError(false); }
+            else setSoundError(true);
+          }} /> Interface sounds
+        </label>
+        {soundError ? <p role="status">This browser did not let Trycord save the sound preference.</p> : null}
       </SettingsPanel>
 
       <SettingsPanel id="preset" title="Appearance preset"

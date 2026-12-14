@@ -23,11 +23,11 @@ export function useRelayPreference(key:string, fallback:boolean){
 }
 
 export default function RelayGameViewport({title,mode,menu,canvas,stage,settings,loadout,help,hud,notice,landscape,touch,retro,mouseAim,
-  onPlay,onExit,controls,reducedMotion,highContrast,equipment,disabled=false}:{
+  onPlay,onResume,onExit,controls,reducedMotion,highContrast,equipment,disabled=false}:{
   title:string;mode:string;menu:ReturnType<typeof useRelayMenu>;canvas:RefObject<HTMLCanvasElement|null>;
   stage:ReactNode;settings:SettingGroup[];loadout?:ReactNode;help:ReactNode;hud:ReactNode;notice?:ReactNode;
   landscape:boolean;touch:boolean;retro:boolean;mouseAim:boolean;reducedMotion:boolean;highContrast:boolean;
-  onPlay:()=>void;onExit:()=>void;controls?:ReactNode;equipment?:string;disabled?:boolean;
+  onPlay:()=>void;onResume?:()=>void;onExit:()=>void;controls?:ReactNode;equipment?:string;disabled?:boolean;
 }){
   const {page,setPage,played}=menu;
   const [group,setGroup]=useState(0);
@@ -60,7 +60,7 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
   function play(resume:boolean){
     if(landscape||disabled)return;
     setCaptureIssue(false);
-    if(!resume){onPlay();played.current=true;}
+    if(!resume){onPlay();played.current=true;}else onResume?.();
     setPage('playing');
     canvas.current?.focus({preventScroll:true});
     if(mouseAim&&!touch&&document.pointerLockElement!==canvas.current){
@@ -73,7 +73,7 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
   const goBack=()=>setPage(played.current?'paused':'main');
   const nav=(name:string,run:()=>void,large=false)=><button type="button" className={'tc-game-menu-action'+(large?' is-primary':'')} onClick={run}>{name}</button>;
   const settingsPage=visiblePage==='settings', loadoutPage=visiblePage==='loadout', helpPage=visiblePage==='help';
-  return <section className="tc-game-viewport" aria-label={title} data-retro={retro?'on':'off'}
+  return <section className="tc-game-viewport" data-no-interface-sound aria-label={title} data-retro={retro?'on':'off'}
     data-motion={reducedMotion?'still':'normal'} data-contrast={highContrast?'high':'normal'}
     onKeyDownCapture={event=>{
       if(event.key!=='Escape'||event.repeat)return;
