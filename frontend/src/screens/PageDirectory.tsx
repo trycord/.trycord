@@ -1,6 +1,7 @@
 import { CommunityTemplateMarket } from '../features/community/CommunityTemplateMarket';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Api } from '../platform/api';
+import { webBuild } from '../platform/buildIdentity';
 import { loadPlaces, places } from '../platform/places';
 import { navigate } from '../platform/router';
 import { session } from '../platform/session';
@@ -419,7 +420,7 @@ export function ServiceStatus() {
   const health = status.data?.health;
   const reported = health?.ok === true ? 'Responding' : health?.ok === false ? 'Reports a problem' : health?.status || 'Not reported';
   const database = health?.db === 'ok' ? 'Reachable' : health?.db === 'unreachable' ? 'Unreachable' : health?.database || 'Not reported';
-  return <Page group="Instance" title="Service status" summary="Live checks for the Trycord instance you’re connected to. These checks do not describe other instances."
+  return <Page group="Instance" title="Service status" summary="Live checks for your connected instance and the web app build you’re using."
     actions={!signedIn ? <PageLink to="/login">Sign in</PageLink> : undefined}>
     <section className="tp-directory-section" aria-label="Current instance checks">
       <div className="tp-directory-band">
@@ -430,13 +431,17 @@ export function ServiceStatus() {
           {status.waiting ? 'Checking…' : 'Check again'}
         </Button>
       </div>
+      <div className="tp-build-stamp" aria-label="Web app build">
+        <span className="tp-build-mark"><Icon name="activity" size={18} /></span>
+        <div><p className="tp-meta">Web app</p><code>{webBuild.code}</code><p className="tp-meta">{webBuild.version}</p></div>
+      </div>
       {instance.error ? <p className="tp-meta" role="status">Instance details could not be loaded.</p> : null}
       {status.waiting ? <DirectoryLoading label="Checking the application API and database…" cards={1} />
         : status.error ? <Notice tone="bad">The health check did not succeed. The application or its database may be unavailable. {status.error}</Notice>
         : health ? <Card><dl className="tp-facts tp-status-facts">
           <div><dt>Application API</dt><dd>{reported}</dd></div>
           <div><dt>Database</dt><dd>{database}</dd></div>
-          <div><dt>Version</dt><dd>{instance.data?.version || health.version || 'Not reported'}</dd></div>
+          <div><dt>Connected server version</dt><dd>{health.version || instance.data?.version || 'Not reported'}</dd></div>
         </dl></Card> : null}
     </section>
     <PublicIncidentTimeline />

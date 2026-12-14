@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { releaseDefines } from './build-version';
 
 // The raw index is the dependency-free legacy entry for old deployments and
 // desktop builds. In Vite development route web documents to the React entry.
@@ -35,6 +36,7 @@ const apiTarget = process.env.TRYCORD_DEV_API || 'http://127.0.0.1:9971';
 const clientHtml = fileURLToPath(new URL('./client.html', import.meta.url));
 
 export default defineConfig({
+  define: releaseDefines,
   base: './',
   // The actual public site is outside this package. The staging script copies
   // precisely the runtime files the mobile, portal and bundled paths need.

@@ -123,3 +123,12 @@ Set `QA_COMPOSER_FALLBACK=1` to exercise the measured sizing path in the same br
 - In message menus, Tab and Shift+Tab now dismiss the menu and move to the next or previous control in one press. Escape restores the opener, and arrow/Home/End still navigate actions without moving the conversation. Releasing a touch hold no longer activates the item under the finger; the next deliberate tap selects the action.
 
 Run the disposable local browser checks with `frontend/scripts/qa/run-interface.sh reply`, `attachment`, `menu`, or `composer`. The messaging browser checks block non-loopback HTTP and WebSocket requests. There is no backend migration. Encrypted transport and on-device screen readers were not independently exercised in these checks.
+
+## Web build identity
+
+Service Status shows the installed web app's product code above its exact
+release version, apart from the connected server's reported version. Vite
+embeds the product version from `backend/package.json` when it builds the
+frontend; the browser doesn't need the API or a second version setting.
+Release preparation must bump the canonical version before rebuilding the
+web app. A published web client may legitimately be newer than its server.

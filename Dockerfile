@@ -44,6 +44,7 @@ WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
+COPY backend/package.json /build/backend/package.json
 RUN npm run build
 
 # ---------------------------------------------------------------------------
