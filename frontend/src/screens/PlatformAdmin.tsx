@@ -148,16 +148,14 @@ function ToolIndex({ identity, area, current, basic }: {
       })}</ul>
     </section>
   ):null;
-  const extra=groups.map(group=>({group,items:entries(group).filter(later)})).filter(item=>item.items.length);
-  const extraCount=extra.reduce((count,row)=>count+row.items.length,0);
+  const extraCount=groups.reduce((count,group)=>count+entries(group).filter(later).length,0);
   return <nav className="ta-tool-index" aria-label="Administration sections">
-    {groups.map(group=>renderGroup(group,entries(group).filter(entry=>!later(entry)),current!=='settings'))}
     {extraCount ? <div className="ta-more-tools">
       <Button tone="quiet" type="button" aria-expanded={more} onClick={()=>setMore(open=>!open)}>
         {more?'Fewer tools':'More tools'} <span>{extraCount}</span>
       </Button>
-      {more ? <div>{extra.map(({group,items})=>renderGroup(group,items))}</div> : null}
     </div> : null}
+    {groups.map(group=>renderGroup(group,entries(group).filter(entry=>more||!later(entry)),current!=='settings'))}
     {simple ? <p className="ta-tool-foot">Choose which tools open by default in{' '}
       <PageLink to="/settings/appearance#setting-settings-view">Change settings view in Appearance</PageLink>.</p> : null}
   </nav>;

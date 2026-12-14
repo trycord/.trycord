@@ -216,4 +216,3 @@
 .ta-more-tools { grid-column:1 / -1; min-width:0; }
 .ta-more-tools > button { min-height:44px; padding:.65rem; font-weight:650; }
 .ta-more-tools > button span { color:var(--text-dim); margin-inline-start:.35rem; }
-.ta-more-tools > div { display:grid; gap:.7rem; }

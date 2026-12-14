@@ -41,6 +41,7 @@ describe('platform administration', () => {
     expect(screen.getByRole('link',{name:/Features and availability/}).getAttribute('href')).toBe('/admin/settings?area=features');
     fireEvent.click(screen.getByRole('button',{name:/More tools/}));
     expect(screen.getByRole('heading',{name:'Publishing'})).toBeTruthy();
+    expect(screen.getAllByRole('heading',{name:'Infrastructure',exact:true})).toHaveLength(1);
     fireEvent.click(screen.getByRole('button',{name:/Fewer tools/}));
     expect(screen.queryByRole('heading',{name:'Publishing'})).toBeNull();
     expect(screen.queryByRole('group', { name: 'Settings view' })).toBeNull();
