@@ -25,16 +25,20 @@ backend restart is part of these development changes.
 
 ## P7: Activities
 
-The instance administrator can enable Sketch Together and Relay Practice
-independently in Configuration Centre → Activities. Both default to off.
-The authenticated activities listing does not probe media providers.
-Relay Practice loads its renderer only after selection and processes rendering,
-input and the solo round entirely on the player device. It does not record
-or upload scores and it does not offer a multiplayer match.
+The instance administrator can enable Sketch Together, Relay Practice and
+Relay Versus independently in Configuration Centre → Activities. All default
+to off. The authenticated activity listing does not probe media providers.
 
-Versus design: 1v1 through 5v5; the host selects equal team sizes within an
-instance maximum, and that size is fixed when the round begins. Shared
-multiplayer must validate membership and score on a small authoritative
-match server; clients render and handle local input. A solo controls/play
-test is not multiplayer verification. Do not expose a versus switch until
-there is an implemented match flow behind it.
+- **Solo:** Relay Practice loads a small 3D renderer on demand, runs its
+  target drill entirely on the player device, and does not upload scores.
+- **Versus:** 1v1 through 5v5; hosts choose equal teams within the instance
+  limit, and the server locks the setup before starting. Team Tag sends
+  inputs and snapshots via the existing authenticated gateway while the
+  browser draws the first-person scene. The server owns position, collision,
+  tagging, respawns, scoring, and round completion.
+
+Relay Capture and additional modes are coming soon. This is a local preview,
+not a hosted rollout; it uses one API process and has no ranked matchmaking,
+mobile match controls, or cross-instance lobbies. Full 5v5 capacity is
+exercised at the lobby/API level; the playable network proof is 1v1 in two
+local desktop Chromium sessions.

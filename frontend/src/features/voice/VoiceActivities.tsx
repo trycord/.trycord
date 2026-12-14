@@ -23,11 +23,12 @@ function errorText(error: unknown) {
 }
 
 const RelayPractice = lazy(() => import('../activities/RelayPractice'));
-type Capabilities = { sketch: boolean; relayPractice: boolean };
+const RelayVersusLobby = lazy(() => import('../activities/RelayVersusLobby'));
+type Capabilities = { sketch: boolean; relayPractice: boolean; relayVersus?: boolean };
 
 export function VoiceActivities({ channelId, joined = true }: { channelId: string; joined?: boolean }) {
   const [capabilities, setCapabilities] = useState<Capabilities>({ sketch: false, relayPractice: false });
-  const [open, setOpen] = useState<'list' | 'sketch' | 'relay' | null>(null);
+  const [open, setOpen] = useState<'list' | 'sketch' | 'relay' | 'versus' | null>(null);
   const api = endpoint(channelId);
   useEffect(() => {
     const controller = new AbortController();
@@ -42,23 +43,27 @@ export function VoiceActivities({ channelId, joined = true }: { channelId: strin
       const sketch = enabled.sketch === true && joined && await request<{ enabled: boolean }>('GET', api, {
         signal: controller.signal, cache: 'no-store',
       }).then(answer => answer.enabled === true).catch(() => false);
-      if (!controller.signal.aborted) setCapabilities({ sketch, relayPractice: enabled.relayPractice === true });
+      if (!controller.signal.aborted) setCapabilities({ sketch, relayPractice: enabled.relayPractice === true, relayVersus: enabled.relayVersus === true });
     }
     void read();
     return () => controller.abort();
   }, [api, joined]);
   const desktop = typeof window !== 'undefined' && !window.matchMedia('(pointer: coarse)').matches;
-  if (!capabilities.sketch && !capabilities.relayPractice) return null;
+  if (!capabilities.sketch && !capabilities.relayPractice && !capabilities.relayVersus) return null;
   const close=()=>setOpen(null);
   return <>
     <Button tone="quiet" onClick={() => setOpen('list')}><Icon name="layers" size={16} /> Activities</Button>
     {open === 'list' ? <Dialog open title="Activities" onClose={close}>
       <div className="tb-stack">
         {capabilities.sketch ? <Button tone="quiet" onClick={() => setOpen('sketch')}>Sketch Together</Button> : null}
+        {capabilities.relayVersus ? <Button tone="quiet" onClick={() => setOpen('versus')}>Relay Versus lobby</Button> : null}
         {capabilities.relayPractice && desktop ? <Button tone="quiet" onClick={() => setOpen('relay')}>Relay Practice</Button> : null}
         {capabilities.relayPractice && !desktop ? <p className="tb-muted">Relay Practice currently requires a desktop and keyboard.</p> : null}
       </div>
     </Dialog> : null}
+    {open === 'versus' && capabilities.relayVersus ? <Suspense fallback={<Dialog open title="Opening Relay Versus" onClose={close}><p role="status">Opening the lobby…</p></Dialog>}>
+      <RelayVersusLobby key={channelId} channelId={channelId} onClose={close} />
+    </Suspense> : null}
     {open === 'sketch' && capabilities.sketch ? <SketchDialog api={api} onClose={close} /> : null}
     {open === 'relay' && capabilities.relayPractice && desktop ? <Suspense fallback={<Dialog open title="Opening Relay Practice" onClose={close}><p role="status">Loading the practice field…</p></Dialog>}>
       <RelayPractice onClose={close} />

@@ -1,0 +1,95 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
+const project = path.resolve(__dirname,'../../..');
+const { startInstance, registerUser } = require(path.join(project,'backend/tests/helpers/instance'));
+
+const until = async (check, name, timeout=10000) => {
+  const end=Date.now()+timeout;
+  do { if(check()) return; await new Promise(resolve=>setTimeout(resolve,80)); } while(Date.now()<end);
+  throw new Error('Timed out: '+name);
+};
+(async()=>{
+  const port=Number(process.env.QA_PORT||10074), origin='http://127.0.0.1:'+port;
+  const instance=await startInstance({port,env:{TRYCORD_APP_MOUNT:'/app',TRYCORD_CLIENT_DIR:path.join(project,'frontend/dist'),
+    TRYCORD_PUBLIC_URL:origin,TRYCORD_API_URL:origin,VOICE_VIDEO_ENABLED:'on',VOICE_VIDEO_PROVIDER:'mesh',
+    TRYCORD_TURN_PORT:'14039',ADMIN_USERNAMES:'fixture_versus'}});
+  let browser;
+  try {
+    const owner=await registerUser(instance,'fixture_versus');
+    const peer=await registerUser(instance,'fixture_frost');
+    const server=await owner.post('/api/servers',{name:'Relay Browser QA'});
+    assert.ok(server.data.serverId);
+    assert.ok((await peer.post('/api/servers/join/'+server.data.joinCode,{})).status<300);
+    const channel=await owner.post('/api/servers/'+server.data.serverId+'/channels',{name:'Arena',type:'voice'});
+    assert.ok(channel.data.id);
+    const channelUrl=origin+'/app/server/'+server.data.serverId+'/channel/'+channel.data.id;
+    browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
+    async function open(account) {
+      const ctx=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
+      await ctx.route(u=>u.origin!==origin,r=>r.abort('blockedbyclient'));
+      await ctx.routeWebSocket(u=>u.origin!==origin.replace('http:','ws:'),s=>s.close());
+      await ctx.addInitScript(({origin,token})=>{
+        localStorage.setItem('trycord.backendUrl',origin);localStorage.setItem('trycord.token.'+origin,token);
+      },{origin,token:account.token});
+      const page=await ctx.newPage();page.setDefaultTimeout(7500);
+      const result={page,account,frame:null,errors:[]};
+      page.on('pageerror',e=>result.errors.push(e.message));
+      page.on('websocket',ws=>ws.on('framereceived',({payload})=>{
+        try { const frame=JSON.parse(payload); if(frame.type==='relay:state')result.frame=frame.snapshot; } catch {}
+      }));
+      return result;
+    }
+    const a=await open(owner),b=await open(peer);
+    const flags=a.page.waitForResponse(r=>new URL(r.url()).pathname==='/api/voice/activities');
+    await a.page.goto(channelUrl);
+    assert.equal((await (await flags).json()).relayVersus,false);
+    assert.equal(await a.page.getByRole('button',{name:'Activities',exact:true}).count(),0);
+    const save=await owner.put('/api/admin/settings',{'activities.relayVersus':true,'activities.relayMaxTeamSize':5});
+    assert.equal(save.status,200,JSON.stringify(save.data));
+    async function lobby(actor) {
+      await actor.page.goto(channelUrl);
+      await actor.page.getByRole('button',{name:'Activities',exact:true}).click();
+      await actor.page.getByRole('button',{name:'Relay Versus lobby'}).click();
+      return actor.page.getByRole('dialog',{name:'Relay Versus',exact:true});
+    }
+    const la=await lobby(a);
+    await la.getByText(/more modes are coming soon/).waitFor();
+    await la.getByRole('combobox',{name:'Players per team'}).getByRole('option',{name:'5 vs 5'}).waitFor({state:'attached'});
+    await la.getByRole('button',{name:'Create lobby'}).click();
+    await la.getByText('1 vs 1 · Open').waitFor();
+    const lb=await lobby(b);
+    await lb.getByRole('button',{name:'Join lobby'}).click();
+    await lb.getByRole('button',{name:'Leave lobby'}).waitFor();
+    await la.getByRole('button',{name:'Refresh lobby'}).click();
+    await la.getByRole('button',{name:'Lock teams'}).click();
+    await la.getByRole('button',{name:'Start match'}).click();
+    await la.getByRole('button',{name:'Enter match'}).click();
+    await lb.getByRole('button',{name:'Refresh lobby'}).click();
+    await lb.getByRole('button',{name:'Enter match'}).click();
+    for(const actor of [a,b])await actor.page.getByRole('dialog',{name:'Relay · Team Tag'}).locator('canvas').waitFor();
+    await until(()=>a.frame?.players.length===2&&b.frame?.players.length===2,'two authenticated clients receive match frames');
+    console.log('PASS two real browser sessions enter same match.');
+    const pos=(actor,target)=>actor.frame?.players.find(p=>p.id===target.account.user.id);
+    // Take both first-person players around the middle cover into the north corridor.
+    await Promise.all([a.page.keyboard.down('a'),b.page.keyboard.down('d')]);
+    await until(()=>pos(a,a).y<60&&pos(b,b).y<60,'server receives both client movements');
+    await Promise.all([a.page.keyboard.up('a'),b.page.keyboard.up('d')]);
+    await Promise.all([a.page.keyboard.down('w'),b.page.keyboard.down('w')]);
+    try {await until(()=>pos(a,b).x-pos(a,a).x<61,'opponents approach within tag range');}
+    finally {await Promise.all([a.page.keyboard.up('w'),b.page.keyboard.up('w')]);}
+    await a.page.keyboard.press('Space');
+    await until(()=>a.frame?.scores[0]===1&&b.frame?.scores[0]===1,'one player tags the other and both see authoritative score',5000);
+    if(process.env.RELAY_FINISH==='1'){
+      await until(()=>a.frame?.phase==='finished'&&b.frame?.phase==='finished','both clients observe the round ending',100000);
+      assert.equal(a.frame.winner,0);
+      assert.equal(b.frame.winner,0);
+      await a.page.getByText('Ember wins.',{exact:true}).waitFor();
+      await b.page.getByText('Ember wins.',{exact:true}).waitFor();
+      console.log('PASS the real round timer expires and both sessions see the server-selected winner.');
+    }
+    assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+    if(process.env.RELAY_MATCH_CAPTURE)await a.page.screenshot({path:process.env.RELAY_MATCH_CAPTURE});
+    console.log('PASS real controls move both server positions; one directional tag scores on both screens.');
+  }finally{if(browser)await browser.close();await instance.stop();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

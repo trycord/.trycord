@@ -302,6 +302,19 @@ const SCHEMA = [
     live: true,
   },
 
+  {
+    key: 'activities.relayVersus', env: 'TRYCORD_RELAY_VERSUS_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Relay Versus',
+    description: 'Enable private Team Tag matches in eligible voice channels. The browser renders the arena; one API process owns the match state.',
+    live: true,
+  },
+  {
+    key: 'activities.relayMaxTeamSize', env: 'TRYCORD_RELAY_MAX_TEAM_SIZE', type: 'integer', default: 2,
+    category: 'activities', label: 'Relay maximum players per team',
+    description: 'Lobby hosts can choose any equal-team format up to this limit, between 1v1 and 5v5.',
+    min: 1, max: 5, live: true,
+  },
+
   // ---- the media providers.
   //
   // Each provider owns its own settings, so choosing a different one cannot

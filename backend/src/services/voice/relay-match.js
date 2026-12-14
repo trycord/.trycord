@@ -1,0 +1,127 @@
+'use strict';
+
+const ARENA = Object.freeze({ width: 720, height: 432, walls: Object.freeze([
+  Object.freeze({ x: 200, y: 82, w: 42, h: 116 }),
+  Object.freeze({ x: 478, y: 234, w: 42, h: 116 }),
+  Object.freeze({ x: 326, y: 168, w: 68, h: 96 }),
+]) });
+const PLAYER_RADIUS = 12;
+const SPEED = 172;
+const TAG_RANGE = 75;
+const TAG_AIM_DOT = Math.cos(Math.PI / 5);
+const TAG_COOLDOWN = 550;
+const RESPAWN_DELAY = 1400;
+const RESPAWN_PROTECTION = 900;
+const INPUT_TTL = 280;
+const DURATION = 90_000;
+const SCORE_LIMIT = 12;
+
+function validPoint(x, y) {
+  return x >= PLAYER_RADIUS && x <= ARENA.width - PLAYER_RADIUS &&
+    y >= PLAYER_RADIUS && y <= ARENA.height - PLAYER_RADIUS &&
+    !ARENA.walls.some(w => x > w.x - PLAYER_RADIUS && x < w.x + w.w + PLAYER_RADIUS &&
+      y > w.y - PLAYER_RADIUS && y < w.y + w.h + PLAYER_RADIUS);
+}
+
+function visible(a, b) {
+  // Intersect the tag segment with each wall using slab intervals.
+  return !ARENA.walls.some(wall => {
+    let lo = 0, hi = 1;
+    for (const [start, delta, min, max] of [
+      [a.x, b.x - a.x, wall.x, wall.x + wall.w],
+      [a.y, b.y - a.y, wall.y, wall.y + wall.h],
+    ]) {
+      if (!delta) { if (start < min || start > max) return false; continue; }
+      const one = (min - start) / delta, two = (max - start) / delta;
+      lo = Math.max(lo, Math.min(one, two));
+      hi = Math.min(hi, Math.max(one, two));
+      if (lo > hi) return false;
+    }
+    return true;
+  });
+}
+
+function createMatch(teams, now = Date.now()) {
+  if (!Number.isFinite(now) || !Array.isArray(teams) || teams.length !== 2 ||
+      teams.some(team => !Array.isArray(team) || team.length < 1 || team.length > 5) ||
+      teams[0].length !== teams[1].length) throw new TypeError('Expected two equal teams of up to five players.');
+  const ids = teams.flat();
+  if (new Set(ids).size !== ids.length || ids.some(id => typeof id !== 'string' || !id || id.length > 128))
+    throw new TypeError('Expected unique player IDs.');
+  const players = new Map(teams.flatMap((team, index) => team.map((id, slot) => {
+    const spawn = { x: index ? ARENA.width - 54 : 54, y: ARENA.height / 2 + (slot - (team.length - 1) / 2) * 55 };
+    return [id, { id, team: index, ...spawn, spawn, yaw: index ? Math.PI : 0, respawnAt: null, protectedUntil: now,
+      nextTagAt: now, seq: -1, xInput: 0, yInput: 0, tag: false, inputAt: now }];
+  })));
+  return { phase: 'playing', endsAt: now + DURATION, lastAt: now, scores: [0, 0], players, winner: null };
+}
+
+function setInput(match, id, input) {
+  const player = match.players.get(id);
+  if (match.phase !== 'playing' || !player || !input || !Number.isSafeInteger(input.seq) ||
+      input.seq < 0 || input.seq <= player.seq || !Number.isFinite(input.x) || !Number.isFinite(input.y) ||
+      Math.abs(input.x) > 1 || Math.abs(input.y) > 1 ||
+      (input.yaw !== undefined && (!Number.isFinite(input.yaw) || Math.abs(input.yaw) > Math.PI)) ||
+      (input.tag !== undefined && typeof input.tag !== 'boolean')) return false;
+  player.seq = input.seq;
+  if (input.yaw !== undefined) player.yaw = input.yaw;
+  if (player.respawnAt !== null) return true;
+  const length = Math.max(1, Math.hypot(input.x, input.y));
+  player.xInput = input.x / length;
+  player.yInput = input.y / length;
+  player.tag ||= input.tag === true;
+  player.inputAt = match.lastAt;
+  return true;
+}
+
+function endMatch(match) {
+  match.phase = 'finished';
+  match.winner = match.scores[0] === match.scores[1] ? null : Number(match.scores[1] > match.scores[0]);
+}
+
+function stepMatch(match, now = Date.now()) {
+  if (match.phase !== 'playing' || !Number.isFinite(now) || now <= match.lastAt) return;
+  if (now >= match.endsAt) { endMatch(match); return; }
+  const elapsed = Math.min(100, now - match.lastAt);
+  match.lastAt = now;
+  const players = [...match.players.values()];
+  for (const p of players) {
+    if (p.respawnAt !== null) {
+      if (now < p.respawnAt) continue;
+      Object.assign(p, p.spawn, { respawnAt: null, protectedUntil: now + RESPAWN_PROTECTION });
+    }
+    if (now - p.inputAt > INPUT_TTL) { p.xInput = p.yInput = 0; p.tag = false; }
+    const distance = SPEED * elapsed / 1000;
+    const nx = p.x + p.xInput * distance, ny = p.y + p.yInput * distance;
+    if (validPoint(nx, p.y)) p.x = nx;
+    if (validPoint(p.x, ny)) p.y = ny;
+  }
+  const tagged = new Set();
+  for (const p of players) {
+    if (!p.tag || p.respawnAt !== null) continue;
+    p.tag = false; // a new packet is required for another attempt
+    if (p.nextTagAt > now) continue;
+    p.nextTagAt = now + TAG_COOLDOWN;
+    let nearest = null, range = TAG_RANGE;
+    for (const target of players) {
+      if (p.team === target.team || tagged.has(target) || target.respawnAt !== null || target.protectedUntil > now) continue;
+      const dx = target.x - p.x, dy = target.y - p.y;
+      const distance = Math.hypot(dx, dy);
+      const aim = Math.cos(p.yaw) * dx + Math.sin(p.yaw) * dy;
+      if (distance <= range && aim >= distance * TAG_AIM_DOT && visible(p, target)) { nearest = target; range = distance; }
+    }
+    if (nearest) { tagged.add(nearest); match.scores[p.team]++; }
+  }
+  for (const p of tagged) {
+    p.respawnAt = now + RESPAWN_DELAY;
+    p.xInput = p.yInput = 0; p.tag = false;
+  }
+  if (Math.max(...match.scores) >= SCORE_LIMIT) endMatch(match);
+}
+
+function matchSnapshot(match) {
+  return { phase: match.phase, endsAt: match.endsAt, scores: [...match.scores], winner: match.winner, arena: ARENA,
+    players: [...match.players.values()].map(({ id, team, x, y, yaw, respawnAt }) => ({ id, team, x, y, yaw, respawnAt })) };
+}
+
+module.exports = { ARENA, createMatch, setInput, stepMatch, matchSnapshot };

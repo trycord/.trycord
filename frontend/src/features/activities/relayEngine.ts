@@ -1,6 +1,6 @@
 export type Vec = { x: number; y: number; z: number };
 export type Box = { x: number; z: number; w: number; d: number; h: number; light?: boolean };
-type Target = Vec & { hit: boolean };
+type Target = Vec & { hit: boolean; frost?: boolean };
 export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number };
 export const ROUND_SECONDS = 45;
 export const WALLS: readonly Box[] = [
@@ -85,8 +85,8 @@ function drone(t: Target):Face[] {
   const corners=[p(x-r,y,z),p(x,y,z-r),p(x+r,y,z),p(x,y,z+r)];
   return corners.flatMap((a,i)=>{
     const b=corners[(i+1)%4]!;
-    return [{points:[a,b,p(x,y+r,z)],color:i%2?'#ff8b49':'#ffce87'},
-      {points:[b,a,p(x,y-r,z)],color:i%2?'#a44729':'#c95f2d'}];
+    return [{points:[a,b,p(x,y+r,z)],color:t.frost?(i%2?'#77b9ee':'#ace4ff'):(i%2?'#ff8b49':'#ffce87')},
+      {points:[b,a,p(x,y-r,z)],color:t.frost?(i%2?'#325b9d':'#487cae'):(i%2?'#a44729':'#c95f2d')}];
   });
 }
 function clip(points: Vec[]) {
@@ -101,10 +101,27 @@ function clip(points: Vec[]) {
   }
   return out;
 }
-export function render(ctx: CanvasRenderingContext2D, state: State, width: number, height: number) {
+export type Arena = { width: number; height: number; walls: Array<{ x:number; y:number; w:number; h:number }> };
+export const arenaScale = .025;
+export function arenaScene(arena: Arena): Face[] {
+  const scale=arenaScale,w=arena.width*scale,d=arena.height*scale;
+  const walls: Box[]=[
+    {x:w/2,z:-.2,w,d:.4,h:3,light:true},{x:w/2,z:d+.2,w,d:.4,h:3,light:true},
+    {x:-.2,z:d/2,w:.4,d,h:3},{x:w+.2,z:d/2,w:.4,d,h:3},
+    ...arena.walls.map(r=>({x:(r.x+r.w/2)*scale,z:(r.y+r.h/2)*scale,w:r.w*scale,d:r.h*scale,h:2.55,light:true})),
+  ];
+  const faces=walls.flatMap(block);
+  faces.push({points:[p(0,3,0),p(w,3,0),p(w,3,d),p(0,3,d)],color:'#1d2634'});
+  for(let z=0;z<d;z+=2) for(let x=0;x<w;x+=2) faces.push({
+    points:[p(x,0,z),p(Math.min(w,x+2),0,z),p(Math.min(w,x+2),0,Math.min(d,z+2)),p(x,0,Math.min(d,z+2))],
+    color:((x+z)/2)%2?'#343642':'#464651',
+  });
+  return faces;
+}
+export function render(ctx: CanvasRenderingContext2D, state: State, width: number, height: number, scene: Face[]=room) {
   const player=state.player,c=Math.cos(state.yaw),s=Math.sin(state.yaw);
   ctx.fillStyle='#192036';ctx.fillRect(0,0,width,height);
-  const seen=[...room,...state.targets.flatMap(drone)].flatMap(({points,color})=>{
+  const seen=[...scene,...state.targets.flatMap(drone)].flatMap(({points,color})=>{
     const view=clip(points.map(v=>{const x=v.x-player.x,z=v.z-player.z;return p(x*c-z*s,v.y-player.y,x*s+z*c);}));
     if(view.length<3) return [];
     return [{view,color,depth:view.reduce((sum,v)=>sum+v.z,0)/view.length}];

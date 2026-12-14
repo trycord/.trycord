@@ -91,11 +91,15 @@ router.get('/capabilities', limit({ windowMs: 60000, max: 30, key: 'voice-capabi
 }));
 
 const sketch = require('../services/voice/sketch');
+const relayLobbies = require('../services/voice/relay-lobby').createRelayLobbyStore();
+const relayLive = require('../services/voice/relay-live');
+const enforcement = require('../services/enforcement');
 const settings = require('../services/settings');
 function activities(voiceEnabled = require('../features').current.voiceVideo.enabled) {
   return {
     sketch: voiceEnabled && settings.read('activities.sketch', false),
     relayPractice: voiceEnabled && settings.read('activities.relayPractice', false),
+    relayVersus: voiceEnabled && settings.read('activities.relayVersus', false),
   };
 }
 const sketchEnabled = () => activities().sketch;
@@ -104,6 +108,84 @@ const sketchEnabled = () => activities().sketch;
 router.get('/activities', limit({ windowMs: 60000, max: 60, key: 'voice-activities' }), (req, res) => {
   res.set('Cache-Control', 'no-store').json(activities());
 });
+
+const relayPath = '/channels/:channelId/relay';
+function relayTeamCap() {
+  const n = Number(settings.read('activities.relayMaxTeamSize', 2));
+  return Number.isInteger(n) ? Math.min(5, Math.max(1, n)) : 2;
+}
+async function mayUseRelay(channel, userId) {
+  const available = await require('../util').visibleChannel(channel.id,userId);
+  if (available?.type !== 'voice' || available.server_id !== channel.server_id) return false;
+  const member = await db.get('SELECT timeout_expires_at FROM server_members WHERE server_id = ? AND user_id = ?', [channel.server_id,userId]);
+  if (!member || (member.timeout_expires_at && new Date(member.timeout_expires_at).getTime() > Date.now())) return false;
+  const ban = await db.get('SELECT expires_at FROM server_bans WHERE server_id = ? AND user_id = ?', [channel.server_id,userId]);
+  if (ban && (!ban.expires_at || new Date(ban.expires_at).getTime() > Date.now())) return false;
+  return !await enforcement.isRestricted(userId, 'VOICE')
+    && await permissions.hasChannelPermission(userId,channel.server_id,channel.id,'CONNECT');
+}
+async function relayAccess(req,res,next) {
+  res.set('Cache-Control','no-store');
+  if (!activities().relayVersus) { relayLobbies.clear(); relayLive.stopAll(); return fail(res,'FEATURE_DISABLED','Relay Versus is off on this instance.',403); }
+  const channel = await db.get('SELECT id, server_id, type FROM channels WHERE id = ?', [req.params.channelId]);
+  if (channel?.type!=='voice' || !await mayUseRelay(channel,req.user.id)) {
+    return fail(res,'PERMISSION_DENIED','You cannot access this voice channel’s relay lobby.',403);
+  }
+  req.relayChannel = channel;
+  next();
+}
+function relayView(channelId, userId) {
+  return {...relayLobbies.view(channelId,userId,relayTeamCap()), matchId:relayLive.matchId(channelId)};
+}
+router.get(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-lobby-read'}), wrap(relayAccess), (req,res) =>
+  res.json(relayView(req.relayChannel.id,req.user.id)));
+router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-lobby-write'}), wrap(relayAccess), wrap(async(req,res)=>{
+  const channel=req.relayChannel, input=req.body||{};
+  const account=await db.get('SELECT username, display_name FROM users WHERE id = ?', [req.user.id]);
+  const current=relayView(channel.id,req.user.id);
+  if (input.action==='start') {
+    const lobby=current.lobby;
+    if (!lobby || lobby.id!==input.lobbyId) return fail(res,'NOT_FOUND','That relay lobby no longer exists.',404);
+    if (lobby.hostId!==req.user.id) return fail(res,'PERMISSION_DENIED','Only the current host can start the match.',403);
+    if (!lobby.locked || lobby.teamSize>current.maxTeamSize || current.matchId) {
+      return fail(res,'RELAY_LOBBY_STATE','Lock eligible full teams before starting.',409);
+    }
+    const before=relayLobbies.snapshot(channel.id);
+    const allowed=await Promise.all(lobby.players.map(p=>mayUseRelay(channel,p.id)));
+    const after=relayLobbies.snapshot(channel.id);
+    if (!after || after.id!==before?.id || after.revision!==before.revision || !allowed.every(Boolean)) {
+      return fail(res,'RELAY_ROSTER_CHANGED','One or more players lost access. Unlock and refresh the teams.',409);
+    }
+    if (!activities().relayVersus || lobby.teamSize>relayTeamCap()) {
+      return fail(res,'FEATURE_DISABLED','The instance no longer allows this setup.',403);
+    }
+    const matchId=relayLive.start(channel.id,lobby,id=>mayUseRelay(channel,id),()=>activities().relayVersus,()=>{
+      relayLobbies.change(channel.id,{id:lobby.hostId},{action:'unlock',lobbyId:lobby.id},relayTeamCap());
+    });
+    if (!matchId) return fail(res,'ROOM_FULL','No room for another match right now.',409);
+    return res.json(relayView(channel.id,req.user.id));
+  }
+  if (current.matchId && !['leave','join'].includes(input.action)) {
+    return fail(res,'RELAY_MATCH_RUNNING','Team setup is locked during the match.',409);
+  }
+  let checked=null;
+  if (input.action==='lock') {
+    const roster=relayLobbies.snapshot(channel.id);
+    // Only the current host is allowed to fan out roster permission checks.
+    const host=relayLobbies.view(channel.id,req.user.id,relayTeamCap()).lobby?.hostId;
+    if (roster && roster.id===input.lobbyId && host===req.user.id) {
+      const checks=await Promise.all(roster.users.map(async id => await mayUseRelay(channel,id) ? id : null));
+      checked={id:roster.id,revision:roster.revision,users:new Set(checks.filter(Boolean))};
+    }
+  }
+  if (!activities().relayVersus) { relayLobbies.clear(); relayLive.stopAll(); return fail(res,'FEATURE_DISABLED','Relay Versus is off on this instance.',403); }
+  const result=relayLobbies.change(channel.id,{id:req.user.id,name:account?.display_name || account?.username || 'Member'},input,relayTeamCap(),checked);
+  if (!result.data) return fail(res,result.code,result.message,result.status);
+  if (current.matchId && input.action==='leave' && current.lobby?.players.some(p=>p.id===req.user.id)) {
+    relayLive.stop(channel.id,'A player left the match.');
+  }
+  res.json(relayView(channel.id,req.user.id));
+}));
 
 async function sketchSeat(req, res, next) {
   const channelId = req.params.channelId;

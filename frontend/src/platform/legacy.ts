@@ -56,6 +56,8 @@ export interface RealtimeSurface {
   leaveChannel(): void;
   typing(conversationId: string): void;
   channelTyping(channelId: string): void;
+  relayFrame(type: 'relay:watch' | 'relay:input' | 'relay:leave', data: Record<string, unknown>): void;
+  isOpen(): boolean;
 }
 
 export const realtime = realtimeModule as unknown as RealtimeSurface;

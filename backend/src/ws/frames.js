@@ -232,6 +232,20 @@ module.exports = function createFrames({ rooms, registry }) {
         await postChannelMessage(ws, user, data);
         return;
 
+      case 'relay:watch':
+        if (verificationEnforceable() && !ws.verified) {
+          const v=await db.get('SELECT email_verified_at FROM users WHERE id = ?', [user.id]);
+          ws.verified=!!v?.email_verified_at;
+          if (!ws.verified) return;
+        }
+        await require('../services/voice/relay-live').watch(ws,user.id,data);
+        return;
+      case 'relay:input':
+        require('../services/voice/relay-live').input(ws,user.id,data);
+        return;
+      case 'relay:leave':
+        require('../services/voice/relay-live').leaveSocket(ws);
+        return;
       case 'typing': {
         // Ephemeral, never stored - the channel's counterpart of dm:typing.
         // The socket is in the channel room only after a verified join, and

@@ -228,6 +228,7 @@ function createGateway(server) {
         rooms.leaveRoom(ws);
         rooms.leaveServerRoom(ws);
         voiceMesh.cleanupUser(user.id);
+        require('./services/voice/relay-live').leaveSocket(ws);
         registry.trackClose(ws, user.id);
       });
 
@@ -266,6 +267,7 @@ function createGateway(server) {
     if (closing) return closing;
     draining = true;
     clearInterval(heartbeat);
+    require('./services/voice/relay-live').stopAll();
     for (const ws of wss.clients) {
       // Sockets still authenticating do not yet have the ordinary error handler.
       ws.on('error', () => {});

@@ -100,7 +100,7 @@ test('instance admins configure live activities independently with persisted typ
     return response.data;
   };
   const config = '/api/admin/settings';
-  assert.deepEqual(await caps(), { sketch: true, relayPractice: false });
+  assert.deepEqual(await caps(), { sketch: true, relayPractice: false, relayVersus: false });
   assert.deepEqual((await viewer.get('/api/voice/capabilities')).data.activities, await caps());
   assert.equal((await viewer.put(config, { 'activities.relayPractice': true })).status, 403);
   const updated = await staff.put(config, { 'activities.sketch': false, 'activities.relayPractice': true });
@@ -109,11 +109,12 @@ test('instance admins configure live activities independently with persisted typ
   const options = read.data.categories.find(category => category.id === 'activities').settings;
   assert.deepEqual(options.map(row => [row.key, row.value]), [
     ['activities.sketch', false], ['activities.relayPractice', true],
+    ['activities.relayVersus', false], ['activities.relayMaxTeamSize', 2],
   ]);
-  assert.deepEqual(await caps(), { sketch: false, relayPractice: true });
+  assert.deepEqual(await caps(), { sketch: false, relayPractice: true, relayVersus: false });
   const persisted = await instance.db.get('SELECT value FROM instance_settings WHERE `key` = ?', ['activities.relayPractice']);
   assert.equal(JSON.parse(persisted.value), true);
   assert.deepEqual((await viewer.get('/api/voice/channels/missing/sketch')).data, { enabled: false });
   assert.equal((await staff.put(config, { 'activities.relayPractice': 'not-a-boolean' })).status, 400);
-  assert.deepEqual(await caps(), { sketch: false, relayPractice: true });
+  assert.deepEqual(await caps(), { sketch: false, relayPractice: true, relayVersus: false });
 });

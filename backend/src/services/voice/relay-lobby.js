@@ -1,0 +1,97 @@
+const { randomUUID } = require('node:crypto');
+
+const MAX_LOBBIES = 128;
+const IDLE_MS = 15 * 60_000;
+
+function createRelayLobbyStore({ now = Date.now, capacity = MAX_LOBBIES, idleMs = IDLE_MS } = {}) {
+  const rooms = new Map();
+  const fail = (status, code, message) => ({ status, code, message });
+  function get(channel) {
+    const lobby = rooms.get(channel);
+    if (lobby && now() - lobby.lastActivity >= idleMs) { rooms.delete(channel); return null; }
+    return lobby || null;
+  }
+  function view(channel, viewerId, maxTeamSize) {
+    const lobby = get(channel);
+    return { maxTeamSize, viewerId, lobby: lobby ? {
+      id: lobby.id, hostId: lobby.hostId, teamSize: lobby.teamSize, locked: lobby.locked,
+      players: [...lobby.players.values()].map(({id, name, team}) => ({id, name, team})),
+    } : null };
+  }
+  function counts(lobby) {
+    const n = { ember: 0, frost: 0 };
+    for (const player of lobby.players.values()) n[player.team]++;
+    return n;
+  }
+  function drop(lobby, id) {
+    if (!lobby.players.delete(id)) return;
+    if (lobby.hostId===id) lobby.hostId = lobby.players.keys().next().value;
+    // A seat opening invalidates a locked formation; do not pretend a match started.
+    lobby.locked = false;
+    lobby.revision++;
+  }
+  function snapshot(channel) {
+    const lobby = get(channel);
+    return lobby ? { id:lobby.id, revision:lobby.revision, users:[...lobby.players.keys()] } : null;
+  }
+  function change(channel, actor, input, maxTeamSize, checkedRoster) {
+    const action = input?.action;
+    const size = input?.teamSize;
+    const lobby = get(channel);
+    const ok = () => ({ data: view(channel, actor.id, maxTeamSize) });
+    const allowed = Number.isInteger(size) && size >= 1 && size <= maxTeamSize;
+    if (action === 'create') {
+      if (!allowed) return fail(400,'VALIDATION_ERROR','Choose a team size within the instance limit.');
+      if (lobby) return fail(409,'RELAY_LOBBY_EXISTS','This voice channel already has a relay lobby.');
+      for (const key of rooms.keys()) get(key);
+      if (rooms.size >= capacity) return fail(429,'ROOM_FULL','This instance has reached its limit of relay lobbies.');
+      rooms.set(channel,{ id:randomUUID(), hostId:actor.id, teamSize:size, locked:false, lastActivity:now(), revision:0,
+        players:new Map([[actor.id,{ id:actor.id, name:actor.name, team:'ember' }]]) });
+      return ok();
+    }
+    if (!['join','leave','format','lock','unlock'].includes(action)) return fail(400,'VALIDATION_ERROR','Unknown relay lobby action.');
+    if (!lobby || lobby.id !== input.lobbyId) return fail(404,'NOT_FOUND','That relay lobby no longer exists.');
+    const present = lobby.players.has(actor.id);
+    if (action === 'join') {
+      if (present) return ok();
+      if (lobby.locked) return fail(409,'RELAY_LOBBY_LOCKED','The host locked this lobby.');
+      if (lobby.teamSize>maxTeamSize) return fail(409,'RELAY_FORMAT_CHANGED','The host must choose a format within the current instance limit.');
+      const n = counts(lobby);
+      const team = n.ember <= n.frost ? 'ember' : 'frost';
+      if (n[team] >= lobby.teamSize) return fail(409,'ROOM_FULL','Both teams are full.');
+      lobby.players.set(actor.id,{id:actor.id,name:actor.name,team});
+    } else if (action === 'leave') {
+      if (!present) return ok();
+      drop(lobby,actor.id);
+      if (!lobby.players.size) { rooms.delete(channel); return ok(); }
+    } else {
+      if (lobby.hostId!==actor.id) return fail(403,'PERMISSION_DENIED','Only the current host can edit the lobby.');
+      if (action === 'unlock') lobby.locked = false;
+      else {
+        if (lobby.locked) return fail(409,'RELAY_LOBBY_LOCKED','Unlock the teams before making changes.');
+        if (action==='format') {
+          if (!allowed) return fail(400,'VALIDATION_ERROR','Choose a team size within the instance limit.');
+          const n=counts(lobby);
+          if (n.ember>size || n.frost>size) return fail(409,'ROOM_FULL','Too many players are already in the lobby for that format.');
+          lobby.teamSize=size;
+        } else {
+          if (lobby.teamSize>maxTeamSize) return fail(409,'RELAY_FORMAT_CHANGED','Choose a format within the current instance limit.');
+          if (!checkedRoster || checkedRoster.revision!==lobby.revision || checkedRoster.id!==lobby.id) {
+            return fail(409,'RELAY_ROSTER_CHANGED','Refresh the lobby and try again.');
+          }
+          for (const id of lobby.players.keys()) if (!checkedRoster.users.has(id)) drop(lobby,id);
+          const n=counts(lobby);
+          if (n.ember!==lobby.teamSize || n.frost!==lobby.teamSize) {
+            return fail(409,'RELAY_TEAMS_INCOMPLETE','Both teams must be full before you lock them.');
+          }
+          lobby.locked=true;
+        }
+      }
+    }
+    lobby.lastActivity=now();
+    lobby.revision++;
+    return ok();
+  }
+  return { view, change, snapshot, clear: () => rooms.clear() };
+}
+module.exports={ createRelayLobbyStore };

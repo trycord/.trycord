@@ -1,0 +1,151 @@
+import { useEffect, useRef, useState } from 'react';
+import { realtime } from '../../platform/legacy';
+import { Button, Notice } from '../../ui/primitives';
+import { Dialog } from '../../ui/overlays';
+import { arenaScale, arenaScene, render, type Arena } from './relayEngine';
+import './relay-practice.css';
+
+type Player = { id:string; team:number; x:number; y:number; yaw:number; respawnAt:number|null };
+type Snapshot = { phase:'playing'|'finished'; endsAt:number; winner:number|null; scores:number[]; players:Player[]; arena:Arena };
+type Frame = {channelId:string; matchId:string; snapshot:Snapshot; reason?:string};
+const size={w:480,h:270};
+const recapture=()=>Date.now()*32;
+const wrapAngle=(value:number)=>Math.atan2(Math.sin(value),Math.cos(value));
+const team=(n:number)=>n===0?'Ember':'Frost';
+
+export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
+  channelId:string; matchId:string; viewerId:string; onClose:()=>void;
+}) {
+  const node=useRef<HTMLCanvasElement>(null);
+  const recent=useRef<Snapshot|null>(null);
+  const angle=useRef<number|null>(null);
+  const input=useRef(new Set<string>());
+  const queued=useRef(false);
+  const pulse=useRef(0);
+  const sequence=useRef(recapture());
+  const [scores,setScores]=useState('Waiting for the server…');
+  const [result,setResult]=useState('');
+  const [respawning,setRespawning]=useState(false);
+  const [disconnected,setDisconnected]=useState('');
+  const [retro,setRetro]=useState(true);
+  const [locked,setLocked]=useState(false);
+  const [mouseError,setMouseError]=useState(false);
+  useEffect(()=>{
+    const canvas=node.current, ctx=canvas?.getContext('2d');
+    if(!canvas||!ctx){setDisconnected('This device could not open the game canvas.');return;}
+    let raf=0,last=0;
+    let scene:ReturnType<typeof arenaScene>|undefined;
+    const shown=new Map<string,{x:number;y:number}>();
+    let closed=false;
+    const watch=()=>{if(!closed)realtime.relayFrame('relay:watch',{channelId,matchId});};
+    const stopFrame=realtime.on('relay:closed',message=>{
+      const frame=message as Frame;
+      if(frame.channelId!==channelId||frame.matchId!==matchId)return;
+      closed=true;queued.current=false;input.current.clear();setDisconnected(frame.reason || 'The match has closed.');
+      if(document.pointerLockElement===canvas)document.exitPointerLock();
+    });
+    const dataFrame=realtime.on('relay:state',message=>{
+      const frame=message as Frame;
+      if(frame.channelId!==channelId||frame.matchId!==matchId||!frame.snapshot)return;
+      const state=frame.snapshot;
+      recent.current=state;scene??=arenaScene(state.arena);
+      const mine=state.players.find(p=>p.id===viewerId);
+      if (mine && angle.current===null) angle.current=mine.yaw;
+      setRespawning(!!mine&&mine.respawnAt!==null);
+      setScores('Ember '+state.scores[0]+' · Frost '+state.scores[1]+' · '+Math.max(0,Math.ceil((state.endsAt-Date.now())/1000))+'s');
+      if(state.phase==='finished'){
+        setResult(state.winner===null?'Draw.':team(state.winner)+' wins.');
+        if(document.pointerLockElement===canvas)document.exitPointerLock();
+      }
+    });
+    const status=realtime.on('status',value=>{
+      if(closed)return;
+      if(value==='online'){sequence.current=recapture();watch();setDisconnected('');}
+      if(value==='offline'){input.current.clear();queued.current=false;setDisconnected('Connection interrupted. Waiting to reconnect…');}
+    });
+    const pointerChange=()=>setLocked(document.pointerLockElement===canvas);
+    document.addEventListener('pointerlockchange',pointerChange);
+    if(realtime.isOpen())watch();
+    const watchRetry=window.setTimeout(()=>{if(!recent.current&&!closed)watch();},800);
+    const interval=window.setInterval(()=>{
+      const keys=input.current,m=recent.current;
+      if(closed||!m||m.phase!=='playing'||angle.current===null||!realtime.isOpen())return;
+      const active=document.activeElement===canvas && document.visibilityState==='visible';
+      const axis=(a:string,b:string)=>active ? Number(keys.has(a))-Number(keys.has(b)):0;
+      const yaw=angle.current,f=axis('w','s'),s=axis('d','a');
+      const x=Math.cos(yaw)*f-Math.sin(yaw)*s, y=Math.sin(yaw)*f+Math.cos(yaw)*s;
+      const norm=Math.max(1,Math.hypot(x,y));
+      realtime.relayFrame('relay:input',{channelId,matchId,seq:++sequence.current,x:x/norm,y:y/norm,yaw,tag:active&&queued.current});
+      queued.current=false;
+    },170);
+    const paint=(at:number)=>{
+      const m=recent.current,mine=m?.players.find(p=>p.id===viewerId),dt=last?Math.min(.04,(at-last)/1000):0;
+      last=at;
+      if(!closed&&mine&&m&&scene&&angle.current!==null){
+        const k=input.current;
+        angle.current=wrapAngle(angle.current+(Number(k.has('arrowright'))-Number(k.has('arrowleft')))*dt*1.65);
+        const visual=m.players.map(p=>{
+          const old=shown.get(p.id);
+          // Smooth the received positions visually. The server still owns all
+          // movement and tags. A large correction (respawn) snaps immediately.
+          const k=1-Math.exp(-dt*20);
+          const next=old&&Math.hypot(p.x-old.x,p.y-old.y)<88
+            ? {x:old.x+(p.x-old.x)*k,y:old.y+(p.y-old.y)*k}:{x:p.x,y:p.y};
+          shown.set(p.id,next);return {...p,...next};
+        });
+        const camera=visual.find(p=>p.id===viewerId)??mine;
+        render(ctx,{player:{x:camera.x*arenaScale,y:1.55,z:camera.y*arenaScale},yaw:Math.PI/2-angle.current,
+          targets:visual.filter(p=>p.id!==viewerId).map(p=>({x:p.x*arenaScale,y:1.55,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1})),
+          state:m.phase==='playing'?'playing':'ended',remaining:0,pulse:Math.max(0,(pulse.current-at)/1000)},size.w,size.h,scene);
+      }
+      raf=requestAnimationFrame(paint);
+    };
+    raf=requestAnimationFrame(paint);canvas.focus();
+    return ()=>{
+      closed=true;clearTimeout(watchRetry);clearInterval(interval);cancelAnimationFrame(raf);
+      stopFrame();dataFrame();status();document.removeEventListener('pointerlockchange',pointerChange);
+      realtime.relayFrame('relay:leave',{channelId,matchId});
+      if(document.pointerLockElement===canvas)document.exitPointerLock();
+    };
+  },[channelId,matchId,viewerId]);
+  function tag() {
+    const m=recent.current;
+    if(m?.phase==='playing' && m.players.find(p=>p.id===viewerId)?.respawnAt===null) {
+      queued.current=true;pulse.current=performance.now()+190;
+    }
+  }
+  async function mouse() {
+    const canvas=node.current;
+    if (!canvas) return;
+    if(document.pointerLockElement===canvas){document.exitPointerLock();return;}
+    canvas.focus();
+    try { await canvas.requestPointerLock();setMouseError(false); } catch {setMouseError(true);}
+  }
+  return <Dialog open wide title="Relay · Team Tag" description="Local graphics, server-owned positions and score." onClose={onClose}>
+    <div className="tc-relay">
+      <div className="tc-relay-toolbar">
+        <Button type="button" tone="quiet" aria-pressed={retro} onClick={()=>{setRetro(v=>!v);node.current?.focus();}}>Retro filter</Button>
+        {typeof document.exitPointerLock==='function' && !result ? <Button type="button" tone="quiet" aria-pressed={locked} onClick={()=>void mouse()}>Mouse aim</Button>:null}
+        <span className="tc-relay-hud" aria-label="Match score and time">{scores}</span>
+      </div>
+      {disconnected?<Notice tone="info">{disconnected}</Notice>:null}
+      {mouseError?<Notice tone="info">Mouse capture is unavailable. Use the arrow keys to aim.</Notice>:null}
+      <div className="tc-relay-stage" data-retro={retro?'on':'off'}>
+        <canvas aria-label="Versus field" aria-describedby="tc-relay-match-controls" width={size.w} height={size.h} ref={node} tabIndex={0}
+          onBlur={()=>{input.current.clear();queued.current=false;}}
+          onPointerDown={event=>{if(event.button===0){node.current?.focus();tag();}}}
+          onMouseMove={event=>{if(document.pointerLockElement===node.current&&angle.current!==null)angle.current=wrapAngle(angle.current+event.movementX*.006);}}
+          onKeyDown={event=>{
+            if(event.altKey||event.metaKey||event.ctrlKey)return;
+            const key=event.key.toLowerCase();
+            if(!['w','a','s','d','arrowleft','arrowright',' '].includes(key))return;
+            event.preventDefault();input.current.add(key);
+            if(key===' '&&!event.repeat)tag();
+          }}
+          onKeyUp={event=>input.current.delete(event.key.toLowerCase())}/>
+      </div>
+      <p className="tb-muted" id="tc-relay-match-controls">WASD moves. Aim with arrows or Mouse aim; Space or click tags.</p>
+      {result?<p role="status">{result}</p>:respawning?<p role="status">Respawning…</p>:null}
+    </div>
+  </Dialog>;
+}

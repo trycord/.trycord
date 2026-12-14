@@ -47,7 +47,7 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     });
     let flags=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/voice/activities');
     await page.goto(url);
-    assert.deepEqual(await (await flags).json(),{sketch:false,relayPractice:false});
+    assert.deepEqual(await (await flags).json(),{sketch:false,relayPractice:false,relayVersus:false});
     assert.equal(await page.getByRole('button',{name:'Activities',exact:true}).count(),0);
     assert.equal(modules.length,0);
     const updated=await staff.put('/api/admin/settings',{'activities.relayPractice':true});

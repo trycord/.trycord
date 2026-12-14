@@ -1,0 +1,26 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const live=require('../../src/services/voice/relay-live');
+const socket=()=>({readyState:1,bufferedAmount:0,frames:[],send(message){this.frames.push(JSON.parse(message));}});
+test('match frames are private, delayed watches cannot survive leaving, and backpressure drops snapshots', async t=>{
+  const channel='voice';
+  t.after(()=>live.stopAll());
+  let resume;
+  const canWatch=id=>id==='a'?new Promise(resolve=>{resume=resolve;}):Promise.resolve(true);
+  const match=live.start(channel,{id:'lobby',players:[{id:'a',team:'ember'},{id:'b',team:'frost'}]},canWatch,()=>true,()=>{});
+  const data={channelId:channel,matchId:match};
+  const stranger=socket(), abandoned=socket(), peer=socket();
+  await live.watch(stranger,'outsider',data);
+  assert.deepEqual(stranger.frames,[]);
+  const pending=live.watch(abandoned,'a',data);
+  live.leaveSocket(abandoned);
+  resume(true);await pending;
+  assert.deepEqual(abandoned.frames,[]);
+  peer.bufferedAmount=100000;
+  await live.watch(peer,'b',data);
+  assert.deepEqual(peer.frames,[]);
+  peer.bufferedAmount=0;await live.watch(peer,'b',data);
+  assert.equal(peer.frames[0].type,'relay:state');
+  assert.equal(live.input(stranger,'b',{...data,seq:7,x:1,y:0}),undefined);
+  assert.equal(live.input(peer,'b',{...data,seq:7,x:1,y:0}),true);
+});
