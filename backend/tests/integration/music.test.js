@@ -86,3 +86,17 @@ test('music uses authenticated scoped bytes, real manager checks, replace/remove
   await require('../../src/services/accountDeletion').eraseAccount({ userId: owner.user.id, actorId: owner.user.id });
   assert.equal(await instance.db.get('SELECT owner_id FROM profile_music WHERE owner_id = ?', [owner.user.id]), undefined);
 });
+
+test('all bundled ambience presets are distinct MP3s accepted by the upload validator', () => {
+  const { readFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  const tracks = ['ember-room', 'quiet-orbit', 'first-light'].map(name =>
+    readFileSync(join(__dirname, '../../../frontend/assets/music', name + '.mp3')));
+  for (const track of tracks) {
+    assert.equal(detectMusic(track), 'audio/mpeg');
+    assert.ok(track.length < 110_000);
+  }
+  assert.notDeepEqual(tracks[0], tracks[1]);
+  assert.notDeepEqual(tracks[1], tracks[2]);
+  assert.notDeepEqual(tracks[0], tracks[2]);
+});

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError, request } from '../../platform/api';
 import { backendUrl } from '../../platform/config';
+import { routeHref } from '../../platform/router';
 import { readToken } from '../../platform/token';
 import { Button, Notice } from '../../ui/primitives';
 import './music.css';
@@ -15,6 +16,11 @@ interface Track {
 }
 interface MusicState { track: Track | null; canManage: boolean }
 const MAX = 2 * 1024 * 1024;
+const builtIn = [
+  { id: 'ember-room', title: 'Ember Room' },
+  { id: 'quiet-orbit', title: 'Quiet Orbit' },
+  { id: 'first-light', title: 'First Light' },
+] as const;
 const supported = new Set(['audio/wav', 'audio/mpeg']);
 const address = (scope: Scope, owner: string) => '/api/music/' + scope + '/' + encodeURIComponent(owner);
 
@@ -69,6 +75,7 @@ export function Music({ scope, owner, compact = false, manage = false }: {
   const path = address(scope, owner);
   const [data, setData] = useState<MusicState | null>(null);
   const [source, setSource] = useState<string | null>(null);
+  const [preset, setPreset] = useState('');
   const [selected, setSelected] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -178,20 +185,30 @@ export function Music({ scope, owner, compact = false, manage = false }: {
   }
 
   async function save(remove: boolean) {
-    if (!data?.canManage || !manage || saving || (!remove && !selected)) return;
-    const body = remove ? undefined : new FormData();
-    if (body && selected) body.append('file', selected);
+    const choice = builtIn.find(value => value.id === preset);
+    if (!data?.canManage || !manage || saving || (!remove && !selected && !choice)) return;
     const ctrl = new AbortController();
     savePending.current = ctrl;
     setSaving(true);
     setError('');
     try {
+      const body = remove ? undefined : new FormData();
+      if (body && choice) {
+        const response = await fetch(routeHref('/assets/music/' + choice.id + '.mp3'), {
+          signal: ctrl.signal, credentials: 'same-origin', redirect: 'error',
+        });
+        if (!response.ok) throw new Error('The bundled track is unavailable.');
+        const bytes = await response.blob();
+        if (!bytes.size || bytes.size > MAX) throw new Error('The bundled track is unavailable.');
+        body.append('file', bytes, choice.title + '.mp3');
+      } else if (body && selected) body.append('file', selected);
       const next = await request<MusicState>(remove ? 'DELETE' : 'PUT', path, { body, signal: ctrl.signal, timeoutMs: 30_000 });
       if (!active.current || ctrl.signal.aborted) return;
       stop();
       setData(remove ? { track: null, canManage: true } : next);
       if (chooser.current) chooser.current.value = '';
       setSelected(null);
+      setPreset('');
       setConfirmRemoval(false);
     } catch (failure) {
       if (!ctrl.signal.aborted) setError(readable(failure));
@@ -221,10 +238,22 @@ export function Music({ scope, owner, compact = false, manage = false }: {
     </> : null}
     {error ? <Notice tone="bad">{error}</Notice> : null}
     {manage && data.canManage ? <div className="tb-music-manage">
-      <label>Choose a track (MP3 or PCM WAV, up to 2 MB)
+      <label>Bundled ambient tracks
+        <select className="ui-input" value={preset} disabled={saving} onChange={event => {
+          setPreset(event.currentTarget.value);
+          setSelected(null);
+          if (chooser.current) chooser.current.value = '';
+          setError('');
+        }}>
+          <option value="">Choose a preset</option>
+          {builtIn.map(choice => <option key={choice.id} value={choice.id}>{choice.title}</option>)}
+        </select>
+      </label>
+      <label>Upload a track (MP3 or PCM WAV, up to 2 MB)
         <input ref={chooser} type="file" accept=".mp3,.wav,audio/mpeg,audio/wav" disabled={saving}
           onChange={event => {
             const file = event.currentTarget.files?.[0] ?? null;
+            if (file) setPreset('');
             if (file && (file.size < 1 || file.size > MAX)) {
               event.currentTarget.value = '';
               setSelected(null);
@@ -236,7 +265,7 @@ export function Music({ scope, owner, compact = false, manage = false }: {
           }} />
       </label>
       <div className="tb-music-controls">
-        <Button tone="quiet" disabled={!selected || saving} onClick={() => void save(false)}>
+        <Button tone="quiet" disabled={(!selected && !preset) || saving} onClick={() => void save(false)}>
           {saving ? 'Saving…' : data.track ? 'Replace track' : 'Save track'}
         </Button>
         {data.track ? confirmRemoval ? <>
