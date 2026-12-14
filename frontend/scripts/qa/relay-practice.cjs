@@ -30,6 +30,7 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
       await ctx.route(u=>u.origin!==local,r=>r.abort('blockedbyclient'));
       await ctx.routeWebSocket(u=>u.origin!==local.replace('http:','ws:'),s=>s.close());
       await ctx.addInitScript(({local,token})=>{
+        if(location.origin!==local)return;
         localStorage.setItem('trycord.backendUrl',local);
         localStorage.setItem('trycord.token.'+local,token);
       },{local,token:staff.token});
@@ -59,7 +60,33 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     assert.deepEqual(await (await flags).json(),{sketch:false,relayPractice:false,relayVersus:false});
     assert.equal(await channelPage.getByRole('button',{name:'Activities',exact:true}).count(),0);
     assert.equal(modules.length,0);
-    assert.equal((await staff.put('/api/admin/settings',{'activities.relayPractice':true})).status,200);
+    const settingsPage=await ctx.newPage();
+    await settingsPage.goto(local+'/app/admin/settings?area=features');
+    const featureSection=settingsPage.getByRole('region',{name:'Features and availability'});
+    const practiceToggle=featureSection.getByRole('switch',{name:'Relay Practice',exact:true});
+    await practiceToggle.waitFor();
+    assert.equal(await practiceToggle.isChecked(),false);
+    for(const mode of ['Relay Versus','Relay Quick Play']){
+      const toggle=featureSection.getByRole('switch',{name:mode,exact:true});
+      const save=featureSection.getByRole('button',{name:'Save '+mode.toLowerCase(),exact:true});
+      const label=mode+' saved.';
+      assert.equal(await toggle.isChecked(),false);
+      await toggle.check();
+      await save.click();
+      await featureSection.getByText(label,{exact:true}).waitFor();
+      await settingsPage.reload();
+      assert.equal(await toggle.isChecked(),true);
+      await toggle.uncheck();
+      await save.click();
+      await featureSection.getByText(label,{exact:true}).waitFor();
+    }
+    await practiceToggle.check();
+    await featureSection.getByRole('button',{name:'Save relay practice',exact:true}).click();
+    await featureSection.getByText('Relay Practice saved.',{exact:true}).waitFor();
+    await settingsPage.reload();
+    assert.equal(await settingsPage.getByRole('switch',{name:'Relay Practice',exact:true}).isChecked(),true);
+    console.log('PASS all three admin Relay switches persist; Versus and Quick Play can be turned off independently.');
+    await settingsPage.close();
     await channelPage.reload();
     await channelPage.getByRole('button',{name:'Activities',exact:true}).click();
     assert.equal(modules.length,0);

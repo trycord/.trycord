@@ -1,11 +1,21 @@
 import { useEffect, useState, type RefObject } from 'react';
 
-export type RelayQuality='balanced'|'performance';
+const presets={
+  potato:{name:'Potato',width:320,height:180,details:0,robotRange:0},
+  performance:{name:'Low',width:480,height:270,details:1,robotRange:0},
+  balanced:{name:'Medium',width:640,height:360,details:2,robotRange:9},
+  high:{name:'High',width:800,height:450,details:3,robotRange:12},
+  ultra:{name:'Ultra',width:960,height:540,details:4,robotRange:16},
+} as const;
+export type RelayQuality=keyof typeof presets;
 const storageKey='trycord.relay.graphics';
+const isQuality=(v:unknown):v is RelayQuality=>typeof v==='string'&&Object.hasOwn(presets,v);
 
 export function renderSize(quality:RelayQuality){
-  return quality==='balanced'?{width:640,height:360}:{width:480,height:270};
+  const {width,height}=presets[quality];
+  return {width,height};
 }
+export function graphicsProfile(quality:RelayQuality|undefined){return presets[quality??'balanced'];}
 
 export function useRelayResolution(canvas:RefObject<HTMLCanvasElement|null>,quality:RelayQuality){
   const [aspect,setAspect]=useState(16/9);
@@ -31,7 +41,7 @@ export function useRelayGraphics(){
   const [quality,setQuality]=useState<RelayQuality>(()=>{
     try {
       const current=localStorage.getItem(storageKey);
-      if(current==='balanced'||current==='performance')return current;
+      if(isQuality(current))return current;
     } catch { /* still allow an in-memory preference */ }
     return window.matchMedia('(pointer: coarse)').matches?'performance':'balanced';
   });
@@ -46,10 +56,9 @@ export default function RelayGraphics({value,onChange}:{value:RelayQuality;onCha
   return <label className="tc-relay-tagger">Graphics
     <select className="ui-input" value={value} onChange={event=>{
       const value=event.currentTarget.value;
-      if(value==='balanced'||value==='performance')onChange(value);
+      if(isQuality(value))onChange(value);
     }}>
-      <option value="balanced">Balanced</option>
-      <option value="performance">Performance</option>
+      {Object.entries(presets).map(([id,preset])=><option key={id} value={id}>{preset.name}</option>)}
     </select>
   </label>;
 }

@@ -128,7 +128,7 @@ const until = async (check, name, timeout=10000) => {
     const beforeTime=await peerClock.textContent();
     const frameBefore=b.frame.endsAt;
     await scene.locator('canvas').press('Escape');
-    await scene.getByRole('heading',{name:'Paused'}).waitFor();
+    await scene.getByRole('heading',{name:/^(Controls paused|Paused)$/}).waitFor();
     assert.equal(a.frame.endsAt,frameBefore);
     await until(()=>b.frame.phase==='playing'&&b.frame.endsAt===frameBefore,'peer stays in the match');
     await b.page.waitForFunction(previous=>document.querySelector('.tc-game-hud time')?.textContent!==previous,beforeTime);

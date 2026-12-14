@@ -37,6 +37,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   const touchLook=useTouchLook((dx,dy)=>{if(active)step(model.current,0,0,0,dx*.009,-dy*.009);});
   function clear(){keys.current.clear();jump.current=false;}
   useEffect(()=>{if(!active)clear();},[active]);
+  useEffect(()=>{audio.setPlaying(active);return ()=>audio.setPlaying(false);},[audio,active]);
   function refresh() {
     const m=model.current;
     const next={hit:m.targets.filter(t=>t.hit).length,total:m.targets.length,seconds:Math.ceil(m.remaining),finished:m.state==='ended'};
@@ -53,7 +54,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
     refresh();
   }
   function start() {
-    audio.unlock();
+    audio.unlock('relay');
     model.current=newRound(mapId,enhanced);model.current.state='playing';
     model.current.tagger=tagger;model.current.quality=quality;model.current.hideMinimap=!minimap;model.current.suppressFlash=reduced;clear();refresh();
   }
@@ -61,7 +62,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   useEffect(()=>{
     const node=canvas.current,ctx=node?.getContext('2d',{alpha:false});
     if(!node||!ctx){setUnsupported(true);return;}
-    model.current.tagger=tagger;model.current.quality=quality;model.current.hideMinimap=!minimap;model.current.suppressFlash=reduced;
+    model.current.tagger=tagger;model.current.quality=quality;model.current.hideMinimap=!minimap;model.current.suppressFlash=reduced;model.current.preview=!active&&menu.page!=='loadout';
     const scene=arenaScene(model.current.arena??defaultRelayMap);
     render(ctx,model.current,width,height,scene);
     if(!active)return;
@@ -78,6 +79,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
         if(dt>0)jump.current=false;
         const now=model.current.player;
         if(now.y>y+.035&&y<1.56)audio.play('jump');
+        if(y>1.61&&now.y<1.57)audio.play('landing');
         if(now.y<1.57&&Math.hypot(now.x-x,now.z-z)>.002)audio.play('step');
         if(seconds<=4&&seconds>Math.ceil(model.current.remaining)&&model.current.remaining>0)audio.play('tick');
         refresh();
@@ -88,7 +90,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
     };
     frame=requestAnimationFrame(update);
     return ()=>cancelAnimationFrame(frame);
-  },[active,mapId,tagger,quality,width,height,setPage,menu.played,minimap,reduced,audio]);
+  },[active,mapId,tagger,quality,width,height,setPage,menu.page,menu.played,minimap,reduced,audio]);
   return <RelayGameViewport title="Relay Practice" mode="Practice" menu={menu} canvas={canvas} landscape={ui.locked} touch={ui.touch}
     retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast} disabled={unsupported}
     onPlay={start} onResume={()=>audio.unlock()} onExit={onClose} equipment={taggerName[tagger]} hud={<PracticeHud {...summary}/>}

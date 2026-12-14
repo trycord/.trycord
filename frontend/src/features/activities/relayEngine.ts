@@ -1,13 +1,13 @@
 import { arenaPaint, arenaTheme } from './relayArenaSets';
 import { eyeHeight, makeBody, moveBody, pitchLimit, sight, type Body } from '../../../../backend/src/services/voice/relay-motion.mjs';
 export { eyeHeight, pitchLimit };
-import type { RelayQuality } from './RelayGraphics';
+import { graphicsProfile, type RelayQuality } from './RelayGraphics';
 import { defaultRelayMap, relayMap, type Arena } from './relayMaps';
 export type { Arena } from './relayMaps';
 import { detailedOperative, drawTagger, operative, type Face, type Tagger, type Vec } from './relayModels';
 export type { Vec } from './relayModels';
 type Target = Vec & { hit: boolean; frost?: boolean; modelYaw?: number; gait?:number };
-export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean };
+export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean; confirmTime?:number; preview?:boolean };
 export const ROUND_SECONDS = 45;
 export const DRONE_RADIUS = .43;
 export const arenaScale = .025;
@@ -27,6 +27,7 @@ export function step(state: State, seconds: number, forward: number, side: numbe
   const dt = Math.min(.08, Math.max(0, seconds));
   state.remaining = Math.max(0, state.remaining-dt);
   state.pulse = Math.max(0,state.pulse-dt);
+  state.confirmTime=Math.max(0,(state.confirmTime??0)-dt);
   if (!state.remaining) { state.state='ended'; return; }
   state.yaw = (state.yaw+turn+Math.PI*2)%(Math.PI*2);
   if(state.body){
@@ -59,6 +60,7 @@ export function fire(state: State) {
     if (state.player.y+up*t<2.55 && solid(state.arena??defaultRelayMap,state.player.x+sx*t,state.player.z+cz*t,0)) return false;
   }
   aligned.target.hit=true;
+  state.confirmTime=.19;
   if (state.targets.every(t=>t.hit)) state.state='ended';
   return true;
 }
@@ -68,12 +70,29 @@ function drone(t: Target,detailed:boolean):Face[] {
   if (t.hit) return [];
   const {x,y,z}=t,r=DRONE_RADIUS;
   if(t.modelYaw!==undefined)return (detailed?detailedOperative:operative)(x,y-1.55,z,t.modelYaw,!!t.frost,t.gait??0);
-  const corners=[p(x-r,y,z),p(x,y,z-r),p(x+r,y,z),p(x,y,z+r)];
-  return corners.flatMap((a,i)=>{
-    const b=corners[(i+1)%4]!;
-    return [{points:[a,b,p(x,y+r,z)],color:t.frost?(i%2?'#77b9ee':'#ace4ff'):(i%2?'#ff8b49':'#ffce87')},
-      {points:[b,a,p(x,y-r,z)],color:t.frost?(i%2?'#325b9d':'#487cae'):(i%2?'#a44729':'#c95f2d')}];
+  // Six-sided training drone. All visible pieces stay inside the existing
+  // training hit volume; the optical band does not affect what counts as a tag.
+  const sides=6;
+  const ring=(radius:number,up:number)=>Array.from({length:sides},(_,i)=>{
+    const angle=(i+.5)*Math.PI*2/sides;
+    return p(x+Math.cos(angle)*radius,y+up,z+Math.sin(angle)*radius);
   });
+  const a=ring(r*.68,r*.66),b=ring(r*.93,r*.17),c=ring(r*.93,-r*.17),d=ring(r*.68,-r*.66);
+  const visor=t.frost?'#8be2ff':'#ffe6ad', shell=['#b5b4ab','#888d8f','#5b626a'];
+  const faces:Face[]=[{points:a,color:'#c2c2b9',normal:p(0,1,0)},{points:d,color:'#414b54',normal:p(0,-1,0)}];
+  const lerp=(i:Vec,j:Vec,t:number)=>p(i.x+(j.x-i.x)*t,i.y+(j.y-i.y)*t,i.z+(j.z-i.z)*t);
+  for(let i=0;i<sides;i++){
+    const j=(i+1)%sides,n=p(Math.cos((i+1)*Math.PI*2/sides),0,Math.sin((i+1)*Math.PI*2/sides));
+    const lower=c[i]!,lowerEnd=c[j]!,upper=b[i]!,upperEnd=b[j]!;
+    faces.push(
+      {points:[a[i]!,a[j]!,upperEnd,upper],color:shell[i%3]!,normal:p(n.x,.4,n.z)},
+      {points:[lower,lowerEnd,upperEnd,upper],color:'#192530',normal:n,details:[
+        {points:[lerp(lower,lowerEnd,.18),lerp(lower,lowerEnd,.82),lerp(upper,upperEnd,.82),lerp(upper,upperEnd,.18)],color:visor},
+      ]},
+      {points:[lower,lowerEnd,d[j]!,d[i]!],color:shell[(i+1)%3]!,normal:p(n.x,-.4,n.z)},
+    );
+  }
+  return faces;
 }
 function clip(points: Vec[]) {
   const out:Vec[]=[]; const near=.14;
@@ -88,18 +107,52 @@ function clip(points: Vec[]) {
   return out;
 }
 export function arenaScene(arena:Arena){return arenaPaint(arena,arenaScale);}
-function minimap(ctx:CanvasRenderingContext2D, state:State, arena:Arena, width:number) {
-  const w=Math.round(width*.18),h=w*arena.height/arena.width,s=w/arena.width,x=width-w-width*.025,y=width*.025;
-  ctx.fillStyle='#11151ee8';ctx.fillRect(x-4,y-4,w+8,h+8);
-  ctx.strokeStyle='#888d9b';ctx.strokeRect(x,y,w,h);
-  ctx.fillStyle='#9ca5af';
+const shades=new Map<string,string>();
+function mist(color:string,fog:string,depth:number,lit:number){
+  const level=Math.min(11,Math.max(0,Math.round((depth-2)*.65)));
+  if(level===0&&lit===0)return color;
+  const key=color+fog+':'+level+':'+lit;
+  const cached=shades.get(key);if(cached)return cached;
+  const from=Number.parseInt(color.slice(1),16),toward=Number.parseInt(fog.slice(1),16),opacity=level*.035;
+  if(color.length!==7||!Number.isFinite(from))return color;
+  const result='#'+[16,8,0].map(shift=>Math.max(0,Math.min(255,Math.round(
+    ((from>>shift)&255)*(1-opacity)+((toward>>shift)&255)*opacity+lit,
+  ))).toString(16).padStart(2,'0')).join('');
+  if(shades.size>=4096)shades.clear();
+  shades.set(key,result);return result;
+}
+export function outsideRelayView(points:Vec[],horizontal:number,above:number,below:number){
+  // Cull only when every vertex is outside the same plane. Geometry that
+  // straddles the near plane still reaches the clipper.
+  return points.every(v=>v.z<.14)
+    ||points.every(v=>v.x>v.z*horizontal)
+    ||points.every(v=>v.x< -v.z*horizontal)
+    ||points.every(v=>v.y>v.z*above)
+    ||points.every(v=>v.y< -v.z*below);
+}
+function minimap(ctx:CanvasRenderingContext2D, state:State, arena:Arena, width:number,height:number) {
+  const ratio=arena.height/arena.width,w=Math.round(Math.min(width*.17,height*.27/ratio)),
+    h=w*ratio,s=w/arena.width,x=width-w-width*.029,y=Math.max(9,width*.025);
+  ctx.save();
+  ctx.fillStyle='#0e151fed';ctx.fillRect(x-4,y-4,w+8,h+8);
+  ctx.strokeStyle='#8194a7';ctx.strokeRect(x,y,w,h);
+  ctx.strokeStyle='#344052';ctx.lineWidth=.6;ctx.beginPath();
+  for(let i=1;i<6;i++){ctx.moveTo(x+w*i/6,y);ctx.lineTo(x+w*i/6,y+h);}
+  for(let i=1;i<4;i++){ctx.moveTo(x,y+h*i/4);ctx.lineTo(x+w,y+h*i/4);}
+  ctx.stroke();
+  ctx.fillStyle='#8997a8';
   for(const r of arena.walls) ctx.fillRect(x+r.x*s,y+r.y*s,r.w*s,r.h*s);
   const a=x+state.player.x/arenaScale*s,b=y+state.player.z/arenaScale*s;
-  ctx.fillStyle='#ffe2ad';ctx.beginPath();ctx.arc(a,b,2.8,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle='#ffe2ad';ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(a+Math.sin(state.yaw)*8,b+Math.cos(state.yaw)*8);ctx.stroke();
+  ctx.translate(a,b);ctx.rotate(-state.yaw);
+  ctx.fillStyle='#fff4e6';ctx.strokeStyle='#0e151f';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(0,6);ctx.lineTo(-3.3,-3);ctx.lineTo(0,-1.7);ctx.lineTo(3.3,-3);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.restore();
 }
 export function render(ctx: CanvasRenderingContext2D, state: State, width: number, height: number, scene: Face[]=arenaScene(state.arena??defaultRelayMap)) {
   const player=state.player,c=Math.cos(state.yaw),s=Math.sin(state.yaw);
+  const profile=graphicsProfile(state.quality),focal=width*.66,mid=height*.46;
+  const horizontal=(width/2+2)/focal,above=(mid+2)/focal,below=(height-mid+2)/focal;
+  const project=(point:Vec)=>[width/2+point.x/point.z*focal,mid-point.y/point.z*focal] as const;
   const sky=ctx.createLinearGradient(0,0,0,height*.68);
   const theme=arenaTheme(state.arena?.id);
   sky.addColorStop(0,theme.sky[0]);sky.addColorStop(1,theme.sky[1]);
@@ -112,30 +165,37 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
   const meshes=state.targets.flatMap(target=>{
     const dx=target.x-player.x,dz=target.z-player.z;
     if((dx*s+dz*c)*cp+(target.y-player.y)*sp<-.85)return [];
-    return drone(target,state.quality==='balanced'&&dx*dx+dz*dz<81);
+    return drone(target,dx*dx+dz*dz<profile.robotRange**2);
   });
-  const seen=[...scene,...meshes].flatMap(({points,color,normal,details})=>{
+  const seen:{view:Vec[];color:string;details?:Face[];depth:number;lit:number}[]=[];
+  function gather(faces:Face[]){
+    for(const {points,color,normal,details} of faces){
     const a=points[0]!;
-    if(normal&&(player.x-a.x)*normal.x+(player.y-a.y)*normal.y+(player.z-a.z)*normal.z<=0) return [];
-    const view=clip(points.map(toCamera));
-    if(view.length<3) return [];
-    return [{view,color,details,depth:view.reduce((sum,v)=>sum+v.z,0)/view.length}];
-  }).sort((a,b)=>b.depth-a.depth);
-  const focal=width*.66;
+    if(normal&&(player.x-a.x)*normal.x+(player.y-a.y)*normal.y+(player.z-a.z)*normal.z<=0) continue;
+    const projected=points.map(toCamera);
+    if(outsideRelayView(projected,horizontal,above,below))continue;
+    const view=projected.every(v=>v.z>=.14)?projected:clip(projected);
+    if(view.length<3)continue;
+    const lit=normal&&profile.details>=2?normal.y>0?3:normal.y<0?-4:normal.z===-1?6:normal.x===1?-4:0:0;
+    seen.push({view,color,details,depth:view.reduce((sum,v)=>sum+v.z,0)/view.length,lit});
+    }
+  }
+  gather(scene);gather(meshes);seen.sort((a,b)=>b.depth-a.depth);
   const polygon=(view:Vec[],color:string)=>{
     if(view.length<3)return;
     ctx.beginPath();
-    view.forEach((v,i)=>{const a=width/2+v.x/v.z*focal,b=height*.46-v.y/v.z*focal;
+    view.forEach((v,i)=>{const [a,b]=project(v);
       if(i) ctx.lineTo(a,b);else ctx.moveTo(a,b);});
     ctx.closePath();ctx.fillStyle=color;ctx.fill();
   };
-  for(const {view,color,depth,details} of seen){
-    polygon(view,color);
-    if(details)for(const detail of details){
+  for(const {view,color,depth,details,lit} of seen){
+    polygon(view,mist(color,theme.fog,depth,lit));
+    const detailsRange=profile.details===4?Infinity:profile.details===3?17:profile.details===2?12:profile.details===1?7:4;
+    if(details&&depth<detailsRange)for(const detail of details){
       const face=detail.points.map(toCamera);
-      polygon(clip(face),detail.color);
+      if(outsideRelayView(face,horizontal,above,below))continue;
+      polygon(face.every(v=>v.z>=.14)?face:clip(face),mist(detail.color,theme.fog,depth,lit));
       if(!detail.mark||face.some(point=>point.z<.24))continue;
-      const project=(point:Vec)=>[width/2+point.x/point.z*focal,height*.46-point.y/point.z*focal] as const;
       const left=project(face[3]!),right=project(face[2]!),base=project(face[0]!);
       const ax=right[0]-left[0], ay=right[1]-left[1], bx=base[0]-left[0], by=base[1]-left[1];
       if(Math.hypot(ax,ay)<25||Math.hypot(bx,by)<7)continue;
@@ -144,15 +204,19 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
       ctx.fillStyle='#efe6d6';ctx.font='700 13px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.fillText(detail.mark,50,12,88);ctx.restore();
     }
-    polygon(view,'rgba(15,21,32,'+Math.min(.46,Math.max(0,(depth-2)*.027))+')');
   }
+  if(state.preview)return;
   const x=width*.5,y=height*.46;
   ctx.lineWidth=1;ctx.strokeStyle='#ffddb7';ctx.beginPath();
   ctx.moveTo(x-6,y);ctx.lineTo(x-2,y);ctx.moveTo(x+2,y);ctx.lineTo(x+6,y);
   ctx.moveTo(x,y-6);ctx.lineTo(x,y-2);ctx.moveTo(x,y+2);ctx.lineTo(x,y+6);ctx.stroke();
-  if(state.pulse>.13&&!state.suppressFlash){
-    ctx.fillStyle='rgba(255,136,68,.10)';ctx.fillRect(0,0,width,height);
+  if((state.confirmTime??0)>0){
+    ctx.strokeStyle='#fff2d6';ctx.lineWidth=1.5;ctx.beginPath();
+    for(const dx of [-1,1])for(const dy of [-1,1]){
+      ctx.moveTo(x+dx*4,y+dy*4);ctx.lineTo(x+dx*9,y+dy*9);
+    }
+    ctx.stroke();
   }
   if(!state.hideTagger)drawTagger(ctx,width,height,state.tagger??'carbine',state.suppressFlash?0:state.pulse,!!state.frost);
-  if(!state.hideMinimap)minimap(ctx,state,state.arena??defaultRelayMap,width);
+  if(!state.hideMinimap)minimap(ctx,state,state.arena??defaultRelayMap,width,height);
 }

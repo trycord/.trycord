@@ -10,7 +10,6 @@
 .tc-game-event:empty { display:none; }
 .tc-game-viewport .tc-relay-touch { z-index:3; }
 .tc-game-pause { position:absolute; z-index:3; inset:10px auto auto 12px; min-height:40px; background:#171b26e8; color:#fff; border:1px solid #8e98a7; border-radius:.4rem; padding:.32rem .55rem; }
-.tc-game-pause[data-touch="no"]:not(:focus-visible) { clip-path:inset(50%); }
 .tc-game-menu { position:absolute; z-index:4; inset:0; overflow:auto; overscroll-behavior:contain; background:linear-gradient(95deg,#0d1017fa 0%,#111622e8 51%,#11162285 100%); }
 .tc-game-menu-content { width:min(100%,560px); min-height:100%; display:flex; flex-direction:column; justify-content:center; padding:clamp(14px,4vw,36px); }
 .tc-game-kicker { color:#ffa678; font-weight:750; font-size:.67rem; letter-spacing:.16em; margin:0 0 .4rem; text-transform:uppercase; }
@@ -40,3 +39,34 @@
   .tc-game-equipment { inset:auto 12px 103px auto; }
 }
 .tc-game-event { z-index:5; pointer-events:none; }
+
+/* In-game chrome stays dark independently of the surrounding chat theme. */
+.tc-game-menu {
+  background:
+    radial-gradient(38rem 28rem at 5% 48%, #8d3c2633, transparent 70%),
+    linear-gradient(100deg, #0b1018fa 12%, #111722eb 57%, #10162068 100%);
+}
+.tc-game-menu-content { width:min(100%, 37rem); gap:.4rem; }
+.tc-game-menu-head { margin-block-end:.35rem; }
+.tc-game-menu-note { margin:0; color:#d5dce7; font-size:.875rem; }
+.tc-game-kicker { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; }
+.tc-game-kicker > span:first-child { width:.42rem; height:.42rem; border-radius:50%; background:#ff965e; }
+.tc-game-mode { color:#bfc9d9; margin-inline-start:.35rem; letter-spacing:.09em; }
+.tc-game-menu-nav { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem; max-width:27rem; }
+.tc-game-menu-action { min-height:44px; }
+.tc-game-menu-nav > :is(.is-primary,.tc-game-menu-exit) { grid-column:1 / -1; }
+.tc-game-menu-exit { margin-block-start:.15rem; background:transparent; color:#d5dce7; }
+.tc-game-settings-nav button { min-height:44px; }
+.tc-game-settings-nav button[aria-pressed="true"] { background:#382921; color:#ffd2b8; }
+.tc-game-settings h3 { margin:.12rem 0 .28rem; font-size:.85rem; color:#ffd2b8; }
+.tc-game-settings > :is(label,fieldset) { max-width:100%; overflow-wrap:anywhere; }
+.tc-game-menu :is(button,input,select):focus-visible,.tc-game-pause:focus-visible { outline:2px solid #ffc9a9; outline-offset:2px; }
+.tc-game-pause { clip-path:none; min-height:44px; min-width:52px; }
+.tc-game-hud .tc-relay-score { width:min(57%, 25rem); }
+@media (max-width:400px) {
+  .tc-game-menu-content { padding-inline:12px; }
+  .tc-game-menu-nav { gap:.35rem; }
+}
+@media (pointer:coarse) and (orientation:landscape) {
+  .tc-game-menu-content { justify-content:safe center; }
+}

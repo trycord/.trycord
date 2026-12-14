@@ -1,8 +1,8 @@
 export type Vec = { x: number; y: number; z: number };
 export type Face = { points: Vec[]; color: string; normal?: Vec; details?: Face[]; mark?: string };
 export const taggerName = {
-  carbine:'Cinder carbine', sidearm:'Flint sidearm', compact:'Drift compact',
-  bullpup:'Arc bullpup', scout:'Beacon scout',
+  carbine:'Cinder relay', sidearm:'Flint puck', compact:'Drift loop',
+  bullpup:'Arc cradle', scout:'Beacon prism',
 } as const;
 export type Tagger = keyof typeof taggerName;
 
@@ -35,27 +35,30 @@ export function operative(x:number, ground:number, z:number, yaw:number, frost:b
   const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b,z+d*c-a*s);
   const direction=(a:number,b:number,d:number)=>point(a*c+d*s,b,d*c-a*s);
   const mesh:Face[]=[];
-  function part(cx:number,base:number,cz:number,width:number,height:number,depth:number,lit:string,dark:string,bevel=0) {
+  function part(cx:number,base:number,cz:number,width:number,height:number,depth:number,lit:string,dark:string,bevel=0,leanX=0,leanZ=0) {
     const a=width/2,d=depth/2;
-    const ring=(y:number,inset:number)=>[
-      position(cx-a+inset,y,cz-d+inset),position(cx+a-inset,y,cz-d+inset),
-      position(cx+a-inset,y,cz+d-inset),position(cx-a+inset,y,cz+d-inset),
+    const ring=(y:number,inset:number,dx=0,dz=0)=>[
+      position(cx+dx-a+inset,y,cz+dz-d+inset),position(cx+dx+a-inset,y,cz+dz-d+inset),
+      position(cx+dx+a-inset,y,cz+dz+d-inset),position(cx+dx-a+inset,y,cz+dz+d-inset),
     ];
-    const bottom=ring(base,0),top=ring(base+height,bevel);
+    const bottom=ring(base,0),top=ring(base+height,bevel,leanX,leanZ);
     const normals=[direction(0,0,-1),direction(1,0,0),direction(0,0,1),direction(-1,0,0)];
     for(let i=0;i<4;i++){
       const n=(i+1)%4;mesh.push({points:[bottom[i]!,bottom[n]!,top[n]!,top[i]!],color:i%2?dark:lit,
-        ...(bevel ? {} : {normal:normals[i]})});
+        ...(bevel || leanX || leanZ ? {} : {normal:normals[i]})});
     }
     mesh.push({points:top,color:lit,normal:direction(0,1,0)});
   }
   for(const side of [-1,1]){
-    const stride=side*gait*.15;
-    part(side*.135,.12,stride,.211,.66,.23,'#42464a','#272b30',.025);
-    part(side*.135,0,stride+.055,.228,.17,.34,'#3f454a','#272b30',.028);
-    part(side*.135,.40,stride*.7+.115,.153,.12,.064,'#57595a','#444749',.02);
-    part(side*.326,.77,.07-stride*.33,.152,.43,.17,'#41474c','#2d3237',.023);
-    part(side*.29,1.055,.006,.181,.172,.24,palette.base,'#30353a',.023);
+    const stride=side*gait*.15,lift=Math.max(0,side*gait)*.047;
+    const knee=.045+stride*.52;
+    part(side*.135,lift+.10,stride,.177,.318-lift,.205,'#42464a','#272b30',.018,0,knee-stride);
+    part(side*.135,.397,knee,.194,.30,.23,'#454a4e','#2d3135',.022,0,-knee);
+    part(side*.135,lift,stride+.055,.228,.151,.33,'#3f454a','#272b30',.028);
+    part(side*.135,.397,knee+.107,.153,.119,.065,'#57595a','#444749',.02);
+    part(side*.318,.947,-.025-stride*.17,.157,.252,.18,'#41474c','#2d3237',.023,-side*.035,.039+stride*.17);
+    part(side*.318,.815,.140-stride*.14,.143,.175,.203,'#42484e','#292f34',.022,0,-.156);
+
   }
   part(0,.63,0,.457,.17,.305,'#3e4144','#282c2f',.024);
   part(0,.765,0,.467,.078,.34,'#65594d','#44403b',.015);
@@ -80,32 +83,32 @@ export function detailedOperative(x:number, ground:number, z:number, yaw:number,
   const rotate=(a:number,b:number,d:number)=>point(a*c+d*s,b,d*c-a*s);
   const mesh:Face[]=[];
   const shell='#535c63', mid='#414950', shadow='#262d33', joint='#30373d';
-  function plate(cx:number,y:number,cz:number,width:number,h:number,depth:number,lit:string,dark:string,cap=.04,taper=0){
+  function plate(cx:number,y:number,cz:number,width:number,h:number,depth:number,lit:string,dark:string,cap=.04,taper=0,leanX=0,leanZ=0){
     const a=width/2,b=depth/2,u=Math.min(cap,a*.46,b*.46);
     const outline=[[-a+u,-b],[a-u,-b],[a,-b+u],[a,b-u],[a-u,b],[-a+u,b],[-a,b-u],[-a,-b+u]] as const;
-    const ring=(y0:number,scale:number)=>outline.map(([px,pz])=>position(cx+px*scale,y0,cz+pz*scale));
-    const base=ring(y,1), top=ring(y+h,1-taper);
+    const ring=(y0:number,scale:number,dx=0,dz=0)=>outline.map(([px,pz])=>position(cx+dx+px*scale,y0,cz+dz+pz*scale));
+    const base=ring(y,1), top=ring(y+h,1-taper,leanX,leanZ);
     for(let i=0;i<8;i++){
       const n=(i+1)%8,[sa,sd]=outline[i]!,[ea,ed]=outline[n]!;
-      const ax=ed-sd,az=sa-ea,ay=taper*(ax*sa+az*sd)/h;
+      const ax=ed-sd,az=sa-ea,ay=(taper*(ax*sa+az*sd)-ax*leanX-az*leanZ)/h;
       mesh.push({points:[base[i]!,base[n]!,top[n]!,top[i]!],color:i===0||i===1||i>=5?lit:dark,normal:rotate(ax,ay,az)});
     }
     mesh.push({points:top,color:lit,normal:rotate(0,1,0)});
   }
   for(const side of [-1,1]){
-    const stride=side*gait*.145,lift=Math.max(0,side*gait)*.055;
-    const leg=side*.135;
-    plate(leg,lift,stride+.054,.222,.129,.367,mid,shadow,.037,.13);
-    plate(leg,lift+.10,stride,.177,.36,.202,mid,shadow,.032,.15);
-    plate(leg,.416,stride*.68,.174,.122,.198,joint,shadow,.027,.09);
-    plate(leg,.407,stride*.68+.105,.141,.129,.065,shell,joint,.021,.12);
-    plate(leg,.51,stride*.38,.213,.28,.238,mid,shadow,.04,.05);
-    const handZ=.22-stride*.28;
-    plate(side*.315,.938,.007,.158,.266,.186,mid,shadow,.033);
-    plate(side*.284,1.091,.012,.173,.147,.219,palette.base,shadow,.052,.17);
-    plate(side*.347,.809,handZ*.48,.137,.17,.156,mid,shadow,.041,.14);
-    plate(side*.326,.785,handZ,.134,.139,.19,mid,shadow,.03,.17);
-    plate(side*.28,.812,handZ+.109,.121,.092,.127,joint,shadow,.025);
+    const stride=side*gait*.155,lift=Math.max(0,side*gait)*.060;
+    const leg=side*.135,knee=.046+stride*.52;
+    plate(leg,lift,stride+.053,.216,.129,.345,mid,shadow,.037,.13);
+    plate(leg,lift+.103,stride,.173,.317-lift,.205,mid,shadow,.032,.14,0,knee-stride);
+    plate(leg,.396,knee,.183,.124,.198,joint,shadow,.031,.09);
+    plate(leg,.406,knee+.101,.145,.116,.071,shell,joint,.021,.12,0,-.019);
+    plate(leg,.475,knee,.204,.31,.229,mid,shadow,.047,.09,0,-knee);
+    const elbowZ=-.023-stride*.2, handZ=.226-stride*.15;
+    plate(side*.321,.926,elbowZ,.157,.27,.189,mid,shadow,.036,.12,-side*.044,.021-elbowZ);
+    plate(side*.277,1.091,.021,.173,.147,.219,palette.base,shadow,.052,.17);
+    plate(side*.323,.906,elbowZ,.14,.114,.171,joint,shadow,.039,.14);
+    plate(side*.298,.802,handZ*.74,.139,.151,.20,mid,shadow,.032,.16,side*.025,elbowZ-handZ*.74+.068);
+    plate(side*.257,.816,handZ+.071,.123,.093,.149,joint,shadow,.031,.08,side*.02,-.04);
     plate(side*.145,.811,.211,.112,.129,.084,palette.base,shadow,.019,.1);
     plate(side*.122,1.072,.166,.064,.148,.049,palette.bright,palette.base,.011,.09);
   }
@@ -134,90 +137,53 @@ export function detailedOperative(x:number, ground:number, z:number, yaw:number,
 
 type Poly = { tint:string; points:readonly number[] };
 const poly=(tint:string,...points:number[]):Poly=>({tint,points});
-// Original stylized silhouettes: the carbine has a raised bridge and broad
-// shroud; the sidearm has a squared upper and a compact frame. Screen models
-// are cosmetic only and have no relationship to tag collision or timing.
-const carbine=[
-  poly('#171d28',3,117,43,78,81,73,125,94,119,124,3,124),
-  poly('#4d5364',10,109,48,80,74,78,57,104,27,124,6,124),
-  poly('#191f2c',43,78,42,61,73,47,114,52,134,83,118,107,81,108),
-  poly('#383f50',44,63,74,49,114,54,130,80,113,88,77,85),
-  poly('#758391',43,64,74,48,114,52,113,58,74,55,52,69),
-  poly('#3e495c',101,58,132,44,147,50,151,66,136,79,116,78),
-  poly('#919aa5',132,44,147,50,142,54,102,67,101,58),
-  poly('#262d39',68,49,71,35,102,31,109,39,106,52,98,51,100,42,79,43,76,51),
-  poly('#ffad75',77,65,112,61,114,65,80,71),
-  poly('#10151d',119,80,124,86,143,80,147,74,142,74),
-  poly('#616d7a',88,94,103,91,121,112,119,124,98,124),
-  poly('#e5b18a',89,99,102,96,116,111,113,123,100,123),
-  poly('#333c4d',86,111,111,117,120,124,84,124),
-];
-const sidearm=[
-  poly('#343b4b',45,121,52,87,75,73,99,84,108,124,45,124),
-  poly('#8c756e',52,101,58,83,83,75,100,91,106,111,90,116,76,105),
-  poly('#181f29',62,88,59,61,82,52,124,43,135,56,131,70,102,81,93,105,73,105),
-  poly('#596778',59,61,80,51,126,42,136,53,131,68,88,79,63,76),
-  poly('#97a5b0',59,61,81,49,126,41,134,46,87,61,65,68),
-  poly('#222b39',62,76,90,68,97,76,89,85,91,104,78,109,69,101),
-  poly('#ffad75',95,54,122,47,125,51,98,58),
-  poly('#1c222b',108,54,114,54,110,67,105,68),
-  poly('#1c222b',116,51,122,51,118,64,113,65),
-  poly('#4e5769',50,104,72,109,78,124,43,124),
-];
-const compact=[
-  poly('#313948',16,124,39,99,70,83,98,97,103,124),
-  poly('#6a7781',37,99,51,86,86,82,94,89,80,104,50,111),
-  poly('#232b36',41,76,53,60,106,52,119,60,123,74,112,86,79,91,67,108,52,108),
-  poly('#566575',43,75,54,60,106,53,116,60,84,69,55,83),
-  poly('#a3aab1',56,60,104,51,112,54,106,59,61,67),
-  poly('#1c242d',58,65,57,51,66,47,83,46,87,52,86,56,77,56,75,52,67,54,65,63),
-  poly('#ffad75',93,63,113,58,115,63,96,68),
-  poly('#27303c',79,81,91,78,94,110,85,118,77,108),
-  poly('#ac8270',51,95,67,91,77,99,72,114,60,116,48,107),
-];
-const bullpup=[
-  poly('#303a4b',11,124,41,95,72,83,108,94,126,124),
-  poly('#273143',11,89,21,65,72,53,104,55,134,54,141,63,137,75,108,87,79,89,72,113,40,113,30,99),
-  poly('#64798a',21,67,70,52,105,53,137,52,140,59,106,65,75,69,30,83),
-  poly('#acb2b5',31,69,71,55,91,55,75,62,33,76),
-  poly('#121922',24,89,39,80,61,77,61,91,44,100,32,97),
-  poly('#313746',73,54,79,42,96,39,102,46,102,54,94,54,93,47,84,49,82,56),
-  poly('#ffad75',109,63,135,58,136,62,119,67,110,68),
-  poly('#535d68',80,84,96,78,114,91,104,105,91,111,83,100),
-  poly('#e2ae92',90,91,103,85,114,99,103,112,93,111,83,100),
-  poly('#363e4b',87,105,107,112,114,124,76,124),
-];
-const scout=[
-  poly('#353c4a',0,124,13,99,51,85,81,95,113,124),
-  poly('#28303e',8,93,24,76,57,71,72,58,99,53,111,69,93,82,70,94,58,112,35,111,40,96),
-  poly('#786d5f',10,89,26,76,56,70,71,58,99,53,106,61,84,74,47,95,26,99),
-  poly('#506275',93,54,162,28,173,29,174,36,110,65,102,68),
-  poly('#939eab',95,54,162,27,173,29,158,33,101,58),
-  poly('#1e2635',47,57,57,43,99,26,115,24,123,30,122,40,110,47,66,66),
-  poly('#596b7f',54,49,100,27,115,24,121,28,111,34,67,56,57,57),
-  poly('#111a26',52,48,62,45,68,49,67,58,59,64,50,61,47,54),
-  poly('#ffad75',52,51,60,49,64,53,62,58,55,60,50,56),
-  poly('#b88a72',75,87,89,80,103,94,98,109,84,108,73,98),
-  poly('#30394d',79,103,101,111,113,124,78,124),
-];
-const panels={carbine,sidearm,compact,bullpup,scout};
-const tip={carbine:[148,56],sidearm:[133,52],compact:[120,66],bullpup:[140,62],scout:[173,31]} as const;
+
+// Fictional sport equipment: each rig is built around a floating relay core,
+// with a different enclosure. The cosmetics never affect game rules.
+const rigs={
+  carbine:{ reach:144, top:48, bottom:86, opening:24, style:'bridge' },
+  sidearm:{ reach:101, top:42, bottom:91, opening:29, style:'disc' },
+  compact:{ reach:121, top:51, bottom:86, opening:26, style:'loop' },
+  bullpup:{ reach:126, top:36, bottom:93, opening:37, style:'cradle' },
+  scout:{ reach:160, top:44, bottom:74, opening:20, style:'prism' },
+} as const;
 export function drawTagger(ctx:CanvasRenderingContext2D,width:number,height:number,model:Tagger,pulse:number,frost:boolean) {
-  const scale=Math.min(height/300,width/530);
-  const kick=Math.max(0,Math.min(1,(pulse-.05)*7));
+  const scale=height/300, kick=Math.max(0,Math.min(1,(pulse-.05)*7));
   const ax=width*.94+kick*4,ay=height-124*scale+kick*5;
-  const tint=frost?'#8cd4ff':'#ffb16d';
-  const draw=({tint:color,points}:Poly)=>{
+  const team=frost?'#8cc8d8':'#e9ad75', rim=frost?'#4c6875':'#785a48';
+  const draw=({tint,points}:Poly)=>{
     ctx.beginPath();
     for(let i=0;i<points.length;i+=2){
       const x=ax-points[i]!*scale,y=ay+points[i+1]!*scale;
       if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);
     }
-    ctx.closePath();ctx.fillStyle=color==='#ffad75'?tint:color;ctx.fill();
+    ctx.closePath();ctx.fillStyle=tint;ctx.fill();
   };
+  const paint=(tint:string,...points:number[])=>draw(poly(tint,...points));
+  const {reach:r,top:t,bottom:b,opening:o,style}=rigs[model];
+  const m=(t+b)/2, far=r-9, near=r-o-23;
+  // Forearms are drawn behind the shell; knuckles overlay the front edge.
+  paint('#29323b',4,125,24,106,49,94,68,95,83,108,95,125);
+  paint('#47555d',15,125,39,106,57,100,75,108,81,125);
+  paint(rim,24,121,43,107,48,107,42,122);
+  paint('#273039',82,125,100,109,107,91,116,88,123,101,110,125);
+  paint('#536269',89,125,106,107,113,99,120,101,109,125);
+  paint('#252e38',43,b+8,49,m-5,69,t-3,near,t-6,far,t+3,r,m,far,b-1,near,b+5,73,b+12);
+  paint(rim,48,m-3,70,t,near,t-3,far,t+4,r,m,far,m+2,near,t+6,76,t+10,60,m+4);
+  paint('#4f6169',57,b+1,75,b+7,near,b,far,b-7,r,m,far,m+7,near,b+4,74,b+12,57,b+9);
+  paint('#121b23',near,m-6,near+7,t+9,far-5,t+10,far,m,far-4,b-8,near+7,b-4);
+  paint(team,near+6,m-2,near+12,t+13,far-11,t+14,far-5,m,far-12,b-13,near+12,b-10);
+  if(style==='bridge')paint('#637981',64,t-2,75,t-14,104,t-17,113,t-8,83,t-8,75,t-2);
+  if(style==='disc')paint('#78848b',58,m-5,65,t+5,79,t+3,88,m,81,b-8,64,b-9);
+  if(style==='loop')paint(rim,73,t-3,80,t-14,102,t-15,110,t-9,107,t-5,98,t-10,85,t-8,82,t-3);
+  if(style==='cradle')paint('#5d7076',48,m,51,t+2,64,t-7,71,t-7,63,t+5,60,m+4);
+  if(style==='prism')paint('#90a1a0',83,t-5,123,t-12,131,t-8,107,t-2,85,t+1);
+  paint('#2b353d',47,100,55,88,61,83,70,83,74,89,68,94,63,103,54,108);
+  paint('#60727a',53,94,60,85,67,86,67,91,59,97);
+  paint('#36454d',94,106,96,98,105,87,112,86,116,91,110,96,104,104,101,110);
+  paint('#71858b',99,98,105,90,111,90,110,94,104,101);
   if(pulse>.13){
-    const [x,y]=tip[model];
-    draw(poly(tint,x-4,y,x+14,y-12,x+11,y-1,x+20,y+4,x+8,y+7,x+12,y+15));
+    // A compact ribbon leaves the lattice, not a realistic muzzle flash.
+    paint(team,r+1,m,r+8,m-6,r+16,m-4,r+12,m,r+16,m+4,r+8,m+6);
   }
-  for(const panel of panels[model]) draw(panel);
 }

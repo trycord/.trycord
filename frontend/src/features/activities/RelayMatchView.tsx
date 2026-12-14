@@ -60,6 +60,10 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   });
   function clear(){input.current.clear();jump.current=false;queued.current=false;}
   useEffect(()=>{if(!playing)clear();},[playing]);
+  useEffect(()=>{
+    audio.setPlaying(playing&&!result&&!disconnected&&!scores?.waiting&&!!scores);
+    return ()=>audio.setPlaying(false);
+  },[audio,playing,result,disconnected,scores?.waiting,!!scores]);
   function touchMove(key:string,down:boolean){
     if(down){node.current?.focus({preventScroll:true});input.current.add(key);}
     else input.current.delete(key);
@@ -68,8 +72,9 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
     const canvas=node.current, ctx=canvas?.getContext('2d',{alpha:false});
     if(!canvas||!ctx){setDisconnected('This device could not open the game canvas.');return;}
     let raf=0,last=0;
+    let lastHidden=false;
     let scene:ReturnType<typeof arenaScene>|undefined;
-    const shown=new Map<string,{x:number;y:number;lift:number;stride:number}>();
+    const shown=new Map<string,{x:number;y:number;lift:number;stride:number;yaw:number}>();
     let closed=false;
     const watch=()=>{if(!closed)realtime.relayFrame('relay:watch',{channelId,matchId});};
     const stopFrame=realtime.on('relay:closed',message=>{
@@ -84,7 +89,9 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
       const state=frame.snapshot, previous=recent.current;
       recent.current=state;scene??=arenaScene(state.arena);
       if(previous&&playingRef.current){
-        if(state.scores.some((score,i)=>score>(previous.scores[i]??0)))audio.play('confirm');
+        if(state.scores.some((score,i)=>score>(previous.scores[i]??0)))audio.play('relay');
+        if(state.players.find(p=>p.id===viewerId)?.respawnAt!==null&&
+          previous.players.find(p=>p.id===viewerId)?.respawnAt===null)audio.play('receive');
         if(state.phase==='finished'&&previous.phase!=='finished')audio.play('finish');
       }
       setMapName(state.arena.name??'');
@@ -128,6 +135,11 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
     const paint=(at:number)=>{
       const m=recent.current,mine=m?.players.find(p=>p.id===viewerId),dt=last?Math.min(.04,(at-last)/1000):0;
       last=at;
+      if(document.visibilityState!=='visible'){
+        if(!lastHidden){input.current.clear();queued.current=false;jump.current=false;lastHidden=true;}
+        raf=requestAnimationFrame(paint);return;
+      }
+      lastHidden=false;
       if(!closed&&mine&&m&&scene&&angle.current!==null){
         if(playingRef.current){
           const k=input.current;
@@ -144,9 +156,14 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
             ? {x:old.x+(p.x-old.x)*k,y:old.y+(p.y-old.y)*k,lift:old.lift+((p.lift??0)-old.lift)*k}:{x:p.x,y:p.y,lift:p.lift??0};
           const moved=old ? Math.hypot(next.x-old.x,next.y-old.y) : 0;
           const stride=((old?.stride??0)+Math.min(4,moved)*.15)%(Math.PI*2);
-          const gait=Math.sin(stride)*Math.min(1,moved/(Math.max(.001,dt)*45));
-          shown.set(p.id,{...next,stride});
-          return {...p,...next,gait};
+          const gait=next.lift>2?0:Math.sin(stride)*Math.min(1,moved/(Math.max(.001,dt)*45));
+          const yaw=old?wrapAngle(old.yaw+k*wrapAngle(p.yaw-old.yaw)):p.yaw;
+          if(old&&playingRef.current&&p.respawnAt===null&&p.id!==viewerId&&old.lift>2&&next.lift<1){
+            audio.play('landing',{source:{x:next.x*arenaScale,z:next.y*arenaScale},
+              listener:{x:mine.x*arenaScale,z:mine.y*arenaScale,yaw:Math.PI/2-angle.current!}});
+          }
+          shown.set(p.id,{...next,stride,yaw});
+          return {...p,...next,gait,yaw};
 
         });
         const camera=visual.find(p=>p.id===viewerId)??mine;
@@ -155,7 +172,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
         }
         render(ctx,{arena:m.arena,player:{x:camera.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:camera.y*arenaScale},yaw:Math.PI/2-angle.current,
           pitch:m.physics==='enhanced'?pitch.current:0,
-          tagger:selectedTagger.current,quality:currentQuality.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,
+          tagger:selectedTagger.current,quality:currentQuality.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,preview:!playingRef.current,
           targets:visual.filter(p=>p.id!==viewerId).map(p=>({x:p.x*arenaScale,y:(eyeHeight+(p.lift??0))*arenaScale,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1,modelYaw:Math.PI/2-p.yaw,gait:lessMotion.current?0:p.gait})),
           state:m.phase==='playing'?'playing':'ended',remaining:0,pulse:lessMotion.current?0:Math.max(0,(pulse.current-at)/1000)},canvas.width,canvas.height,scene);
       }

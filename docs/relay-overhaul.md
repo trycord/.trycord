@@ -1,0 +1,65 @@
+# Relay overhaul verification
+
+This change updates Relay inside the existing Trycord Activities viewport. It does
+not change server simulation, collision rectangles, hitboxes, session authority,
+permission checks, routes, or snapshot protocol. Graphics are rendered entirely
+on the client. A Canvas 2D perspective renderer is still used; this is not a
+claim that Relay has migrated to WebGL or WebGPU.
+
+## Baseline and scope
+
+| Area | RC9 baseline | This pass |
+| --- | --- | --- |
+| Arenas | Three shared two-dimensional collision plans with projected box geometry | Freight gantries outside the playable footprint, readable industrial modules, ceiling fixtures, wall trim and floor guidance without new cover |
+| Visuals | Per-face fills followed by a separate fog draw | View frustum rejection before painting, a bounded colour cache, directional face tones, tinted depth, and five local resolution/detail presets |
+| Models | Existing close/low-detail procedural robots and flat taggers | Connected mechanical leg and arm poses, five fictional tagger silhouettes with robot hands, training drones inside the existing hit radius |
+| Multiplayer | Bounded authoritative match, input and room lifecycle; interpolated client positions | Same protocol and game rules, facing interpolation, rendering suppressed while document is hidden |
+| Feedback | Master volume, short local cues, score and timer | Real four-bus mix, optional music and ambience, positional non-hit reactions from known gameplay positions; Practice hit marker |
+| Interface | Internal menu, settings and old HUD | Clearer internal menu, labelled timed HUD, explicit multiplayer pause behaviour, map drawn from the actual collision plan |
+| Administration | Activities in their own catalogue area | One operator-facing Features and availability area; old backend catalogue and editor bookmarks remain compatible |
+
+The current game does not support traversal onto elevated geometry. Adding
+walkable ramps or multiple floors requires an authoritative collision and spawn
+design change, not decoration. There's no texture atlas, hardware 3D renderer,
+advanced dynamic shadows, controller integration, server lag compensation,
+skeletal asset pipeline, or complete loadout/reload simulation in this pass.
+Cosmetics don't add gameplay properties. No unrelated Trycord voice changes.
+
+## Reproducing checks
+
+- Build the production web client with `npm run build` in `frontend`.
+- Run `npm run test:parity` in `frontend`.
+- Run the Relay unit, lobby, Quick Play, readiness, settings and status suites
+  using Node’s test runner from `backend`.
+- Run `frontend/scripts/qa/relay-practice.cjs` and
+  `frontend/scripts/qa/relay-versus.cjs` with `playwright-core` on `NODE_PATH`
+  and a compatible Chromium executable in `CHROME_BIN`. Each uses a disposable
+  instance. Set `RELAY_ART` and `RELAY_DETAIL` to capture actual game frames.
+- In Instance Admin → Configuration Centre → Features and availability, change
+  an activity switch and click its Save button. Practice and Versus appear only
+  in an eligible voice channel; Quick Play is an instance-level opt-in. Voice
+  availability and channel permissions still apply to private activities.
+- For a renderer comparison, use a 640×360 canvas, Medium (the old Balanced
+  preset), same spawn and a fixed yaw sweep. Record synchronous render duration
+  and Canvas fill calls after the first 60 frames. This is a relative cost test,
+  not a target FPS or hardware benchmark. The server baseline remains unchanged
+  by the client-only presentation; bytes on the wire vary with roster IDs,
+  state and transport framing.
+
+## Local comparison
+
+Headless Chromium, Medium, 120 sampled frames per map following 60 warm-up
+frames, with the same yaw sweep:
+
+| Map | Mean Canvas fills per frame, before → after | Median synchronous render, before → after |
+| --- | ---: | ---: |
+| Ember Yard | 798 → 394 | 1.4 → 0.8 ms |
+| Switchback | 1,001 → 467 | 1.3 → 0.7 ms |
+| Signal Ring | 882 → 429 | 1.6 → 0.8 ms |
+
+This comparison does not measure isolated GPU time or device FPS. A disposable
+10-player backend baseline measured an average 1,582 bytes per JSON snapshot
+before transport framing. Server source and snapshot format did not change.
+The two-client browser checks covered a shared tag and score, local pause while
+the peer’s clock advances, and server-owned jumps in Enhanced mode. Device
+Safari, controller play, public-network jitter and full WAN voice were not tested.

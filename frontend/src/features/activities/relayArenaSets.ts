@@ -4,9 +4,9 @@ import type { Face, Vec } from './relayModels';
 export type SetBox = {x:number;z:number;w:number;d:number;h:number;kind?:string;name?:string;base?:number};
 const p=(x:number,y:number,z:number):Vec=>({x,y,z});
 const themes={
-  'ember-yard':{sky:['#303544','#b17964'],floor:['#454344','#51494a'],path:'#e5a667',edge:'#251f26',name:'FREIGHT 01'},
-  switchback:{sky:['#181f28','#2f454a'],floor:['#34484c','#3d5152'],path:'#72baa9',edge:'#253339',name:'MAINTENANCE'},
-  'signal-ring':{sky:['#131727','#49516d'],floor:['#414962','#4a5269'],path:'#a8a6f1',edge:'#272c46',name:'RELAY LAB'},
+  'ember-yard':{sky:['#303544','#b17964'],floor:['#454344','#51494a'],path:'#e5a667',edge:'#251f26',name:'FREIGHT 01',zone:'01 / FREIGHT',fog:'#41404c'},
+  switchback:{sky:['#181f28','#2f454a'],floor:['#34484c','#3d5152'],path:'#72baa9',edge:'#253339',name:'MAINTENANCE',zone:'02 / PUMP WORKS',fog:'#263a40'},
+  'signal-ring':{sky:['#131727','#49516d'],floor:['#414962','#4a5269'],path:'#a8a6f1',edge:'#272c46',name:'RELAY LAB',zone:'03 / SIGNAL LAB',fog:'#353b58'},
 } as const;
 export function arenaTheme(id?:string){
   return id==='switchback'||id==='signal-ring'?themes[id]:themes['ember-yard'];
@@ -42,15 +42,19 @@ export function paintBox(b:SetBox,accent:string,surface:string):Face[]{
       if(kit==='container'){
         for(let r=1;r<=5;r++)detail.push(quad(r/6-.02,r/6+.027,.09,.91,r%2?trim:dark));
         detail.push(quad(0,1,0,.065,trim),quad(0,1,.93,1,'#b48164'));
+        if(n===count-1)detail.push(quad(.74,.82,.16,.9,'#b78d70'),quad(.83,.96,.42,.49,trim));
         if(n===0)detail.push(quad(.12,.87,.60,.77,'#322c30',b.name??'CARGO'));
       }else if(kit==='core'||kit==='console'){
         detail.push(quad(.06,.94,.13,.86,trim),quad(.12,.88,.40,.77,'#202938'),
-          quad(.16,.84,.69,.74,accent),quad(.16,.66,.48,.52,'#7088af'),quad(.16,.77,.57,.60,'#4b658d'));
+          quad(.16,.84,.69,.74,accent),quad(.16,.66,.48,.52,'#7088af'),quad(.16,.77,.57,.60,'#4b658d'),
+          quad(.87,.94,.18,.84,'#79809a'));
+        if(kit==='core')detail.push(quad(.16,.85,.82,.88,'#a8b8da'),quad(.15,.83,.08,.105,accent));
         if(n===0)detail.push(quad(.09,.91,.20,.37,'#2d3853',b.name??'RELAY'));
       }else if(kit==='machine'||kit==='service'){
         detail.push(quad(.10,.90,.14,.83,'#23393d'));
         for(let r=0;r<4;r++)detail.push(quad(.17,.83,.26+r*.09,.285+r*.09,'#708984'));
-        detail.push(quad(.17,.34,.69,.75,accent),quad(.39,.50,.69,.75,'#dfba73'));
+        detail.push(quad(.17,.34,.69,.75,accent),quad(.39,.50,.69,.75,'#dfba73'),
+          quad(.05,.09,.16,.84,'#7c8b87'),quad(.91,.95,.16,.84,'#7c8b87'));
         if(n===0)detail.push(quad(.09,.91,.81,.95,trim,b.name??'SERVICE'));
       }else if(kit==='loading'||kit==='bulkhead'){
         detail.push(quad(.06,.94,.07,.94,trim));
@@ -60,7 +64,7 @@ export function paintBox(b:SetBox,accent:string,surface:string):Face[]{
       }else if(kit==='beam'){
         detail.push(quad(.02,.98,.14,.23,accent));
       }else{
-        detail.push(quad(0,1,0,.11,trim),quad(.03,.97,.18,.78,dark),quad(.08,.92,.72,.76,light),quad(0,1,.92,1,light));
+        detail.push(quad(0,1,0,.11,trim),quad(.03,.97,.18,.78,dark),quad(.08,.92,.72,.76,light),quad(.03,.07,.17,.89,light),quad(0,1,.92,1,light));
         if(n%4===0)detail.push(quad(.22,.78,.44,.60,trim,b.name??''));
       }
       face.details=detail;
@@ -85,7 +89,18 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
     [1.35,d-.8].map(z=>({x:w/2,z,w,d:.34,h:.3,base:2.88,kind:'beam'})):
     arena.id==='signal-ring'?[{x:w/2,z:d/2,w:3.55,d:2.6,h:.33,base:2.57,kind:'core'}]:
     [1.6,w-1.6].map(x=>({x,z:d/2,w:.28,d,h:.24,base:3.1,kind:'beam'}));
-  const result=[...walls,...overhead].flatMap(box=>paintBox(box,accent,surface));
+  // The skyline is outside the authoritative play rectangle. Within it,
+  // decorative fittings are wall-mounted or above the maximum jump height.
+  const skyline:SetBox[]=arena.id==='ember-yard'?[
+    {x:-1.6,z:d*.33,w:2.1,d:4.7,h:4,kind:'loading'},
+    {x:-2.3,z:d*.33,w:1.55,d:2.15,h:1.1,base:4,kind:'beam'},
+    {x:w+1.5,z:d*.65,w:2,d:4.7,h:4,kind:'loading'},
+    {x:w+2.3,z:d*.65,w:1.55,d:2.15,h:1.1,base:4,kind:'beam'},
+    ...[-1.1,d+1.1].flatMap(z=>[w*.22,w*.78].map(x=>
+      ({x,z,w:.4,d:.4,h:5.25,kind:'beam'}))),
+    ...[-1.1,d+1.1].map(z=>({x:w/2,z,w:w*.59,d:.35,h:.22,base:5.05,kind:'beam'})),
+  ]:[];
+  const result=[...walls,...overhead,...skyline].flatMap(box=>paintBox(box,accent,surface));
   // Maintenance is enclosed; the lab has a recessed perimeter ceiling.
   // Ceiling lamps sit above the jump apex and never affect movement.
   if(arena.id==='switchback'||arena.id==='signal-ring'){
@@ -94,20 +109,30 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
       if(arena.id==='signal-ring'&&z>=d*.27&&z<=d*.57)continue;
       const X=Math.min(w,x+2.25),Z=Math.min(d,z+2.2);
       const points=(a:number,b:number,c:number,end:number)=>[p(a,height,c),p(b,height,c),p(b,height,end),p(a,height,end)];
-      const detail=z<2.3||z>d-3.1?[{points:points(x+.18,X-.12,z+.19,z+.27),color:theme.path}]:[];
+      const detail:Face[]=[{points:points(x+.06,X-.07,z+.07,Z-.07),color:'#303b47'}];
+      if((z<2.3||z>d-3.1)&&X-x>.7&&Z-z>.7)detail.push(
+        {points:points(x+.18,X-.17,z+.16,z+.68),color:'#212935'},
+        {points:points(x+.26,X-.25,z+.28,z+.39),color:theme.path},
+        {points:points(x+.26,X-.25,z+.45,z+.51),color:'#8898a4'});
+
       result.push({points:points(x,X-.018,z,Z-.018),normal:p(0,-1,0),color:theme.edge,details:detail});
     }
   }
   const tile=1.2;
   for(let z=0,j=0;z<d;z+=tile,j++)for(let x=0,i=0;x<w;x+=tile,i++){
     const X=Math.min(w,x+tile),Z=Math.min(d,z+tile);
-    const floor:Face={points:[p(x,0,z),p(X-.013,0,z),p(X-.013,0,Z-.013),p(x,0,Z-.013)],color:theme.floor[(i+j)%2]!};
+    const floor:Face={points:[p(x,0,z),p(X-.013,0,z),p(X-.013,0,Z-.013),p(x,0,Z-.013)],normal:p(0,1,0),color:theme.floor[(i+j)%2]!};
+    const stripe=(u:number,v:number,U:number,V:number,color:string):Face=>({points:[p(x+u,.002,z+v),p(x+U,.002,z+v),p(x+U,.002,z+V),p(x+u,.002,z+V)],color});
+    if(i%3===0&&j%3===0&&X-x>.9&&Z-z>.9)floor.details=[
+      stripe(.09,.08,.89,.105,theme.edge),stripe(.09,.105,.115,.85,theme.edge),
+      stripe(.16,.19,.3,.22,theme.path),stripe(.33,.19,.42,.22,theme.path),
+    ];
     const track=arena.id==='signal-ring'?j===1||j===Math.floor(d/tile)-2:arena.id==='switchback'?j===0||j===Math.floor(d/tile)-1:j===Math.floor(d/tile/2);
-    if(track){
+    if(track&&Z-z>.68&&X-x>.15){
       const offset=arena.id==='signal-ring' ? .43 : .18;
-      floor.details=[
-        {points:[p(x,.001,z+offset),p(x+(arena.id==='ember-yard' ? .63 : Math.min(tile,X-x)),.001,z+offset),
-          p(x+(arena.id==='ember-yard' ? .63 : Math.min(tile,X-x)),.001,z+offset+.076),p(x,.001,z+offset+.076)],color:theme.path},
+      floor.details=[...(floor.details??[]),
+        {points:[p(x,.001,z+offset),p(x+Math.min(arena.id==='ember-yard' ? .63 : tile,X-x),.001,z+offset),
+          p(x+Math.min(arena.id==='ember-yard' ? .63 : tile,X-x),.001,z+offset+.076),p(x,.001,z+offset+.076)],color:theme.path},
         {points:[p(x,.001,z+offset+.13),p(X,.001,z+offset+.13),p(X,.001,z+offset+.18),p(x,.001,z+offset+.18)],color:theme.edge},
       ];
     }
