@@ -693,23 +693,24 @@ function mountPublicSite(app, opts) {
         + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + '\n</urlset>\n');
   });
 
-  // Browsers auto-request /favicon.ico on every page: serve the brand icon instead of
-  // logging a 404 into every console. The icon is read from the client tree, which is
-  // the single copy; public/ no longer carries one.
-  // The brand icon lives in the asset library, which is the single copy. The public
-  // website has no assets of its own, so when it is mounted first this falls back
-  // to the repository's frontend directory.
-  const FAVICON = 'assets/trycord-assets/app/trycord-logo.ico';
-  app.get('/favicon.ico', (req, res) => {
-    const root = clientDir || publicDir;
-    res.set('Cache-Control', 'public, max-age=86400').sendFile(FAVICON, { root }, () => {
-      if (res.headersSent) return;
-      const fallback = path.join(__dirname, '..', '..', 'frontend');
-      res.sendFile(FAVICON, { root: fallback }, () => {
-        if (!res.headersSent) res.status(404).end();
+  // Explicit links come from the documents; these conventional URLs are
+  // fallbacks for browsers and launchers that request them directly.
+  const iconFallbacks = {
+    '/favicon.ico': 'trycord-web-favicon.ico',
+    '/apple-touch-icon.png': 'trycord-touch-180.png',
+  };
+  for (const [url, filename] of Object.entries(iconFallbacks)) {
+    const asset = 'assets/trycord-assets/app/' + filename;
+    app.get(url, (req, res) => {
+      res.set('Cache-Control', 'public, max-age=86400').sendFile(asset, { root: clientDir || publicDir }, () => {
+        if (res.headersSent) return;
+        const fallback = path.join(__dirname, '..', '..', 'frontend');
+        res.sendFile(asset, { root: fallback }, () => {
+          if (!res.headersSent) res.status(404).end();
+        });
       });
     });
-  });
+  }
 
   console.log('[info] serving public website from ' + publicDir);
   return publicDir;

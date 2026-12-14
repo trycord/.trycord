@@ -30,7 +30,8 @@ const document = readFileSync(index, 'utf8')
   .replace('</head>', [
     '  <meta name="trycord-history" content="legacy-server">',
     '  <link rel="manifest" href="./app.webmanifest">',
-    '  <link rel="apple-touch-icon" href="./assets/trycord-assets/app/trycord-apple-touch-icon.png">',
+    '  <meta name="apple-mobile-web-app-title" content="Trycord">',
+    '  <link rel="apple-touch-icon" sizes="180x180" href="./assets/trycord-assets/app/trycord-touch-180.png">',
     '</head>',
   ].join('\n'));
 writeFileSync(index, document);
