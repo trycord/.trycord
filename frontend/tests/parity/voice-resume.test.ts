@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { voiceSession as Voice } from '../../src/platform/legacy';
+import type { VoiceSurface } from '../../src/platform/legacy';
+// @ts-expect-error -- exercise the shared JavaScript module used by desktop and mobile without importing its unrelated bridges.
+import * as actualVoice from '../../packages/voiceSession.js';
+const Voice = actualVoice as VoiceSurface;
 
 const api = vi.hoisted(() => ({
   voiceCapabilities: vi.fn(),
