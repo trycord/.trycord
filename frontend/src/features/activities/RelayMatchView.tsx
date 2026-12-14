@@ -28,6 +28,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   const selectedTagger=useRef<Tagger>('carbine');
   const [tagger,setTagger]=useState<Tagger>('carbine');
   const [loadoutStats,setLoadoutStats]=useState(false);
+  const [frost,setFrost]=useState(false);
   const nextFire=useRef(0);
   const pitch=useRef(0);
   const jump=useRef(false);
@@ -102,6 +103,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
       setMapName(state.arena.name??'');
       setEnhanced(state.physics==='enhanced');
       const mine=state.players.find(p=>p.id===viewerId);
+      setFrost(mine?.team===1);
       if (mine && angle.current===null) angle.current=mine.yaw;
       setRespawning(!!mine&&mine.respawnAt!==null);
       const nextScore={ember:state.scores[0]??0,frost:state.scores[1]??0,
@@ -208,7 +210,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
     landscape={ui.locked} touch={ui.touch} retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast}
     onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={taggerName[tagger]} disabled={!!result}
     notice={disconnected||result||respawning?<span role="status">{disconnected||result||'Respawning…'}</span>:null}
-    loadout={<><RelayTaggerPicker value={tagger} useStats={loadoutStats} onChange={value=>{selectedTagger.current=value;setTagger(value);}}/>
+    loadout={<><RelayTaggerPicker value={tagger} useStats={loadoutStats} frost={frost} onChange={value=>{selectedTagger.current=value;setTagger(value);}}/>
       {!loadoutStats?<p className="tb-muted">This match uses identical weapon stats.</p>:null}</>}
     settings={[
       {label:'Graphics',content:<><RelayGraphics value={quality} onChange={setQuality}/>

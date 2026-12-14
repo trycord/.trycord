@@ -1,7 +1,8 @@
+import RelayWeaponPreview from './RelayWeaponPreview';
 import { taggerName, type Tagger } from './relayModels';
 import { loadoutProfile } from './relayLoadouts';
 
-export default function RelayTaggerPicker({ value, onChange, useStats=true }: { value:Tagger; onChange:(value:Tagger)=>void; useStats?:boolean }) {
+export default function RelayTaggerPicker({ value, onChange, useStats=true, frost=false }: { value:Tagger; onChange:(value:Tagger)=>void; useStats?:boolean; frost?:boolean }) {
   const profile=loadoutProfile(value);
   return <div className="tc-relay-loadout">
     <label className="tc-relay-tagger">Weapon
@@ -12,6 +13,7 @@ export default function RelayTaggerPicker({ value, onChange, useStats=true }: { 
         {Object.entries(taggerName).map(([id,name])=><option value={id} key={id}>{name}</option>)}
       </select>
     </label>
+    <RelayWeaponPreview id={value} frost={frost} />
     {useStats?<div className="tc-relay-weapon-info">
       <strong>{profile.style}</strong>
       <dl aria-label="Weapon stats">

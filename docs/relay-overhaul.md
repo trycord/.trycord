@@ -119,3 +119,13 @@ cooldown; clients never submit damage, range, or hit results. Instance Admin
 can turn **Relay weapon stats** off for new multiplayer matches
 (`TRYCORD_RELAY_LOADOUT_STATS=false`). Older backends continue to use shared
 stats. The menu shows which mode is active.
+
+## 3D loadout inspection
+
+Each weapon is an original low-poly mesh. The loadout and first-person view
+project the same mesh on the player’s device: the loadout lets the player
+rotate it with touch, mouse, buttons, or arrow keys and reset with Home.
+The first-person pose is cached and only its sway/recoil transforms change
+each frame. There is no model download, server rendering, or multiplayer state
+for the inspection camera. Weapon stats and permissions are independent of the
+model presentation.

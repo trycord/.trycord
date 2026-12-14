@@ -101,7 +101,7 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     await game.getByRole('button',{name:'Exit fullscreen',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[data-game-viewport]')?.getAttribute('data-display')==='embedded');
     console.log(realFullscreen?'PASS native fullscreen enters and exits on the game viewport.':'PASS in-app expanded mode enters and exits without closing Relay.');
-    const canvas=game.locator('canvas');
+    const canvas=game.getByLabel('Practice field');
     const before=await canvas.evaluate(node=>node.toDataURL());
     await game.getByRole('button',{name:'Settings',exact:true}).click();
     const graphics=game.getByRole('combobox',{name:'Graphics'});
@@ -134,11 +134,31 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     }
     assert.equal(maps.size,3);
     const models=new Set();
+    const preview=game.getByRole('img',{name:/interactive 3D preview/});
+    const frame=()=>preview.evaluate(async node=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return node.toDataURL();
+    });
     for(const id of ['sidearm','compact','bullpup','scout','carbine']){
       await game.getByRole('combobox',{name:'Weapon'}).selectOption(id);
-      models.add(await canvas.evaluate(node=>node.toDataURL()));
+      models.add(await frame());
     }
     assert.equal(models.size,5);
+    const straight=await frame();
+    await preview.press('ArrowRight');
+    assert.notEqual(await frame(),straight,'orbiting changes the actual rendered perspectives');
+    await game.getByRole('button',{name:'Reset view',exact:true}).click();
+    assert.equal(await frame(),straight);
+    const rect=await preview.boundingBox();
+    assert.ok(rect&&rect.width>160);
+    await page.mouse.move(rect.x+rect.width*.40,rect.y+rect.height*.5);
+    await page.mouse.down();
+    await page.mouse.move(rect.x+rect.width*.62,rect.y+rect.height*.62,{steps:6});
+    await page.mouse.up();
+    assert.notEqual(await frame(),straight,'drag rotates the model');
+    if(process.env.RELAY_ART)await game.screenshot({path:process.env.RELAY_ART.replace('.png','-3d-loadout.png')});
+    console.log('PASS the same 3D weapon can be rotated with drag and keyboard, then reset.');
+
     await game.getByRole('button',{name:'Back',exact:true}).click();
     if(process.env.RELAY_ART) await game.screenshot({path:process.env.RELAY_ART.replace('.png','-menu.png')});
     await game.getByRole('button',{name:'Play',exact:true}).click();
@@ -226,6 +246,18 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     await handheld.getByRole('button',{name:'Fullscreen',exact:true}).tap();
     await phone.waitForFunction(()=>document.querySelector('[data-game-viewport]')?.getAttribute('data-display')==='expanded');
     assert.ok(await handheld.evaluate(node=>node.getBoundingClientRect().width>=innerWidth-1&&node.getBoundingClientRect().height>=innerHeight-1));
+    await handheld.getByRole('button',{name:'Loadout',exact:true}).tap();
+    const mobilePreview=handheld.getByRole('img',{name:/interactive 3D preview/});
+    await mobilePreview.waitFor();
+    assert.ok(await mobilePreview.evaluate(node=>node.getBoundingClientRect().width<=innerWidth));
+    const mobileView=()=>mobilePreview.evaluate(async node=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return node.toDataURL();
+    });
+    const still=await mobileView();
+    await handheld.getByRole('button',{name:'Rotate right',exact:true}).tap();
+    assert.notEqual(await mobileView(),still);
+    await handheld.getByRole('button',{name:'Back',exact:true}).tap();
     await handheld.getByRole('button',{name:'Play',exact:true}).tap();
     const field=handheld.getByLabel('Practice field');
     assert.ok(await field.evaluate(node=>node.width*node.height<140000));

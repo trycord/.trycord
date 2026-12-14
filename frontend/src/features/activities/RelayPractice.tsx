@@ -70,7 +70,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
     if(!node||!ctx){setUnsupported(true);return;}
     if(model.current.state==='ready'&&!!model.current.body!==enhanced)model.current=newRound(mapId,enhanced);
     model.current.tagger=tagger;model.current.quality=quality;model.current.hideMinimap=!minimap;
-    model.current.suppressFlash=reduced;model.current.preview=!active&&menu.page!=='loadout';
+    model.current.suppressFlash=reduced;model.current.preview=!active;
     const scene=arenaScene(model.current.arena??defaultRelayMap);
     render(ctx,model.current,width,height,scene);
     if(!active)return;
