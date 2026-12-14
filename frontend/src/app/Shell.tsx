@@ -22,6 +22,7 @@ import { Dialog, Menu, type MenuItem } from '../ui/overlays';
 import { keyboardContext, type ContextAnchor } from '../ui/contextTrigger';
 import { Icon } from '../ui/Icon';
 import { StageToolbarTarget } from './StageToolbar';
+import { workspaceLight } from './workspaceLight';
 import { ChannelOccupants, observeChannelOccupants } from '../features/voice/ChannelOccupants';
 import { isVoiceRoomDoubleClick, joinVoiceRoom } from '../features/voice/roomEntry';
 import { SettingsNavigation } from '../features/settings/SettingsSurface';
@@ -692,7 +693,7 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
   }
 
   return (
-    <div className={'tb-workspace' + (inspector ? ' has-inspector' : '') + (columnVisible ? '' : ' hides-column')}>
+    <div data-workspace-light={workspaceLight(pathname)} className={'tb-workspace' + (inspector ? ' has-inspector' : '') + (columnVisible ? '' : ' hides-column')}>
       <WorkspaceBar pathname={pathname} menuOpen={drawerOpen} columnVisible={columnVisible}
         onOpenColumn={openAtlas} onToggleColumn={() => setColumnVisible(value => !value)} stageTarget={setStageTarget} />
       {/* Do not mount invisible desktop navigation on phones. Its data reads,

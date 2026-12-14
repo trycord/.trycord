@@ -1,0 +1,34 @@
+:root[data-appearance-preset="ember"]:not([data-theme="light"], [data-visual-contrast="high"], [data-personal-palette]) body:has(.tb-workspace[data-workspace-light]) {
+  isolation: isolate;
+  background: #0f1013;
+}
+
+:root[data-appearance-preset="ember"]:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-theme="light"], [data-visual-contrast="high"], [data-personal-palette], [data-visual-glass-quality="low"]) body:has(.tb-workspace[data-workspace-light])::before {
+  content: '';
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: -1;
+  pointer-events: none;
+  width: clamp(24rem, 82vw, 65rem);
+  height: clamp(23rem, 82vh, 53rem);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--brand) 24%, transparent), transparent 70%);
+  transform: translate(calc(var(--workspace-light-x, 79vw) - 50%), calc(var(--workspace-light-y, 13vh) - 50%));
+  opacity: var(--workspace-light-strength, .9);
+}
+
+body:has(.tb-workspace[data-workspace-light="inbox"]) { --workspace-light-x: 31vw; --workspace-light-y: 20vh; }
+body:has(.tb-workspace[data-workspace-light="conversation"]) { --workspace-light-x: 82vw; --workspace-light-y: 55vh; --workspace-light-strength: .75; }
+body:has(.tb-workspace[data-workspace-light="community"]) { --workspace-light-x: 37vw; --workspace-light-y: 10vh; }
+body:has(.tb-workspace[data-workspace-light="discover"]) { --workspace-light-x: 58vw; --workspace-light-y: 29vh; }
+body:has(.tb-workspace[data-workspace-light="settings"]) { --workspace-light-x: 88vw; --workspace-light-y: 33vh; --workspace-light-strength: .74; }
+body:has(.tb-workspace[data-workspace-light="admin"]) { --workspace-light-x: 74vw; --workspace-light-y: 12vh; --workspace-light-strength: .54; }
+body:has(.tb-workspace[data-workspace-light="utility"]) { --workspace-light-x: 24vw; --workspace-light-y: 12vh; --workspace-light-strength: .64; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-visual-motion="reduced"]) body:has(.tb-workspace[data-workspace-light])::before {
+    transition: transform 320ms var(--ease, ease-out), opacity 260ms ease-out;
+  }
+}
+@media (forced-colors: active), (prefers-reduced-transparency: reduce), (prefers-reduced-data: reduce) {
+  body:has(.tb-workspace[data-workspace-light])::before { display: none; }
+}

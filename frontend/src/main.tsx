@@ -18,6 +18,7 @@ import './styles/base.css';
 import './styles/visual-preferences.css';
 import './styles/appearance-presets.css';
 import './styles/frosted.css';
+import './styles/workspace-light.css';
 import './styles/personal-palette.css';
 import './styles/reference-layout.css';
 import './styles/mobile-atlas.css';
