@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, searchForWorkspaceRoot, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { releaseDefines } from './build-version';
 
@@ -44,6 +44,7 @@ export default defineConfig({
   plugins: [devClientDocument(), react()],
   server: {
     port: 5173,
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), fileURLToPath(new URL('../backend/src/services/voice/relay-maps.json', import.meta.url))] },
     watch: { usePolling: true, interval: 400 },
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true },

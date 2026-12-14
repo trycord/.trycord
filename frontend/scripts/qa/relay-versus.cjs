@@ -56,9 +56,11 @@ const until = async (check, name, timeout=10000) => {
     const la=await lobby(a);
     await la.getByText(/more modes are coming soon/).waitFor();
     await la.getByRole('combobox',{name:'Players per team'}).getByRole('option',{name:'5 vs 5'}).waitFor({state:'attached'});
+    await la.getByRole('combobox',{name:'Map',exact:true}).selectOption('signal-ring');
     await la.getByRole('button',{name:'Create lobby'}).click();
     await la.getByText('1 vs 1 · Open').waitFor();
     const lb=await lobby(b);
+    await lb.getByText('Signal Ring',{exact:true}).waitFor();
     await lb.getByRole('button',{name:'Join lobby'}).click();
     await lb.getByRole('button',{name:'Leave lobby'}).waitFor();
     await la.getByRole('button',{name:'Refresh lobby'}).click();
@@ -67,8 +69,9 @@ const until = async (check, name, timeout=10000) => {
     await la.getByRole('button',{name:'Enter match'}).click();
     await lb.getByRole('button',{name:'Refresh lobby'}).click();
     await lb.getByRole('button',{name:'Enter match'}).click();
-    for(const actor of [a,b])await actor.page.getByRole('dialog',{name:'Relay · Team Tag'}).locator('canvas').waitFor();
+    for(const actor of [a,b])await actor.page.getByRole('dialog',{name:'Relay · Signal Ring'}).locator('canvas').waitFor();
     await until(()=>a.frame?.players.length===2&&b.frame?.players.length===2,'two authenticated clients receive match frames');
+    assert.equal(a.frame.arena.id,'signal-ring'); assert.deepEqual(a.frame.arena,b.frame.arena);
     console.log('PASS two real browser sessions enter same match.');
     const pos=(actor,target)=>actor.frame?.players.find(p=>p.id===target.account.user.id);
     // Take both first-person players around the middle cover into the north corridor.

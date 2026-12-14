@@ -1,10 +1,9 @@
 'use strict';
 
-const ARENA = Object.freeze({ width: 720, height: 432, walls: Object.freeze([
-  Object.freeze({ x: 200, y: 82, w: 42, h: 116 }),
-  Object.freeze({ x: 478, y: 234, w: 42, h: 116 }),
-  Object.freeze({ x: 326, y: 168, w: 68, h: 96 }),
-]) });
+const maps = require('./relay-maps.json').map(({ id, name, accent, surface, width, height, walls }) =>
+  ({ id, name, accent, surface, width, height, walls }));
+const ARENA = maps[0];
+function getArena(id) { return maps.find(map => map.id === id); }
 const PLAYER_RADIUS = 12;
 const SPEED = 172;
 const TAG_RANGE = 75;
@@ -16,16 +15,16 @@ const INPUT_TTL = 280;
 const DURATION = 90_000;
 const SCORE_LIMIT = 12;
 
-function validPoint(x, y) {
-  return x >= PLAYER_RADIUS && x <= ARENA.width - PLAYER_RADIUS &&
-    y >= PLAYER_RADIUS && y <= ARENA.height - PLAYER_RADIUS &&
-    !ARENA.walls.some(w => x > w.x - PLAYER_RADIUS && x < w.x + w.w + PLAYER_RADIUS &&
+function validPoint(arena, x, y) {
+  return x >= PLAYER_RADIUS && x <= arena.width - PLAYER_RADIUS &&
+    y >= PLAYER_RADIUS && y <= arena.height - PLAYER_RADIUS &&
+    !arena.walls.some(w => x > w.x - PLAYER_RADIUS && x < w.x + w.w + PLAYER_RADIUS &&
       y > w.y - PLAYER_RADIUS && y < w.y + w.h + PLAYER_RADIUS);
 }
 
-function visible(a, b) {
+function visible(arena, a, b) {
   // Intersect the tag segment with each wall using slab intervals.
-  return !ARENA.walls.some(wall => {
+  return !arena.walls.some(wall => {
     let lo = 0, hi = 1;
     for (const [start, delta, min, max] of [
       [a.x, b.x - a.x, wall.x, wall.x + wall.w],
@@ -41,19 +40,21 @@ function visible(a, b) {
   });
 }
 
-function createMatch(teams, now = Date.now()) {
+function createMatch(teams, now = Date.now(), mapId = ARENA.id) {
   if (!Number.isFinite(now) || !Array.isArray(teams) || teams.length !== 2 ||
       teams.some(team => !Array.isArray(team) || team.length < 1 || team.length > 5) ||
       teams[0].length !== teams[1].length) throw new TypeError('Expected two equal teams of up to five players.');
+  const arena = getArena(mapId);
+  if (!arena) throw new TypeError('Unknown Relay map.');
   const ids = teams.flat();
   if (new Set(ids).size !== ids.length || ids.some(id => typeof id !== 'string' || !id || id.length > 128))
     throw new TypeError('Expected unique player IDs.');
   const players = new Map(teams.flatMap((team, index) => team.map((id, slot) => {
-    const spawn = { x: index ? ARENA.width - 54 : 54, y: ARENA.height / 2 + (slot - (team.length - 1) / 2) * 55 };
+    const spawn = { x: index ? arena.width - 54 : 54, y: arena.height / 2 + (slot - (team.length - 1) / 2) * 55 };
     return [id, { id, team: index, ...spawn, spawn, yaw: index ? Math.PI : 0, respawnAt: null, protectedUntil: now,
       nextTagAt: now, seq: -1, xInput: 0, yInput: 0, tag: false, inputAt: now }];
   })));
-  return { phase: 'playing', endsAt: now + DURATION, lastAt: now, scores: [0, 0], players, winner: null };
+  return { arena, phase: 'playing', endsAt: now + DURATION, lastAt: now, scores: [0, 0], players, winner: null };
 }
 
 function setInput(match, id, input) {
@@ -93,8 +94,8 @@ function stepMatch(match, now = Date.now()) {
     if (now - p.inputAt > INPUT_TTL) { p.xInput = p.yInput = 0; p.tag = false; }
     const distance = SPEED * elapsed / 1000;
     const nx = p.x + p.xInput * distance, ny = p.y + p.yInput * distance;
-    if (validPoint(nx, p.y)) p.x = nx;
-    if (validPoint(p.x, ny)) p.y = ny;
+    if (validPoint(match.arena, nx, p.y)) p.x = nx;
+    if (validPoint(match.arena, p.x, ny)) p.y = ny;
   }
   const tagged = new Set();
   for (const p of players) {
@@ -108,7 +109,7 @@ function stepMatch(match, now = Date.now()) {
       const dx = target.x - p.x, dy = target.y - p.y;
       const distance = Math.hypot(dx, dy);
       const aim = Math.cos(p.yaw) * dx + Math.sin(p.yaw) * dy;
-      if (distance <= range && aim >= distance * TAG_AIM_DOT && visible(p, target)) { nearest = target; range = distance; }
+      if (distance <= range && aim >= distance * TAG_AIM_DOT && visible(match.arena, p, target)) { nearest = target; range = distance; }
     }
     if (nearest) { tagged.add(nearest); match.scores[p.team]++; }
   }
@@ -120,8 +121,8 @@ function stepMatch(match, now = Date.now()) {
 }
 
 function matchSnapshot(match) {
-  return { phase: match.phase, endsAt: match.endsAt, scores: [...match.scores], winner: match.winner, arena: ARENA,
+  return { phase: match.phase, endsAt: match.endsAt, scores: [...match.scores], winner: match.winner, arena: match.arena,
     players: [...match.players.values()].map(({ id, team, x, y, yaw, respawnAt }) => ({ id, team, x, y, yaw, respawnAt })) };
 }
 
-module.exports = { ARENA, createMatch, setInput, stepMatch, matchSnapshot };
+module.exports = { ARENA, getArena, createMatch, setInput, stepMatch, matchSnapshot };

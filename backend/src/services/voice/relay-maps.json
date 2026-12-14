@@ -1,0 +1,20 @@
+[
+  {
+    "id": "ember-yard", "name": "Ember Yard", "description": "Open freight floor with three cover islands.", "accent": "#fa8b4e", "surface": "#535963",
+    "width": 720, "height": 432,
+    "walls": [{"x":200,"y":82,"w":42,"h":116},{"x":478,"y":234,"w":42,"h":116},{"x":326,"y":168,"w":68,"h":96}],
+    "drones": [[132,216],[268,109],[302,320],[456,110],[591,316]]
+  },
+  {
+    "id": "switchback", "name": "Switchback", "description": "Two offset bulkheads with wide turns at opposite ends.", "accent": "#76c9c4", "surface": "#426064",
+    "width": 720, "height": 432,
+    "walls": [{"x":223,"y":0,"w":36,"h":244},{"x":461,"y":188,"w":36,"h":244},{"x":326,"y":315,"w":71,"h":42},{"x":323,"y":75,"w":71,"h":42}],
+    "drones": [[139,216],[169,329],[348,245],[556,93],[594,333]]
+  },
+  {
+    "id": "signal-ring", "name": "Signal Ring", "description": "A central relay core with two outer lanes.", "accent": "#b2a1ff", "surface": "#58536c",
+    "width": 720, "height": 432,
+    "walls": [{"x":278,"y":132,"w":164,"h":168},{"x":164,"y":58,"w":43,"h":86},{"x":513,"y":288,"w":43,"h":86},{"x":164,"y":288,"w":43,"h":86},{"x":513,"y":58,"w":43,"h":86}],
+    "drones": [[133,216],[238,91],[243,348],[477,346],[627,124]]
+  }
+]

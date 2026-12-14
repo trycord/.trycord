@@ -15,7 +15,7 @@ describe('browser-only Relay Practice', () => {
   it('does not score through station geometry', () => {
     const round=newRound();
     round.state='playing';
-    round.targets=[{x:0,y:1.55,z:14.5,hit:false}];
+    round.targets=[{x:11,y:1.55,z:5.4,hit:false}];
     expect(fire(round)).toBe(false);
     expect(round.targets[0]?.hit).toBe(false);
   });
@@ -34,4 +34,13 @@ describe('browser-only Relay Practice', () => {
     expect(timed.remaining).toBe(0);
     expect(timed.state).toBe('ended');
   });
+});
+
+it.each(['ember-yard','switchback','signal-ring'])('loads and plays %s with solid map bounds', id => {
+  const round=newRound(id);
+  expect(round.arena?.id).toBe(id);
+  round.state='playing';
+  expect(fire(round)).toBe(true);
+  for(let i=0;i<100;i++) step(round,.06,-1,0,0);
+  expect(round.player.x).toBeGreaterThanOrEqual(.29);
 });

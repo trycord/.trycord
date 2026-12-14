@@ -69,3 +69,34 @@ test('server uses heading for tags and preserves normalized facing in snapshots'
   assert.equal(matchSnapshot(match).players[0].yaw, Math.PI);
   assert.deepEqual(match.scores, [1, 0]);
 });
+
+test('all mapped spawns can reach both lanes, with authoritative collision for each map', () => {
+  const maps = require('../../src/services/voice/relay-maps.json');
+  assert.equal(new Set(maps.map(map => map.id)).size, 3);
+  assert.throws(() => createMatch([['a'], ['b']], 0, 'not-a-map'));
+  for (const map of maps) {
+    const game = createMatch([['a','a2','a3','a4','a5'],['b','b2','b3','b4','b5']], 0, map.id);
+    assert.deepEqual(matchSnapshot(game).arena.walls, map.walls);
+    const open = (x,y) => x >= 12 && y >= 12 && x <= map.width-12 && y <= map.height-12 &&
+      !map.walls.some(r => x > r.x-12 && x < r.x+r.w+12 && y > r.y-12 && y < r.y+r.h+12);
+    const reachable = new Set(), queue = [[54,216]];
+    for (let i=0;i<queue.length;i++) {
+      const [x,y]=queue[i], key=x+':'+y;
+      if (!open(x,y)||reachable.has(key)) continue;
+      reachable.add(key);
+      queue.push([x+4,y],[x-4,y],[x,y+4],[x,y-4]);
+    }
+    for (const {x,y} of game.players.values()) {
+      assert.ok(open(x,y));
+      assert.ok(reachable.has(x+':'+(216+Math.round((y-216)/4)*4)),map.id+' spawn');
+    }
+    for (const [x,y] of map.drones) {
+      assert.ok(reachable.has((54+Math.round((x-54)/4)*4)+':'+(216+Math.round((y-216)/4)*4)),map.id+' drone');
+    }
+    const w=map.walls[0], a=game.players.get('a');
+    Object.assign(a,{x:w.x-12,y:w.y+w.h/2});
+    setInput(game,'a',{seq:0,x:1,y:0});
+    stepMatch(game,100);
+    assert.equal(a.x,w.x-12,map.id+' wall stops movement');
+  }
+});

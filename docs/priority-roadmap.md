@@ -37,6 +37,12 @@ to off. The authenticated activity listing does not probe media providers.
   browser draws the first-person scene. The server owns position, collision,
   tagging, respawns, scoring, and round completion.
 
+Both modes share three arenas: **Ember Yard** (open freight floor and cover
+islands), **Switchback** (staggered bulkheads), and **Signal Ring** (a central
+core with two outer lanes). Solo players choose before starting. Versus hosts
+select the map before locking teams; the server validates and fixes that map
+for everyone in the match. The minimap shows layout and your own heading only.
+
 Relay Capture and additional modes are coming soon. This is a local preview,
 not a hosted rollout; it uses one API process and has no ranked matchmaking,
 mobile match controls, or cross-instance lobbies. Full 5v5 capacity is

@@ -57,8 +57,19 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     assert.equal(modules.length,0);
     await page.getByRole('button',{name:'Relay Practice',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'Relay Practice'});
-    await dialog.getByRole('button',{name:'Start practice'}).click();
     const canvas=dialog.locator('canvas');
+    const picker=dialog.getByRole('combobox',{name:'Map',exact:true});
+    const views=new Set();
+    for(const map of ['switchback','signal-ring','ember-yard']){
+      await picker.selectOption(map);
+      const image=await canvas.evaluate(node=>node.toDataURL());
+      views.add(image);
+      if(process.env.RELAY_CAPTURE) await dialog.screenshot({path:process.env.RELAY_CAPTURE.replace('.png','-'+map+'.png')});
+    }
+    assert.equal(views.size,3,'each map must render different arena geometry');
+    await dialog.getByRole('button',{name:'Start practice'}).click();
+    assert.equal(await picker.isDisabled(),true);
+
     const before=await canvas.evaluate(node=>node.toDataURL());
     active=true;
     await canvas.press('Space');

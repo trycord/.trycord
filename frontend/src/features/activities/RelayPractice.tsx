@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Notice } from '../../ui/primitives';
 import { Dialog } from '../../ui/overlays';
-import { fire, newRound, render, step } from './relayEngine';
+import RelayMapPicker from './RelayMapPicker';
+import { defaultRelayMap } from './relayMaps';
+import { arenaScene, fire, newRound, render, step } from './relayEngine';
 import './relay-practice.css';
 
 const WIDTH=480,HEIGHT=270;
@@ -9,6 +11,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   const canvas=useRef<HTMLCanvasElement>(null);
   const model=useRef(newRound());
   const keys=useRef(new Set<string>());
+  const [mapId,setMapId]=useState(defaultRelayMap.id);
   const [retro,setRetro]=useState(true);
   const [running,setRunning]=useState(false);
   const [unsupported,setUnsupported]=useState(false);
@@ -23,7 +26,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
     if(last.hit!==next.hit||last.seconds!==next.seconds||last.finished!==next.finished){lastSummary.current=next;setSummary(next);}
   }
   function start() {
-    model.current=newRound();model.current.state='playing';
+    model.current=newRound(mapId);model.current.state='playing';
     keys.current.clear();setRunning(true);refresh();canvas.current?.focus();
   }
   async function toggleMouseAim() {
@@ -50,7 +53,8 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   useEffect(()=>{
     const node=canvas.current,ctx=node?.getContext('2d');
     if(!node||!ctx){setUnsupported(true);return;}
-    render(ctx,model.current,WIDTH,HEIGHT);
+    const scene=arenaScene(model.current.arena??defaultRelayMap);
+    render(ctx,model.current,WIDTH,HEIGHT,scene);
     if(!running)return;
     let frame=0,last=0;
     const update=(now:number)=>{
@@ -60,16 +64,17 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
       if(active) {
         step(model.current,dt,axis('w','s'),axis('d','a'),axis('arrowright','arrowleft')*Math.min(dt,.08)*1.8);
         refresh();
-        render(ctx,model.current,WIDTH,HEIGHT);
+        render(ctx,model.current,WIDTH,HEIGHT,scene);
       }
       if(model.current.state==='ended'){if(document.pointerLockElement===node)document.exitPointerLock();setRunning(false);return;}
       frame=requestAnimationFrame(update);
     };
     frame=requestAnimationFrame(update);
     return ()=>cancelAnimationFrame(frame);
-  },[running]);
+  },[running,mapId]);
   return <Dialog wide open title="Relay Practice" description="Solo target practice. It runs on your device; there is no multiplayer match or leaderboard." onClose={onClose}>
     <div className="tc-relay">
+      <RelayMapPicker value={mapId} disabled={running} onChange={id=>{model.current=newRound(id);setMapId(id);refresh();}}/>
       <div className="tc-relay-toolbar">
         <Button type="button" onClick={start} disabled={unsupported}>{running?'Restart':summary.finished?'Play again':'Start practice'}</Button>
         <Button type="button" tone="quiet" aria-pressed={retro} onClick={()=>{setRetro(v=>!v);if(running)canvas.current?.focus();}}>Retro filter</Button>

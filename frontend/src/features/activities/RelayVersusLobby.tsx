@@ -2,15 +2,18 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { request } from '../../platform/api';
 import { Dialog } from '../../ui/overlays';
 import { Button, Notice } from '../../ui/primitives';
+import RelayMapPicker from './RelayMapPicker';
+import { defaultRelayMap } from './relayMaps';
 import './relay-versus.css';
+import './relay-practice.css';
 
 type Team = 'ember' | 'frost';
 type Lobby = {
-  id: string; hostId: string; teamSize: number; locked: boolean;
+  id: string; hostId: string; teamSize: number; mapId?: string; locked: boolean;
   players: Array<{ id: string; name: string; team: Team }>;
 };
 type State = { maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null };
-type Action = 'create' | 'join' | 'leave' | 'format' | 'lock' | 'unlock' | 'start';
+type Action = 'create' | 'join' | 'leave' | 'format' | 'map' | 'lock' | 'unlock' | 'start';
 const RelayMatchView = lazy(()=>import('./RelayMatchView'));
 const teams: Team[] = ['ember', 'frost'];
 
@@ -18,6 +21,7 @@ export default function RelayVersusLobby({ channelId, onClose }: { channelId: st
   const endpoint = '/api/voice/channels/' + encodeURIComponent(channelId) + '/relay';
   const [state, setState] = useState<State | null>(null);
   const [size, setSize] = useState(1);
+  const [mapId,setMapId] = useState(defaultRelayMap.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [match, setMatch] = useState<string|null>(null);
@@ -36,6 +40,7 @@ export default function RelayVersusLobby({ channelId, onClose }: { channelId: st
       if (controller.signal.aborted) return;
       setState(result);
       setSize(result.lobby?.teamSize ?? 1);
+      if(result.lobby?.mapId) setMapId(result.lobby.mapId);
     } catch (failure) {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'The lobby could not be updated.');
     } finally {
@@ -55,10 +60,11 @@ export default function RelayVersusLobby({ channelId, onClose }: { channelId: st
   const host = !!mine && !!lobby && mine.id === lobby.hostId;
   const full = !!lobby && teams.every(team => lobby.players.filter(player => player.team === team).length === lobby.teamSize);
   const max = Math.min(5, Math.max(1, Math.floor(state?.maxTeamSize || 1)));
-  function move(action: Action) {
+  function move(action: Action, selectedMap = mapId) {
     if (action !== 'create' && !lobby) return;
     void exchange({
       action,
+      ...(action === 'map' || action === 'create' ? { mapId:selectedMap } : {}),
       ...(action !== 'create' && lobby ? { lobbyId: lobby.id } : {}),
       ...(action === 'create' || action === 'format' ? { teamSize: size } : {}),
     });
@@ -86,6 +92,8 @@ export default function RelayVersusLobby({ channelId, onClose }: { channelId: st
           </section>;
         })}</div>
       </> : state ? <p>No lobby in this channel yet.</p> : null}
+      {state ? <RelayMapPicker value={lobby?.mapId??mapId} disabled={busy}
+        onChange={!lobby ? setMapId : host && !lobby.locked ? id=>move('map',id) : undefined}/> : null}
       {state && (!lobby || host && !lobby.locked) ? <label className="tp-field">Players per team
         <select className="ui-input" value={size} disabled={busy} onChange={event => setSize(Number(event.currentTarget.value))}>
           {Array.from({ length: max }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} vs {i + 1}</option>)}

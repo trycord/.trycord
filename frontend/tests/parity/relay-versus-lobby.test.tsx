@@ -24,7 +24,7 @@ it('creates only on request, and only lets the host lock full teams', async () =
   fireEvent.click(create);
   const lock = await view.findByRole('button', { name: 'Lock teams' }) as HTMLButtonElement;
   expect(lock.disabled).toBe(true);
-  expect(request).toHaveBeenLastCalledWith('POST', url, expect.objectContaining({ body: { action: 'create', teamSize: 1 } }));
+  expect(request).toHaveBeenLastCalledWith('POST', url, expect.objectContaining({ body: { action: 'create', teamSize: 1, mapId: 'ember-yard' } }));
   fireEvent.click(view.getByRole('button', { name: 'Refresh lobby' }));
   await waitFor(() => expect(lock.disabled).toBe(false));
   fireEvent.click(lock);

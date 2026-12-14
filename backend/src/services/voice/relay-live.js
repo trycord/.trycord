@@ -32,7 +32,7 @@ function leaveSocket(ws) {
 function start(channel, lobby, canWatch, enabled, onEnd) {
   if (active.has(channel) || active.size>=MAX_MATCHES) return null;
   const teams=['ember','frost'].map(team=>lobby.players.filter(row=>row.team===team).map(row=>row.id));
-  const game=createMatch(teams,Date.now());
+  const game=createMatch(teams,Date.now(),lobby.mapId);
   const record={id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now()};
   active.set(channel,record);
   record.interval=setInterval(()=>{

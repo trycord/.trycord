@@ -23,6 +23,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   const queued=useRef(false);
   const pulse=useRef(0);
   const sequence=useRef(recapture());
+  const [mapName,setMapName]=useState('');
   const [scores,setScores]=useState('Waiting for the server…');
   const [result,setResult]=useState('');
   const [respawning,setRespawning]=useState(false);
@@ -49,6 +50,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
       if(frame.channelId!==channelId||frame.matchId!==matchId||!frame.snapshot)return;
       const state=frame.snapshot;
       recent.current=state;scene??=arenaScene(state.arena);
+      setMapName(state.arena.name??'');
       const mine=state.players.find(p=>p.id===viewerId);
       if (mine && angle.current===null) angle.current=mine.yaw;
       setRespawning(!!mine&&mine.respawnAt!==null);
@@ -94,7 +96,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
           shown.set(p.id,next);return {...p,...next};
         });
         const camera=visual.find(p=>p.id===viewerId)??mine;
-        render(ctx,{player:{x:camera.x*arenaScale,y:1.55,z:camera.y*arenaScale},yaw:Math.PI/2-angle.current,
+        render(ctx,{arena:m.arena,player:{x:camera.x*arenaScale,y:1.55,z:camera.y*arenaScale},yaw:Math.PI/2-angle.current,
           targets:visual.filter(p=>p.id!==viewerId).map(p=>({x:p.x*arenaScale,y:1.55,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1})),
           state:m.phase==='playing'?'playing':'ended',remaining:0,pulse:Math.max(0,(pulse.current-at)/1000)},size.w,size.h,scene);
       }
@@ -121,7 +123,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
     canvas.focus();
     try { await canvas.requestPointerLock();setMouseError(false); } catch {setMouseError(true);}
   }
-  return <Dialog open wide title="Relay · Team Tag" description="Local graphics, server-owned positions and score." onClose={onClose}>
+  return <Dialog open wide title={mapName ? `Relay · ${mapName}` : "Relay · Team Tag"} description="Local graphics, server-owned positions and score." onClose={onClose}>
     <div className="tc-relay">
       <div className="tc-relay-toolbar">
         <Button type="button" tone="quiet" aria-pressed={retro} onClick={()=>{setRetro(v=>!v);node.current?.focus();}}>Retro filter</Button>

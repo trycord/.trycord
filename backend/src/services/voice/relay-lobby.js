@@ -1,3 +1,4 @@
+const { ARENA, getArena } = require('./relay-match');
 const { randomUUID } = require('node:crypto');
 
 const MAX_LOBBIES = 128;
@@ -14,7 +15,7 @@ function createRelayLobbyStore({ now = Date.now, capacity = MAX_LOBBIES, idleMs 
   function view(channel, viewerId, maxTeamSize) {
     const lobby = get(channel);
     return { maxTeamSize, viewerId, lobby: lobby ? {
-      id: lobby.id, hostId: lobby.hostId, teamSize: lobby.teamSize, locked: lobby.locked,
+      id: lobby.id, hostId: lobby.hostId, teamSize: lobby.teamSize, mapId: lobby.mapId, locked: lobby.locked,
       players: [...lobby.players.values()].map(({id, name, team}) => ({id, name, team})),
     } : null };
   }
@@ -41,15 +42,17 @@ function createRelayLobbyStore({ now = Date.now, capacity = MAX_LOBBIES, idleMs 
     const ok = () => ({ data: view(channel, actor.id, maxTeamSize) });
     const allowed = Number.isInteger(size) && size >= 1 && size <= maxTeamSize;
     if (action === 'create') {
+      const map = input.mapId === undefined ? ARENA : getArena(input.mapId);
+      if (!map) return fail(400,'VALIDATION_ERROR','Choose a listed Relay map.');
       if (!allowed) return fail(400,'VALIDATION_ERROR','Choose a team size within the instance limit.');
       if (lobby) return fail(409,'RELAY_LOBBY_EXISTS','This voice channel already has a relay lobby.');
       for (const key of rooms.keys()) get(key);
       if (rooms.size >= capacity) return fail(429,'ROOM_FULL','This instance has reached its limit of relay lobbies.');
-      rooms.set(channel,{ id:randomUUID(), hostId:actor.id, teamSize:size, locked:false, lastActivity:now(), revision:0,
+      rooms.set(channel,{ id:randomUUID(), hostId:actor.id, teamSize:size, mapId:map.id, locked:false, lastActivity:now(), revision:0,
         players:new Map([[actor.id,{ id:actor.id, name:actor.name, team:'ember' }]]) });
       return ok();
     }
-    if (!['join','leave','format','lock','unlock'].includes(action)) return fail(400,'VALIDATION_ERROR','Unknown relay lobby action.');
+    if (!['join','leave','format','map','lock','unlock'].includes(action)) return fail(400,'VALIDATION_ERROR','Unknown relay lobby action.');
     if (!lobby || lobby.id !== input.lobbyId) return fail(404,'NOT_FOUND','That relay lobby no longer exists.');
     const present = lobby.players.has(actor.id);
     if (action === 'join') {
@@ -74,6 +77,10 @@ function createRelayLobbyStore({ now = Date.now, capacity = MAX_LOBBIES, idleMs 
           const n=counts(lobby);
           if (n.ember>size || n.frost>size) return fail(409,'ROOM_FULL','Too many players are already in the lobby for that format.');
           lobby.teamSize=size;
+        } else if (action==='map') {
+          const map = getArena(input.mapId);
+          if (!map) return fail(400,'VALIDATION_ERROR','Choose a listed Relay map.');
+          lobby.mapId = map.id;
         } else {
           if (lobby.teamSize>maxTeamSize) return fail(409,'RELAY_FORMAT_CHANGED','Choose a format within the current instance limit.');
           if (!checkedRoster || checkedRoster.revision!==lobby.revision || checkedRoster.id!==lobby.id) {

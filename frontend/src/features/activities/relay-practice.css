@@ -6,3 +6,7 @@
 .tc-relay-stage[data-retro="on"]::after { content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; background:radial-gradient(circle,#10101655 .45px,transparent 1px) 0 0/3px 3px; }
 .tc-relay-stage canvas:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 .tc-relay-hud { margin-inline-start:auto; color:var(--text); font-variant-numeric:tabular-nums; }
+.tc-relay-map { display:flex; align-items:center; gap:.75rem; min-width:0; }
+.tc-relay-map svg { width:92px; height:auto; flex:none; border-radius:4px; background:#222831; }
+.tc-relay-map p { margin:.25rem 0 0; }
+.tc-relay-map select { min-height:40px; }

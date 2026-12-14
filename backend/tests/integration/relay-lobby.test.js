@@ -30,6 +30,7 @@ test('relay lobby enforces administrator cap, current permissions, balanced team
   assert.equal(read.headers.get('Cache-Control'),'no-store');
   assert.equal(read.data.maxTeamSize,5);
   assert.equal((await stranger.get(endpoint)).status,403);
+  assert.equal((await admin.post(endpoint,{action:'create',teamSize:1,mapId:'not-real'})).status,400);
   const attempts = await Promise.all([peer,admin].map(user=>user.post(endpoint,{action:'create',teamSize:1})));
   assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);
   const host=attempts[0].status===200?peer:admin;
@@ -38,12 +39,18 @@ test('relay lobby enforces administrator cap, current permissions, balanced team
   const command=(who,action,rest={})=>who.post(endpoint,{action,lobbyId:lobby.id,...rest});
   assert.equal((await command(host,'lock')).status,409);
   assert.equal((await command(joiner,'format',{teamSize:2})).status,403);
+  assert.equal(lobby.mapId,'ember-yard');
+  assert.equal((await command(joiner,'map',{mapId:'signal-ring'})).status,403);
+  assert.equal((await command(host,'map',{mapId:'not-real'})).status,400);
+  assert.equal((await command(host,'map',{mapId:'signal-ring'})).data.lobby.mapId,'signal-ring');
   const joined=await command(joiner,'join');
   assert.equal(joined.status,200,JSON.stringify(joined.data));
+  assert.equal(joined.data.lobby.mapId,'signal-ring');
   assert.deepEqual(joined.data.lobby.players.map(p=>p.team),['ember','frost']);
   assert.equal((await command(third,'join')).status,409);
   assert.equal((await command(host,'lock')).data.lobby.locked,true);
   assert.equal((await command(host,'format',{teamSize:2})).status,409);
+  assert.equal((await command(host,'map',{mapId:'switchback'})).status,409);
   assert.equal((await command(host,'leave')).data.lobby.locked,false);
   assert.equal((await command(joiner,'leave')).data.lobby,null);
   assert.equal((await command(joiner,'join')).status,404);
