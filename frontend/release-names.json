@@ -1,4 +1,5 @@
 [
   { "version": "1.0.0-rc8", "name": "Ember Relay" },
-  { "version": "1.0.0-rc9", "name": "Unending Ember" }
+  { "version": "1.0.0-rc9", "name": "Unending Ember" },
+  { "version": "1.0.0-rc10", "name": "Copper Switch" }
 ]

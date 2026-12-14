@@ -200,7 +200,10 @@ function SettingEditor({ setting, value, submit, busy }: { setting: Setting; val
 export function AdminConfiguration({ basic = false, credentialsAvailable = false }: { basic?: boolean; credentialsAvailable?: boolean } = {}) {
   const resource = useRead(api.settings, []);
   const [updated, setUpdated] = useState<FinalConfig | null>(null);
-  const [selected, setSelected] = useState(() => new URLSearchParams(globalThis.location?.search || '').get('area') || '');
+  const [selected, setSelected] = useState(() => {
+    const area = new URLSearchParams(globalThis.location?.search || '').get('area');
+    return area === 'activities' ? 'features' : area || '';
+  });
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<Action | null>(null);
   const [working, setWorking] = useState(false);
@@ -209,7 +212,16 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
   const data = resource.data;
   const current = updated || data;
   const sourceCategories = current?.categories || [];
-  const categories = sourceCategories.map(category => ({
+  const activityChoices = sourceCategories.find(category => category.id === 'activities')?.settings ?? [];
+  const featureChoices = sourceCategories.find(category => category.id === 'features');
+  const flagChoices = new Map((featureChoices?.settings ?? []).map(setting => [setting.key, setting]));
+  for (const setting of activityChoices) if (!flagChoices.has(setting.key)) flagChoices.set(setting.key, setting);
+  const featureCategory = { id: 'features', label: 'Features and availability', settings: [...flagChoices.values()] };
+  const displayCategories = sourceCategories
+    .filter(category => category.id !== 'activities')
+    .map(category => category.id === 'features' ? featureCategory : category);
+  if (!featureChoices && activityChoices.length) displayCategories.push(featureCategory);
+  const categories = displayCategories.map(category => ({
     ...category,
     settings: category.settings.filter(setting => {
       if (voiceEditorKeys.has(setting.key) || mailEditorKeys.has(setting.key)) return false;
@@ -282,6 +294,9 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
             onChange={event => setQuery(event.currentTarget.value)} />
         </div>
         <p className="ta-config-results" role="status">{shownCount} {shownCount === 1 ? 'setting' : 'settings'} in view</p>
+        {flagChoices.size > 0 && visibleArea !== 'features' ? <Button tone="quiet" onClick={() => { setSelected('features'); setQuery(''); }}>
+          Features and availability
+        </Button> : null}
       </div>
       {basic ? <p className="ta-config-copy">Basic lists common settings. Choose Advanced above for all settings and deployment details.</p> : null}
       {visible.length === 0 ? <LoadState empty="No settings match this filter." /> : null}
