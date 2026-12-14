@@ -149,16 +149,26 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     await handheld.setViewportSize({width:844,height:390});
     await handheld.getByRole('button',{name:'Start practice'}).tap();
     const field=handheld.getByLabel('Practice field');
-    const beforeTouch=await field.evaluate(node=>node.toDataURL());
     await handheld.getByRole('button',{name:'Tag',exact:true}).tap();
     await handheld.getByText(/^1\/5 targets/).waitFor();
+    await handheld.waitForTimeout(300);
+    const beforeTouch=await field.evaluate(node=>node.toDataURL());
     const touch=await mobile.newCDPSession(handheld);
     const go=await handheld.getByRole('button',{name:'Move forward'}).boundingBox();
     assert.ok(go);
     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:go.x+go.width/2,y:go.y+go.height/2}]});
     await handheld.waitForTimeout(350);
     await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    assert.notEqual(await field.evaluate(node=>node.toDataURL()),beforeTouch);
+    const moved=await field.evaluate(node=>node.toDataURL());
+    assert.notEqual(moved,beforeTouch,'touch movement changes the camera independently of firing');
+    const area=await field.boundingBox(); assert.ok(area);
+    const x=area.x+area.width*.55,y=area.y+area.height*.38;
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+52,y}]});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await handheld.waitForTimeout(140);
+    assert.notEqual(await field.evaluate(node=>node.toDataURL()),moved,'touch swipe pans the camera');
+
     if(process.env.RELAY_MOBILE)await handheld.screenshot({path:process.env.RELAY_MOBILE});
 
     await mobile.close();
