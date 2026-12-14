@@ -73,13 +73,28 @@ const until = async (check, name, timeout=10000) => {
     const pos=(actor,target)=>actor.frame?.players.find(p=>p.id===target.account.user.id);
     // Take both first-person players around the middle cover into the north corridor.
     await Promise.all([a.page.keyboard.down('a'),b.page.keyboard.down('d')]);
-    await until(()=>pos(a,a).y<60&&pos(b,b).y<60,'server receives both client movements');
+    await until(()=>pos(a,a).y<29&&pos(b,b).y<29,'server receives both client movements');
     await Promise.all([a.page.keyboard.up('a'),b.page.keyboard.up('d')]);
     await Promise.all([a.page.keyboard.down('w'),b.page.keyboard.down('w')]);
-    try {await until(()=>pos(a,b).x-pos(a,a).x<61,'opponents approach within tag range');}
+    try {await until(()=>pos(a,b).x-pos(a,a).x<122,'opponents approach the wide corridor');}
     finally {await Promise.all([a.page.keyboard.up('w'),b.page.keyboard.up('w')]);}
+    await a.page.waitForTimeout(380);
+    await a.page.keyboard.down('w');
+    try {await until(()=>pos(a,b).x-pos(a,a).x<70,'Ember approaches tag range');}
+    finally {await a.page.keyboard.up('w');}
+    await a.page.waitForTimeout(380);
+    const delta=Math.atan2(pos(a,b).y-pos(a,a).y,pos(a,b).x-pos(a,a).x);
+    if(Math.abs(delta)>.14){
+      const key=delta>0?'ArrowRight':'ArrowLeft';
+      await a.page.keyboard.down(key);
+      await a.page.waitForTimeout(Math.abs(delta)*1000/1.65);
+      await a.page.keyboard.up(key);
+      await a.page.waitForTimeout(250);
+    }
     await a.page.keyboard.press('Space');
-    await until(()=>a.frame?.scores[0]===1&&b.frame?.scores[0]===1,'one player tags the other and both see authoritative score',5000);
+    try {await until(()=>a.frame?.scores[0]===1&&b.frame?.scores[0]===1,'one player tags the other and both see authoritative score',5000);}
+    catch(e){console.error('Tag positions:',pos(a,a),pos(a,b));throw e;}
+    console.log('PASS real controls move both server positions; one directional tag scores on both screens.');
     if(process.env.RELAY_FINISH==='1'){
       await until(()=>a.frame?.phase==='finished'&&b.frame?.phase==='finished','both clients observe the round ending',100000);
       assert.equal(a.frame.winner,0);
@@ -90,6 +105,5 @@ const until = async (check, name, timeout=10000) => {
     }
     assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
     if(process.env.RELAY_MATCH_CAPTURE)await a.page.screenshot({path:process.env.RELAY_MATCH_CAPTURE});
-    console.log('PASS real controls move both server positions; one directional tag scores on both screens.');
   }finally{if(browser)await browser.close();await instance.stop();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
