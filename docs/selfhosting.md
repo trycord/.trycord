@@ -1077,3 +1077,26 @@ Trycord instance for every provider.
 License
 -------
 MIT.
+
+### Optional connection review for signups
+
+Set the server-only environment variable `REGISTRATION_REVIEW_CIDRS` to a
+comma- or whitespace-separated list of up to 128 IPv4/IPv6 CIDRs (8 KiB total),
+then restart the server. An empty value leaves the policy off. A malformed list
+is not applied and appears as a warning in Approvals, without printing its contents.
+Use the normal registration approval switch if every signup should be reviewed.
+
+A matching new signup goes into **Admin → Approvals**, labeled “Connection
+policy,” without receiving a session. An administrator decides whether to approve
+it. This feature does not save the client's address, matched range, or provider,
+make network requests, or restrict existing accounts. It uses Express's client
+address. Keep proxy trust disabled on direct deployments. Only enable the
+documented loopback proxy mode if the proxy is controlled by you, strips
+untrusted forwarding headers, and clients cannot connect to it directly as
+forwarding authorities.
+
+Network ranges are a review signal, not VPN detection or proof of common
+ownership. Shared networks can hold unrelated signups, and an applicant can
+change networks. Use narrow ranges and review each account on its own merits. Before enabling it, explain signup
+review in your instance privacy notice and decide who may review applications,
+how long you keep them, and how someone can ask you to reconsider.

@@ -71,7 +71,7 @@ export const platformAdminApi = {
   addNote: (section: 'reports' | 'cases' | 'appeals' | 'users', id: string, body: string) =>
     request('POST', root + listPaths[section] + '/' + encodeURIComponent(id) + '/notes', { body: { body } }),
   verifyAudit: () => request<AuditVerification>('GET', root + '/audit/verify'),
-  approvals: (signal?: AbortSignal) => request<{ enabled: boolean; pending: AdminRecord[] }>('GET', root + '/approvals', { signal }),
+  approvals: (signal?: AbortSignal) => request<{ enabled: boolean; pending: AdminRecord[]; connectionReview?: 'active' | 'invalid' | 'off' }>('GET', root + '/approvals', { signal }),
   roles: (signal?: AbortSignal) => request<Roles>('GET', root + '/roles', { signal }),
   assignRole: (userId: string, role: string) =>
     request<PlatformAssignment>('POST', root + '/roles', { body: { userId, role } }),

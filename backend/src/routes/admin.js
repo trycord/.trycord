@@ -558,17 +558,21 @@ router.post('/servers/:id/restore', can('platform.communities.restore'), async (
 router.get('/approvals', can('platform.approvals.manage'), async (req, res, next) => {
   try {
     const enabled = !!require('../features').current.registrationApproval;
+    const { CONNECTION_REVIEW } = require('../auth/admission');
+    const connectionReview = require('../auth/connectionReview').connectionReviewState();
     const rows = await db.all(
-      'SELECT id, username, display_name, email, created_at FROM users '
-      + "WHERE approved_at IS NULL AND (registration_pending = 1 OR (? = 1 AND registration_pending IS NULL)) "
+      'SELECT id, username, display_name, email, created_at, registration_pending FROM users '
+      + "WHERE approved_at IS NULL AND (registration_pending IN (1, 2) OR (? = 1 AND registration_pending IS NULL)) "
       + "AND enforcement_state IS NULL AND is_bot = 0 ORDER BY created_at LIMIT 200",
       [enabled ? 1 : 0]
     );
     res.json({
-      enabled: enabled || rows.length > 0,
+      enabled: enabled || connectionReview === 'active' || rows.length > 0,
+      connectionReview,
       pending: rows.map((u) => ({
         id: u.id, username: u.username, displayName: u.display_name,
         email: u.email, createdAt: u.created_at,
+        ...(Number(u.registration_pending) === CONNECTION_REVIEW ? { reviewReason: 'Connection policy' } : {}),
       })),
     });
   } catch (e) { serviceError(res, e); }

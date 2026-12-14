@@ -11,6 +11,8 @@ const rateLimit = require('../../middleware/ratelimit');
 const { TERMS_VERSION, PRIVACY_VERSION } = require('../../legal');
 const { checkPassword, BCRYPT_COST } = require('../../auth/passwords');
 const enforcement = require('../../services/enforcement');
+const { requiresConnectionReview } = require('../../auth/connectionReview');
+const { MANUAL_REVIEW, CONNECTION_REVIEW } = require('../../auth/admission');
 const { isUniqueViolation } = require('./unique-violation');
 
 // POST /register
@@ -53,12 +55,12 @@ router.post('/register', rateLimit({ windowMs: 60000, max: 20 }), async (req, re
     const hash = await bcrypt.hash(String(password), BCRYPT_COST);
     // Record the per-account decision at signup. A later policy change
     // governs new applicants without implicitly approving this account.
-    const awaitingApproval = require('../../features').current.registrationApproval;
+    const review = requiresConnectionReview(req.ip) ? CONNECTION_REVIEW : features.current.registrationApproval ? MANUAL_REVIEW : 0;
     try {
       await db.run(
         'INSERT INTO users (id, username, display_name, password_hash, created_at, terms_version, privacy_version, terms_accepted_at, email, approved_at, registration_pending) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [id, name, String(displayName || name).slice(0, 32), hash, now(), TERMS_VERSION,
-          PRIVACY_VERSION, now(), email, awaitingApproval ? null : now(), awaitingApproval ? 1 : 0]
+          PRIVACY_VERSION, now(), email, review ? null : now(), review]
       );
     } catch (e) {
       if (isUniqueViolation(e)) return fail(res, 'CONFLICT', 'That username is already taken. Try another one, or sign in if it is yours.');
@@ -68,7 +70,7 @@ router.post('/register', rateLimit({ windowMs: 60000, max: 20 }), async (req, re
     // Listed platform admins are promoted at creation too, not just at
     // boot, so accounts made after the server started must not miss it.
     await enforcement.ensureListedAdmin(id, name);
-    if (awaitingApproval) return res.json({ pendingApproval: true });
+    if (review) return res.json({ pendingApproval: true });
     //
     // The session is issued through the one shared path, so the session that
     // registration creates is recorded like any other: it appears in the
@@ -83,7 +85,7 @@ router.post('/register', rateLimit({ windowMs: 60000, max: 20 }), async (req, re
       created_at: now(),
       session_version: 0,
     }, req, {
-      pendingApproval: !!awaitingApproval,
+      pendingApproval: false,
       user: { email: email || null, emailVerified: false },
     });
   } catch (e) { next(e); }

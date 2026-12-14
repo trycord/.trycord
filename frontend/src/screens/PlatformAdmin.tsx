@@ -792,6 +792,9 @@ function Approvals() {
   const [selected, setSelected] = useState<AdminRecord | null>(null);
   const operation = useOperation(resource.retry);
   return <Card title="Pending registration">
+    {resource.data?.connectionReview === 'invalid' ? <Notice tone="bad">
+      The connection review ranges are invalid. They aren’t being applied.
+    </Notice> : null}
     <LoadState waiting={resource.waiting} error={resource.error} retry={resource.retry} empty={resource.data
       ? !resource.data.enabled ? 'Manual registration approval is disabled on this instance.'
         : !resource.data.pending.length ? 'No registrations are waiting.' : undefined : undefined} />
@@ -799,6 +802,7 @@ function Approvals() {
       {resource.data.pending.map(row => <li className="ta-approval" key={row.id}><div>
         <Link className="tb-list-link" to={adminRoute('users', row.id)}>{itemTitle('users', row)}</Link>
         <p className="tp-meta"><DateLabel value={str(row, 'createdAt')} /></p>
+        {row.reviewReason === 'Connection policy' ? <p className="ta-text">Held for review by the connection policy.</p> : null}
       </div><Button tone="quiet" onClick={() => setSelected(row)}>Review approval</Button></li>)}
     </ul> : null}
     <Dialog open={selected !== null} title="Approve registration" description={selected ? 'Allow ' + itemTitle('users', selected) + ' to sign in.' : undefined}
