@@ -350,7 +350,7 @@ function TrustOverview({ identity }: { identity: PlatformIdentity }) {
       {queues.length && preference.shown.includes('queue') ? <ul className="ta-intake-rows">{queues.map(([key, label, section, glyph, hint]) =>
         <li key={key}><Link to={adminRoute(section)}>
           <Icon name={glyph} size={19} /><span><strong>{label}</strong><small>{hint}</small></span>
-          {typeof data.data?.[key] === 'number' ? <b>{data.data[key].toLocaleString()}</b> : null}
+          {typeof data.data?.[key] === 'number' ? <b data-empty={data.data[key] === 0 || undefined}>{data.data[key].toLocaleString()}</b> : null}
           <Icon name="chevron-right" size={15} />
         </Link></li>)}</ul> : <p className="ta-body-copy">{queues.length ? 'Queue summary hidden on this device. Open a queue below.' : 'Your role does not have access to the moderation queues.'}</p>}
       {queues.length && !preference.shown.includes('queue') ? <ul className="ta-intake-rows">{queues.map(([, label, section, glyph]) =>
