@@ -60,6 +60,22 @@
   --glass-tile-hover: color-mix(in srgb, var(--surface-2) 28%, var(--glass-tile));
 }
 
+/* Slate and Paper keep the same material across the shell, with their own tint.
+   Do not set glass coverage here: the user's Custom glass slider stays in charge. */
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]):where([data-appearance-preset="slate"]) {
+  --glass-base: color-mix(in srgb, var(--surface) 66%, var(--canvas-deep));
+  --glass-film: linear-gradient(155deg, color-mix(in srgb, var(--text) 6%, transparent), transparent 66%);
+  --glass-line: color-mix(in srgb, var(--text) 12%, transparent);
+  --glass-reflected: color-mix(in srgb, var(--surface-2) 53%, var(--canvas-deep));
+}
+:root:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"]):where([data-appearance-preset="paper"]) {
+  --glass-preset-coverage: 79%;
+  --glass-base: color-mix(in srgb, var(--surface) 88%, var(--canvas));
+  --glass-film: linear-gradient(150deg, color-mix(in srgb, white 28%, transparent), transparent 61%);
+  --glass-edge: color-mix(in srgb, var(--edge) 86%, transparent);
+  --glass-line: color-mix(in srgb, white 59%, transparent);
+}
+
 /* Narrow panes on desktop only. No compounded blur on touch layouts or
    when a platform advertises reduced motion or reduced transparency. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

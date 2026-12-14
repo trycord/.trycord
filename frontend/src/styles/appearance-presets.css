@@ -75,3 +75,10 @@
 .tc-preset-choice[data-preview="paper"] .tc-preset-art { background: #fffaf3; border-color: #cbbba9; border-radius: .9rem; }
 .tc-preset-choice[data-preview="paper"] i { background: #e1d3c3; }
 .tc-preset-choice[data-preview="paper"] i:first-child { background: #805032; }
+
+.tc-preset-choice[data-preview="slate"] .tc-preset-art {
+  background-image: linear-gradient(155deg, #ebf1f814, transparent 62%);
+}
+.tc-preset-choice[data-preview="paper"] .tc-preset-art {
+  background-image: linear-gradient(155deg, #ffffffa6, transparent 55%, #cbbba966);
+}

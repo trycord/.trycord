@@ -188,3 +188,11 @@
   background: var(--glass-film) var(--glass-tile-hover);
   border-color: var(--glass-accent-edge);
 }
+
+
+:root:is([data-appearance-preset="slate"], [data-appearance-preset="paper"])
+:is([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-contrast="high"])
+:is(.tb-stage:not(:has(> .tb-friends-layout)), .tb-workspace > .tb-column-foot) {
+  background: var(--glass-film) var(--glass-fill);
+  border-color: var(--glass-edge);
+}
