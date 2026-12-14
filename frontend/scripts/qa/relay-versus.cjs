@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
 const project = path.resolve(__dirname,'../../..');
-const { startInstance, registerUser } = require(path.join(project,'backend/tests/helpers/instance'));
+const olderBackend=process.env.RELAY_LEGACY_CHECKOUT;
+const { startInstance, registerUser } = require(path.resolve(olderBackend||project,'backend/tests/helpers/instance'));
 
 const until = async (check, name, timeout=10000) => {
   const end=Date.now()+timeout;
@@ -11,7 +12,7 @@ const until = async (check, name, timeout=10000) => {
 };
 (async()=>{
   const electedBot=process.env.RELAY_BOT==='1';
-  const reconnect=process.env.RELAY_RECONNECT==='1';
+  const reconnect=Boolean(olderBackend)||process.env.RELAY_RECONNECT==='1';
   const elevated=process.env.RELAY_ELEVATED==='1';
   const policy=reconnect||elevated||process.env.RELAY_PHYSICS==='enhanced'?'enhanced':'lightweight';
   const port=Number(process.env.QA_PORT||10074), origin='http://127.0.0.1:'+port;
@@ -58,7 +59,7 @@ const until = async (check, name, timeout=10000) => {
     await a.page.goto(channelUrl);
     assert.equal((await (await flags).json()).relayVersus,false);
     assert.equal(await a.page.getByRole('button',{name:'Activities',exact:true}).count(),0);
-    const save=await owner.put('/api/admin/settings',{'activities.relayVersus':true,'activities.relayMaxTeamSize':5,'activities.relayPhysics':policy,'activities.relayElevatedArenas':elevated});
+    const save=await owner.put('/api/admin/settings',{'activities.relayVersus':true,'activities.relayMaxTeamSize':5,'activities.relayPhysics':policy,...(!olderBackend?{'activities.relayElevatedArenas':elevated}:{})});
     assert.equal(save.status,200,JSON.stringify(save.data));
     if(electedBot){
       assert.equal((await owner.put('/api/admin/settings',{'activities.relayQuickPlay':true,'activities.relayBotFallback':true})).status,200);
@@ -133,6 +134,34 @@ const until = async (check, name, timeout=10000) => {
     assert.equal(a.frame.physics,policy); assert.equal(b.frame.physics,policy);
     if(reconnect){
       const game=a.page.getByRole('region',{name:'Relay · Signal Ring'});
+      if(olderBackend){
+        assert.equal(a.tick,undefined);
+        assert.equal(a.ack,undefined);
+        assert.equal(a.frame.arena.relief,undefined);
+        assert.ok(a.frame.players.every(player=>player.bot!==true));
+        await game.getByRole('button',{name:'Menu',exact:true}).click();
+        await game.getByRole('button',{name:'Loadout',exact:true}).click();
+        await game.getByText('This match uses identical weapon stats.',{exact:true}).waitFor();
+        await game.getByRole('button',{name:'Back',exact:true}).click();
+        await game.getByRole('button',{name:'Resume',exact:true}).click();
+        let count=0;
+        a.page.on('websocket',ws=>ws.on('framereceived',({payload})=>{
+          try {if(JSON.parse(payload).type==='relay:state')count++;}catch{}
+        }));
+        await a.page.waitForTimeout(12500);
+        assert.equal(a.frame.phase,'playing');
+        a.frame=null;
+        await a.page.evaluate(()=>window.__relayDropSocket());
+        await game.getByText('Reconnecting to the match…',{exact:true}).waitFor();
+        await until(()=>count>0&&a.frame?.phase==='playing','scoped legacy frames resume');
+        assert.equal(a.ack,undefined);
+        assert.ok(b.frame?.phase==='playing');
+        await a.page.keyboard.press('j');
+        await until(()=>(pos(a,a).lift??0)>0 && (pos(b,a).lift??0)>0,'server jump height reaches both browsers');
+        assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+        console.log('PASS older backend stays on shared stats and flat terrain; survives 12 seconds and resumes the same authoritative match after disconnect.');
+        return;
+      }
       await until(()=>Number.isSafeInteger(a.ack),'initial enhanced input acknowledgement');
       const firstAck=a.ack;
       await a.page.waitForTimeout(12500);

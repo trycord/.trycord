@@ -3,9 +3,9 @@ import { detailedOperative, operative, taggerSway, drawTagger } from '../../src/
 import { renderSize } from '../../src/features/activities/RelayGraphics';
 
 it('gives the close model more geometry, preserves its silhouette scale, and uses fewer pixels in Performance',()=>{
-  const base=operative(0,0,0,0,false,.6);
-  const detailed=detailedOperative(0,0,0,0,false,.6);
-  const frost=detailedOperative(0,0,0,0,true,.6);
+  const base=operative(0,0,0,0,false);
+  const detailed=detailedOperative(0,0,0,0,false);
+  const frost=detailedOperative(0,0,0,0,true);
   const height=(faces:typeof base)=>Math.max(...faces.flatMap(face=>face.points.map(point=>point.y)));
   expect(detailed.length).toBeGreaterThan(base.length);
   expect(detailed.length).toBeLessThan(400);

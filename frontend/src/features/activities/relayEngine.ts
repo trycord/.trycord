@@ -1,13 +1,14 @@
+import type { RelayPose } from './relayLocomotion';
 import { loadoutProfile } from './relayLoadouts';
 import { arenaPaint, arenaTheme } from './relayArenaSets';
 import { eyeHeight, makeBody, moveBody, pitchLimit, sight, terrainHeight, terrainOccludes, type Body } from '../../../../backend/src/services/voice/relay-motion.mjs';
-export { eyeHeight, pitchLimit };
+export { eyeHeight, pitchLimit, terrainHeight };
 import { graphicsProfile, type RelayQuality } from './RelayGraphics';
 import { defaultRelayMap, relayMap, type Arena } from './relayMaps';
 export type { Arena } from './relayMaps';
 import { detailedOperative, drawTagger, operative, type Face, type Tagger, type TaggerMotion, type Vec } from './relayModels';
 export type { Vec } from './relayModels';
-type Target = Vec & { hit: boolean; frost?: boolean; modelYaw?: number; gait?:number };
+type Target = Vec & { hit: boolean; frost?: boolean; modelYaw?: number; pose?:RelayPose };
 export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; cooldown?:number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean; confirmTime?:number; preview?:boolean; taggerMotion?:TaggerMotion };
 export const ROUND_SECONDS = 45;
 export const DRONE_RADIUS = .43;
@@ -98,7 +99,7 @@ const p=(x:number,y:number,z:number):Vec=>({x,y,z});
 function drone(t: Target,detailed:boolean):Face[] {
   if (t.hit) return [];
   const {x,y,z}=t,r=DRONE_RADIUS;
-  if(t.modelYaw!==undefined)return (detailed?detailedOperative:operative)(x,y-1.55,z,t.modelYaw,!!t.frost,t.gait??0);
+  if(t.modelYaw!==undefined)return (detailed?detailedOperative:operative)(x,y-1.55,z,t.modelYaw,!!t.frost,t.pose);
   // Six-sided training drone. All visible pieces stay inside the existing
   // training hit volume; the optical band does not affect what counts as a tag.
   const sides=6;

@@ -1,3 +1,4 @@
+import { advanceRelayGait, initialRelayGait, type RelayGait } from './relayLocomotion';
 import { projectRelayCamera } from './relayPrediction';
 import { RelayInputAcks } from './relayInputAcks';
 import RelayRoundResults, { type RelayRoundResult } from './RelayRoundResults';
@@ -8,7 +9,7 @@ import RelayGameViewport, { useRelayMenu, useRelayPreference } from './RelayGame
 import RelayGraphics, { useRelayResolution, useRelayGraphics } from './RelayGraphics';
 import { VersusHud, type MatchHud } from './RelayHud';
 import RelayTouch, { useRelayTouch, useTouchLook } from './RelayTouch';
-import { arenaScale, arenaScene, eyeHeight, pitchLimit, render, type Arena } from './relayEngine';
+import { arenaScale, arenaScene, eyeHeight, pitchLimit, render, terrainHeight, type Arena } from './relayEngine';
 import RelayTaggerPicker from './RelayTaggerPicker';
 import { taggerName, type Tagger } from './relayModels';
 import { useRelayAudio } from './relayAudio';
@@ -87,7 +88,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
     let raf=0,last=0;
     let lastHidden=false, priorYaw:number|null=null;
     let scene:ReturnType<typeof arenaScene>|undefined;
-    const shown=new Map<string,{x:number;y:number;lift:number;stride:number;yaw:number}>();
+    const shown=new Map<string,{x:number;y:number;lift:number;gait:RelayGait;yaw:number;respawning:boolean}>();
     let closed=false,lastTick=-1,lastReadout=0,lastSnapshotAt=0,moveSince=0,moveKey='';
     const acknowledgements=new RelayInputAcks();
     const timers=new Set<number>();
@@ -185,7 +186,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
       const m=recent.current,mine=m?.players.find(p=>p.id===viewerId),dt=last?Math.min(.04,(at-last)/1000):0;
       last=at;
       if(document.visibilityState!=='visible'){
-        if(!lastHidden){input.current.clear();queued.current=false;jump.current=false;lastHidden=true;}
+        if(!lastHidden){input.current.clear();queued.current=false;jump.current=false;shown.clear();lastHidden=true;}
         raf=requestAnimationFrame(paint);return;
       }
       lastHidden=false;
@@ -196,29 +197,36 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
           if(m.physics==='enhanced') pitch.current=Math.max(-pitchLimit,Math.min(pitchLimit,
             pitch.current+(Number(k.has('arrowup'))-Number(k.has('arrowdown')))*dt*1.65));
         }
+        let closeCue: { sound:'landing'|'step'; x:number; z:number; distance:number; local:boolean } | undefined;
         const visual=m.players.map(p=>{
           const old=shown.get(p.id);
           // Smooth the received positions visually. The server still owns all
           // movement and tags. A large correction (respawn) snaps immediately.
           const k=1-Math.exp(-dt*20);
-          const next=old&&Math.hypot(p.x-old.x,p.y-old.y)<88
+          const respawning=p.respawnAt!==null;
+          const reset=!old||old.respawning!==respawning||Math.hypot(p.x-old.x,p.y-old.y)>=88;
+          const next=!reset&&old
             ? {x:old.x+(p.x-old.x)*k,y:old.y+(p.y-old.y)*k,lift:old.lift+((p.lift??0)-old.lift)*k}:{x:p.x,y:p.y,lift:p.lift??0};
-          const moved=old ? Math.hypot(next.x-old.x,next.y-old.y) : 0;
-          const stride=((old?.stride??0)+Math.min(4,moved)*.15)%(Math.PI*2);
-          const gait=next.lift>2?0:Math.sin(stride)*Math.min(1,moved/(Math.max(.001,dt)*45));
-          const yaw=old?wrapAngle(old.yaw+k*wrapAngle(p.yaw-old.yaw)):p.yaw;
-          if(old&&playingRef.current&&p.respawnAt===null&&p.id!==viewerId&&old.lift>2&&next.lift<1){
-            audio.play('landing',{source:{x:next.x*arenaScale,z:next.y*arenaScale},
-              listener:{x:mine.x*arenaScale,z:mine.y*arenaScale,yaw:Math.PI/2-angle.current!}});
+          const yaw=old&&!reset?wrapAngle(old.yaw+k*wrapAngle(p.yaw-old.yaw)):p.yaw;
+          const air=(p.lift??0)>terrainHeight(m.arena.relief,p.x,p.y)+2;
+          const animation=advanceRelayGait(old?.gait??initialRelayGait,(next.x-(old?.x??next.x))*arenaScale,
+            (next.y-(old?.y??next.y))*arenaScale,Math.PI/2-yaw,dt,air,reset||respawning);
+          if(playingRef.current&&(animation.landed||animation.planted)){
+            const sound=animation.landed?'landing':'step';
+            const local=p.id===viewerId, distance=local?0:Math.hypot(next.x-mine.x,next.y-mine.y)*arenaScale;
+            if(distance<7&&(!closeCue||distance<closeCue.distance)){
+              closeCue={sound,x:next.x*arenaScale,z:next.y*arenaScale,distance,local};
+            }
           }
-          shown.set(p.id,{...next,stride,yaw});
-          return {...p,...next,gait,yaw};
-
+          shown.set(p.id,{...next,gait:animation.gait,yaw,respawning});
+          return {...p,...next,pose:animation.pose,yaw};
         });
-        const camera=visual.find(p=>p.id===viewerId)??mine;
-        if(playingRef.current){
-          if('gait' in camera&&typeof camera.gait==='number'&&Math.abs(camera.gait)>.16&&(camera.lift??0)<1)audio.play('step');
+        if(closeCue){
+          const {sound,x,z,local}=closeCue;
+          audio.play(sound,local?undefined:{source:{x,z},
+            listener:{x:mine.x*arenaScale,z:mine.y*arenaScale,yaw:Math.PI/2-angle.current}});
         }
+        const camera=visual.find(p=>p.id===viewerId)??mine;
         const speed=Math.hypot(mine.x-camera.x,mine.y-camera.y);
         const canProject=m.physics==='lightweight'&&lastTick>=0&&joined.current&&mine.respawnAt===null&&playingRef.current&&document.activeElement===canvas;
         const motionInput=input.current;
@@ -236,7 +244,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
           pitch:m.physics==='enhanced'?pitch.current:0,
           taggerMotion:{timeMs:at,move:Math.min(1,speed/9),strafe:Number(input.current.has('d'))-Number(input.current.has('a')),turn,reducedMotion:lessMotion.current},
           tagger:selectedTagger.current,quality:currentQuality.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,preview:!playingRef.current,
-          targets:visual.filter(p=>p.id!==viewerId).map(p=>({x:p.x*arenaScale,y:(eyeHeight+(p.lift??0))*arenaScale,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1,modelYaw:Math.PI/2-p.yaw,gait:lessMotion.current?0:p.gait})),
+          targets:visual.filter(p=>p.id!==viewerId).map(p=>({x:p.x*arenaScale,y:(eyeHeight+(p.lift??0))*arenaScale,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1,modelYaw:Math.PI/2-p.yaw,pose:lessMotion.current?undefined:p.pose})),
           state:m.phase==='playing'?'playing':'ended',remaining:0,pulse:lessMotion.current?0:Math.max(0,(pulse.current-at)/1000)},canvas.width,canvas.height,scene);
       }
       raf=requestAnimationFrame(paint);

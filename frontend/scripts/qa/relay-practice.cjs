@@ -3,7 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { chromium, devices } = require('playwright-core');
 const project = path.resolve(__dirname, '../../..');
-const { startInstance, registerUser } = require(path.join(project,'backend/tests/helpers/instance'));
+const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_LEGACY_CHECKOUT||project,'backend/tests/helpers/instance'));
 
 (async () => {
   const port = Number(process.env.QA_PORT || 10072);
@@ -294,6 +294,11 @@ const { startInstance, registerUser } = require(path.join(project,'backend/tests
     await handheld.getByRole('button',{name:'Resume'}).tap();
     if(process.env.RELAY_MOBILE)await handheld.screenshot({path:process.env.RELAY_MOBILE});
     await mobile.close();
+    const [standalone,direct]=await context({viewport:{width:1440,height:900}});
+    await direct.goto(url+'/relay/practice');
+    await direct.getByRole('region',{name:'Relay Practice',exact:true}).getByRole('button',{name:'Play',exact:true}).waitFor();
+    await standalone.close();
+    console.log('PASS the direct channel-scoped Practice route loads.');
     console.log('PASS embedded menus, graphics and loadout, pause/resume with no solo game writes, optional popout, iOS-style expanded fallback, no selection, touch drag, tap to fire and rotate.');
   } finally {if(browser) await browser.close(); await instance.stop();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

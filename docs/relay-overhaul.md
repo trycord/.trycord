@@ -170,3 +170,31 @@ anchor. The inspection camera remains independent. Decorative firing particles
 start at the projected emitter position; the actual hit ray remains authoritative
 and does not use a model's visual emitter position. Mesh and hand poses are
 cached locally and do not send any new graphics data to the server.
+
+### Robot locomotion
+
+Remote rigs now animate from their interpolated travel rather than from their
+heading alone. The legs alternate planted and raised steps, following sideways
+and backward movement as well as forward travel. Airborne legs tuck; landing
+compresses the stance briefly. Steps and landings can be heard from nearby
+players; the nearest cue wins when several footsteps occur in one frame,
+keeping the audio workload bounded. Both detail tiers use the same poses.
+Reduced motion keeps the neutral pose. Respawns and large corrections reset the
+animation instead of playing a step across the map.
+
+This is procedural animation in the existing browser renderer. There are no
+new multiplayer fields, changes to collision or hitboxes, or added server work.
+Additional movement modes, equipment-specific animation
+states and a skeletal asset pipeline are not part of this batch.
+
+### Mixed-version rehearsal
+
+With the new client serving from its production build, point
+`RELAY_LEGACY_CHECKOUT` at a local checkout of the older Trycord server when
+running the Practice and Versus browser checks above. The known comparison is
+product `87cb9844` (1.0.0-rc12) and the older backend in `3e0ff1f3`. Private
+Practice works embedded, in a popout, and on its direct channel route.
+Two local browser sessions stayed in an Enhanced match past the earlier
+rate-limit window and recovered after one disconnected. The older match used
+shared stats, flat terrain and no new acknowledgement or bot data. This did not
+test the live host or establish physical iOS support.

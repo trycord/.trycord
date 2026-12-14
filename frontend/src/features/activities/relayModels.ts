@@ -1,3 +1,4 @@
+import { neutralRelayPose, type RelayPose } from './relayLocomotion';
 import { drawRelayWeaponFirstPerson } from './relayWeaponPreviewRenderer';
 
 export type Vec = { x: number; y: number; z: number };
@@ -32,9 +33,9 @@ function faceplate(position:(x:number,y:number,z:number)=>Vec, normal:Vec, frost
   return result;
 }
 
-export function operative(x:number, ground:number, z:number, yaw:number, frost:boolean, gait:number):Face[] {
+export function operative(x:number, ground:number, z:number, yaw:number, frost:boolean, pose:RelayPose=neutralRelayPose):Face[] {
   const palette=teams[frost?'frost':'ember'], c=Math.cos(yaw),s=Math.sin(yaw);
-  const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b,z+d*c-a*s);
+  const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b-Math.min(1,b/.68)*pose.crouch,z+d*c-a*s);
   const direction=(a:number,b:number,d:number)=>point(a*c+d*s,b,d*c-a*s);
   const mesh:Face[]=[];
   function part(cx:number,base:number,cz:number,width:number,height:number,depth:number,lit:string,dark:string,bevel=0,leanX=0,leanZ=0) {
@@ -52,12 +53,12 @@ export function operative(x:number, ground:number, z:number, yaw:number, frost:b
     mesh.push({points:top,color:lit,normal:direction(0,1,0)});
   }
   for(const side of [-1,1]){
-    const stride=side*gait*.15,lift=Math.max(0,side*gait)*.047;
+    const foot=side<0?pose.left:pose.right, stride=foot.z, lift=foot.lift, ankle=side*.135+foot.x;
     const knee=.045+stride*.52;
-    part(side*.135,lift+.10,stride,.177,.318-lift,.205,'#42464a','#272b30',.018,0,knee-stride);
-    part(side*.135,.397,knee,.194,.30,.23,'#454a4e','#2d3135',.022,0,-knee);
-    part(side*.135,lift,stride+.055,.228,.151,.33,'#3f454a','#272b30',.028);
-    part(side*.135,.397,knee+.107,.153,.119,.065,'#57595a','#444749',.02);
+    part(ankle,lift+.10,stride,.177,.318-lift,.205,'#42464a','#272b30',.018,-foot.x*.54,knee-stride);
+    part(side*.135+foot.x*.46,.397,knee,.194,.30,.23,'#454a4e','#2d3135',.022,-foot.x*.46,-knee);
+    part(ankle,lift,stride+.055,.228,.151,.33,'#3f454a','#272b30',.028);
+    part(side*.135+foot.x*.46,.397,knee+.107,.153,.119,.065,'#57595a','#444749',.02);
     part(side*.318,.947,-.025-stride*.17,.157,.252,.18,'#41474c','#2d3237',.023,-side*.035,.039+stride*.17);
     part(side*.318,.815,.140-stride*.14,.143,.175,.203,'#42484e','#292f34',.022,0,-.156);
 
@@ -79,9 +80,9 @@ export function operative(x:number, ground:number, z:number, yaw:number, frost:b
 
 // Rendering-only shell. The coarse version and the detailed version use the
 // same height, aim point and team markings; neither changes the server hitbox.
-export function detailedOperative(x:number, ground:number, z:number, yaw:number, frost:boolean, gait:number):Face[] {
+export function detailedOperative(x:number, ground:number, z:number, yaw:number, frost:boolean, pose:RelayPose=neutralRelayPose):Face[] {
   const palette=teams[frost?'frost':'ember'], c=Math.cos(yaw),s=Math.sin(yaw);
-  const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b,z+d*c-a*s);
+  const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b-Math.min(1,b/.68)*pose.crouch,z+d*c-a*s);
   const rotate=(a:number,b:number,d:number)=>point(a*c+d*s,b,d*c-a*s);
   const mesh:Face[]=[];
   const shell='#535c63', mid='#414950', shadow='#262d33', joint='#30373d';
@@ -98,13 +99,13 @@ export function detailedOperative(x:number, ground:number, z:number, yaw:number,
     mesh.push({points:top,color:lit,normal:rotate(0,1,0)});
   }
   for(const side of [-1,1]){
-    const stride=side*gait*.155,lift=Math.max(0,side*gait)*.060;
-    const leg=side*.135,knee=.046+stride*.52;
-    plate(leg,lift,stride+.053,.216,.129,.345,mid,shadow,.037,.13);
-    plate(leg,lift+.103,stride,.173,.317-lift,.205,mid,shadow,.032,.14,0,knee-stride);
+    const foot=side<0?pose.left:pose.right, stride=foot.z, lift=foot.lift;
+    const ankle=side*.135+foot.x,leg=side*.135+foot.x*.46,knee=.046+stride*.52;
+    plate(ankle,lift,stride+.053,.216,.129,.345,mid,shadow,.037,.13);
+    plate(ankle,lift+.103,stride,.173,.317-lift,.205,mid,shadow,.032,.14,-foot.x*.54,knee-stride);
     plate(leg,.396,knee,.183,.124,.198,joint,shadow,.031,.09);
     plate(leg,.406,knee+.101,.145,.116,.071,shell,joint,.021,.12,0,-.019);
-    plate(leg,.475,knee,.204,.31,.229,mid,shadow,.047,.09,0,-knee);
+    plate(leg,.475,knee,.204,.31,.229,mid,shadow,.047,.09,-foot.x*.46,-knee);
     const elbowZ=-.023-stride*.2, handZ=.226-stride*.15;
     plate(side*.321,.926,elbowZ,.157,.27,.189,mid,shadow,.036,.12,-side*.044,.021-elbowZ);
     plate(side*.277,1.091,.021,.173,.147,.219,palette.base,shadow,.052,.17);
