@@ -48,6 +48,7 @@ uniform vec3 fog;
 uniform float trimRange;
 uniform float atmosphere;
 uniform float materialDetail;
+uniform float surfaceSheen;
 uniform mediump sampler2DArray tiles;
 uniform float lighting;
 out vec4 outColor;
@@ -69,6 +70,17 @@ void main(){
     float amount=materialDetail*mix(1.0,0.52,smoothstep(9.0,27.0,depth));
     shaded*=1.0+(pat.r-0.502)*amount*1.35;
     shaded+=vec3(.11,.012,-.032)*pat.g*amount;
+    // Approximate finish response, not reflections: only the close, normally
+    // lit base surface gets a highlight. Tags, decals and emissives don't.
+    if(surfaceSheen>0.0 && decal==0.0 && direct>0.0){
+      vec3 halfVector=normalize(normalize(surfaceToEye)+vec3(-0.40,0.79,-0.46));
+      float cosine=max(0.0,dot(faceNormal,halfVector));
+      float hardness=material==4.0?20.0:material==2.0?12.0:6.0;
+      float strength=material==4.0?.22:material==2.0?.14:material==3.0?.027:.04;
+      float wear=mix(.72,1.0,pat.r)*(1.0-pat.g*.75);
+      float nearFade=1.0-smoothstep(7.0,25.0,depth);
+      shaded+=vec3(1.0,.97,.92)*pow(cosine,hardness)*strength*wear*nearFade*surfaceSheen;
+    }
   }
   float haze=clamp((depth-2.0)*0.024,0.0,0.39)*atmosphere;
   outColor=vec4(mix(shaded,fog,haze),1.0);
@@ -206,7 +218,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
   const eye=gl.getUniformLocation(program,'eye'),heading=gl.getUniformLocation(program,'heading'),
     optics=gl.getUniformLocation(program,'optics'),roll=gl.getUniformLocation(program,'roll'),fog=gl.getUniformLocation(program,'fog'),
     trimRange=gl.getUniformLocation(program,'trimRange'),lighting=gl.getUniformLocation(program,'lighting'),
-    atmosphere=gl.getUniformLocation(program,'atmosphere'),materialDetail=gl.getUniformLocation(program,'materialDetail');
+    atmosphere=gl.getUniformLocation(program,'atmosphere'),materialDetail=gl.getUniformLocation(program,'materialDetail'),surfaceSheen=gl.getUniformLocation(program,'surfaceSheen');
   let held:Face[]|null=null,count=0,lost=false,streamBytes=0;
   const dynamicMesh=new Mesh();
   let lastRig:Mesh|undefined;
@@ -259,6 +271,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
     gl.uniform4f(optics,1.32,1.32*width/height,0,.08);
     gl.uniform2f(roll,1,0);
     gl.uniform1f(atmosphere,1);
+    gl.uniform1f(surfaceSheen,details>=4?1:details===3?.8:0);
     gl.uniform1f(materialDetail,[0,.62,.94,1.08,1.17][details]??.94);
     gl.uniform3f(fog,...color(air));
     gl.uniform1f(trimRange,drawRange[details]??12);
@@ -286,7 +299,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
     }
     gl.uniform3f(eye,0,0,0);gl.uniform4f(heading,1,0,1,0);
     gl.uniform4f(optics,2*scale/width,2*scale/height,2*x/width-1,1-2*y/height);
-    gl.uniform2f(roll,c,s);gl.uniform1f(lighting,.82);gl.uniform1f(atmosphere,0);
+    gl.uniform2f(roll,c,s);gl.uniform1f(lighting,.82);gl.uniform1f(atmosphere,0);gl.uniform1f(surfaceSheen,0);
     paint(heldRig,mesh.length/STRIDE);
     return {emitter:{x:x+lensX,y:y+lensY}};
   },dispose(){
