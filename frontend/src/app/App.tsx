@@ -17,7 +17,9 @@ import { SignIn } from '../screens/SignIn';
 import { Dialog } from '../ui/overlays';
 import { Page, PageLink, Discover, Search, Inbox, PlacesDirectory, ServiceStatus, You } from '../screens/PageDirectory';
 
+const ContainmentEntry = lazy(() => import('../features/activities/ContainmentEntry'));
 const AndromedaEntry = lazy(() => import('../features/activities/AndromedaEntry'));
+const BridgeCrew = lazy(() => import('../features/activities/BridgeCrew'));
 const BridgeEntry = lazy(() => import('../features/activities/BridgeEntry'));
 const RelayWindow = lazy(() => import('../features/activities/RelayWindow'));
 const RequiredTwoStepSettings = lazy(() => import('../screens/TwoStepSettings').then(m => ({ default: m.RequiredTwoStepSettings })));
@@ -91,7 +93,7 @@ const ROUTES = [TWO_STEP_ENTRY, '/login', '/register', '/forgot', '/reset-passwo
   '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/portal', '/portal/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/bot-install/:code', '/servers/new',
   '/server/:id/members', '/server/:id/memory', '/server/:id/emojis', '/server/:id/onboarding', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
-  '/home/activities', '/home/relay', '/home/bridge', '/home/andromeda', '/server/:id/channel/:channel/relay/:mode', '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
+  '/home/activities', '/home/relay', '/home/bridge', '/home/bridge/crew/:session', '/server/:id/channel/:channel/bridge', '/home/andromeda', '/home/containment', '/server/:id/channel/:channel/relay/:mode', '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
   '/c/:slug', '/settings/profile', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
   '/settings/encryption', '/settings/themes', '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
 
@@ -197,6 +199,10 @@ export function App() {
       onClose={path === '/home/relay' && !popout ? () => navigate('/home/activities') : undefined}/>;
     return popout ? <Suspense fallback={<RouteLoading pathname={canonical} frame />}>{game}</Suspense> : inside(game);
   }
+  if (signedIn && match && (path === '/server/:id/channel/:channel/bridge' || path === '/home/bridge/crew/:session'))
+    return inside(<BridgeCrew key={canonical} channelId={match.params.channel} sessionId={match.params.session}
+      onClose={() => navigate(match.params.channel ? '/server/'+match.params.id+'/channel/'+match.params.channel : '/home/activities')} />);
+  if (signedIn && path === '/home/containment') return inside(<ContainmentEntry />);
   if (signedIn && path === '/home/andromeda') return inside(<AndromedaEntry />);
   if (signedIn && path === '/home/bridge') return inside(<BridgeEntry />);
   if (signedIn && path === '/home/activities') return inside(<ActivitiesDirectory />);

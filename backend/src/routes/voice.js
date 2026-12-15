@@ -141,6 +141,79 @@ async function mayUseRelay(channel, userId) {
   return !await enforcement.isRestricted(userId, 'VOICE')
     && await permissions.hasChannelPermission(userId,channel.server_id,channel.id,'CONNECT');
 }
+// Bridge shares the existing authenticated voice-channel access checks. The
+// runtime is loaded only for a Bridge request and all member operations recheck
+// current channel permissions. A disabled new-launch switch drains members
+// who already joined rather than dropping the in-progress mission.
+const bridgeNewCrew=()=>activities().bridgeMultiplayer===true;
+let bridgeRuntime;
+function bridgeSessions(){
+  if(!bridgeRuntime)bridgeRuntime=import('../services/activities/bridge/sessions.mjs').then(({createBridgeSessions})=>
+    createBridgeSessions({maxSessions:4,maxPerScope:1,maxPerUser:2,canAccess:async (scope,user)=>{
+      if(!require('../features').current.voiceVideo.enabled)return false;
+      const channel=await db.get('SELECT id, server_id, type FROM channels WHERE id = ?', [scope]);
+      return channel?.type==='voice' && await mayUseRelay(channel,user);
+    }})).catch(error=>{bridgeRuntime=undefined;throw error;});
+  return bridgeRuntime;
+}
+const bridgeResults={
+  'not-found':['NOT_FOUND','That Bridge crew session is not available.',404],
+  'draining':['FEATURE_DISABLED','Bridge is draining existing missions.',403],
+  'host-only':['PERMISSION_DENIED','Only the session host can do that.',403],
+  'wrong-station':['PERMISSION_DENIED','Your station cannot send that order.',403],
+  'capacity':['ROOM_FULL','Bridge has reached its session or crew limit.',429],
+  'rate-limit':['RATE_LIMIT','Wait before sending another order.',429],
+  'invalid-seat':['VALIDATION_ERROR','Choose a crew member and a valid station.',400],
+  'invalid-action':['VALIDATION_ERROR','That Bridge order is invalid.',400],
+};
+function bridgeResponse(res,result){
+  if(result.ok)return res.json(result);
+  return fail(res,...(bridgeResults[result.code]??['BRIDGE_STATE_CHANGED','That action is not available in the current crew session.',409]));
+}
+const bridgeVoicePath='/channels/:channelId/bridge';
+router.get(bridgeVoicePath,requireVerified,limit({windowMs:60000,max:40,key:'bridge-discover'}),wrap(async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  if(!bridgeNewCrew())return fail(res,'FEATURE_DISABLED','New Bridge lobbies are off on this instance.',403);
+  const sessions=await bridgeSessions();
+  return bridgeResponse(res,await sessions.discover(req.params.channelId,req.user.id));
+}));
+router.post(bridgeVoicePath,requireVerified,limit({windowMs:60000,max:12,key:'bridge-create'}),wrap(async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  if(!bridgeNewCrew())return fail(res,'FEATURE_DISABLED','New Bridge lobbies are off on this instance.',403);
+  if(req.body?.action!=='create')return fail(res,'VALIDATION_ERROR','Unknown Bridge lobby action.',400);
+  const sessions=await bridgeSessions();
+  // Recheck after a cold import. Access is checked again by the session store.
+  if(!bridgeNewCrew())return fail(res,'FEATURE_DISABLED','New Bridge lobbies are off on this instance.',403);
+  return bridgeResponse(res,await sessions.create(req.params.channelId,req.user.id,bridgeNewCrew));
+}));
+const bridgeSessionPath='/bridge/sessions/:sessionId';
+router.get(bridgeSessionPath,requireVerified,limit({windowMs:60000,max:100,key:'bridge-state'}),wrap(async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  if(!bridgeRuntime)return fail(res,'NOT_FOUND','That Bridge crew session is not available.',404);
+  const sessions=await bridgeRuntime;
+  return bridgeResponse(res,await sessions.view(req.params.sessionId,req.user.id));
+}));
+router.post(bridgeSessionPath,requireVerified,limit({windowMs:60000,max:70,key:'bridge-action'}),wrap(async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  if(!bridgeRuntime)return fail(res,'NOT_FOUND','That Bridge crew session is not available.',404);
+  const sessions=await bridgeRuntime;
+  const id=req.params.sessionId,actor=req.user.id,body=req.body??{};
+  switch(body.action){
+    case 'join': {
+      if(!bridgeNewCrew())return fail(res,'FEATURE_DISABLED','New crew members cannot join while Bridge is draining.',403);
+      return bridgeResponse(res,await sessions.join(id,actor,bridgeNewCrew));
+    }
+    case 'assign': return bridgeResponse(res,await sessions.assign(id,actor,body.station,body.userId));
+    case 'start': {
+      if(!bridgeNewCrew())return fail(res,'FEATURE_DISABLED','Bridge is not starting new missions while draining.',403);
+      return bridgeResponse(res,await sessions.start(id,actor,bridgeNewCrew));
+    }
+    case 'act': return bridgeResponse(res,await sessions.act(id,actor,body.input,body.sequence));
+    case 'leave': return bridgeResponse(res,sessions.leave(id,actor));
+    default: return fail(res,'VALIDATION_ERROR','Unknown Bridge crew action.',400);
+  }
+}));
+
 async function relayAccess(req,res,next) {
   res.set('Cache-Control','no-store');
   if (!activities().relayVersus) { relayLobbies.clear(); relayLive.stopAll({channelOnly:true}); return fail(res,'FEATURE_DISABLED','Relay Versus is off on this instance.',403); }

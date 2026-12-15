@@ -17,6 +17,10 @@ const catalogue = Object.freeze([
   ]),
   activity('bridge', 'Bridge', [
     { id: 'rescue', legacyFlag: 'bridgeSolo', setting: 'activities.bridgeSolo', surface: 'directory', kind: 'solo', omitWhenDisabled: true },
+    { id: 'crew', legacyFlag: 'bridgeMultiplayer', setting: 'activities.bridgeMultiplayer', surface: 'voice', kind: 'multiplayer', omitWhenDisabled: true },
+  ]),
+  activity('containment', 'Containment', [
+    { id: 'scenario', legacyFlag: 'containmentSolo', setting: 'activities.containmentSolo', surface: 'directory', kind: 'solo', omitWhenDisabled: true },
   ]),
   activity('andromeda', 'Andromeda', [
     { id: 'campaign', legacyFlag: 'andromedaSolo', setting: 'activities.andromedaSolo', surface: 'directory', kind: 'solo', omitWhenDisabled: true },

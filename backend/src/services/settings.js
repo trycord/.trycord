@@ -290,9 +290,21 @@ const SCHEMA = [
   },
 
   {
+    key: 'activities.containmentSolo', env: 'TRYCORD_CONTAINMENT_SOLO_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Containment solo scenario',
+    description: 'Offer the Shattered Refrain signal-recovery scenario. Saves stay on the player’s device; disabling blocks new launches.',
+    live: true,
+  },
+  {
     key: 'activities.andromedaSolo', env: 'TRYCORD_ANDROMEDA_SOLO_ENABLED', type: 'boolean', default: false,
     category: 'activities', label: 'Andromeda solo campaign',
     description: 'Offer the early Andromeda solo campaign. Saves stay on the player’s device; disabling blocks new launches.',
+    live: true,
+  },
+  {
+    key: 'activities.bridgeMultiplayer', env: 'TRYCORD_BRIDGE_MULTIPLAYER_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Bridge multiplayer crew',
+    description: 'Allow new private Bridge lobbies in eligible voice channels. Switching off prevents new sessions and joining; current members may finish.',
     live: true,
   },
   {

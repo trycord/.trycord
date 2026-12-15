@@ -6,7 +6,7 @@ import { useStore } from '../platform/useStore';
 import { Card } from '../ui/primitives';
 import { LoadState, Page, PageLink, useRead } from './PageDirectory';
 
-type Flags = { andromedaSolo?: boolean; bridgeSolo?: boolean; sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
+type Flags = { containmentSolo?:boolean; bridgeMultiplayer?: boolean; andromedaSolo?: boolean; bridgeSolo?: boolean; sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
 const launchers = [
   { key: 'relayPractice', mode: 'practice' },
   { key: 'relayVersus', mode: 'versus' },
@@ -26,10 +26,14 @@ export function ActivitiesDirectory() {
   const [channel, setChannel] = useState('');
   const local = communities.servers.find(row => row.id === server);
   const data = flags.data;
-  const roomActivities = !!(data?.sketch || data?.relayPractice || data?.relayVersus);
+  const roomActivities = !!(data?.sketch || data?.relayPractice || data?.relayVersus || data?.bridgeMultiplayer);
   return <Page group="Workspace" title="Activities" summary="Find an activity to play solo or with others.">
     <LoadState waiting={flags.waiting && 'Checking available activities…'} error={flags.error} retry={flags.retry}
-      empty={data && !data.relayQuickPlay && !data.bridgeSolo && !data.andromedaSolo && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
+      empty={data && !data.relayQuickPlay && !data.bridgeSolo && !data.andromedaSolo && !data.containmentSolo && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
+    {data?.containmentSolo ? <Card title="Containment">
+      <p className="tp-description">Run Prism and Echo to stabilize the Shattered Refrain signal.</p>
+      <PageLink to="/home/containment">Open Containment</PageLink>
+    </Card> : null}
     {data?.andromedaSolo ? <Card title="Andromeda">
       <p className="tp-description">Survey and colonize a seeded galaxy in the early solo campaign.</p>
       <PageLink to="/home/andromeda">Open Andromeda</PageLink>
@@ -94,15 +98,18 @@ function ChannelLaunchers({ server, channel, flags }: { server: string; channel:
     const sketch = flags.sketch === true && await permitted<{ effective: string[] }>(
       '/api/servers/' + encodeURIComponent(server) + '/channels/' + encodeURIComponent(channel) + '/overrides',
       value => value.effective.includes('CONNECT') || value.effective.includes('*'));
-    return { relay, sketch };
+    const bridge = flags.bridgeMultiplayer === true && await permitted<{ok: boolean}>(
+      '/api/voice/channels/' + encodeURIComponent(channel) + '/bridge', value => value.ok === true);
+    return { relay, sketch, bridge };
   }, [server, channel, flags]);
   const base = communityRoute(server, channel);
   const result = response.data;
   return <>
     <LoadState waiting={response.waiting && 'Checking access to activities…'} error={response.error} retry={response.retry}
-      empty={result && !result.sketch && !result.relay.some(Boolean) ? 'You don’t have access to activities in this voice channel.' : undefined} />
+      empty={result && !result.sketch && !result.bridge && !result.relay.some(Boolean) ? 'You don’t have access to activities in this voice channel.' : undefined} />
     {result ? <div className="tp-actions">
       {result.relay.some(Boolean) ? <PageLink to={base + '/relay/main'}>Open Relay</PageLink> : null}
+      {result.bridge ? <PageLink to={base + '/bridge'}>Open Bridge crew</PageLink> : null}
       {result.sketch ? <PageLink to={base}>Open voice channel for Sketch Together</PageLink> : null}
     </div> : null}
   </>;

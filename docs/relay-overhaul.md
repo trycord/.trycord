@@ -396,10 +396,11 @@ released by this audit.
 
 | Activity | Implemented and tested locally | Not implemented |
 | --- | --- | --- |
-| Bridge | The Hollow Passage solo rescue mission. Walkable WebGL command deck with a spatial viewport, six modeled consoles, original external geometry and camera motion. All six stations share power, heat, navigation, sensors, shields and mission state; simulated crew can fill every seat. The authenticated solo entry is default-off. | Shared crew multiplayer is in development. More ships and missions, persistence, full navigation and audio features, art refinement and verified native-device performance remain. |
+| Bridge | Walkable WebGL command deck and six shared stations, solo and channel-scoped crew modes. Multiplayer uses the same ship rules with server authority, host seat assignment, reconnectable links and crew takeover on explicit leave. Both mode gates default off. | Long-term campaigns, public matchmaking, additional ships and missions, proximity voice, full art/audio polish and measured native/device capacity. |
 | Andromeda | Early solo campaign: four deterministic galaxy shapes, 16–384 systems, scout missions and fog of war, colonization, resource production, two research unlocks and up to four deterministic rivals. A local save can resume the same simulation by replaying validated orders. The internal menu and map are available only when the instance enables the solo campaign. | Ship design and fleets, diplomacy, advanced economies, strategic victory paths, authoritative multiplayer, cross-device saves and production load testing. |
 | Relay | Existing match caps use a synchronous process-local reservation that is released on close or failed setup. The configured logic and wire formats are unchanged. | Cross-activity reservation integration, capacity benchmarks and configurable draining. |
-| Other activities | No public entries or controls. | Containment, Velocity, Sovereign and Blackout remain queued. |
+| Containment | Shattered Refrain: original solo signal-recovery scenario with two coupled stations, crew assistance, an observer option, three stages and one local replay save. Admin-gated and default-off. | Shared facility multiplayer, additional scenarios, persistent campaign and hardware/load profiling. |
+| Other activities | No public entries or controls. | Velocity, Sovereign and Blackout remain queued. |
 
 Bridge's default-off setting uses the existing configuration catalogue and
 `TRYCORD_BRIDGE_SOLO_ENABLED`. It gates the authenticated launch endpoint and
@@ -445,3 +446,24 @@ Nine focused tests and the web build passed. Mounted software-WebGL Chromium
 verified physical camera translation, all six consoles, complete rescue with
 crew, touch-width interaction and the default-off backend launch gate. No
 hardware framerate claims, multiplayer claim or deployment.
+
+
+Bridge multiplayer uses `TRYCORD_BRIDGE_MULTIPLAYER_ENABLED`. Eligible users
+with channel access can discover a crew lobby and share a link. The server
+owns ship state, checks the viewer's station on every gameplay action, disallows
+nonmembers from reading snapshots, and allocates at most four sessions with
+one active lobby or mission per channel. Disabling blocks creation, joining,
+and starting; current members may finish. Closing all browser tabs does not
+create a resident simulation timer; state advances on demand from the server
+clock. Sessions are ephemeral and not persisted. Explicit leave hands the seat
+to crew; a reconnecting existing member retains their seat and sequence.
+
+Validated the crew mode in two independently signed-in Chromium contexts:
+lobby discovery and link, host assignment, cross-client movement, reload,
+feature drain and AI handoff. This checkpoint uses bounded HTTP polling, not
+a WebSocket transport, and does not claim measured maximum host capacity.
+
+Containment uses `TRYCORD_CONTAINMENT_SOLO_ENABLED`. Its abstract signal
+puzzle does not model real industrial equipment. Live discovery and direct
+launch are gated independently; already-running local games and scoped local
+saves are retained if the switch is disabled.

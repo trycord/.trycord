@@ -20,7 +20,15 @@ const roles:Record<Station,string>={
   comms:'Verify the beacon, coordinate transfer, and obtain clearance.',
 };
 const orderList:Order[]=['intercept','recover','return','dock'];
-function RoleConsole({station,ship,apply,editable}:{station:Station;ship:Ship;apply:(action:Action)=>void;editable:boolean}){
+function ThrottleControl({ship,editable,apply,commit}:{ship:Ship;editable:boolean;apply:(action:Action)=>void;commit:boolean}){
+  const [draft,setDraft]=useState<number|null>(null);
+  const target=draft??ship.throttle;
+  return <label>Throttle <input type="range" min="0" max="1" step=".05" value={commit?target:ship.throttle} disabled={!editable}
+    onChange={event=>commit?setDraft(event.target.valueAsNumber):apply({type:'throttle',value:event.target.valueAsNumber})}/> {Math.round((commit?target:ship.throttle)*100)}%
+    {commit?<button type="button" disabled={!editable||target===ship.throttle} onClick={()=>{apply({type:'throttle',value:target});setDraft(null);}}>Set throttle</button>:null}
+  </label>;
+}
+export function RoleConsole({station,ship,apply,editable,commitThrottle=false}:{station:Station;ship:Ship;apply:(action:Action)=>void;editable:boolean;commitThrottle?:boolean}){
   const button=(name:string,action:Action,valid=true)=><button type="button" disabled={!editable||!valid} onClick={()=>apply(action)}>{name}</button>;
   if(station==='captain')return <div className="tc-bridge-command">
     {orderList.map(value=><button type="button" key={value} disabled={!editable||bridgeAction(ship,{type:'order',value})===ship}
@@ -33,8 +41,7 @@ function RoleConsole({station,ship,apply,editable}:{station:Station;ship:Ship;ap
   if(station==='navigation')return <div className="tc-bridge-command">
     {(['hold','sheltered','direct'] as const).map(value=><button type="button" key={value} disabled={!editable||(value==='sheltered'&&(!ship.scanned||!ship.identified))} aria-pressed={ship.course===value}
       onClick={()=>apply({type:'course',value})}>{value}</button>)}
-    <label>Throttle <input type="range" min="0" max="1" step=".05" value={ship.throttle} disabled={!editable}
-      onChange={e=>apply({type:'throttle',value:e.target.valueAsNumber})}/> {Math.round(ship.throttle*100)}%</label>
+    <ThrottleControl ship={ship} editable={editable} apply={apply} commit={commitThrottle}/>
     {ship.phase==='docking'?<p>Docking: aim for 15–30% throttle, with drive power available.</p>:null}
   </div>;
   if(station==='engineering')return <div>

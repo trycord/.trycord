@@ -25,12 +25,13 @@ function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'The sketch could not be updated.';
 }
 
+const BridgeCrew=lazy(()=>import('../activities/BridgeCrew'));
 const RelayWindow=lazy(()=>import('../activities/RelayWindow'));
-type Capabilities = { sketch: boolean; relayPractice: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
+type Capabilities = { sketch: boolean; relayPractice: boolean; relayVersus?: boolean; relayQuickPlay?: boolean; bridgeMultiplayer?:boolean };
 
 export function VoiceActivities({ serverId, channelId, joined = true, activityHost }: { serverId: string; channelId: string; joined?: boolean; activityHost?:HTMLElement|null }) {
   const [capabilities, setCapabilities] = useState<Capabilities>({ sketch: false, relayPractice: false });
-  const [open, setOpen] = useState<'list'|'sketch'|'relay'|null>(null);
+  const [open, setOpen] = useState<'list'|'sketch'|'relay'|'bridge'|null>(null);
   const [blocked,setBlocked]=useState<string|null>(null);
   const api = endpoint(channelId);
   useEffect(() => {
@@ -46,11 +47,19 @@ export function VoiceActivities({ serverId, channelId, joined = true, activityHo
       const sketch = enabled.sketch === true && joined && await request<{ enabled: boolean }>('GET', api, {
         signal: controller.signal, cache: 'no-store',
       }).then(answer => answer.enabled === true).catch(() => false);
-      if (!controller.signal.aborted) setCapabilities({ sketch, relayPractice: enabled.relayPractice === true, relayVersus: enabled.relayVersus === true, relayQuickPlay:enabled.relayQuickPlay===true });
+      if (!controller.signal.aborted) setCapabilities({ sketch, relayPractice: enabled.relayPractice === true, relayVersus: enabled.relayVersus === true, relayQuickPlay:enabled.relayQuickPlay===true, bridgeMultiplayer:enabled.bridgeMultiplayer===true });
     }
     void read();
     return () => controller.abort();
   }, [api, joined]);
+  if(open==='bridge') {
+    const activity=<div className="tc-embedded-activity">
+      <Suspense fallback={<p role="status">Loading Bridge…</p>}>
+        <BridgeCrew key={channelId} channelId={channelId} onClose={()=>setOpen('list')}/>
+      </Suspense>
+    </div>;
+    return activityHost?createPortal(activity,activityHost):activity;
+  }
   if(open==='relay') {
     const activity=<div className="tc-embedded-activity">
     <Suspense fallback={<p role="status">Loading Relay…</p>}>
@@ -59,7 +68,7 @@ export function VoiceActivities({ serverId, channelId, joined = true, activityHo
     </div>;
     return activityHost?createPortal(activity,activityHost):activity;
   }
-  if (!capabilities.sketch && !capabilities.relayPractice && !capabilities.relayVersus && !capabilities.relayQuickPlay) return null;
+  if (!capabilities.sketch && !capabilities.relayPractice && !capabilities.relayVersus && !capabilities.relayQuickPlay && !capabilities.bridgeMultiplayer) return null;
   const close=()=>{setOpen(null);setBlocked(null);};
   function launch(path:string){
     if(openRelayWindow(path))close();
@@ -69,6 +78,7 @@ export function VoiceActivities({ serverId, channelId, joined = true, activityHo
     <Button tone="quiet" onClick={() => setOpen('list')}><Icon name="layers" size={16} /> Activities</Button>
     {open === 'list' ? <Dialog open title="Activities" onClose={close}>
       <div className="tb-stack">
+        {capabilities.bridgeMultiplayer ? <Button tone="quiet" onClick={()=>setOpen('bridge')}>Open Bridge crew</Button> : null}
         {capabilities.sketch ? <Button tone="quiet" onClick={() => setOpen('sketch')}>Sketch Together</Button> : null}
         {(capabilities.relayVersus||capabilities.relayPractice||capabilities.relayQuickPlay)?<>
           <Button tone="quiet" onClick={()=>setOpen('relay')}>Open Relay</Button>
