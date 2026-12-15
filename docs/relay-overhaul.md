@@ -402,7 +402,7 @@ released by this audit.
 | Containment | Shattered Refrain: original solo signal-recovery scenario with two coupled stations, crew assistance, an observer option, three stages and one local replay save. Admin-gated and default-off. | Shared facility multiplayer, additional scenarios, persistent campaign and hardware/load profiling. |
 | Velocity | Meridian Loop solo race with three handling setups, zero to five rule-based rivals, directional checkpoints, standings, recovery, local 3D chase camera, keyboard/touch controls and a default-off launch gate. | Vehicle contact, controller support, more circuits and modes, richer presentation, authoritative multiplayer and physical-device profiling. |
 | Sovereign | Common Ground solo civic scenario: authored four-region atlas, accountable budgets and grain, delayed infrastructure, autonomous neighbors, trade and real mutual aid, peaceful victory or failure, one device-local replay save. Default-off launch gate. | Multiplayer, longer campaigns, multiple scenarios, deeper political and economic systems. |
-| Blackout | No public entry or controls. | Solo extraction scenario and cooperative mode remain in development. |
+| Blackout | Nightglass Observatory, an 11-room solo expedition with linked puzzles, a threat that reacts to noise and light, limited lamp charge and decoys, two companion roles, and a device-local replay save. Default-off launch gate. | Cooperative play, animated 3D environments, spatial sound and additional expeditions. |
 
 Bridge's default-off setting uses the existing configuration catalogue and
 `TRYCORD_BRIDGE_SOLO_ENABLED`. It gates the authenticated launch endpoint and
@@ -489,3 +489,15 @@ simulated month per validated order. Save data contains the version, scenario,
 seed and bounded action history, not editable resource totals. The launch
 endpoint is authenticated and does not create a server simulation. Disabling
 blocks new launches; a running local game can finish and local saves remain.
+
+
+Blackout uses `TRYCORD_BLACKOUT_SOLO_ENABLED`. The observatory is a
+turn-based navigation and extraction scenario rendered from the actual room
+graph. The client projects only visible threat cues; the local simulation
+does not expose raw threat coordinates to the interface. New launches are
+authenticated and gated; disabling does not terminate an open solo run or
+delete its device-local save. No server tick loop is allocated.
+
+Mounted Chromium verified Sovereign’s charter victory through construction
+and diplomacy, Blackout’s full extraction sequence, and save recovery,
+direct-entry gating, and mobile-width controls for both.

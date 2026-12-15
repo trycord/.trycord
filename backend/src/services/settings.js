@@ -290,6 +290,12 @@ const SCHEMA = [
   },
 
   {
+    key: 'activities.blackoutSolo', env: 'TRYCORD_BLACKOUT_SOLO_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Blackout solo expedition',
+    description: 'Offer the Nightglass Observatory extraction scenario. Disabling blocks new launches and retains local saves.',
+    live: true,
+  },
+  {
     key: 'activities.sovereignSolo', env: 'TRYCORD_SOVEREIGN_SOLO_ENABLED', type: 'boolean', default: false,
     category: 'activities', label: 'Sovereign solo scenario',
     description: 'Offer Common Ground, a civic strategy scenario. Disabling blocks new launches and does not erase local saves.',

@@ -1,0 +1,98 @@
+export type RoomId = 'dock'|'rotunda'|'locker'|'dynamo'|'stacks'|'cloister'|'gallery'|'catwalk'|'antechamber'|'lens'|'service';
+export type Companion = 'none'|'spotter'|'technician';
+export type ThreatMode = 'patrol'|'investigate'|'search'|'pursue';
+export type Objective = 'spindle'|'power'|'index'|'lens'|'extraction';
+export type Result = 'running'|'won'|'lost';
+export type Failure = 'overwhelmed'|'deadline';
+export type BlockingCode = 'POWER_REQUIRED'|'SEAL_REQUIRED'|'LIFT_LOCKED';
+export type ActionError =
+  | 'SCENARIO_COMPLETE'|'INVALID_ACTION'|'UNKNOWN_ROOM'|'NOT_ADJACENT'|BlockingCode
+  | 'NOTHING_TO_USE'|'SPINDLE_REQUIRED'|'LAMP_EMPTY'|'NO_COVER'|'NO_DECOY';
+export type Action =
+  | {type:'move'|'decoy';room:RoomId}
+  | {type:'interact'|'lamp'|'hide'|'wait'};
+export interface Room {
+  name:string;
+  x:number;
+  y:number;
+  cover:boolean;
+  lit:boolean;
+  noisy?:boolean;
+}
+export interface Link {
+  from:RoomId;
+  to:RoomId;
+  lock?:'power'|'seal'|'core';
+}
+export interface Threat {
+  room:RoomId;
+  mode:ThreatMode;
+  target:RoomId;
+  patrol:number;
+  patience:number;
+  cooldown:number;
+}
+export interface Report {
+  code:'moved'|'lamp'|'hidden'|'wait'|'decoy'|'spindle'|'power'|'seal'|'core'|'recharged'|'settled'|'won'|'contact'|'technician'|'dark'|'lost';
+  text:string;
+  room?:RoomId;
+}
+export interface Scenario {
+  version:1;
+  scenario:'nightglass';
+  seed:number;
+  turn:number;
+  result:Result;
+  failure:Failure|null;
+  player:RoomId;
+  visited:RoomId[];
+  power:boolean;
+  seal:boolean;
+  core:boolean;
+  spindle:boolean;
+  reserveTaken:boolean;
+  lamp:boolean;
+  charge:number;
+  decoys:number;
+  strain:number;
+  relief:number;
+  hiding:boolean;
+  companion:Companion;
+  companionPack:number;
+  threat:Threat;
+  report:Report[];
+  log:Action[];
+}
+export type ThreatCue =
+  | {kind:'sighted';room:RoomId;mode:ThreatMode}
+  | {kind:'spotter';room:RoomId}
+  | {kind:'nearby'};
+export interface ScenarioView extends Omit<Scenario,'threat'|'log'> {
+  rooms:(Room&{id:RoomId;visited:boolean})[];
+  exits:{room:RoomId;blocked:BlockingCode|null}[];
+  objective:Objective;
+  threatCue:ThreatCue|null;
+  remainingTurns:number;
+  interaction:{label:string;blocked:'SPINDLE_REQUIRED'|'POWER_REQUIRED'|null}|null;
+}
+export interface ScenarioSave {
+  version:1;
+  scenario:'nightglass';
+  seed:number;
+  companion:Companion;
+  orders:Action[];
+}
+export const SCENARIO_VERSION:1;
+export const SCENARIO_ID:'nightglass';
+export const TURN_LIMIT:48;
+export const STRAIN_LIMIT:9;
+export const LAMP_CAPACITY:6;
+export const CREW_ROLES:readonly Companion[];
+export const ROOMS:Readonly<Record<RoomId,Readonly<Room>>>;
+export const LINKS:readonly Readonly<Link>[];
+export function createScenario(options:{seed:number;companion?:Companion}):Scenario;
+export function previewAction(state:Scenario,action:Action):{ok:true}|{ok:false;code:ActionError};
+export function advanceScenario(state:Scenario,action:Action):{ok:true;state:Scenario}|{ok:false;code:ActionError};
+export function projectScenario(state:Scenario):ScenarioView;
+export function saveScenario(state:Scenario):ScenarioSave;
+export function loadScenario(save:unknown):Scenario;
