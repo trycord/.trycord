@@ -1,43 +1,48 @@
 import {expect,it} from 'vitest';
-import {ASTEROIDS,bridgeMission,HARBOR,POD,tickBridge,type BridgeInput,type BridgeState} from '../../src/features/activities/bridgeSimulation';
+import {availablePower,bridgeAction,bridgeMission,defaults,rescueDuration,tickBridge,usedPower,type Assignment,type Ship} from '../../src/features/activities/bridgeSimulation';
 
-const baseline:BridgeInput={x:0,y:0,recover:false,power:'drive',stations:{helm:'pilot',systems:'engineer'}};
-function run(state:BridgeState,input:BridgeInput,ticks:number){
-  for(let i=0;i<ticks;i++)state=tickBridge(state,input,1/30);
-  return state;
+const allCrew:Assignment={...defaults,captain:'crew'};
+const allPlayer:Assignment={captain:'player',navigation:'player',engineering:'player',tactical:'player',comms:'player'};
+function run(s:Ship,a:Assignment,seconds:number){
+  for(let i=0;i<seconds*20;i++)s=tickBridge(s,a,.05);
+  return s;
 }
-it('crew pilots and engineers an actual deterministic rescue and docks',()=>{
-  const ai:BridgeInput={...baseline,stations:{helm:'crew',systems:'crew'}};
-  const outbound=run(bridgeMission(),ai,120);
-  expect(outbound.stage).toBe('outbound');
-  expect(outbound.pos.x).toBeGreaterThan(HARBOR.x+150);
-  const completed=run(outbound,ai,1500);
-  expect(completed).toEqual(run(bridgeMission(),ai,1620));
-  expect(completed.stage).toBe('won');
-  expect(completed.hull).toBeGreaterThan(50);
-  expect(Math.hypot(completed.pos.x-HARBOR.x,completed.pos.y-HARBOR.y)).toBeLessThan(30);
-  expect(tickBridge(completed,ai,.05)).toBe(completed);
+it('cross-checks captain orders against powered comms and an actual tactical scan',()=>{
+  let s=bridgeMission();
+  expect(bridgeAction(s,{type:'order',value:'intercept'})).toBe(s);
+  expect(bridgeAction(s,{type:'authenticate'})).toBe(s);
+  s=bridgeAction(s,{type:'power',bus:'comms',delta:1});
+  s=bridgeAction(s,{type:'authenticate'});
+  expect(bridgeAction(s,{type:'order',value:'intercept'})).toBe(s);
+  s=bridgeAction(s,{type:'scan'});
+  s=bridgeAction(s,{type:'order',value:'intercept'});
+  expect(s.phase).toBe('outbound');
+  expect(run(s,allPlayer,4).leg).toBe(0);
+  s=bridgeAction(bridgeAction(s,{type:'course',value:'direct'}),{type:'throttle',value:1});
+  expect(run(s,allPlayer,4).leg).toBeGreaterThan(.3);
 });
-it('manual recovery requires a stationary held action and returns to a separate destination',()=>{
-  const waiting={...bridgeMission(),pos:POD};
-  expect(run(waiting,baseline,75).recovery).toBe(0);
-  const partial=run(waiting,{...baseline,recover:true},27);
-  expect(partial.recovery).toBeGreaterThan(.8);
-  expect(tickBridge(partial,baseline,.03).recovery).toBe(0);
-  const recovered=run(waiting,{...baseline,recover:true},70);
-  expect(recovered.stage).toBe('return');
-  expect(tickBridge({...recovered,pos:HARBOR},baseline,.03).stage).toBe('won');
+it('balances real power, heat and hull loss, and stops on failure',()=>{
+  const flight:Ship={...bridgeMission(),phase:'outbound',order:'intercept',course:'direct',throttle:1,velocity:1,leg:.3};
+  let protectedShip=bridgeAction(flight,{type:'power',bus:'shield',delta:1});
+  protectedShip=bridgeAction(protectedShip,{type:'shield'});
+  protectedShip=bridgeAction(protectedShip,{type:'power',bus:'cooling',delta:1});
+  protectedShip=bridgeAction(protectedShip,{type:'power',bus:'cooling',delta:1});
+  expect(usedPower(protectedShip)).toBe(availablePower);
+  expect(bridgeAction(protectedShip,{type:'power',bus:'drive',delta:1})).toBe(protectedShip);
+  const exposed=run(flight,allPlayer,3),shielded=run(protectedShip,allPlayer,3);
+  expect(shielded.hull).toBeGreaterThan(exposed.hull);
+  expect(shielded.heat).toBeLessThan(exposed.heat);
+  const destroyed=run({...flight,hull:2},allPlayer,2);
+  expect(destroyed.phase).toBe('lost');
+  expect(run(destroyed,allCrew,5)).toBe(destroyed);
 });
-it('engineering trades speed for protection and cooling, with real failure states',()=>{
-  const nearPod={...bridgeMission(),pos:{x:650,y:145},heat:63};
-  const drive=run(nearPod,{...baseline,x:1},29);
-  const shields=run(nearPod,{...baseline,x:1,power:'shields'},29);
-  const cooling=run(nearPod,{...baseline,x:1,power:'cooling'},29);
-  expect(drive.pos.x).toBeGreaterThan(shields.pos.x);
-  expect(shields.hull).toBeGreaterThan(drive.hull);
-  expect(cooling.heat).toBeLessThan(shields.heat);
-  const rock=ASTEROIDS[0]!;
-  const crashed=tickBridge({...nearPod,pos:{x:rock.x-rock.r-13,y:rock.y},velocity:{x:90,y:0},hull:1},baseline,.04);
-  expect(crashed.stage).toBe('lost');
-  expect(run(bridgeMission(),baseline,2702).stage).toBe('lost');
+it('executes shared rescue orders to completion with crew and respects docking clearance',()=>{
+  expect(run(bridgeMission(),defaults,3).phase).toBe('signal');
+  const end=run(bridgeMission(),allCrew,100);
+  expect(end.phase).toBe('won');
+  expect(end.recovered).toBe(rescueDuration);
+  expect(end.clearance).toBe(true);
+  expect(end).toEqual(run(bridgeMission(),allCrew,100));
+  const noComms:Assignment={...allCrew,comms:'player'};
+  expect(run(bridgeMission(),noComms,111).phase).toBe('lost');
 });

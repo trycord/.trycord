@@ -1,82 +1,112 @@
-export type Point={x:number;y:number};
-export type Stations={helm:'pilot'|'crew'; systems:'engineer'|'crew'};
-export type ShipPower='drive'|'shields'|'cooling';
-export type BridgeInput={x:number;y:number;recover:boolean;power:ShipPower;stations:Stations};
-export type BridgeState={
-  time:number; pos:Point; velocity:Point; heat:number; hull:number; power:ShipPower;
-  stage:'outbound'|'return'|'won'|'lost'; recovery:number; reason:string;
+export const stations=['captain','navigation','engineering','tactical','comms'] as const;
+export type Station=typeof stations[number];
+export type Assignment=Record<Station,'crew'|'player'>;
+export type Phase='signal'|'outbound'|'rescue'|'return'|'docking'|'won'|'lost';
+export type Bus='drive'|'shield'|'comms'|'cooling';
+export type Order='standby'|'intercept'|'recover'|'return'|'dock';
+export type Action=
+  |{type:'order';value:Order}
+  |{type:'course';value:'direct'|'sheltered'|'hold'}
+  |{type:'throttle';value:number}
+  |{type:'power';bus:Bus;delta:1|-1}
+  |{type:'scan'}|{type:'shield'}
+  |{type:'authenticate'}|{type:'transfer'}|{type:'clearance'};
+export type Ship={
+  phase:Phase; time:number; elapsed:number; order:Order; course:'direct'|'sheltered'|'hold';
+  leg:number; throttle:number; velocity:number; heat:number; hull:number; power:Record<Bus,number>;
+  scanned:boolean; shield:boolean; authenticated:boolean; transfer:boolean; clearance:boolean; recovered:number;
+  log:string[];
 };
-export const HARBOR={x:102,y:236};
-export const POD={x:692,y:136};
-export const ASTEROIDS=[{x:295,y:165,r:48},{x:395,y:280,r:67},{x:523,y:137,r:44}];
-export const RADIATION={x:597,y:166,r:141};
-export const LIMIT=90;
-const HULL_RADIUS=12;
-const ROUTE=[HARBOR,{x:198,y:222},{x:219,y:65},{x:560,y:51},{x:645,y:104},POD];
-const clamp=(n:number,min:number,max:number)=>Math.min(max,Math.max(min,n));
-const dist=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
-const point=(x:number,y:number):Point=>({x,y});
+export const MISSION_SECONDS=110;
+export const availablePower=9;
+export const rescueDuration=5;
+export const defaults:Assignment={captain:'player',navigation:'crew',engineering:'crew',tactical:'crew',comms:'crew'};
+const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v));
+const announce=(s:Ship,line:string):Ship=>({...s,log:[line,...s.log].slice(0,8)});
+export const usedPower=(s:Ship)=>Object.values(s.power).reduce((a,b)=>a+b,0);
+export const terminal=(s:Ship)=>s.phase==='won'||s.phase==='lost';
 
-export function bridgeMission():BridgeState{
-  return {time:0,pos:{...HARBOR},velocity:point(0,0),heat:17,hull:100,power:'drive',
-    stage:'outbound',recovery:0,reason:''};
+export function bridgeMission():Ship{
+  return {phase:'signal',order:'standby',time:0,elapsed:0,leg:0,course:'hold',throttle:0,velocity:0,
+    heat:12,hull:100,power:{drive:2,shield:1,comms:1,cooling:2},
+    scanned:false,shield:false,authenticated:false,transfer:false,clearance:false,recovered:0,
+    log:['Distress signal received. Source unverified.']};
 }
-
-function crewWaypoint(state:BridgeState):Point{
-  const path=state.stage==='return'?[...ROUTE].reverse():ROUTE;
-  // Segment selection uses route projection, to resume safely after piloting by hand.
-  let best=Infinity,index=0,bestT=0;
-  for(let i=0;i<path.length-1;i++){
-    const a=path[i]!,b=path[i+1]!,dx=b.x-a.x,dy=b.y-a.y;
-    const t=clamp(((state.pos.x-a.x)*dx+(state.pos.y-a.y)*dy)/(dx*dx+dy*dy),0,1);
-    const d=dist(state.pos,point(a.x+dx*t,a.y+dy*t));
-    if(d<best){best=d;index=i;bestT=t;}
+export function bridgeAction(s:Ship,a:Action):Ship{
+  if(terminal(s))return s;
+  switch(a.type){
+    case 'order':{
+      const eligible={standby:true,intercept:s.phase==='signal'&&s.authenticated&&s.scanned,recover:s.phase==='rescue',
+        return:s.phase==='rescue'&&s.recovered>=rescueDuration,dock:s.phase==='docking'&&s.clearance};
+      if(!eligible[a.value]||s.order===a.value)return s;
+      const phase=a.value==='intercept'?'outbound':a.value==='return'?'return':s.phase;
+      return announce({...s,order:a.value,phase,elapsed:phase===s.phase?s.elapsed:0,leg:phase===s.phase?s.leg:0},`Captain: ${a.value} ordered.`);
+    }
+    case 'power':{
+      const next=s.power[a.bus]+a.delta;
+      if(next<0||next>4||usedPower(s)+a.delta>availablePower)return s;
+      return {...s,power:{...s.power,[a.bus]:next}};
+    }
+    case 'course':return {...s,course:a.value};
+    case 'throttle':return Number.isFinite(a.value)?{...s,throttle:clamp(a.value,0,1)}:s;
+    case 'scan':return s.scanned||s.power.shield<1?s:announce({...s,scanned:true},'Tactical: sheltered corridor mapped.');
+    case 'shield':return s.power.shield>=1||s.shield?announce({...s,shield:!s.shield},s.shield?'Tactical: shields lowered.':'Tactical: shields raised.'):s;
+    case 'authenticate':return s.phase!=='signal'||s.power.comms<2||s.authenticated?s:
+      announce({...s,authenticated:true},'Comms: distress beacon authenticated.');
+    case 'transfer':return s.phase!=='rescue'||s.order!=='recover'||s.power.comms<2||s.velocity>.08||s.transfer?s:
+      announce({...s,transfer:true},'Comms: rescue transfer link open.');
+    case 'clearance':return s.phase!=='docking'||s.power.comms<2||s.clearance?s:
+      announce({...s,clearance:true},'Comms: harbor granted docking clearance.');
   }
-  return path[Math.min(path.length-1,index+(bestT>.91?2:1))]!;
 }
-function crewSteering(state:BridgeState):Point{
-  const target=crewWaypoint(state);
-  const x=target.x-state.pos.x,y=target.y-state.pos.y,d=Math.hypot(x,y);
-  const goal=state.stage==='return'?HARBOR:POD;
-  return d<2 || dist(state.pos,goal)<15 ? point(0,0):point(x/d,y/d);
+function crew(s:Ship,assignments:Assignment):Ship{
+  if(assignments.engineering==='crew'){
+    const transfer=s.phase==='signal'||s.phase==='rescue'||s.phase==='docking';
+    s={...s,power:transfer?{drive:1,shield:2,comms:3,cooling:3}
+      :s.heat>71?{drive:2,shield:2,comms:1,cooling:4}:{drive:3,shield:3,comms:1,cooling:2}};
+  }
+  if(assignments.tactical==='crew'&&s.elapsed>.55){
+    if(!s.scanned)s=bridgeAction(s,{type:'scan'});
+    if(!s.shield&&s.phase!=='signal')s=bridgeAction(s,{type:'shield'});
+  }
+  if(assignments.comms==='crew'&&s.elapsed>.9){
+    for(const type of ['authenticate','transfer','clearance'] as const)s=bridgeAction(s,{type});
+  }
+  if(assignments.captain==='crew'&&s.elapsed>1.3){
+    const value:Order=s.phase==='signal'?'intercept':s.phase==='docking'?'dock':
+      s.phase==='rescue'?(s.recovered>=rescueDuration?'return':'recover'):'standby';
+    if(value!=='standby')s=bridgeAction(s,{type:'order',value});
+  }
+  if(assignments.navigation==='crew'){
+    const moving=(s.phase==='outbound'&&s.order==='intercept')||(s.phase==='return'&&s.order==='return');
+    s={...s,course:moving?'sheltered':s.phase==='docking'&&s.order==='dock'?'direct':'hold',
+      throttle:moving?(s.leg<.87?.9:.35):s.phase==='docking'&&s.order==='dock'?.24:0};
+  }
+  return s;
 }
-
-export function tickBridge(s:BridgeState,input:BridgeInput,dt:number):BridgeState{
-  if(s.stage==='won'||s.stage==='lost'||!Number.isFinite(dt)||dt<=0)return s;
+export function tickBridge(initial:Ship,assignment:Assignment,dt:number):Ship{
+  if(terminal(initial)||!Number.isFinite(dt)||dt<=0)return initial;
   dt=Math.min(.05,dt);
-  const radiation=dist(s.pos,RADIATION)<RADIATION.r;
-  const power=input.stations.systems==='engineer'?input.power:
-    s.heat>70?'cooling':radiation?'shields':s.heat>49?'cooling':'drive';
-  let steer=input.stations.helm==='pilot'?input:crewSteering(s);
-  const thrust=Math.min(1,Math.hypot(steer.x,steer.y));
-  if(thrust>0)steer=point(steer.x/Math.max(1,Math.hypot(steer.x,steer.y)),steer.y/Math.max(1,Math.hypot(steer.x,steer.y)));
-  const drive=(power==='drive'?148:power==='shields'?95:72)*(s.heat>=82?.58:1)*(s.hull<35?.76:1);
-  const response=1-Math.exp(-dt*3.1);
-  let velocity=point(s.velocity.x+(steer.x*drive-s.velocity.x)*response,s.velocity.y+(steer.y*drive-s.velocity.y)*response);
-  let pos=point(clamp(s.pos.x+velocity.x*dt,18,782),clamp(s.pos.y+velocity.y*dt,18,342));
-  let damage=0;
-  const asteroid=ASTEROIDS.find(body=>dist(pos,body)<body.r+HULL_RADIUS);
-  if(asteroid){
-    const d=Math.max(1,dist(asteroid,pos)),nx=(pos.x-asteroid.x)/d,ny=(pos.y-asteroid.y)/d;
-    const toward=Math.min(0,velocity.x*nx+velocity.y*ny);
-    damage=Math.abs(toward)*(power==='shields'?.14:.29);
-    velocity=point(velocity.x-toward*1.6*nx,velocity.y-toward*1.6*ny);
-    pos=point(asteroid.x+nx*(asteroid.r+HULL_RADIUS+.1),asteroid.y+ny*(asteroid.r+HULL_RADIUS+.1));
-  }
-  const heat=clamp(s.heat+dt*((radiation?(power==='shields'?3:15):0)+(power==='drive'?12:4)*thrust-
-    (power==='cooling'?28:power==='shields'?8:5)),0,100);
-  if(radiation)damage+=dt*(power==='shields'?.25:2.7);
-  if(heat>=90)damage+=dt*(heat>=98?12:5);
-  const hull=clamp(s.hull-damage,0,100),time=s.time+dt;
-  const stopped=Math.hypot(velocity.x,velocity.y)<24;
-  let stage:BridgeState['stage']=s.stage,recovery=0,reason='';
-  if(hull<=0||time>=LIMIT){stage='lost';reason=hull<=0?'Hull integrity lost.':'The debris corridor closed.';}
-  else if(stage==='outbound'&&stopped&&dist(pos,POD)<30&&(input.recover||input.stations.helm==='crew')){
-    recovery=s.recovery+dt;
-    if(recovery>=2.2){stage='return';recovery=2.2;}
-  }else if(stage==='return'){
-    recovery=2.2;
-    if(dist(pos,HARBOR)<30&&stopped){stage='won';reason='Survivors delivered to safe harbor.';}
-  }
-  return {time,stage,pos,velocity,heat,hull,power,recovery,reason};
+  const s=crew(initial,assignment);
+  const moving=(s.phase==='outbound'&&s.order==='intercept')||(s.phase==='return'&&s.order==='return');
+  const permitted=moving||(s.phase==='docking'&&s.order==='dock');
+  const velocity=s.velocity+((permitted&&s.course!=='hold'?s.throttle:0)-s.velocity)*Math.min(1,dt*3);
+  const shield=s.shield&&s.power.shield>=2;
+  const hazard=moving&&s.leg>.24&&s.leg<.85;
+  const load=(hazard?(s.course==='sheltered'?5:15):0)+(velocity*s.power.drive*3)+(shield?2:0);
+  const heat=clamp(s.heat+dt*(load-s.power.cooling*3.1),0,100);
+  const hull=clamp(s.hull-dt*((hazard?(s.course==='sheltered'?2:8)*(shield?.08:1):0)+(heat>85?(heat>96?8:3):0)),0,100);
+  const time=s.time+dt;
+  const leg=s.leg+(moving?velocity*s.power.drive*(s.course==='sheltered'?.038:.057)*dt:0);
+  const recovering=s.phase==='rescue'&&s.order==='recover'&&s.transfer&&s.power.comms>=2&&velocity<.08;
+  const recovered=clamp(s.recovered+(recovering?dt:0),0,rescueDuration);
+  const next={...s,velocity,heat,hull,leg,time,recovered,elapsed:s.elapsed+dt};
+  if(hull<=0||time>=MISSION_SECONDS)return announce({...next,phase:'lost'},hull<=0?'Hull integrity lost.':'The debris corridor closed.');
+  if(moving&&leg>=1)return announce({...next,phase:s.phase==='outbound'?'rescue':'docking',elapsed:0,course:'hold',throttle:0,leg:1},
+    s.phase==='outbound'?'Pod alongside. Cut thrust for transfer.':'Harbor reached. Request docking clearance.');
+  if(s.phase==='docking'&&s.clearance&&s.order==='dock'&&s.course!=='hold'&&velocity>.12&&velocity<=.3&&s.power.drive>=1&&s.elapsed>2)
+    return announce({...next,phase:'won'},'Docking complete. Survivors delivered safely.');
+  if(s.phase==='docking'&&velocity>.39)return announce({...next,phase:'lost'},'Docking aborted: approach speed exceeded harbor limits.');
+  if(recovered>=rescueDuration&&s.recovered<rescueDuration)return announce(next,'Survivors aboard. Ready to return.');
+  return next;
 }

@@ -396,7 +396,7 @@ released by this audit.
 
 | Activity | Implemented and tested locally | Not implemented |
 | --- | --- | --- |
-| Bridge | The Hollow Passage solo rescue mission. Pilot and engineering stations with optional local crew automation, recovery and return-to-dock objectives, a real win/loss loop, and internal pause/menu. It launches through the authenticated Activities directory only when the instance enables Bridge solo rescue. | Shared crew multiplayer, more ships/stations/missions, persistence, native device verification. |
+| Bridge | The Hollow Passage solo rescue mission. One shared ship simulation with Captain, Navigation, Engineering, Tactical and Comms stations; unclaimed stations use rule-based crew. The forward cockpit shows approach state; orders, power, scans, communication, transfer and docking affect real mission progress. The authenticated directory entry is default-off. | Shared crew multiplayer, more ships and missions, persistence, full 3D cockpit and native-device verification. |
 | Andromeda | Early solo campaign: four deterministic galaxy shapes, 16–384 systems, scout missions and fog of war, colonization, resource production, two research unlocks and up to four deterministic rivals. A local save can resume the same simulation by replaying validated orders. The internal menu and map are available only when the instance enables the solo campaign. | Ship design and fleets, diplomacy, advanced economies, strategic victory paths, authoritative multiplayer, cross-device saves and production load testing. |
 | Relay | Existing match caps use a synchronous process-local reservation that is released on close or failed setup. The configured logic and wire formats are unchanged. | Cross-activity reservation integration, capacity benchmarks and configurable draining. |
 | Other activities | No public entries or controls. | Containment, Velocity, Sovereign and Blackout remain queued. |
@@ -426,3 +426,9 @@ build. A mounted Chromium run verified the disabled direct link and deferred
 code loading, surveyed and colonized a system through the actual UI, saved
 and reloaded, checked iPhone-width layout, and confirmed the live toggle
 blocked new launches. No production deployment or hardware benchmarking.
+
+The five-station Bridge revision replaced the original top-down pilot view.
+Chromium verified selecting every station, taking over engineering and moving
+reactor power, pausing and resuming, letting the crew complete the rescue,
+mobile-width touch navigation inside the cockpit, and disabled direct links.
+Four focused simulation/UI tests and the web build passed. It remains local.

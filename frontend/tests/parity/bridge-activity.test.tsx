@@ -1,33 +1,29 @@
 // @vitest-environment jsdom
-import {act, cleanup, fireEvent, render,screen} from '@testing-library/react';
+import {act, cleanup, fireEvent, render,screen,within} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
 import BridgeActivity from '../../src/features/activities/BridgeActivity';
 
-afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+afterEach(()=>{cleanup();vi.useRealTimers();});
 
-it('launches, pauses, assigns unattended stations, completes a real rescue and exits',()=>{
-  let callbacks=new Map<number,FrameRequestCallback>(),next=0,time=0;
-  vi.stubGlobal('requestAnimationFrame',(fn:FrameRequestCallback)=>{callbacks.set(++next,fn);return next;});
-  vi.stubGlobal('cancelAnimationFrame',(id:number)=>callbacks.delete(id));
-  const advance=(count:number)=>act(()=>{
-    for(let i=0;i<count;i++){
-      const scheduled=callbacks; callbacks=new Map(); time+=1000/30;
-      for(const callback of scheduled.values())callback(time);
-    }
-  });
+it('launches, validates crew dependencies, pauses, completes a real rescue and exits',()=>{
+  vi.useFakeTimers();
   const exit=vi.fn();
   render(<BridgeActivity onExit={exit}/>);
-  fireEvent.change(screen.getByLabelText('Helm'),{target:{value:'crew'}});
   fireEvent.click(screen.getByRole('button',{name:'Launch rescue'}));
-  expect(screen.getByText('Recover the distress pod')).toBeTruthy();
-  advance(90);
-  fireEvent.keyDown(screen.getByRole('region',{name:'Bridge activity'}),{key:'Escape'});
+  expect((screen.getByRole('button',{name:'intercept'}) as HTMLButtonElement).disabled).toBe(true);
+  act(()=>vi.advanceTimersByTime(2000));
+  expect((screen.getByRole('button',{name:'intercept'}) as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'intercept'}));
+  fireEvent.click(screen.getByRole('button',{name:'engineering Crew'}));
+  expect(within(screen.getByRole('region',{name:'engineering station'})).getByText(/Reactor capacity/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Pause'}));
   expect(screen.getByText('Flight paused')).toBeTruthy();
-  advance(3000);
+  act(()=>vi.advanceTimersByTime(120000));
   expect(screen.getByText('Flight paused')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('captain'),{target:{value:'crew'}});
   fireEvent.click(screen.getByRole('button',{name:'Resume'}));
-  advance(700);
-  expect(screen.getByText('Rescue complete')).toBeTruthy();
+  act(()=>vi.advanceTimersByTime(70000));
+  expect(screen.getByText('Survivors delivered')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Leave activity'}));
   expect(exit).toHaveBeenCalledOnce();
 });

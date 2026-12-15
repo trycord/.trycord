@@ -3,16 +3,6 @@
   color:#edf2f7; background:#0b131c; border:1px solid #536478; border-radius:.65rem;
 }
 .tc-bridge:focus-visible { outline:2px solid #ffac87; outline-offset:2px; }
-.tc-bridge-plot { display:block; width:100%; min-height:0; max-height:57vh; background:radial-gradient(ellipse at 68% 50%,#1d2831,#0b131c 72%); }
-.tc-bridge-stars{fill:#7894b0;opacity:.5}
-.tc-bridge-radiation{fill:#ff7f3020;stroke:#e99364;stroke-dasharray:3 7}
-.tc-bridge-asteroid{fill:#263749;stroke:#8095a8;stroke-width:2}
-.tc-bridge-rock-lines{fill:none;stroke:#7795ac;opacity:.5}
-.tc-bridge-destination{fill:#8de1ff16;stroke:#8de1ff;stroke-width:2;stroke-dasharray:3 4}
-.tc-bridge-pin{fill:none;stroke:#d9f7ff;stroke-width:2}
-.tc-bridge-ship{fill:#ff956a;stroke:#fff1df;stroke-width:1.8}
-.tc-bridge-shield{fill:#90deff30;stroke:#8de1ff;stroke-width:1.4}
-.tc-bridge-plot-label{fill:#d9e8f4;font-size:13px;font-weight:700;letter-spacing:1.6px;text-anchor:middle}
 .tc-bridge-menu {
   z-index:1; position:absolute; inset:0; overflow:auto; padding:clamp(.85rem,4vw,2.1rem); display:grid;
   align-content:start; gap:.55rem; background:linear-gradient(95deg,#0d1620 12%,#0d1620ee 54%,#0d16209f);
@@ -27,12 +17,26 @@
 .tc-bridge-menu-actions button:first-child,.tc-bridge button[aria-pressed=true]{color:#1b1512;background:#ffab85;border-color:#ffab85}
 .tc-bridge-console { display:grid; gap:.4rem; padding:.45rem .7rem .65rem; background:#121e2c; border-block-start:1px solid #536478; }
 .tc-bridge-console header{justify-content:space-between}
-.tc-bridge-controls { align-items:end; justify-content:space-between; }
-.tc-bridge-controls p {margin:.3rem 0}
-.tc-bridge-controls fieldset{margin:0;padding:.2rem .32rem;border:1px solid #536478;border-radius:.32rem}
-.tc-bridge-controls legend{font-size:.77rem}
-.tc-bridge-controls button{margin:2px;text-transform:capitalize}
-.tc-bridge-direction{display:inline-flex;flex-wrap:wrap}
 .tc-bridge-gauges { display:flex; flex-wrap:wrap; gap:.4rem .8rem; margin:0; }
 .tc-bridge-gauges > div,.tc-bridge-gauges dd { display:flex; align-items:center; gap:.32rem; margin:0; }
 .tc-bridge-gauges :is(meter,progress) { width:clamp(2rem,7vw,5rem); }
+
+.tc-bridge-forward { position:relative; background:radial-gradient(ellipse at 63% 55%,#263849,#080e17 61%); }
+.tc-bridge-forward svg { display:block; width:100%; min-height:10rem; max-height:35vh; }
+.tc-bridge-forward div { display:grid; position:absolute; inset:12% 13% auto; pointer-events:none; font-size:.72rem; color:#d5ecf7; }
+.tc-bridge-forward strong { text-transform:uppercase; letter-spacing:.12em; }
+.tc-bridge-console header strong,.tc-bridge-console header span { display:block; }
+.tc-bridge-stations { display:grid; grid-template-columns:repeat(auto-fit,minmax(5.2rem,1fr)); gap:.3rem; }
+.tc-bridge-stations button,.tc-bridge-assignments label,.tc-bridge-role h3,.tc-bridge-command button,.tc-bridge-buses strong { text-transform:capitalize; }
+.tc-bridge-stations small { display:block; font-size:.67rem; }
+.tc-bridge-role { padding:.48rem .6rem; border:1px solid #536478; border-radius:.4rem; }
+.tc-bridge-role :is(h3,p) { margin:.25rem 0; }
+.tc-bridge-command { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem; margin-block-start:.4rem; }
+.tc-bridge-command :is(p,label) { width:100%; }
+.tc-bridge-command label { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.tc-bridge-buses { display:grid; grid-template-columns:repeat(auto-fit,minmax(8rem,1fr)); gap:.3rem; }
+.tc-bridge-buses div { display:grid; grid-template-columns:1fr 1fr; gap:.15rem; align-items:center; text-align:center; }
+.tc-bridge-log { font-size:.79rem; }
+.tc-bridge-log summary { padding:.55rem .1rem; cursor:pointer; }
+.tc-bridge-assignments { display:grid; gap:.15rem; }
+.tc-bridge button:disabled { opacity:.62; cursor:default; }

@@ -1,117 +1,139 @@
-import {useEffect,useRef,useState,type PointerEvent} from 'react';
-import {ASTEROIDS,bridgeMission,HARBOR,LIMIT,POD,RADIATION,tickBridge,type BridgeState,type Point,type ShipPower,type Stations} from './bridgeSimulation';
+import {useEffect,useRef,useState} from 'react';
+import {availablePower,bridgeAction,bridgeMission,defaults,MISSION_SECONDS,rescueDuration,stations,terminal,tickBridge,usedPower,type Action,type Assignment,type Order,type Ship,type Station} from './bridgeSimulation';
 import './bridge-activity.css';
 
-const directions:Record<string,Point>={
-  w:{x:0,y:-1},arrowup:{x:0,y:-1},a:{x:-1,y:0},arrowleft:{x:-1,y:0},
-  s:{x:0,y:1},arrowdown:{x:0,y:1},d:{x:1,y:0},arrowright:{x:1,y:0},
+const objectives={
+  signal:'Verify the beacon and chart a safe corridor.',
+  outbound:'Approach the distress pod.',
+  rescue:'Hold position and bring survivors aboard.',
+  return:'Bring the survivors back to harbor.',
+  docking:'Request clearance and dock at low speed.',
+  won:'Survivors delivered',lost:'Rescue failed',
 };
-const systems:ShipPower[]=['drive','shields','cooling'];
-const defaultStations:Stations={helm:'pilot',systems:'crew'};
-const hazardMarks=Array.from({length:43},(_,i)=>({x:((i*177)%791)+4,y:((i*79)%348)+4}));
-
-function TacticalPlot({state}:{state:BridgeState}){
-  const destination=state.stage==='return'||state.stage==='won'?HARBOR:POD;
-  return <svg className="tc-bridge-plot" viewBox="0 0 800 360" role="img" aria-label="Rescue area: harbor on the left, asteroid field in the middle, distress pod in the radiation field on the right.">
-    <g className="tc-bridge-stars">{hazardMarks.map(({x,y},i)=><circle key={i} cx={x} cy={y} r={i%6===0?1.6:.8}/>)}</g>
-    <circle className="tc-bridge-radiation" cx={RADIATION.x} cy={RADIATION.y} r={RADIATION.r}/>
-    <text className="tc-bridge-plot-label" x="588" y="284">RADIATION</text>
-    {ASTEROIDS.map(({x,y,r})=><g key={x}>
-      <circle className="tc-bridge-asteroid" cx={x} cy={y} r={r}/>
-      <path className="tc-bridge-rock-lines" d={`M${x-r*.79},${y-r*.45} L${x-r*.1},${y-r*.4} L${x+r*.48},${y+r*.6} M${x-r*.43},${y+r*.67} L${x+r*.23},${y+r*.13} L${x+r*.7},${y-r*.4}`}/>
-    </g>)}
-    <circle className="tc-bridge-destination" cx={destination.x} cy={destination.y} r="29"/>
-    <path className="tc-bridge-pin" d={`M${HARBOR.x-8},${HARBOR.y}h16m-8,-8v16 M${POD.x-8},${POD.y}h16m-8,-8v16`}/>
-    <text className="tc-bridge-plot-label" x={HARBOR.x} y={HARBOR.y+50}>HARBOR</text>
-    {state.stage==='outbound'?<text className="tc-bridge-plot-label" x={POD.x} y={POD.y+49}>DISTRESS POD</text>:null}
-    <g transform={`translate(${state.pos.x} ${state.pos.y})`}>
-      {state.power==='shields'&&<circle className="tc-bridge-shield" r="15"/>}
-      <path className="tc-bridge-ship" transform={`rotate(${Math.atan2(state.velocity.y,state.velocity.x)*180/Math.PI})`} d="M14 0L-9 10L-5 0L-9 -10Z"/>
-    </g>
-  </svg>;
+const roles:Record<Station,string>={
+  captain:'Issue the orders that advance the mission.',
+  navigation:'Plot your course and set the ship’s approach speed.',
+  engineering:'Allocate the finite reactor output across four systems.',
+  tactical:'Chart the hazardous corridor and protect the hull.',
+  comms:'Verify the beacon, coordinate transfer, and obtain clearance.',
+};
+const orderList:Order[]=['intercept','recover','return','dock'];
+const stars=Array.from({length:43},(_,i)=>({x:(i*177)%791+4,y:(i*79)%252+4}));
+function ForwardView({ship}:{ship:Ship}){
+  const nearing=ship.phase==='rescue'||ship.phase==='docking';
+  const distance=nearing?0:1-Math.min(1,ship.leg);
+  const approach=.6+(.55*(1-distance));
+  const harbor=ship.phase==='return'||ship.phase==='docking'||ship.phase==='won';
+  return <div className="tc-bridge-forward">
+    <svg viewBox="0 0 800 260" role="img" aria-label="Forward cockpit view">
+      <g fill="#8bb4c9">{stars.map(({x,y},i)=><circle cx={x} cy={y} r={i%7===0?1.8:.7} opacity={i%7===0?.85:.44} key={i}/>)}</g>
+      <g transform={`translate(400 130) scale(${approach})`}>
+        {harbor?<path d="M-102 44V-38H-51V-61H51V-38H102V44H47V10H-47V44Z" fill="#284755" stroke="#a2cacf" strokeWidth="3"/>:
+          <path d="m-23 -34 51 9 23 25-35 22-49-12-16-29Z" fill="#814c32" stroke="#ffbb86" strokeWidth="3"/>}
+        <path d="M-34 0H-16m32 0h18m-34 -34v18m0 32v18" stroke="#c7edff" fill="none" strokeWidth="1.5"/>
+      </g>
+      <path d="M0 0H800L752 20H48ZM0 0l82 100-44 160H0Zm800 0-82 100 44 160h38ZM0 260l73-40h654l73 40Z" fill="#142029" stroke="#597588"/>
+      <path d="M56 18 98 99 54 238m690-220-42 81 44 139M180 236h440" stroke="#7eaabd" opacity=".8" fill="none"/>
+    </svg>
+    <div><strong>{harbor?'Harbor approach':'Distress sector'}</strong>
+      <span>{ship.phase==='signal'?'Awaiting intercept order':nearing?'In close proximity':`${Math.round(distance*100)}% of current leg remaining`}</span></div>
+  </div>;
 }
-
+function RoleConsole({station,ship,apply,editable}:{station:Station;ship:Ship;apply:(action:Action)=>void;editable:boolean}){
+  const button=(name:string,action:Action,valid=true)=><button type="button" disabled={!editable||!valid} onClick={()=>apply(action)}>{name}</button>;
+  if(station==='captain')return <div className="tc-bridge-command">
+    {orderList.map(value=><button type="button" key={value} disabled={!editable||bridgeAction(ship,{type:'order',value})===ship}
+      onClick={()=>apply({type:'order',value})}>{value}</button>)}
+    <p>Current order: <strong>{ship.order}</strong>{ship.phase==='signal'&&(!ship.authenticated||!ship.scanned)
+      ? ' · Waiting for beacon authentication and a corridor scan.'
+      : ship.phase==='rescue'&&ship.recovered<rescueDuration?' · Return unlocks when the survivors are aboard.'
+      : ship.phase==='docking'&&!ship.clearance?' · Waiting for docking clearance.':''}</p>
+  </div>;
+  if(station==='navigation')return <div className="tc-bridge-command">
+    {(['hold','sheltered','direct'] as const).map(value=><button type="button" key={value} disabled={!editable} aria-pressed={ship.course===value}
+      onClick={()=>apply({type:'course',value})}>{value}</button>)}
+    <label>Throttle <input type="range" min="0" max="1" step=".05" value={ship.throttle} disabled={!editable}
+      onChange={e=>apply({type:'throttle',value:e.target.valueAsNumber})}/> {Math.round(ship.throttle*100)}%</label>
+    {ship.phase==='docking'?<p>Docking: aim for 15–30% throttle, with drive power available.</p>:null}
+  </div>;
+  if(station==='engineering')return <div>
+    <p>Reactor capacity: {usedPower(ship)} / {availablePower} units</p>
+    <div className="tc-bridge-buses">{(Object.keys(ship.power) as Array<keyof Ship['power']>).map(bus=><div key={bus}>
+      <strong>{bus}</strong><output>{ship.power[bus]}</output>
+      <button type="button" aria-label={`Reduce ${bus} power`} disabled={!editable||!ship.power[bus]} onClick={()=>apply({type:'power',bus,delta:-1})}>−</button>
+      <button type="button" aria-label={`Increase ${bus} power`} disabled={!editable||ship.power[bus]>=4||usedPower(ship)>=availablePower}
+        onClick={()=>apply({type:'power',bus,delta:1})}>+</button>
+    </div>)}</div>
+  </div>;
+  if(station==='tactical')return <div className="tc-bridge-command">
+    {button(ship.scanned?'Corridor mapped':'Scan corridor',{type:'scan'},!ship.scanned&&ship.power.shield>=1)}
+    {button(ship.shield?'Lower shields':'Raise shields',{type:'shield'},ship.shield||ship.power.shield>=1)}
+    <p>Scan requires one shield-bus unit. Protection requires two while shields are raised.</p>
+  </div>;
+  return <div className="tc-bridge-command">
+    {button(ship.authenticated?'Beacon verified':'Verify distress beacon',{type:'authenticate'},ship.phase==='signal'&&!ship.authenticated&&ship.power.comms>=2)}
+    {button(ship.transfer?'Transfer link open':'Open transfer link',{type:'transfer'},ship.phase==='rescue'&&ship.order==='recover'&&!ship.transfer&&ship.velocity<.08&&ship.power.comms>=2)}
+    {button(ship.clearance?'Clearance granted':'Request docking clearance',{type:'clearance'},ship.phase==='docking'&&!ship.clearance&&ship.power.comms>=2)}
+    <p>Comms needs two reactor units. Transfer requires a rescue order and a stationary ship.</p>
+  </div>;
+}
 export default function BridgeActivity({onExit}:{onExit:()=>void}){
+  const [ship,setShip]=useState(bridgeMission), current=useRef(ship);
   const [page,setPage]=useState<'main'|'flight'|'paused'>('main');
-  const [state,setState]=useState(bridgeMission);
-  const [stations,setStations]=useState<Stations>(defaultStations);
-  const [power,setPower]=useState<ShipPower>('drive');
-  const controls=useRef(new Set<string>());
-  const model=useRef(state);
-  const panel=useRef<HTMLElement>(null);
-  const active=page==='flight'&&state.stage!=='won'&&state.stage!=='lost';
+  const [assignment,setAssignment]=useState<Assignment>(defaults);
+  const [station,setStation]=useState<Station>('captain');
+  const active=page==='flight'&&!terminal(ship);
+  function assign(role:Station,value:Assignment[Station]){
+    setAssignment(prev=>({...prev,[role]:value}));
+  }
+  function apply(action:Action){
+    current.current=bridgeAction(current.current,action);
+    setShip(current.current);
+  }
   useEffect(()=>{
     if(!active)return;
-    let frame=0,last=0,display=0;
-    const run=(now:number)=>{
-      let x=0,y=0;
-      for(const key of controls.current){x+=directions[key]?.x??0;y+=directions[key]?.y??0;}
-      if(last)model.current=tickBridge(model.current,{x,y,recover:controls.current.has(' '),power,stations},(now-last)/1000);
-      last=now;
-      const s=model.current;
-      if(now-display>=32||s.stage==='lost'||s.stage==='won'){setState(s);display=now;}
-      if(s.stage!=='won'&&s.stage!=='lost')frame=requestAnimationFrame(run);
-    };
-    const clear=()=>controls.current.clear();
-    window.addEventListener('blur',clear);
-    frame=requestAnimationFrame(run);
-    return ()=>{window.removeEventListener('blur',clear);cancelAnimationFrame(frame);};
-  },[active,power,stations]);
-  function start(restart:boolean){
-    controls.current.clear();
-    if(restart){model.current=bridgeMission();setState(model.current);setPower('drive');}
-    setPage('flight');panel.current?.focus();
+    const run=window.setInterval(()=>{
+      current.current=tickBridge(current.current,assignment,.05);
+      setShip(current.current);
+    },50);
+    return ()=>window.clearInterval(run);
+  },[active,assignment]);
+  function start(reset:boolean){
+    if(reset){current.current=bridgeMission();setShip(current.current);}
+    setPage('flight');
   }
-  function hold(key:string){
-    return {
-      onPointerDown:(event:PointerEvent<HTMLButtonElement>)=>{
-        event.currentTarget.setPointerCapture(event.pointerId);controls.current.add(key);
-      },
-      onPointerUp:()=>controls.current.delete(key),
-      onPointerCancel:()=>controls.current.delete(key),
-      onLostPointerCapture:()=>controls.current.delete(key),
-    };
-  }
-  return <section className="tc-bridge" aria-label="Bridge activity" ref={panel} tabIndex={0}
-    onKeyDown={event=>{
-      if(!active||event.altKey||event.metaKey||event.ctrlKey)return;
-      const key=event.key.toLowerCase();
-      if(key==='escape'){event.stopPropagation();controls.current.clear();setPage('paused');return;}
-      if(event.target!==panel.current)return;
-      if(directions[key]||key===' '){event.preventDefault();controls.current.add(key);}
-      if(stations.systems==='engineer'&&['1','2','3'].includes(key))setPower(systems[Number(key)-1]!);
-    }}
-    onKeyUp={e=>controls.current.delete(e.key.toLowerCase())}
-    onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))controls.current.clear();}}>
-    <TacticalPlot state={state}/>
+  return <section className="tc-bridge" aria-label="Bridge activity" onKeyDown={e=>{
+    if(e.key==='Escape'&&active){e.stopPropagation();setPage('paused');}
+  }}>
+    <ForwardView ship={ship}/>
     {active?<div className="tc-bridge-console">
-      <header><strong>{state.stage==='return'?'Return to harbor':'Recover the distress pod'}</strong>
-        <time aria-label="Seconds remaining">{Math.max(0,Math.ceil(LIMIT-state.time))} s</time>
-        <button type="button" onClick={()=>{controls.current.clear();setPage('paused');}}>Pause</button></header>
+      <header><div><span className="tc-bridge-eyebrow">TSV Wayfarer</span><strong>{objectives[ship.phase]}</strong></div>
+        <time aria-label="Seconds remaining">{Math.max(0,Math.ceil(MISSION_SECONDS-ship.time))} s</time>
+        <button type="button" onClick={()=>setPage('paused')}>Pause</button></header>
       <dl className="tc-bridge-gauges">
-        <div><dt>Hull</dt><dd><meter aria-label="Hull integrity" min={0} max={100} value={state.hull}/>{Math.ceil(state.hull)}%</dd></div>
-        <div><dt>Heat</dt><dd><meter aria-label="Reactor heat" min={0} max={100} low={70} high={90} optimum={0} value={state.heat}/>{Math.floor(state.heat)}%</dd></div>
-        {state.stage==='outbound'&&state.recovery>0?<div><dt>Recovery</dt><dd><progress aria-label="Rescue progress" max={2.2} value={state.recovery}/></dd></div>:null}
+        <div><dt>Hull</dt><dd><meter aria-label="Hull integrity" min={0} max={100} value={ship.hull}/>{Math.ceil(ship.hull)}%</dd></div>
+        <div><dt>Speed</dt><dd>{Math.round(ship.velocity*100)}%</dd></div>
+        <div><dt>Heat</dt><dd><meter aria-label="Reactor heat" min={0} max={100} low={70} high={90} optimum={0} value={ship.heat}/>{Math.floor(ship.heat)}%</dd></div>
+        {ship.phase==='rescue'?<div><dt>Transfer</dt><dd><progress aria-label="Rescue progress" max={rescueDuration} value={ship.recovered}/></dd></div>:null}
       </dl>
-      <div className="tc-bridge-controls">
-        {stations.helm==='pilot'?<fieldset><legend>Helm · WASD / arrows</legend>
-          <div className="tc-bridge-direction">
-            {Object.entries({w:'Up',a:'Left',s:'Down',d:'Right'}).map(([key,label])=><button type="button" key={key} aria-label={label} {...hold(key)}>{({Up:'↑',Left:'←',Down:'↓',Right:'→'})[label]}</button>)}
-          </div>{state.stage==='outbound'?<button type="button" {...hold(' ')}>Hold to recover</button>:null}
-        </fieldset>:<p>Crew at helm</p>}
-        {stations.systems==='engineer'?<fieldset><legend>Engineering · 1 / 2 / 3</legend>
-          {systems.map(mode=><button type="button" key={mode} aria-pressed={power===mode} onClick={()=>{setPower(mode);panel.current?.focus();}}>{mode}</button>)}
-        </fieldset>:<p>Crew power: <strong>{state.power}</strong></p>}
+      <div className="tc-bridge-stations" aria-label="Stations">
+        {stations.map(name=><button type="button" key={name} onClick={()=>setStation(name)} aria-label={name+' '+(assignment[name]==='crew'?'Crew':'You')} aria-pressed={station===name}>{name}<small>{assignment[name]==='crew'?'Crew':'You'}</small></button>)}
       </div>
+      <section className="tc-bridge-role" aria-label={station+' station'}>
+        <header><div><h3>{station}</h3><p>{roles[station]}</p></div>
+          <button type="button" onClick={()=>assign(station,assignment[station]==='player'?'crew':'player')}>{assignment[station]==='player'?'Hand to crew':'Take station'}</button></header>
+        <RoleConsole station={station} ship={ship} editable={assignment[station]==='player'} apply={apply}/>
+      </section>
+      <details className="tc-bridge-log"><summary>Ship log · {ship.log[0]}</summary><ol>{ship.log.map((line,i)=><li key={line+i}>{line}</li>)}</ol></details>
     </div>:<div className="tc-bridge-menu">
       <p className="tc-bridge-eyebrow">Bridge / Solo</p>
-      <h2>{state.stage==='won'?'Rescue complete':state.stage==='lost'?'Mission lost':page==='paused'?'Flight paused':'The Hollow Passage'}</h2>
-      <p>{state.reason||'Recover a stranded pod behind the radiation field, then bring its crew back before the corridor closes.'}</p>
-      {!state.reason?<><p>Stop within the rescue ring and hold Space or Recover. Shift power from drive to shields or cooling to survive. Crew handles stations you leave unattended.</p>
-        <label>Helm <select value={stations.helm} onChange={e=>setStations({...stations,helm:e.target.value as Stations['helm']})}><option value="pilot">Pilot</option><option value="crew">Crew</option></select></label>
-        <label>Engineering <select value={stations.systems} onChange={e=>setStations({...stations,systems:e.target.value as Stations['systems']})}><option value="engineer">Engineer</option><option value="crew">Crew</option></select></label></>:null}
+      <h2>{terminal(ship)?objectives[ship.phase]:page==='paused'?'Flight paused':'The Hollow Passage'}</h2>
+      <p>{terminal(ship)?ship.log[0]:'Five stations. One ship. Take a station yourself or leave it to your simulated crew.'}</p>
+      {!terminal(ship)?<div className="tc-bridge-assignments">{stations.map(name=><label key={name}>{name}
+        <select value={assignment[name]} onChange={e=>assign(name,e.target.value as Assignment[Station])}><option value="player">Take station</option><option value="crew">Crew</option></select>
+      </label>)}</div>:null}
       <div className="tc-bridge-menu-actions">
-        <button type="button" onClick={()=>start(page!=='paused')}>{state.reason?'Replay mission':page==='paused'?'Resume':'Launch rescue'}</button>
+        <button type="button" onClick={()=>start(page!=='paused')}>{terminal(ship)?'Replay mission':page==='paused'?'Resume':'Launch rescue'}</button>
         <button type="button" onClick={onExit}>Leave activity</button>
       </div>
     </div>}
