@@ -220,6 +220,12 @@ const SCHEMA = [
     live: true, consequential: true,
   },
   {
+    key: 'messaging.mentionEveryone', env: 'TRYCORD_MENTION_EVERYONE_ENABLED', type: 'boolean', default: true,
+    category: 'features', label: '@everyone mentions',
+    description: 'Allow eligible roles and community owners to send mass mentions in unencrypted channels. Ordinary @username mentions are unaffected.',
+    live: true,
+  },
+  {
     key: 'voice.dmVideo', env: 'TRYCORD_DM_VIDEO_ENABLED', type: 'boolean', default: false,
     category: 'features', label: 'One-to-one DM video calls',
     description: 'Allow private two-person video calls when Mesh voice is enabled. Both people must opt in.',

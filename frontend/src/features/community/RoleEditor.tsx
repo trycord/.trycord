@@ -12,7 +12,7 @@ const swatches = [
 ] as const;
 const hex = /^#[0-9a-f]{6}$/i;
 
-export const permissionName = (permission: string) => permission.toLowerCase().replaceAll('_', ' ');
+export const permissionName = (permission: string) => permission === 'MENTION_EVERYONE' ? 'Mention @everyone' : permission.toLowerCase().replaceAll('_', ' ');
 export function hasGrant(access: { is_owner?: boolean; permissions?: string[] } | null | undefined, grant: string) {
   return !!(access?.is_owner || access?.permissions?.includes('*') || access?.permissions?.includes(grant));
 }

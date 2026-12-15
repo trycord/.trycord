@@ -183,6 +183,10 @@ router.post('/:roleId/assign', auth.requireVerified, requirePerm('MANAGE_ROLES')
         return fail(res, 'PERMISSION_DENIED', 'target outranks you');
       }
     }
+    if (role.permissions.includes('MENTION_EVERYONE')) {
+      try { await assertDelegable(req, ['MENTION_EVERYONE']); }
+      catch (e) { return serviceError(res, e); }
+    }
     const out = await roles.assign(req.server.id, userId, role.id);
     events.emit(req.server.id, 'member_roles_updated', { userId: String(userId) });
     res.json(out);

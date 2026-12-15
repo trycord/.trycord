@@ -180,3 +180,18 @@ The checks in `backend/tests/community-settings/` prove the refusals.
 cd frontend && node --test tests/community-settings/
 cd backend && node --test "tests/community-settings/*.test.js"
 ```
+
+### Channel settings and @everyone
+
+Open a channel’s context menu (or its **More actions** button) and choose
+**Edit Channel**. The **Permissions** section applies channel overrides after
+category overrides. To delegate mass pings, grant **Mention @everyone** to a
+role. An **Allow** override restores that role grant in the specified channel
+if the category denies it; it does not grant the permission to other members.
+The community owner retains the usual permission bypass.
+
+Mass mentions only notify on new top-level, unencrypted channel posts. They
+respect channel mutes and notification preferences. Up to 250 unmuted
+recipients per post are supported. Instance admins can disable them under
+**Features and availability → @everyone mentions** or set
+`TRYCORD_MENTION_EVERYONE_ENABLED=off`. Ordinary mentions still work.

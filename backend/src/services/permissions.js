@@ -12,6 +12,7 @@ const PERMISSIONS = {
   MANAGE_REPORTS: 'Review, assign and resolve community reports, and decide community appeals.',
   MANAGE_MESSAGES: 'Delete any message in the server.',
   SEND_MESSAGES: 'Post messages in channels.',
+  MENTION_EVERYONE: 'Notify community members with @everyone in channels that allow it.',
   MEMORIZE: 'Create and edit community memory entries.',
   // Voice and video. CONNECT and VIDEO belong to @everyone because a community that turns
   // voice on should not have to re-grant "may join" to every member it already has; the
@@ -88,13 +89,16 @@ async function effectiveChannelPermissions(ownerId, userId, serverId, channelId,
     [channelId, serverId]);
   if (!ch) return base;
 
+  // A channel can restrict or restore the role grant, not hand a mass-ping
+  // capability to everyone who can read the channel.
+  const canMassMention = base.has('MENTION_EVERYONE');
   const apply = (rows) => {
     // Two passes so deny always wins regardless of row order.
     for (const effect of ['allow', 'deny']) {
       for (const r of rows) {
         if (!isKnown(r.permission) || r.effect !== effect) continue;
         if (effect === 'deny') base.delete(r.permission);
-        else base.add(r.permission);
+        else if (r.permission !== 'MENTION_EVERYONE' || canMassMention) base.add(r.permission);
       }
     }
   };

@@ -46,7 +46,7 @@ export function Dialog({ open, title, description, children, actions, onClose, w
     const previous = document.activeElement as HTMLElement | null;
     const focusables = () => [...(panel.current?.querySelectorAll<HTMLElement>(
       'button:not(:disabled), [href], input:not(:disabled), select, textarea, [tabindex]:not([tabindex="-1"])',
-    ) || [])];
+    ) || [])].filter(item => !item.closest('[hidden], [inert]'));
 
     const onKey = (event: KeyboardEvent) => {
       // A menu opened from a dialog is portaled above it. Let the menu

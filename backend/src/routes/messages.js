@@ -42,6 +42,8 @@ function setGateway(gw) {
   if (gw && typeof gw.sendToUser === 'function') sendToUser = gw.sendToUser;
 }
 
+const massMentionRate = rateLimit({ windowMs: 60000, max: 2, key: 'channel-mass-mention' });
+
 const router = express.Router({ mergeParams: true });
 router.use(auth);
 
@@ -310,6 +312,19 @@ router.post('/', auth.requireVerified, rateLimit({ windowMs: 60000, max: 60 }), 
       throw e;
     }
 
+    const audience = accepted.encrypted || threadRootId ? null : await mentions.everyoneAudience({
+      serverId: ch.server_id, channelId: ch.id, authorId: req.user.id, content: accepted.content,
+    });
+    if (audience?.overflow) {
+      return fail(res, 'VALIDATION_ERROR', '@everyone can notify up to ' + mentions.EVERYONE_LIMIT +
+        ' unmuted members. Remove @everyone to send without a mass ping.');
+    }
+    if (audience?.members.length) {
+      let allowed = false;
+      massMentionRate(req, res, () => { allowed = true; });
+      if (!allowed) return;
+    }
+
     const msg = {
       id: uuid(), channel_id: ch.id, server_id: ch.server_id,
       author_id: req.user.id, user: req.user.username,
@@ -446,7 +461,7 @@ router.post('/', auth.requireVerified, rateLimit({ windowMs: 60000, max: 60 }), 
       try {
         const found = await mentions.notifyMentions({
           serverId: ch.server_id, channelId: ch.id, messageId: msg.id,
-          authorId: req.user.id, content,
+          authorId: req.user.id, content, audience,
         });
         for (const f of found) {
           if (f.held || !f.notification) continue;

@@ -9,6 +9,7 @@ import { loadChannels } from '../platform/channels';
 import { notifyChannelActivity, useChannelActivity, useCommunityActivity } from '../platform/channelActivity';
 import { SidebarCreateDialog, type SidebarCreation } from '../features/community/SidebarCreateDialog';
 import type { CategoryRow } from '../platform/pagesApi';
+import { SidebarChannelEditor } from '../features/community/SidebarChannelEditor';
 import { conversationName } from '../features/dms/preview';
 import { onInboxChanged } from '../features/dms/changeSignal';
 import { dmEvents, mediaUrl, realtime, voiceSession } from '../platform/legacy';
@@ -340,6 +341,7 @@ function CommunityColumn({ serverId, pathname, visible }: { serverId: string; pa
   const [serverMenu, setServerMenu] = useState<{ x: number; y: number; origin: HTMLElement } | null>(null);
   const [createMenu, setCreateMenu] = useState<(ContextAnchor & { category?: CategoryRow }) | null>(null);
   const [creation, setCreation] = useState<SidebarCreation | null>(null);
+  const [editingChannel, setEditingChannel] = useState<{ row: ChannelRow; origin: HTMLElement } | null>(null);
   const [createNotice, setCreateNotice] = useState('');
   const createTrigger = useRef<HTMLButtonElement>(null);
   const [serverCopy, setServerCopy] = useState('');
@@ -620,6 +622,15 @@ function CommunityColumn({ serverId, pathname, visible }: { serverId: string; pa
                 ))}
               </div>
             )}
+      {editingChannel && canCreate ? <SidebarChannelEditor key={editingChannel.row.id}
+        serverId={serverId} channel={editingChannel.row} categories={categories}
+        close={() => {
+          const origin = editingChannel.origin;
+          setEditingChannel(null);
+          requestAnimationFrame(() => { if (origin.isConnected) origin.focus(); });
+        }}
+        saved={() => void loadChannels(serverId, true).then(setTree)
+          .catch(() => setActionError('Saved, but the channel list could not refresh.'))} /> : null}
       {menu ? (
         <Menu
           x={menu.x}
@@ -640,6 +651,10 @@ function CommunityColumn({ serverId, pathname, visible }: { serverId: string; pa
                 else void copy.catch(() => setActionError('The channel link could not be copied.'));
               },
             },
+            ...(canCreate ? [{
+              label: 'Edit Channel', icon: <Icon name="settings" />,
+              onSelect: () => setEditingChannel({ row: menu.channel, origin: menu.origin }),
+            }] : []),
             { separator: true },
             {
               label: muted.has(String(menu.channel.id)) ? 'Unmute channel' : 'Mute channel',
