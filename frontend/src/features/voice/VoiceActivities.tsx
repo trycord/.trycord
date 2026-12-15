@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type P
 import { createPortal } from 'react-dom';
 import { ApiError, request } from '../../platform/api';
 import { routeHref } from '../../platform/router';
-import { channelRelayPath, openRelayWindow, quickPlayPath } from '../activities/relayWindow';
+import { channelRelayPath, openRelayWindow } from '../activities/relayWindow';
 import { Icon } from '../../ui/Icon';
 import { Dialog } from '../../ui/overlays';
 import { Button, Notice } from '../../ui/primitives';
@@ -30,7 +30,7 @@ type Capabilities = { sketch: boolean; relayPractice: boolean; relayVersus?: boo
 
 export function VoiceActivities({ serverId, channelId, joined = true, activityHost }: { serverId: string; channelId: string; joined?: boolean; activityHost?:HTMLElement|null }) {
   const [capabilities, setCapabilities] = useState<Capabilities>({ sketch: false, relayPractice: false });
-  const [open, setOpen] = useState<'list'|'sketch'|'practice'|'versus'|'quick'|null>(null);
+  const [open, setOpen] = useState<'list'|'sketch'|'relay'|null>(null);
   const [blocked,setBlocked]=useState<string|null>(null);
   const api = endpoint(channelId);
   useEffect(() => {
@@ -51,10 +51,10 @@ export function VoiceActivities({ serverId, channelId, joined = true, activityHo
     void read();
     return () => controller.abort();
   }, [api, joined]);
-  if(open==='practice'||open==='versus'||open==='quick') {
+  if(open==='relay') {
     const activity=<div className="tc-embedded-activity">
     <Suspense fallback={<p role="status">Loading Relay…</p>}>
-      <RelayWindow mode={open} server={serverId} channel={channelId} onClose={()=>setOpen('list')}/>
+      <RelayWindow mode="main" server={serverId} channel={channelId} onClose={()=>setOpen('list')}/>
     </Suspense>
     </div>;
     return activityHost?createPortal(activity,activityHost):activity;
@@ -70,17 +70,15 @@ export function VoiceActivities({ serverId, channelId, joined = true, activityHo
     {open === 'list' ? <Dialog open title="Activities" onClose={close}>
       <div className="tb-stack">
         {capabilities.sketch ? <Button tone="quiet" onClick={() => setOpen('sketch')}>Sketch Together</Button> : null}
-        {capabilities.relayVersus ? <Button tone="quiet" onClick={()=>setOpen('versus')}>Relay Versus lobby</Button> : null}
-        {capabilities.relayPractice ? <Button tone="quiet" onClick={()=>setOpen('practice')}>Relay Practice</Button> : null}
-        {capabilities.relayQuickPlay ? <Button tone="quiet" onClick={()=>setOpen('quick')}>Relay Quick Play</Button> : null}
-        {(capabilities.relayVersus||capabilities.relayPractice||capabilities.relayQuickPlay)?<details>
-          <summary>Open in a separate window</summary>
-          <div className="tb-stack">
-            {capabilities.relayPractice?<Button tone="quiet" onClick={()=>launch(channelRelayPath(serverId,channelId,'practice'))}>Pop out Practice</Button>:null}
-            {capabilities.relayVersus?<Button tone="quiet" onClick={()=>launch(channelRelayPath(serverId,channelId,'versus'))}>Pop out Versus</Button>:null}
-            {capabilities.relayQuickPlay?<Button tone="quiet" onClick={()=>launch(quickPlayPath)}>Pop out Quick Play</Button>:null}
-          </div>
-        </details>:null}
+        {(capabilities.relayVersus||capabilities.relayPractice||capabilities.relayQuickPlay)?<>
+          <Button tone="quiet" onClick={()=>setOpen('relay')}>Open Relay</Button>
+          <details>
+            <summary>Open in a separate window</summary>
+            <div className="tb-stack">
+              <Button tone="quiet" onClick={()=>launch(channelRelayPath(serverId,channelId,'main'))}>Pop out Relay</Button>
+            </div>
+          </details>
+        </>:null}
         {blocked ? <p role="status">Pop-up blocked. <a href={routeHref(blocked)+'?popout=1'} target="_blank" rel="noopener noreferrer" onClick={close}>Open Relay in a new tab</a></p> : null}
       </div>
     </Dialog> : null}

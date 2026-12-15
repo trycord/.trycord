@@ -1,18 +1,16 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { request } from '../../platform/api';
 import { Button, Notice } from '../../ui/primitives';
-import RelaySurface from './RelaySurface';
+import type { RelaySeat } from './relayMenuTypes';
 import { LandscapePrompt, useRelayTouch } from './RelayTouch';
 
-const Match=lazy(()=>import('./RelayMatchView'));
 type Seat={
   viewerId:string;queued:boolean;room:string|null;matchId:string|null;
   botFallback?:boolean;opponentKind?:'human'|'bot';
 };
-export default function RelayQuickPlay({onClose}:{onClose:()=>void}){
+export default function RelayQuickPlay({onClose,onEnter}:{onClose:()=>void;onEnter:(seat:RelaySeat)=>void}){
   const ui=useRelayTouch();
   const [seat,setSeat]=useState<Seat|null>(null);
-  const [entered,setEntered]=useState(false);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const pending=useRef<AbortController|null>(null);
@@ -32,25 +30,18 @@ export default function RelayQuickPlay({onClose}:{onClose:()=>void}){
   },[]);
   useEffect(()=>()=>{pending.current?.abort();pending.current=null;},[]);
   useEffect(()=>{
-    if((!seat?.queued&&!seat?.matchId)||entered)return;
+    if(!seat?.queued&&!seat?.matchId)return;
     const timer=setInterval(()=>{if(document.visibilityState==='visible')void send('status');},3000);
     return ()=>clearInterval(timer);
-  },[seat?.queued,seat?.matchId,entered,send]);
+  },[seat?.queued,seat?.matchId,send]);
   const close=()=>{
     if(seat?.queued||seat?.matchId){void send('leave').then(ok=>{if(ok)onClose();});}
     else onClose();
   };
-  if(entered&&seat?.room&&seat.matchId)return <Suspense fallback={<RelaySurface standalone title="Relay Quick Play" onClose={()=>setEntered(false)}>
-    <p role="status">Loading the arena…</p>
-  </RelaySurface>}>
-    <Match channelId={seat.room} matchId={seat.matchId} viewerId={seat.viewerId} onClose={()=>{
-      setEntered(false);void send('leave');
-    }}/>
-  </Suspense>;
   const pairedWithBot = !!seat?.matchId && seat.opponentKind === 'bot';
-  return <RelaySurface standalone title="Relay Quick Play" onClose={close}
-    description="Anonymous 1v1 Team Tag on this instance. Quick Play looks for a human opponent first and never joins voice or opens a chat.">
-    <div className="tb-stack">
+  return <section className="tb-stack" aria-label="Relay Quick Play">
+      <button type="button" data-relay-menu-back className="tc-game-menu-action" disabled={busy} onClick={close}>Back to Relay menu</button>
+      <p className="tb-muted">Anonymous 1v1 on this instance. Quick Play never joins voice or opens a chat.</p>
       {ui.locked?<LandscapePrompt/>:null}
       {error?<Notice tone="bad">{error}</Notice>:null}
       <p role="status">{pairedWithBot ? <><strong>Training bot</strong> matched. This opponent is not a person.</>
@@ -59,10 +50,9 @@ export default function RelayQuickPlay({onClose}:{onClose:()=>void}){
       {!seat?.matchId && seat?.botFallback === true
         ? <p className="tb-muted">A training bot may be offered if no human opponent is available.</p> : null}
       <div className="tc-relay-lobby-actions">
-        {seat?.matchId?<Button disabled={busy||ui.locked} onClick={()=>setEntered(true)}>{pairedWithBot ? 'Enter training match' : 'Enter match'}</Button>:null}
+        {seat?.matchId?<Button disabled={busy||ui.locked} onClick={()=>{if(seat.room&&seat.matchId)onEnter({channelId:seat.room,matchId:seat.matchId,viewerId:seat.viewerId});}}>{pairedWithBot ? 'Enter training match' : 'Enter match'}</Button>:null}
         {seat?.queued||seat?.matchId?<Button tone="quiet" disabled={busy} onClick={()=>void send('leave')}>{seat.matchId?'Decline match':'Leave queue'}</Button>:
           <Button disabled={busy||ui.locked} onClick={()=>void send('join')}>Find opponent</Button>}
       </div>
-    </div>
-  </RelaySurface>;
+  </section>;
 }

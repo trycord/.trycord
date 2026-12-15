@@ -96,8 +96,8 @@ const until = async (check, name, timeout=10000) => {
     if(process.env.RELAY_QUICK==='1'){
       assert.equal((await owner.put('/api/admin/settings',{'activities.relayQuickPlay':true})).status,200);
       for(const actor of [a,b]){
-        await actor.page.goto(origin+'/app/home');
-        await actor.page.getByRole('link',{name:/Relay Quick Play/}).click();
+        await actor.page.goto(origin+'/app/home/activities');
+        await actor.page.getByRole('link',{name:'Open Quick Play'}).click();
         await actor.page.getByRole('button',{name:'Find opponent'}).click();
       }
       for(const actor of [a,b]){
@@ -111,24 +111,35 @@ const until = async (check, name, timeout=10000) => {
       }
       assert.equal(a.frame.arena.id,b.frame.arena.id);
       if(process.env.RELAY_ART)await a.page.getByRole('region',{name:/Relay ·/}).screenshot({path:process.env.RELAY_ART});
-      console.log('PASS Quick Play launched from Home, opted-in players paired and only see anonymous opponents.');
+      console.log('PASS Quick Play launched from Activities, opted-in players paired and only see anonymous opponents.');
       return;
     }
     async function lobby(actor) {
       await actor.page.goto(channelUrl);
       await actor.page.getByRole('button',{name:'Activities',exact:true}).click();
-      await actor.page.getByRole('button',{name:'Relay Versus lobby'}).click();
+      await actor.page.getByRole('button',{name:'Open Relay'}).click();
+      const relay=actor.page.getByRole('region',{name:'Relay',exact:true});
+      await relay.getByRole('button',{name:'Private Lobbies',exact:true}).click();
       assert.equal(actor.page.url(),channelUrl);
       assert.equal(actor.ctx.pages().length,1);
-      return actor.page.getByRole('region',{name:'Relay Versus',exact:true});
+      return relay.getByRole('region',{name:'Relay Versus',exact:true});
     }
     if(process.env.RELAY_PRIVATE_BOTS==='1'){
       assert.ok(!olderBackend);
-      const admin=await owner.put('/api/admin/settings',{'activities.relayLobbyBots':true});
+      const admin=await owner.put('/api/admin/settings',{'activities.relayLobbyBots':true,'activities.relayPractice':true,'activities.relayQuickPlay':true});
       assert.equal(admin.status,200,JSON.stringify(admin.data));
       await a.page.goto(origin+'/app/admin/settings?area=features');
       await a.page.getByText('Relay private lobby bots',{exact:true}).waitFor();
       const room=await lobby(a);
+      const relay=a.page.getByRole('region',{name:'Relay',exact:true});
+      await room.getByRole('button',{name:'Back to Relay menu'}).click();
+      await relay.getByRole('button',{name:'Play Practice',exact:true}).waitFor();
+      await relay.getByRole('button',{name:'Quick Play',exact:true}).waitFor();
+      await relay.getByRole('button',{name:'Loadout',exact:true}).waitFor();
+      await relay.getByRole('button',{name:'Settings',exact:true}).waitFor();
+      if(process.env.RELAY_ART)await relay.screenshot({path:process.env.RELAY_ART.replace('.png','-main.png')});
+      await relay.getByRole('button',{name:'Private Lobbies',exact:true}).click();
+      assert.equal(await room.locator('xpath=ancestor::section[@data-game-viewport]').count(),1);
       await room.getByRole('combobox',{name:'Players per team'}).selectOption('5');
       await room.getByRole('combobox',{name:'Map',exact:true}).selectOption('meridian-array');
       await room.getByRole('button',{name:'Create lobby'}).click();

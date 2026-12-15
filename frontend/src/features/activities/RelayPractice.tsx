@@ -1,3 +1,5 @@
+import type { RelayRoomPage, RelayRoomScreens } from './relayMenuTypes';
+import { useRelayTagger } from './useRelayTagger';
 import { relayKeyAction } from './relayKeys';
 import { disposeRelayWorld } from './relayWebGL';
 import RelayRoundResults from './RelayRoundResults';
@@ -9,20 +11,22 @@ import RelayGraphics, { useRelayResolution, useRelayGraphics } from './RelayGrap
 import { PracticeHud } from './RelayHud';
 import RelayMapPicker from './RelayMapPicker';
 import RelayTaggerPicker from './RelayTaggerPicker';
-import { taggerName, type Tagger } from './relayModels';
+import { taggerName } from './relayModels';
 import { defaultRelayMap } from './relayMaps';
 import { arenaScale, arenaScene, fire, newRound, relayTouchAimSpeed, render, step } from './relayEngine';
 import { useRelayAudio } from './relayAudio';
 import RelayAudioSettings from './RelayAudioSettings';
 import './relay-practice.css';
 
-export default function RelayPractice({onClose}:{onClose:()=>void}) {
+export default function RelayPractice({onClose,rooms,initialPage='main',practiceEnabled=true}:{
+  onClose:()=>void;rooms?:RelayRoomScreens;initialPage?:RelayRoomPage|'main';practiceEnabled?:boolean;
+}) {
   const canvas=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{const surface=canvas.current;return ()=>{if(surface)disposeRelayWorld(surface);};},[]);
   const model=useRef(newRound(undefined,true));
   const keys=useRef(new Set<string>());
   const jump=useRef(false);
-  const [tagger,setTagger]=useState<Tagger>('carbine');
+  const [tagger,setTagger]=useRelayTagger();
   const [enhanced,setEnhanced]=useRelayPreference('practice.physics',true);
   const [retro,setRetro]=useRelayPreference('retro',true);
   const [tapToTag,setTapToTag]=useRelayPreference('tap.tag',true);
@@ -35,7 +39,8 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   const [unsupported,setUnsupported]=useState(false);
   const lastSummary=useRef({hit:0,total:5,seconds:45,finished:false});
   const [summary,setSummary]=useState(lastSummary.current);
-  const menu=useRelayMenu();
+  const menu=useRelayMenu(initialPage);
+  function mainMenu(){clear();menu.played.current=false;menu.setPage('main');}
   const sound=useRelayAudio(),audio=sound.audio;
   const ui=useRelayTouch();
   const [quality,setQuality]=useRelayGraphics();
@@ -109,13 +114,14 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
     frame=requestAnimationFrame(update);
     return ()=>cancelAnimationFrame(frame);
   },[active,mapId,enhanced,tagger,quality,width,height,setPage,menu.page,menu.played,minimap,reduced,audio]);
-  return <RelayGameViewport title="Relay Practice" mode="Practice" menu={menu} canvas={canvas} landscape={ui.locked} touch={ui.touch}
+  return <RelayGameViewport title="Relay" mode="Main Menu" menu={menu} canvas={canvas}
+    rooms={rooms} playEnabled={practiceEnabled} playLabel="Play Practice" returnFromPause={mainMenu} landscape={ui.locked} touch={ui.touch}
     retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast} disabled={unsupported}
     onPlay={start} onResume={()=>audio.unlock()} onExit={onClose} equipment={taggerName[tagger]} hud={<PracticeHud {...summary}/>}
     notice={unsupported?<span role="alert">This device could not open the game canvas.</span>:null}
     results={replay=><RelayRoundResults result={{kind:'practice',hit:summary.hit,total:summary.total,
-      secondsLeft:summary.seconds,mapName:relayMap(mapId).name}} onReplay={ui.locked?undefined:replay} onExit={onClose} exitLabel="Back to activity lobby"/>}
-    loadout={<><RelayMapPicker value={mapId} disabled={menu.played.current&&!summary.finished} onChange={id=>{model.current=newRound(id,enhanced);setMapId(id);refresh();}}/>
+      secondsLeft:summary.seconds,mapName:relayMap(mapId).name}} onReplay={ui.locked?undefined:replay} onExit={mainMenu} exitLabel="Back to main menu"/>}
+    loadout={<>{practiceEnabled?<RelayMapPicker value={mapId} disabled={menu.played.current&&!summary.finished} onChange={id=>{model.current=newRound(id,enhanced);setMapId(id);refresh();}}/>:null}
       <RelayTaggerPicker value={tagger} onChange={setTagger}/></>}
     settings={[
       {label:'Graphics',content:<><RelayGraphics value={quality} onChange={setQuality}/>

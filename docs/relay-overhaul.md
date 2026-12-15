@@ -331,3 +331,15 @@ existing matches can finish.
 Browser check: `RELAY_PRIVATE_BOTS=1 RELAY_RENDERER=webgl2 node
 frontend/scripts/qa/relay-versus.cjs` opens a private 5v5, checks nine labeled
 training seats, and waits for server-owned movement and scoring.
+
+## Game entry and menu boundaries
+
+Relay has one game viewport menu. Voice channels and the standalone Activities
+tab expose one **Open Relay** entry; Practice, Private Lobbies, bot fill,
+Quick Play, Loadout, Settings and help are destinations *inside* Relay, not
+competing Trycord dialogs. Match results return to their in-game room or queue.
+Leaving a Quick Play panel uses its existing leave action. Legacy Practice,
+Versus and Quick Play URLs open the corresponding screen in the same viewport.
+Home is for conversations; it does not fetch activity availability or launch
+Relay. The dedicated Activities destination is available in the desktop rail
+and mobile Atlas. Voice permissions and instance feature flags still apply.

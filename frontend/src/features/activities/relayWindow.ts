@@ -1,7 +1,7 @@
 import { routeHref } from '../../platform/router';
 
 export const quickPlayPath='/home/relay';
-export function channelRelayPath(server:string,channel:string,mode:'practice'|'versus') {
+export function channelRelayPath(server:string,channel:string,mode:'practice'|'versus'|'main') {
   return '/server/'+encodeURIComponent(server)+'/channel/'+encodeURIComponent(channel)+'/relay/'+mode;
 }
 

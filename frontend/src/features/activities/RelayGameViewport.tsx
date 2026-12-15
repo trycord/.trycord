@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject, type CSSProperties } from 'react';
 import { DEFAULT_HUD, normalizeRelayHud, readRelayHud, saveRelayHud, type RelayHudPreferences } from './relayHudPreferences';
 import { LandscapePrompt } from './RelayTouch';
+import type { RelayRoomPage, RelayRoomScreens } from './relayMenuTypes';
 import './relay-game-viewport.css';
 
-type Page='main'|'paused'|'playing'|'settings'|'loadout'|'help'|'results';
+type Page=RelayRoomPage|'main'|'paused'|'playing'|'settings'|'loadout'|'help'|'results';
 type SettingGroup={label:string;content:ReactNode};
-export function useRelayMenu(){
-  const [page,setPage]=useState<Page>('main');
+export function useRelayMenu(initial:Page='main'){
+  const [page,setPage]=useState<Page>(initial);
   const played=useRef(false);
   return {page,setPage,played};
 }
@@ -55,9 +56,9 @@ function HudControls({ value, change }: { value: RelayHudPreferences; change: (n
 }
 
 export default function RelayGameViewport({title,mode,menu,canvas,stage,settings,loadout,help,hud,notice,landscape,touch,retro,mouseAim,
-  onPlay,onResume,onExit,controls,reducedMotion,highContrast,equipment,results,disabled=false}:{
+  onPlay,onResume,onExit,controls,reducedMotion,highContrast,equipment,results,disabled=false,rooms,playEnabled=true,playLabel,exitLabel,returnFromPause}:{
   title:string;mode:string;menu:ReturnType<typeof useRelayMenu>;canvas:RefObject<HTMLCanvasElement|null>;
-  stage:ReactNode;settings:SettingGroup[];loadout?:ReactNode;help:ReactNode;hud:ReactNode;notice?:ReactNode;
+  stage:ReactNode;settings:SettingGroup[];rooms?:RelayRoomScreens;playEnabled?:boolean;playLabel?:string;exitLabel?:string;returnFromPause?:()=>void;loadout?:ReactNode;help:ReactNode;hud:ReactNode;notice?:ReactNode;
   landscape:boolean;touch:boolean;retro:boolean;mouseAim:boolean;reducedMotion:boolean;highContrast:boolean;
   onPlay:()=>void;onResume?:()=>void;onExit:()=>void;controls?:ReactNode;equipment?:string;results?:(replay:()=>void)=>ReactNode;disabled?:boolean;
 }){
@@ -158,9 +159,10 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
   const goBack=()=>setPage(played.current?'paused':'main');
   const nav=(name:string,run:()=>void)=><button type="button" className="tc-game-menu-action" onClick={run}>{name}</button>;
   const settingsPage=visiblePage==='settings', loadoutPage=visiblePage==='loadout', helpPage=visiblePage==='help';
+  const roomPage=visiblePage==='versus'||visiblePage==='quick' ? rooms?.[visiblePage] : undefined;
   const resultsPage=visiblePage==='results'&&!!results;
   const liveMatch = mode === 'Team Tag';
-  const heading = visiblePage === 'main' ? title : visiblePage === 'paused'
+  const heading = roomPage ? roomPage.title : visiblePage === 'main' ? title : visiblePage === 'paused'
     ? (liveMatch ? 'Controls paused' : 'Paused') : settingsPage ? 'Settings' : loadoutPage ? 'Loadout' : 'Controls';
   return <section className="tc-game-viewport" ref={view} data-display={display} data-game-viewport data-no-interface-sound aria-label={title} data-retro={retro?'on':'off'}
     data-motion={reducedMotion?'still':'normal'} data-contrast={highContrast?'high':'normal'}
@@ -176,6 +178,9 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
       if(event.key!=='Escape'||event.repeat)return;
       event.preventDefault();event.stopPropagation();
       if(playing){setPage('paused');release();}
+      else if(roomPage){
+        menuContent.current?.querySelector<HTMLButtonElement>('[data-relay-menu-back]:not(:disabled)')?.click();
+      }
       else if(settingsPage||loadoutPage||helpPage)goBack();
       else if(display!=='embedded')void toggleFullscreen();
       else if(resultsPage)onExit();
@@ -192,14 +197,14 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
     </>:null}
     {notice&&!resultsPage?<div className="tc-game-event">{notice}</div>:null}
     {!playing ? <div className="tc-game-menu">
-      <div className="tc-game-menu-content" ref={menuContent}>
+      <div className={"tc-game-menu-content"+(roomPage?" tc-game-room-content":"")} ref={menuContent}>
         {!resultsPage?<header className="tc-game-menu-head">
           <p className="tc-game-kicker"><span aria-hidden="true" />Relay <span className="tc-game-mode">{mode}</span></p>
           <h2>{heading}</h2>
           {visiblePage === 'paused' && liveMatch ? <p className="tc-game-menu-note">Your controls are paused. The match is still running.</p> : null}
         </header>:null}
-        {landscape?<LandscapePrompt/>:null}
-        {resultsPage ? results(()=>play(false)) : settingsPage ? <>
+        {landscape&&!roomPage?<LandscapePrompt/>:null}
+        {roomPage ? roomPage.render(goBack) : resultsPage ? results(()=>play(false)) : settingsPage ? <>
           <div className="tc-game-settings-nav" role="group" aria-label="Settings categories">
             {displayGroups.map(({label},index)=><button type="button" key={label} aria-pressed={group===index} onClick={()=>setGroup(index)}>{label}</button>)}
           </div>
@@ -213,15 +218,17 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
           <div className="tc-game-settings">{loadoutPage?loadout:help}</div>
           <button ref={first} type="button" className="tc-game-menu-action" onClick={goBack}>Back</button>
         </>:<div className="tc-game-menu-nav">
-          <button ref={first} type="button" className="tc-game-menu-action is-primary" disabled={landscape||disabled} onClick={()=>play(visiblePage==='paused')}>
-            {visiblePage==='paused'?'Resume':'Play'}
-          </button>
+          {playEnabled?<button ref={first} type="button" className="tc-game-menu-action is-primary" disabled={landscape||disabled} onClick={()=>play(visiblePage==='paused')}>
+            {visiblePage==='paused'?'Resume':playLabel??'Play'}
+          </button>:null}
+          {visiblePage==='main'&&rooms?.versus?nav(rooms.versus.label,()=>setPage('versus')):null}
+          {visiblePage==='main'&&rooms?.quick?nav(rooms.quick.label,()=>setPage('quick')):null}
           {loadout?nav('Loadout',()=>setPage('loadout')):null}
           {nav('Settings',()=>{setGroup(0);setPage('settings');})}
           {nav(visiblePage==='paused'?'Controls':'How to Play',()=>setPage('help'))}
           {nav(display==='embedded'?'Fullscreen':'Exit fullscreen',()=>void toggleFullscreen())}
-          <button type="button" className="tc-game-menu-action tc-game-menu-exit" onClick={()=>{release();onExit();}}>
-            {visiblePage==='paused'?'Return to Lobby':'Return to Activity Lobby'}
+          <button type="button" className="tc-game-menu-action tc-game-menu-exit" onClick={()=>{release();if(visiblePage==='paused'&&returnFromPause)returnFromPause();else onExit();}}>
+            {visiblePage==='paused'?(returnFromPause?'Return to Main Menu':'Return to Lobby'):exitLabel??'Return to Activity Lobby'}
           </button>
         </div>}
       </div>

@@ -8,8 +8,8 @@ import { LoadState, Page, PageLink, useRead } from './PageDirectory';
 
 type Flags = { sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
 const launchers = [
-  { key: 'relayPractice', mode: 'practice', title: 'Relay Practice' },
-  { key: 'relayVersus', mode: 'versus', title: 'Relay Versus' },
+  { key: 'relayPractice', mode: 'practice' },
+  { key: 'relayVersus', mode: 'versus' },
 ] as const;
 
 export function ActivitiesDirectory() {
@@ -27,14 +27,14 @@ export function ActivitiesDirectory() {
   const local = communities.servers.find(row => row.id === server);
   const data = flags.data;
   const roomActivities = !!(data?.sketch || data?.relayPractice || data?.relayVersus);
-  return <Page group="Workspace" title="Activities" summary="Play across this instance or choose a voice channel for private activities.">
+  return <Page group="Workspace" title="Activities" summary="Find an activity to play solo or with others.">
     <LoadState waiting={flags.waiting && 'Checking available activities…'} error={flags.error} retry={flags.retry}
       empty={data && !data.relayQuickPlay && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
     {data?.relayQuickPlay ? <Card title="Relay Quick Play">
       <p className="tp-description">Anonymous one-on-one Team Tag. No voice call or shared chat.</p>
       <PageLink to="/home/relay">Open Quick Play</PageLink>
     </Card> : null}
-    {roomActivities && data ? <Card title="Voice channel activities">
+    {roomActivities && data ? <Card title="Play in a voice channel">
       <p className="tp-description">Choose a community and voice channel you can access.</p>
       <LoadState waiting={communities.status === 'loading' && 'Reading your communities…'} error={communities.error}
         retry={() => void loadPlaces(true)}
@@ -94,8 +94,7 @@ function ChannelLaunchers({ server, channel, flags }: { server: string; channel:
     <LoadState waiting={response.waiting && 'Checking access to activities…'} error={response.error} retry={response.retry}
       empty={result && !result.sketch && !result.relay.some(Boolean) ? 'You don’t have access to activities in this voice channel.' : undefined} />
     {result ? <div className="tp-actions">
-      {launchers.map((mode, index) => result.relay[index]
-        ? <PageLink key={mode.mode} to={base + '/relay/' + mode.mode}>{mode.title}</PageLink> : null)}
+      {result.relay.some(Boolean) ? <PageLink to={base + '/relay/main'}>Open Relay</PageLink> : null}
       {result.sketch ? <PageLink to={base}>Open voice channel for Sketch Together</PageLink> : null}
     </div> : null}
   </>;

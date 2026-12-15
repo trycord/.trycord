@@ -23,6 +23,8 @@ it('gives a new account useful actions and does not pretend it has joined a comm
   const doors = screen.getByRole('navigation', { name: 'Get around Trycord' });
   expect(within(doors).getByRole('link', { name: /Direct messages/ }).getAttribute('href')).toBe('/dms');
   expect(within(doors).getByRole('link', { name: /Find communities/ }).getAttribute('href')).toBe('/discover');
+  expect(within(doors).getAllByRole('link')).toHaveLength(2);
+  expect(screen.queryByRole('link', { name: /activities|quick play/i })).toBeNull();
   expect((await screen.findByRole('link', { name: 'Create a community' })).getAttribute('href')).toBe('/servers/new');
 });
 

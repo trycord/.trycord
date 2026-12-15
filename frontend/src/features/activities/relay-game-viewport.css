@@ -120,3 +120,14 @@ body:has(.tc-game-viewport[data-display="expanded"]) { overflow:hidden; overscro
 }
 .tc-relay-connection { display:grid; gap:.3rem; justify-items:center; }
 .tc-relay-connection > button { pointer-events:auto; }
+
+/* Lobby setup lives in the same game-sized, independently scrolling menu. */
+.tc-game-room-content { width:100%; min-width:0; justify-content:start; }
+.tc-game-room-content .tc-relay-lobby { min-width:0; }
+.tc-game-room-content .tc-relay-lobby-brief:first-child { margin-block-start:0; }
+.tc-game-room-content .tc-relay-lobby-actions { padding-block-end:.35rem; }
+.tc-game-room-content [data-relay-menu-back] { width:fit-content; min-width:10rem; }
+@media (max-width:540px) {
+  .tc-game-room-content { padding-inline:12px; }
+  .tc-game-room-content .tc-relay-lobby-actions > * { min-height:44px; }
+}

@@ -1,3 +1,4 @@
+import { useRelayTagger } from './useRelayTagger';
 import type { RelayBolt, RelayBoltImpact } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import { relayKeyAction } from './relayKeys';
 import { disposeRelayWorld } from './relayWebGL';
@@ -25,15 +26,15 @@ type Frame = {channelId:string; matchId:string; snapshot:Snapshot; tick?:number;
 const recapture=()=>Date.now()*32;
 const wrapAngle=(value:number)=>Math.atan2(Math.sin(value),Math.cos(value));
 
-export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
-  channelId:string; matchId:string; viewerId:string; onClose:()=>void;
+export default function RelayMatchView({channelId, matchId, viewerId, onClose, exitLabel='Back to Relay lobby'}:{
+  channelId:string; matchId:string; viewerId:string; onClose:()=>void; exitLabel?:string;
 }) {
   const node=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{const surface=node.current;return ()=>{if(surface)disposeRelayWorld(surface);};},[]);
   const recent=useRef<Snapshot|null>(null);
   const angle=useRef<number|null>(null);
-  const selectedTagger=useRef<Tagger>('carbine');
-  const [tagger,setTagger]=useState<Tagger>('carbine');
+  const [tagger,setTagger]=useRelayTagger();
+  const selectedTagger=useRef<Tagger>(tagger);
   const [loadoutStats,setLoadoutStats]=useState(false);
   const [projectiles,setProjectiles]=useState(false);
   const [frost,setFrost]=useState(false);
@@ -300,7 +301,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   return <RelayGameViewport title={mapName ? `Relay · ${mapName}` : 'Relay · Team Tag'} mode="Team Tag" menu={menu} canvas={node}
     landscape={ui.locked} touch={ui.touch} retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast}
     onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={taggerName[tagger]+(botCount===1?' · Training bot':botCount>1?` · ${botCount} training bots`:'')} disabled={!!result}
-    results={result?()=> <RelayRoundResults result={result} onExit={onClose} exitLabel="Back to activity lobby"/>:undefined}
+    results={result?()=> <RelayRoundResults result={result} onExit={onClose} exitLabel={exitLabel}/>:undefined}
     notice={disconnected||respawning?<div className="tc-relay-connection">
       <span role="status">{disconnected||'Respawning…'}</span>
       {retryAvailable?<button type="button" className="tc-game-menu-action" onClick={()=>retry.current()}>Retry connection</button>:null}

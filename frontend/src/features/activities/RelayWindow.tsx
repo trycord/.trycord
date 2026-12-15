@@ -6,17 +6,37 @@ import { request } from '../../platform/api';
 import { navigate, routeHref } from '../../platform/router';
 import { Button, Notice } from '../../ui/primitives';
 import RelaySurface from './RelaySurface';
+import type { RelayRoomPage, RelayRoomScreens, RelaySeat } from './relayMenuTypes';
 
-const Practice=lazy(()=>import('./RelayPractice'));
+const Stage=lazy(()=>import('./RelayPractice'));
 const Versus=lazy(()=>import('./RelayVersusLobby'));
 const Quick=lazy(()=>import('./RelayQuickPlay'));
+const Match=lazy(()=>import('./RelayMatchView'));
+type Flags={relayPractice?:boolean;relayVersus?:boolean;relayQuickPlay?:boolean};
+type OpenMatch=RelaySeat & { mode:RelayRoomPage };
+function RelayActivity({flags,channel,mode,onClose}:{flags:Flags;channel?:string;mode?:string;onClose:()=>void}){
+  const [match,setMatch]=useState<OpenMatch|null>(null);
+  const [backPage,setBackPage]=useState<RelayRoomPage|'main'>(()=>mode==='versus'?'versus':mode==='quick'?'quick':'main');
+  const rooms:RelayRoomScreens={};
+  if(channel&&flags.relayVersus)rooms.versus={label:'Private Lobbies',title:'Private Lobbies',render:back=><Suspense fallback={<p role="status">Opening private lobbies…</p>}>
+    <Versus channelId={channel} onClose={back} onEnter={seat=>setMatch({...seat,mode:'versus'})}/>
+  </Suspense>};
+  if(flags.relayQuickPlay)rooms.quick={label:'Quick Play',title:'Quick Play',render:back=><Suspense fallback={<p role="status">Opening Quick Play…</p>}>
+    <Quick onClose={back} onEnter={seat=>setMatch({...seat,mode:'quick'})}/>
+  </Suspense>};
+  if(match)return <Match channelId={match.channelId} matchId={match.matchId} viewerId={match.viewerId} exitLabel={match.mode==='quick'?'Back to Quick Play':undefined} onClose={()=>{
+    if(match.mode==='quick')void request('POST','/api/voice/relay/quick-play',{body:{action:'leave'},timeoutMs:5000,cache:'no-store'}).catch(()=>{});
+    setBackPage(match.mode);setMatch(null);
+  }}/>;
+  return <Stage onClose={onClose} rooms={rooms}
+    initialPage={backPage!=='main'&&!rooms[backPage]?'main':backPage} practiceEnabled={flags.relayPractice===true}/>;
+}
 
 export default function RelayWindow({mode,server,channel,onClose,popout=false}:{mode?:string;server?:string;channel?:string;onClose?:()=>void;popout?:boolean}){
-  const [ready,setReady]=useState(false);
+  const [flags,setFlags]=useState<Flags|null>(null);
   const [issue,setIssue]=useState('');
   const [retry,setRetry]=useState(0);
-  const title=mode==='quick'?'Relay Quick Play':mode==='versus'?'Relay Versus':'Relay Practice';
-  const channelRoute=server&&channel?'/server/'+encodeURIComponent(server)+'/channel/'+encodeURIComponent(channel):'/home';
+  const channelRoute=server&&channel?'/server/'+encodeURIComponent(server)+'/channel/'+encodeURIComponent(channel):'/home/activities';
   const close=()=>{
     if(onClose){onClose();return;}
     if(!popout){navigate(channelRoute);return;}
@@ -29,33 +49,35 @@ export default function RelayWindow({mode,server,channel,onClose,popout=false}:{
   },[]);
   useEffect(()=>{
     if(!popout)return;
-    document.title=title+' | Trycord';
+    document.title='Relay | Trycord';
     return ()=>{document.title='Trycord';};
-  },[title,popout]);
+  },[popout]);
   useEffect(()=>{
     const controller=new AbortController();
+    const options={signal:controller.signal,cache:'no-store' as const};
     const get=async()=>{
       try{
-        if(mode==='quick'){
-          const flags=await request<{relayQuickPlay?:boolean}>('GET','/api/voice/activities',{signal:controller.signal,cache:'no-store'});
-          if(!flags.relayQuickPlay)throw new Error('Quick Play is off on this instance.');
-        }else{
-          if(!server||!channel||(mode!=='versus'&&mode!=='practice'))throw new Error('This Relay link is not valid.');
-          const answer=await request<{serverId:string}>('GET','/api/voice/channels/'+encodeURIComponent(channel)+'/relay/entry?mode='+mode,
-            {signal:controller.signal,cache:'no-store'});
-          if(answer.serverId!==server)throw new Error('That Relay activity belongs to another channel.');
+        const available=await request<Flags>('GET','/api/voice/activities',options);
+        if(mode==='quick'&&!server&&!channel){
+          if(!available.relayQuickPlay)throw new Error('Quick Play is off on this instance.');
+          if(!controller.signal.aborted)setFlags({relayQuickPlay:true});
+          return;
         }
-        if(!controller.signal.aborted)setReady(true);
+        if(!server||!channel||(mode!=='versus'&&mode!=='practice'&&mode!=='main'))throw new Error('This Relay link is not valid.');
+        const entry=mode==='main'?(available.relayPractice?'practice':available.relayVersus?'versus':null):mode;
+        if(entry){
+          const answer=await request<{serverId:string}>('GET','/api/voice/channels/'+encodeURIComponent(channel)+'/relay/entry?mode='+entry,options);
+          if(answer.serverId!==server)throw new Error('That Relay activity belongs to another channel.');
+        }else if(!available.relayQuickPlay)throw new Error('Relay is off on this instance.');
+        if(!controller.signal.aborted)setFlags(available);
       }catch(error){if(!controller.signal.aborted)setIssue(error instanceof Error?error.message:'Could not open Relay.');}
     };
     void get(); return ()=>controller.abort();
   },[mode,server,channel,retry]);
-  const loading=<RelaySurface standalone title={title} onClose={close}>
+  const loading=<RelaySurface standalone title="Relay" onClose={close}>
     {issue?<><Notice tone="bad">{issue}</Notice><Button tone="quiet" onClick={()=>{setIssue('');setRetry(x=>x+1);}}>Retry</Button></>:<p role="status">Opening Relay…</p>}
   </RelaySurface>;
   return <div className="tc-relay-page" data-popout={popout?"yes":"no"}>
-    {!ready?loading:<Suspense fallback={loading}>
-      {mode==='quick'?<Quick onClose={close}/>:mode==='versus'&&channel?<Versus channelId={channel} onClose={close} standalone/>:<Practice onClose={close}/>}
-    </Suspense>}
+    {!flags?loading:<Suspense fallback={loading}><RelayActivity flags={flags} channel={channel} mode={mode} onClose={close}/></Suspense>}
   </div>;
 }

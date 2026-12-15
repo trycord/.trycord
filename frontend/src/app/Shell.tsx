@@ -58,6 +58,11 @@ function CommunityMark({ server }: { server: ServerSummary }) {
   </span>;
 }
 
+const activitiesPath = '/home/activities';
+function activitiesCurrent(pathname: string) {
+  return pathname === activitiesPath ? 'page' : pathname === '/home/relay' ? 'location' : undefined;
+}
+
 function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggleColumn, stageTarget }: {
   pathname: string; menuOpen: boolean; columnVisible: boolean;
   onOpenColumn: () => void; onToggleColumn: () => void; stageTarget: (target: HTMLDivElement | null) => void;
@@ -71,9 +76,9 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggl
   const federated = useOpenFederatedPlace(pathname);
   const currentEntry = HOME_LINKS.find(entry => pathname === entry.to || (entry.aliases || []).includes(pathname)
     || (entry.to !== '/' && pathname.startsWith(entry.to + '/')));
-  const isActivities = pathname === '/home/activities' || pathname === '/home/relay';
+  const isActivities = !!activitiesCurrent(pathname);
   const context = currentPlace?.name || federated?.name || (isDm ? 'Messages' : isSettings ? 'Settings' : isActivities ? 'Activities' : currentEntry?.title || 'Workspace');
-  const contextIcon = federated ? 'globe' : currentPlace ? 'layers' : isDm ? 'message' : isSettings ? 'settings' : isActivities ? 'layers' : currentEntry?.icon || 'grid';
+  const contextIcon = federated ? 'globe' : currentPlace ? 'layers' : isDm ? 'message' : isSettings ? 'settings' : isActivities ? 'gamepad' : currentEntry?.icon || 'grid';
   return (
     <header className="tb-command" aria-label="Command bar">
       <Link to="/dms" className="tb-command-brand" aria-label="Direct messages" title="Direct messages"
@@ -91,8 +96,6 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggl
           aria-current={pathname === '/search' ? 'page' : undefined}><Icon name="search" size={17} /><span className="tb-global-search-label">Search Trycord</span></Link>
         <Link className="tb-command-action" to="/notifications" aria-label="Notifications" title="Notifications"
           aria-current={pathname === '/notifications' ? 'page' : undefined}><Icon name="bell" size={18} /></Link>
-        <Link className="tb-command-action" to="/home/activities" aria-label="Activities" title="Activities"
-          aria-current={isActivities ? 'location' : undefined}><Icon name="layers" size={18} /></Link>
         <Link className="tb-command-action" to="/settings" aria-label="Settings" title="Settings"
           aria-current={isSettings ? 'location' : undefined}><Icon name="settings" size={18} /></Link>
         <button type="button" className="tb-command-action tb-command-desktop-toggle"
@@ -133,6 +136,10 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
         aria-current={/^\/(dms|friends)(\/|$)/.test(pathname) ? 'location' : undefined}>
         <img src={mark} width={22} height={22} alt="" />
       </Link>
+      {!embedded ? <Link className={'tb-rail-link' + (activitiesCurrent(pathname) ? ' is-current' : '')}
+        to={activitiesPath} aria-label="Activities" title="Activities" aria-current={activitiesCurrent(pathname)}>
+        <Icon name="gamepad" size={19} />
+      </Link> : null}
       <span className="tb-rail-sep" aria-hidden="true" />
       <div ref={placeStrip} className="tb-bar-places">
         <Link className={'tb-rail-link' + (pathname === '/' || pathname === '/home' ? ' is-current' : '')}
@@ -822,8 +829,9 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
             setAtlasPath(currentCommunity && path === '/server/' + currentCommunity.params.id ? null : path);
           }} />
           <div className="tb-mobile-column-body" key={scope}>
-            <Link to="/home/activities" className="tb-column-link" aria-current={pathname === '/home/activities' ? 'page' : undefined}>
-              <Icon name="layers" size={17} /><span>Activities</span>
+            <Link to={activitiesPath} className={'tb-column-link' + (activitiesCurrent(pathname) ? ' is-current' : '')}
+              aria-current={activitiesCurrent(pathname)}>
+              <Icon name="gamepad" size={17} /><span>Activities</span>
             </Link>
             {sessionState.user?.isAdmin === true ? <Link to="/admin" className="tb-column-link">
               <Icon name="shield" size={17} /><span>Administration</span>

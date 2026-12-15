@@ -1,6 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { request } from '../../platform/api';
-import RelaySurface from './RelaySurface';
+import type { RelaySeat } from './relayMenuTypes';
 import { LandscapePrompt, useRelayTouch } from './RelayTouch';
 import { Button, Notice } from '../../ui/primitives';
 import RelayMapPicker from './RelayMapPicker';
@@ -15,17 +15,15 @@ type Lobby = {
 };
 type State = { allowBots?:boolean; mapIds?: string[]; maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null; physics?: 'lightweight' | 'enhanced' };
 type Action = 'create' | 'join' | 'leave' | 'format' | 'map' | 'lock' | 'unlock' | 'start';
-const RelayMatchView = lazy(()=>import('./RelayMatchView'));
 const teams: Team[] = ['ember', 'frost'];
 
-export default function RelayVersusLobby({ channelId, onClose, standalone=false }: { channelId: string; onClose: () => void; standalone?:boolean }) {
+export default function RelayVersusLobby({ channelId, onClose, onEnter }: { channelId: string; onClose: () => void; onEnter?:(seat:RelaySeat)=>void }) {
   const endpoint = '/api/voice/channels/' + encodeURIComponent(channelId) + '/relay';
   const [state, setState] = useState<State | null>(null);
   const [size, setSize] = useState(1);
   const [mapId,setMapId] = useState(defaultRelayMap.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [match, setMatch] = useState<string|null>(null);
   const ui=useRelayTouch();
   const pending = useRef<AbortController | null>(null);
   const exchange = useCallback(async (body?: Record<string, unknown>) => {
@@ -77,12 +75,9 @@ export default function RelayVersusLobby({ channelId, onClose, standalone=false 
       ...(action === 'create' || action === 'format' ? { teamSize: size } : {}),
     });
   }
-  if(match && state) return <Suspense fallback={<RelaySurface standalone={standalone} title="Opening the match" onClose={()=>setMatch(null)}><p role="status">Loading the arena…</p></RelaySurface>}>
-    <RelayMatchView channelId={channelId} matchId={match} viewerId={state.viewerId} onClose={()=>{setMatch(null);void exchange();}}/>
-  </Suspense>;
-  return <RelaySurface standalone={standalone} title="Relay Versus" onClose={onClose}
-    description="Team Tag is the first mode. Relay Capture and more modes are coming soon.">
-    <div className="tc-relay-lobby">
+  return <section className="tc-relay-lobby" aria-label="Relay Versus">
+      <button type="button" className="tc-game-menu-action" data-relay-menu-back onClick={onClose}>Back to Relay menu</button>
+      <p className="tb-muted">Team Tag is the first mode. Relay Capture and more modes are coming soon.</p>
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {!state && busy ? <p role="status">Reading the lobby…</p> : null}
       {lobby ? <>
@@ -137,7 +132,7 @@ export default function RelayVersusLobby({ channelId, onClose, standalone=false 
           <Button tone="quiet" disabled={busy} onClick={() => move('unlock')}>Unlock teams</Button>
           {!ui.locked?<Button disabled={busy || (lobby.withBots===true && state?.allowBots!==true)} onClick={()=>move('start')}>Start match</Button>:null}
         </> : null}
-        {mine && state?.matchId && !ui.locked ? <Button onClick={()=>setMatch(state.matchId!)}>Enter match</Button>:null}
+        {mine && state?.matchId && !ui.locked && onEnter ? <Button onClick={()=>onEnter({channelId,matchId:state.matchId!,viewerId:state.viewerId})}>Enter match</Button>:null}
         {mine ? <Button tone="quiet" disabled={busy} onClick={() => move('leave')}>Leave lobby</Button> : null}
         <Button tone="quiet" disabled={busy} onClick={() => void exchange()}>Refresh lobby</Button>
       </div>
@@ -145,6 +140,5 @@ export default function RelayVersusLobby({ channelId, onClose, standalone=false 
       {host && lobby?.withBots && !state?.allowBots && !state?.matchId ? <p className="tb-muted">Training bots were disabled. Unlock teams to change the roster.</p> : null}
       {ui.locked?<LandscapePrompt/>:null}
       {mine ? <p className="tb-muted">Closing this window keeps your seat. Use Leave lobby to give it up.</p> : null}
-    </div>
-  </RelaySurface>;
+  </section>;
 }

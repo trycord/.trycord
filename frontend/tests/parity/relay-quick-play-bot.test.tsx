@@ -16,7 +16,7 @@ afterEach(() => { cleanup(); request.mockReset(); });
 
 it('keeps the same human-first queue and only discloses an available fallback from the server', async () => {
   request.mockResolvedValueOnce({ ...base, queued: true, botFallback: true });
-  const view = render(<RelayQuickPlay onClose={vi.fn()} />);
+  const view = render(<RelayQuickPlay onClose={vi.fn()} onEnter={vi.fn()} />);
   expect(view.queryByText(/training bot may/i)).toBeNull();
   fireEvent.click(view.getByRole('button', { name: 'Find opponent' }));
   const status = await view.findByText('Looking for a human opponent…');
@@ -29,7 +29,7 @@ it('keeps the same human-first queue and only discloses an available fallback fr
 it('names a paired training bot without presenting it as human, and still allows declining', async () => {
   request.mockResolvedValueOnce({ ...base, room: 'room', matchId: 'match', opponentKind: 'bot' });
   request.mockResolvedValueOnce(base);
-  const view = render(<RelayQuickPlay onClose={vi.fn()} />);
+  const view = render(<RelayQuickPlay onClose={vi.fn()} onEnter={vi.fn()} />);
   fireEvent.click(view.getByRole('button', { name: 'Find opponent' }));
   const label = await view.findByText('Training bot', { exact: true });
   expect(within(label.closest('[role="status"]') as HTMLElement).getByText(/not a person/i)).toBeTruthy();
@@ -41,8 +41,21 @@ it('names a paired training bot without presenting it as human, and still allows
 
 it('supports a paired older response without assuming a bot', async () => {
   request.mockResolvedValueOnce({ ...base, room: 'room', matchId: 'match' });
-  const view = render(<RelayQuickPlay onClose={vi.fn()} />);
+  const view = render(<RelayQuickPlay onClose={vi.fn()} onEnter={vi.fn()} />);
   fireEvent.click(view.getByRole('button', { name: 'Find opponent' }));
   await view.findByRole('button', { name: 'Enter match' });
   expect(view.queryByText('Training bot', { exact: true })).toBeNull();
+});
+
+it('leaves the queue before going back to the Relay menu',async()=>{
+  request.mockResolvedValueOnce({...base,queued:true});
+  request.mockResolvedValueOnce(base);
+  const close=vi.fn();
+  const view=render(<RelayQuickPlay onClose={close} onEnter={vi.fn()} />);
+  fireEvent.click(view.getByRole('button',{name:'Find opponent'}));
+  await view.findByText('Looking for a human opponent…');
+  fireEvent.click(view.getByRole('button',{name:'Back to Relay menu'}));
+  await view.findByRole('button',{name:'Find opponent'});
+  expect(request).toHaveBeenLastCalledWith('POST',url,expect.objectContaining({body:{action:'leave'}}));
+  expect(close).toHaveBeenCalledOnce();
 });

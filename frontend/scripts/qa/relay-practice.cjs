@@ -103,14 +103,14 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
     assert.equal(await settingsPage.getByRole('switch',{name:'Relay Practice',exact:true}).isChecked(),true);
     console.log('PASS all three admin Relay switches persist; Versus and Quick Play can be turned off independently.');
     await settingsPage.close();
-    await channelPage.reload();
+    await channelPage.reload({waitUntil:'domcontentloaded',timeout:20000});
     await channelPage.getByRole('button',{name:'Activities',exact:true}).click();
     assert.equal(modules.length,0);
-    await channelPage.getByRole('button',{name:'Relay Practice',exact:true}).click();
-    const page=channelPage, game=page.getByRole('region',{name:'Relay Practice',exact:true});
-    await game.getByRole('button',{name:'Play',exact:true}).waitFor();
+    await channelPage.getByRole('button',{name:'Open Relay',exact:true}).click();
+    const page=channelPage, game=page.getByRole('region',{name:'Relay',exact:true});
+    await game.getByRole('button',{name:'Play Practice',exact:true}).waitFor();
     if(process.env.RELAY_RESULTS==='1'){
-      await game.getByRole('button',{name:'Play',exact:true}).click();
+      await game.getByRole('button',{name:'Play Practice',exact:true}).click();
       await game.getByRole('heading',{name:'Practice complete'}).waitFor({timeout:58000});
       assert.ok(await game.getByText('of 5',{exact:true}).count());
       await game.getByRole('button',{name:'Practice again',exact:true}).click();
@@ -187,7 +187,7 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
 
     await game.getByRole('button',{name:'Back',exact:true}).click();
     if(process.env.RELAY_ART) await game.screenshot({path:process.env.RELAY_ART.replace('.png','-menu.png')});
-    await game.getByRole('button',{name:'Play',exact:true}).click();
+    await game.getByRole('button',{name:'Play Practice',exact:true}).click();
     assert.equal(await game.getByRole('combobox').count(),0);
     assert.equal(await game.getByRole('button',{name:'Settings'}).count(),0);
     active=true;
@@ -249,16 +249,17 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
       }
     }
     await canvas.press('Escape');
-    await game.getByRole('button',{name:'Return to Lobby',exact:true}).click();
+    await game.getByRole('button',{name:'Return to Main Menu',exact:true}).click();
+    await game.getByRole('button',{name:'Return to Activity Lobby',exact:true}).click();
     const lobby=page.getByRole('dialog',{name:'Activities',exact:true});
     await lobby.waitFor();
     assert.equal(ctx.pages().length,1);
     await lobby.getByText('Open in a separate window').click();
     const opened=ctx.waitForEvent('page');
-    await lobby.getByRole('button',{name:'Pop out Practice'}).click();
+    await lobby.getByRole('button',{name:'Pop out Relay'}).click();
     const popup=await opened;
-    const external=popup.getByRole('region',{name:'Relay Practice',exact:true});
-    await external.getByRole('button',{name:'Play',exact:true}).waitFor();
+    const external=popup.getByRole('region',{name:'Relay',exact:true});
+    await external.getByRole('button',{name:'Play Practice',exact:true}).waitFor();
     assert.equal(await popup.evaluate(()=>window.opener===null),true);
     const dismissed=popup.waitForEvent('close');
     try{await external.getByRole('button',{name:'Return to Activity Lobby'}).click();}
@@ -271,10 +272,10 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
     await phone.addInitScript(()=>{Object.defineProperty(Element.prototype,'requestFullscreen',{value:undefined,configurable:true});});
     await phone.goto(url);
     await phone.getByRole('button',{name:'Activities',exact:true}).tap();
-    await phone.getByRole('button',{name:'Relay Practice',exact:true}).tap();
-    const handheld=phone.getByRole('region',{name:'Relay Practice',exact:true});
+    await phone.getByRole('button',{name:'Open Relay',exact:true}).tap();
+    const handheld=phone.getByRole('region',{name:'Relay',exact:true});
     await handheld.getByText('Rotate your phone to landscape to play.').waitFor();
-    assert.ok(await handheld.getByRole('button',{name:'Play',exact:true}).isDisabled());
+    assert.ok(await handheld.getByRole('button',{name:'Play Practice',exact:true}).isDisabled());
     await phone.setViewportSize({width:844,height:390});
     await handheld.getByRole('button',{name:'Fullscreen',exact:true}).tap();
     await phone.waitForFunction(()=>document.querySelector('[data-game-viewport]')?.getAttribute('data-display')==='expanded');
@@ -291,7 +292,7 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
     await handheld.getByRole('button',{name:'Rotate right',exact:true}).tap();
     assert.notEqual(await mobileView(),still);
     await handheld.getByRole('button',{name:'Back',exact:true}).tap();
-    await handheld.getByRole('button',{name:'Play',exact:true}).tap();
+    await handheld.getByRole('button',{name:'Play Practice',exact:true}).tap();
     const field=handheld.getByLabel('Practice field');
     assert.ok(await field.evaluate(node=>node.width*node.height<140000));
     assert.equal(await phone.getByRole('button',{name:'Back to latest',exact:false}).count(),0);
@@ -320,7 +321,7 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
     await mobile.close();
     const [standalone,direct]=await context({viewport:{width:1440,height:900}});
     await direct.goto(url+'/relay/practice');
-    await direct.getByRole('region',{name:'Relay Practice',exact:true}).getByRole('button',{name:'Play',exact:true}).waitFor();
+    await direct.getByRole('region',{name:'Relay',exact:true}).getByRole('button',{name:'Play Practice',exact:true}).waitFor();
     await standalone.close();
     console.log('PASS the direct channel-scoped Practice route loads.');
     console.log('PASS embedded menus, graphics and loadout, pause/resume with no solo game writes, optional popout, iOS-style expanded fallback, no selection, touch drag, tap to fire and rotate.');
