@@ -2,7 +2,7 @@ import {expect,it} from 'vitest';
 import {availablePower,bridgeAction,bridgeMission,defaults,rescueDuration,tickBridge,usedPower,type Assignment,type Ship} from '../../src/features/activities/bridgeSimulation';
 
 const allCrew:Assignment={...defaults,captain:'crew'};
-const allPlayer:Assignment={captain:'player',navigation:'player',engineering:'player',tactical:'player',comms:'player'};
+const allPlayer:Assignment={captain:'player',navigation:'player',engineering:'player',tactical:'player',science:'player',comms:'player'};
 function run(s:Ship,a:Assignment,seconds:number){
   for(let i=0;i<seconds*20;i++)s=tickBridge(s,a,.05);
   return s;
@@ -45,4 +45,36 @@ it('executes shared rescue orders to completion with crew and respects docking c
   expect(end).toEqual(run(bridgeMission(),allCrew,100));
   const noComms:Assignment={...allCrew,comms:'player'};
   expect(run(bridgeMission(),noComms,111).phase).toBe('lost');
+});
+
+it('separates Tactical route mapping from Science radiation identification',()=>{
+  let s=bridgeAction(bridgeMission(),{type:'scan'});
+  expect(s.scanned).toBe(true);
+  expect(bridgeAction(s,{type:'course',value:'sheltered'})).toBe(s);
+  expect(bridgeAction(s,{type:'analyze'})).toBe(s);
+  s=bridgeAction(s,{type:'power',bus:'comms',delta:1});
+  const damaged={...s,sensorIntegrity:22};
+  expect(bridgeAction(damaged,{type:'analyze'})).toBe(damaged);
+  s=bridgeAction(s,{type:'analyze'});
+  expect(s.identified).toBe(true);
+  expect(bridgeAction(s,{type:'course',value:'sheltered'}).course).toBe('sheltered');
+  const absentScience=run(bridgeMission(),{...allCrew,science:'player'},9);
+  expect(absentScience.phase).toBe('outbound');
+  expect(absentScience.leg).toBe(0);
+});
+
+it('carries real equipment damage and spends a repair kit only at safe speed and power',()=>{
+  const flight:Ship={...bridgeMission(),phase:'outbound',order:'intercept',course:'direct',throttle:.4,velocity:.4,leg:.3};
+  const exposed=run(flight,allPlayer,3);
+  expect(exposed.sensorIntegrity).toBeLessThan(95);
+  expect(bridgeAction(exposed,{type:'repair'})).toBe(exposed);
+  const stopped={...exposed,velocity:0,shieldIntegrity:13};
+  expect(bridgeAction(stopped,{type:'shield'})).toBe(stopped);
+  const insufficientCooling={...stopped,power:{...stopped.power,cooling:1}};
+  expect(bridgeAction(insufficientCooling,{type:'repair'})).toBe(insufficientCooling);
+  const fixed=bridgeAction(stopped,{type:'repair'});
+  expect(fixed.repairKits).toBe(stopped.repairKits-1);
+  expect(fixed.sensorIntegrity).toBe(100);
+  expect(fixed.shieldIntegrity).toBe(55);
+  expect(bridgeAction(fixed,{type:'shield'}).shield).toBe(true);
 });

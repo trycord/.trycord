@@ -40,3 +40,15 @@
 .tc-bridge-log summary { padding:.55rem .1rem; cursor:pointer; }
 .tc-bridge-assignments { display:grid; gap:.15rem; }
 .tc-bridge button:disabled { opacity:.62; cursor:default; }
+.tc-bridge-forward { min-height:clamp(260px,43vh,520px);display:grid; }
+.tc-bridge-forward canvas { display:block;width:100%;height:100%;max-height:58vh;min-height:clamp(260px,43vh,520px);touch-action:none; }
+.tc-bridge-forward canvas:focus-visible { outline:2px solid #9de3eb;outline-offset:-3px; }
+.tc-bridge-forward .tc-bridge-screen-label { inset:.95rem auto auto 1rem;pointer-events:none;color:#b9daec;text-shadow:0 1px 5px #000; }
+.tc-bridge-forward .tc-bridge-nearby { position:absolute;left:50%;bottom:.7rem;translate:-50% 0;text-transform:capitalize; }
+.tc-bridge-forward .tc-bridge-walk-controls { display:none;position:absolute;inset:auto .45rem .45rem auto;pointer-events:auto;gap:.22rem; }
+.tc-bridge-forward .tc-bridge-walk-controls button { background:#172a4099;min-width:40px;min-height:44px; }
+@media(pointer:coarse){.tc-bridge-forward .tc-bridge-walk-controls{display:flex}}
+@media(max-width:600px){
+  .tc-bridge-forward,.tc-bridge-forward canvas{min-height:230px;height:34vh}
+  .tc-bridge-forward .tc-bridge-nearby{bottom:3.4rem}
+}

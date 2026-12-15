@@ -396,7 +396,7 @@ released by this audit.
 
 | Activity | Implemented and tested locally | Not implemented |
 | --- | --- | --- |
-| Bridge | The Hollow Passage solo rescue mission. One shared ship simulation with Captain, Navigation, Engineering, Tactical and Comms stations; unclaimed stations use rule-based crew. The forward cockpit shows approach state; orders, power, scans, communication, transfer and docking affect real mission progress. The authenticated directory entry is default-off. | Shared crew multiplayer, more ships and missions, persistence, full 3D cockpit and native-device verification. |
+| Bridge | The Hollow Passage solo rescue mission. Walkable WebGL command deck with a spatial viewport, six modeled consoles, original external geometry and camera motion. All six stations share power, heat, navigation, sensors, shields and mission state; simulated crew can fill every seat. The authenticated solo entry is default-off. | Shared crew multiplayer is in development. More ships and missions, persistence, full navigation and audio features, art refinement and verified native-device performance remain. |
 | Andromeda | Early solo campaign: four deterministic galaxy shapes, 16–384 systems, scout missions and fog of war, colonization, resource production, two research unlocks and up to four deterministic rivals. A local save can resume the same simulation by replaying validated orders. The internal menu and map are available only when the instance enables the solo campaign. | Ship design and fleets, diplomacy, advanced economies, strategic victory paths, authoritative multiplayer, cross-device saves and production load testing. |
 | Relay | Existing match caps use a synchronous process-local reservation that is released on close or failed setup. The configured logic and wire formats are unchanged. | Cross-activity reservation integration, capacity benchmarks and configurable draining. |
 | Other activities | No public entries or controls. | Containment, Velocity, Sovereign and Blackout remain queued. |
@@ -432,3 +432,16 @@ Chromium verified selecting every station, taking over engineering and moving
 reactor power, pausing and resuming, letting the crew complete the rescue,
 mobile-width touch navigation inside the cockpit, and disabled direct links.
 Four focused simulation/UI tests and the web build passed. It remains local.
+
+
+The walkable Bridge deck uses the existing depth-buffered client renderer
+with a same-geometry Canvas fallback and five rendering scales. The viewscreen
+is a physical aperture: exterior vessels move with the shared mission state,
+and loss of console power changes the in-world displays. Science identifies
+the hazard to unlock the sheltered route; sensor and shield wear affects
+their real capabilities, and Engineering uses finite repair kits.
+
+Nine focused tests and the web build passed. Mounted software-WebGL Chromium
+verified physical camera translation, all six consoles, complete rescue with
+crew, touch-width interaction and the default-off backend launch gate. No
+hardware framerate claims, multiplayer claim or deployment.
