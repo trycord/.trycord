@@ -15,17 +15,20 @@ import RelayTaggerPicker from './RelayTaggerPicker';
 import { loadoutProfile } from './relayLoadouts';
 import { taggerName } from './relayModels';
 import { defaultRelayMap } from './relayMaps';
-import { arenaScale, arenaScene, fire, newRound, relayTouchAimSpeed, render, step } from './relayEngine';
+import { arenaScale, arenaScene, fire, newRound, newSignalRound, relayTouchAimSpeed, render, step } from './relayEngine';
 import { useRelayAudio } from './relayAudio';
 import RelayAudioSettings from './RelayAudioSettings';
 import './relay-practice.css';
+import {armSignal,signalView} from './relaySignalMission';
+import {RelaySignalHud,RelaySignalResults} from './RelaySignalHud';
 
-export default function RelayPractice({onClose,rooms,initialPage='main',practiceEnabled=true}:{
-  onClose:()=>void;rooms?:RelayRoomScreens;initialPage?:RelayRoomPage|'main';practiceEnabled?:boolean;
+export default function RelayPractice({onClose,rooms,initialPage='main',practiceEnabled=true,mode='practice'}:{
+  onClose:()=>void;rooms?:RelayRoomScreens;initialPage?:RelayRoomPage|'main';practiceEnabled?:boolean;mode?:'practice'|'signal-recovery';
 }) {
+  const mission=mode==='signal-recovery';
   const canvas=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{const surface=canvas.current;return ()=>{if(surface)disposeRelayWorld(surface);};},[]);
-  const model=useRef(newRound(undefined,true));
+  const model=useRef(mission?newSignalRound(true):newRound(undefined,true));
   const keys=useRef(new Set<string>());
   const jump=useRef(false);
   const [tagger,setTagger]=useRelayTagger();
@@ -40,7 +43,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   const [minimap,setMinimap]=useRelayPreference('minimap',true);
   const [mapId,setMapId]=useState(defaultRelayMap.id);
   const [unsupported,setUnsupported]=useState(false);
-  const lastSummary=useRef({hit:0,total:5,seconds:45,finished:false,energy:5 as number|null});
+  const lastSummary=useRef({hit:0,total:5,seconds:45,finished:false,energy:5 as number|null,mission:model.current.mission?signalView(model.current.mission,model.current.player,model.current.yaw):null});
   const [summary,setSummary]=useState(lastSummary.current);
   const menu=useRelayMenu(initialPage);
   function mainMenu(){clear();menu.played.current=false;menu.setPage('main');}
@@ -61,9 +64,10 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   function refresh() {
     const m=model.current;
     const next={hit:m.targets.filter(t=>t.hit).length,total:m.targets.length,seconds:Math.ceil(m.remaining),finished:m.state==='ended',
-      energy:rechargeSegments((m.cooldown??0)*1000,loadoutProfile(m.tagger).cycleMs)};
+      energy:rechargeSegments((m.cooldown??0)*1000,loadoutProfile(m.tagger).cycleMs),
+      mission:m.mission?signalView(m.mission,m.player,m.yaw):null};
     const last=lastSummary.current;
-    if(last.hit!==next.hit||last.seconds!==next.seconds||last.finished!==next.finished||last.energy!==next.energy){lastSummary.current=next;setSummary(next);}
+    if(last.hit!==next.hit||last.seconds!==next.seconds||last.finished!==next.finished||last.energy!==next.energy||JSON.stringify(last.mission)!==JSON.stringify(next.mission)){lastSummary.current=next;setSummary(next);}
   }
   function tag(){
     if(!active)return;
@@ -71,16 +75,21 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
     if(fire(model.current))audio.play('tag');
     refresh();
   }
+  function arm(){
+    const m=model.current; if(!active||!m.mission)return;
+    canvas.current?.focus({preventScroll:true});
+    if(armSignal(m.mission,m.player))refresh();
+  }
   function start() {
     audio.unlock('relay');
-    model.current=newRound(mapId,enhanced);model.current.state='playing';
+    model.current=mission?newSignalRound(enhanced):newRound(mapId,enhanced);model.current.state='playing';
     model.current.tagger=tagger;model.current.quality=quality;model.current.hideMinimap=!minimap;model.current.suppressFlash=reduced;clear();refresh();
   }
   const setPage=menu.setPage;
   useEffect(()=>{
     const node=canvas.current,ctx=node?.getContext('2d',{alpha:false});
     if(!node||!ctx){setUnsupported(true);return;}
-    if(model.current.state==='ready'&&!!model.current.body!==enhanced)model.current=newRound(mapId,enhanced);
+    if(model.current.state==='ready'&&!!model.current.body!==enhanced)model.current=mission?newSignalRound(enhanced):newRound(mapId,enhanced);
     model.current.tagger=tagger;model.current.quality=quality;model.current.hideMinimap=!minimap;
     model.current.suppressFlash=reduced;model.current.preview=!active;
     const scene=arenaScene(model.current.arena??defaultRelayMap);
@@ -117,15 +126,16 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
     };
     frame=requestAnimationFrame(update);
     return ()=>cancelAnimationFrame(frame);
-  },[active,mapId,enhanced,tagger,quality,width,height,setPage,menu.page,menu.played,minimap,reduced,audio]);
-  return <RelayGameViewport title="Relay" mode="Main Menu" menu={menu} canvas={canvas}
-    rooms={rooms} playEnabled={practiceEnabled} playLabel="Play Practice" returnFromPause={mainMenu} landscape={ui.locked} touch={ui.touch}
+  },[active,mapId,enhanced,mission,tagger,quality,width,height,setPage,menu.page,menu.played,minimap,reduced,audio]);
+  return <RelayGameViewport title={mission?"Signal Recovery":"Relay"} mode={mission?"Solo mission · Ember Yard":"Main Menu"} menu={menu} canvas={canvas}
+    rooms={rooms} playEnabled={practiceEnabled} playLabel={mission?"Start Signal Recovery":"Play Practice"} returnFromPause={mainMenu} landscape={ui.locked} touch={ui.touch}
     retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast} disabled={unsupported}
-    onPlay={start} onResume={()=>audio.unlock()} onExit={onClose} equipment={<RelayEquipmentHud name={taggerName[tagger]} integrity={null} energy={summary.energy}/>} hud={<PracticeHud {...summary}/>}
+    onPlay={start} onResume={()=>audio.unlock()} onExit={onClose} equipment={<RelayEquipmentHud name={taggerName[tagger]} integrity={summary.mission?.integrity??null} energy={summary.energy}/>}
+    hud={summary.mission?<RelaySignalHud view={summary.mission} seconds={summary.seconds} arm={arm}/>:<PracticeHud {...summary}/>}
     notice={unsupported?<span role="alert">This device could not open the game canvas.</span>:null}
-    results={replay=><RelayRoundResults result={{kind:'practice',hit:summary.hit,total:summary.total,
+    results={replay=>summary.mission?<RelaySignalResults view={summary.mission} seconds={summary.seconds} replay={ui.locked?undefined:replay} exit={mainMenu}/>:<RelayRoundResults result={{kind:'practice',hit:summary.hit,total:summary.total,
       secondsLeft:summary.seconds,mapName:relayMap(mapId).name}} onReplay={ui.locked?undefined:replay} onExit={mainMenu} exitLabel="Back to main menu"/>}
-    loadout={<>{practiceEnabled?<RelayMapPicker value={mapId} disabled={menu.played.current&&!summary.finished} onChange={id=>{model.current=newRound(id,enhanced);setMapId(id);refresh();}}/>:null}
+    loadout={<>{!mission&&practiceEnabled?<RelayMapPicker value={mapId} disabled={menu.played.current&&!summary.finished} onChange={id=>{model.current=newRound(id,enhanced);setMapId(id);refresh();}}/>:null}
       <RelayTaggerPicker value={tagger} onChange={setTagger}/></>}
     settings={[
       {label:'Graphics',content:<><RelayGraphics value={quality} onChange={setQuality}/>
@@ -142,10 +152,10 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
       {label:'Accessibility',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={reduced} onChange={event=>setReduced(event.currentTarget.checked)}/> Reduce visual motion</label>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={contrast} onChange={event=>setContrast(event.currentTarget.checked)}/> Stronger HUD contrast</label></>},
     ]}
-    help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or touch arrows</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd><dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd><dt>Jump</dt><dd>Space or Jump with Enhanced physics</dd><dt>Menu</dt><dd>Escape or tap Menu</dd></dl>}
+    help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or touch arrows</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd><dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd>{mission?<><dt>Objective</dt><dd>Reach each uplink in order. Press E or tap Link station, then stay in range. Repeat at the extraction pad.</dd></>:null}<dt>Jump</dt><dd>Space or Jump with Enhanced physics</dd><dt>Menu</dt><dd>Escape or tap Menu</dd></dl>}
     controls={ui.touch?<RelayTouch leftHanded={leftHanded} change={(key,down)=>{if(down){canvas.current?.focus({preventScroll:true});keys.current.add(key);}else keys.current.delete(key);}}
       tag={tag} jump={enhanced?()=>{canvas.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
-    stage={<canvas width={width} height={height} ref={canvas} tabIndex={active?0:-1} aria-label="Practice field" onBlur={clear}
+    stage={<canvas width={width} height={height} ref={canvas} tabIndex={active?0:-1} aria-label={mission?"Signal Recovery field":"Practice field"} onBlur={clear}
       onMouseMove={event=>{
         if(!active||document.pointerLockElement!==canvas.current)return;
         const look=relayLookDelta(event.movementX,event.movementY,.006,'camera');
@@ -157,6 +167,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
       onKeyDown={event=>{
         if(!active||event.ctrlKey||event.metaKey||event.altKey)return;
         const key=event.key.toLowerCase();
+        if(mission&&key==='e'){event.preventDefault();if(!event.repeat)arm();return;}
         const action=relayKeyAction(key,enhanced);
         if(!action)return;
         event.preventDefault();

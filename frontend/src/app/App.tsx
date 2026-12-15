@@ -96,7 +96,7 @@ const ROUTES = [TWO_STEP_ENTRY, '/login', '/register', '/forgot', '/reset-passwo
   '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/portal', '/portal/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/bot-install/:code', '/servers/new',
   '/server/:id/members', '/server/:id/memory', '/server/:id/emojis', '/server/:id/onboarding', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
-  '/home/activities', '/home/relay', '/home/bridge', '/home/bridge/crew/:session', '/server/:id/channel/:channel/bridge', '/home/andromeda', '/home/containment', '/home/velocity', '/home/sovereign', '/home/blackout', '/server/:id/channel/:channel/relay/:mode', '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
+  '/home/activities', '/home/relay', '/home/relay/missions', '/home/bridge', '/home/bridge/crew/:session', '/server/:id/channel/:channel/bridge', '/home/andromeda', '/home/containment', '/home/velocity', '/home/sovereign', '/home/blackout', '/server/:id/channel/:channel/relay/:mode', '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
   '/c/:slug', '/settings/profile', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
   '/settings/encryption', '/settings/themes', '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
 
@@ -195,11 +195,11 @@ export function App() {
       </Suspense>;
     }
   }
-  if(signedIn && match && (path==='/home/relay' || path==='/server/:id/channel/:channel/relay/:mode')) {
+  if(signedIn && match && (path==='/home/relay' || path==='/home/relay/missions' || path==='/server/:id/channel/:channel/relay/:mode')) {
     const popout=new URLSearchParams(location.search).get('popout')==='1';
-    const game=<RelayWindow key={canonical} mode={path==='/home/relay'?'quick':match.params.mode}
+    const game=<RelayWindow key={canonical} mode={path==='/home/relay'?'quick':path==='/home/relay/missions'?'signal-recovery':match.params.mode}
       server={match.params.id} channel={match.params.channel} popout={popout}
-      onClose={path === '/home/relay' && !popout ? () => navigate('/home/activities') : undefined}/>;
+      onClose={(path === '/home/relay' || path === '/home/relay/missions') && !popout ? () => navigate('/home/activities') : undefined}/>;
     return popout ? <Suspense fallback={<RouteLoading pathname={canonical} frame />}>{game}</Suspense> : inside(game);
   }
   if (signedIn && match && (path === '/server/:id/channel/:channel/bridge' || path === '/home/bridge/crew/:session'))

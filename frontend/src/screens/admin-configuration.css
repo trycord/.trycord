@@ -45,3 +45,41 @@
   .ta-config-section .ta-config-editor > :is(.ta-config-actions, .ta-config-error) { grid-column: 2; }
   .ta-config-section .ta-config-editor > .ta-config-actions { justify-content: end; }
 }
+
+.ta-config-activities { display: grid; min-width: 0; gap: .35rem; }
+.ta-config-game-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
+  border-top: 1px solid var(--edge);
+}
+.ta-config-game > summary, .ta-config-game-label {
+  min-height: 48px; align-content: center; padding: .5rem .3rem;
+  font-weight: 720; overflow-wrap: anywhere;
+}
+.ta-config-game > summary, .ta-config-game-trigger { cursor: pointer; }
+.ta-config-game > summary::marker, .ta-config-game-chevron { color: var(--text-dim); }
+.ta-config-game-trigger {
+  display: flex; align-items: center; gap: .55rem;
+  text-align: start; color: inherit; background: none; border: 0; font: inherit; font-weight: 720;
+}
+.ta-config-game-chevron { font-size: 1.3rem; line-height: 1; }
+.ta-config-game-trigger[aria-expanded="true"] .ta-config-game-chevron { transform: rotate(90deg); }
+.ta-config-game-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.ta-config-activities > .ta-config-game > summary { border-top: 1px solid var(--edge); }
+.ta-config-game-panel, .ta-config-game > .ta-config-list {
+  grid-column: 1 / -1; grid-row: 2; padding-inline: clamp(.5rem, 3vw, 1.5rem);
+}
+.ta-config-game-panel[hidden] { display: none; }
+.ta-config-game-switch { grid-column: 2; grid-row: 1; min-width: 0; align-self: start; padding: .15rem 0; }
+.ta-config-section .ta-config-editor-compact {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: .25rem .55rem;
+}
+.ta-config-editor-compact .ta-config-switch { min-height: 44px; }
+.ta-config-editor-compact .ta-config-actions { margin: 0; }
+.ta-config-editor-compact .ta-config-actions:empty { display: none; }
+.ta-config-switch-description {
+  position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+}
+@media (max-width: 560px) {
+  .ta-config-game-row { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+  .ta-config-game-switch { max-width: 10rem; }
+}

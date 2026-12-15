@@ -2,15 +2,16 @@ export type RoomId = 'dock'|'rotunda'|'locker'|'dynamo'|'stacks'|'cloister'|'gal
 export type Companion = 'none'|'spotter'|'technician';
 export type ThreatMode = 'patrol'|'investigate'|'search'|'pursue';
 export type Objective = 'spindle'|'power'|'index'|'lens'|'extraction';
+export type RulesVersion=1|2;
 export type Result = 'running'|'won'|'lost';
 export type Failure = 'overwhelmed'|'deadline';
 export type BlockingCode = 'POWER_REQUIRED'|'SEAL_REQUIRED'|'LIFT_LOCKED';
 export type ActionError =
   | 'SCENARIO_COMPLETE'|'INVALID_ACTION'|'UNKNOWN_ROOM'|'NOT_ADJACENT'|BlockingCode
-  | 'NOTHING_TO_USE'|'SPINDLE_REQUIRED'|'LAMP_EMPTY'|'NO_COVER'|'NO_DECOY'|'NO_DAMPENER';
+  | 'NOTHING_TO_USE'|'SPINDLE_REQUIRED'|'LAMP_EMPTY'|'NO_COVER'|'NOT_HIDING'|'NO_DECOY'|'NO_DAMPENER';
 export type Action =
   | {type:'move'|'decoy';room:RoomId}
-  | {type:'interact'|'lamp'|'hide'|'wait'|'dampen'};
+  | {type:'interact'|'lamp'|'hide'|'stand'|'wait'|'dampen'};
 export interface Room {
   name:string;
   x:number;
@@ -33,12 +34,12 @@ export interface Threat {
   cooldown:number;
 }
 export interface Report {
-  code:'moved'|'lamp'|'hidden'|'wait'|'decoy'|'spindle'|'power'|'seal'|'core'|'recharged'|'settled'|'won'|'contact'|'technician'|'dark'|'lost'|'dampener'|'dampened'|'dampenerFaded';
+  code:'moved'|'lamp'|'hidden'|'wait'|'decoy'|'spindle'|'power'|'seal'|'core'|'recharged'|'settled'|'won'|'contact'|'technician'|'dark'|'lost'|'dampener'|'dampened'|'dampenerFaded'|'stood'|'spindleWarning'|'spindleHum'|'spindleMuffled'|'alcoveRest'|'alcoveHeld';
   text:string;
   room?:RoomId;
 }
 export interface Scenario {
-  version:1;
+  version:RulesVersion;
   scenario:'nightglass';
   seed:number;
   turn:number;
@@ -47,6 +48,10 @@ export interface Scenario {
   player:RoomId;
   visited:RoomId[];
   power:boolean;
+  humFrom:number|null;
+  humThrough:number|null;
+  alcoveUsed:boolean;
+  alcoveThrough:number|null;
   seal:boolean;
   core:boolean;
   spindle:boolean;
@@ -69,23 +74,27 @@ export type ThreatCue =
   | {kind:'sighted';room:RoomId;mode:ThreatMode}
   | {kind:'spotter';room:RoomId}
   | {kind:'nearby'};
-export interface ScenarioView extends Omit<Scenario,'threat'|'log'|'dampener'> {
+export interface ScenarioView extends Omit<Scenario,'threat'|'log'|'dampener'|'humFrom'|'humThrough'|'alcoveThrough'> {
   rooms:(Room&{id:RoomId;visited:boolean})[];
   exits:{room:RoomId;blocked:BlockingCode|null}[];
   dampener:{room:RoomId;remainingTurns:number}|null;
   objective:Objective;
   threatCue:ThreatCue|null;
   remainingTurns:number;
+  spindleHum:{phase:'primed'|'sounding';pulsesRemaining:number;muffled:boolean}|null;
+  alcoveBreather:number;
   interaction:{label:string;blocked:'SPINDLE_REQUIRED'|'POWER_REQUIRED'|null}|null;
 }
 export interface ScenarioSave {
-  version:1;
+  version:RulesVersion;
   scenario:'nightglass';
   seed:number;
   companion:Companion;
   orders:Action[];
 }
-export const SCENARIO_VERSION:1;
+export const SCENARIO_VERSION:2;
+export const SPINDLE_HUM:Readonly<{pulses:number;strength:number}>;
+export const ALCOVE:Readonly<{relief:number;safeTurns:number}>;
 export const SCENARIO_ID:'nightglass';
 export const TURN_LIMIT:48;
 export const STRAIN_LIMIT:9;
@@ -94,7 +103,7 @@ export const DAMPENER:Readonly<{turns:number;reduction:number}>;
 export const CREW_ROLES:readonly Companion[];
 export const ROOMS:Readonly<Record<RoomId,Readonly<Room>>>;
 export const LINKS:readonly Readonly<Link>[];
-export function createScenario(options:{seed:number;companion?:Companion}):Scenario;
+export function createScenario(options:{seed:number;companion?:Companion;version?:RulesVersion}):Scenario;
 export function previewAction(state:Scenario,action:Action):{ok:true}|{ok:false;code:ActionError};
 export function advanceScenario(state:Scenario,action:Action):{ok:true;state:Scenario}|{ok:false;code:ActionError};
 export function projectScenario(state:Scenario):ScenarioView;

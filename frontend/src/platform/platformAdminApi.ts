@@ -13,6 +13,8 @@ export type DetailSection = Extract<ListSection, 'users' | 'communities' | 'repo
 type ListFilters = { q?: string; state?: string; status?: string; action?: string; offset?: number; limit: number };
 export type Setting = {
   key: string; label: string; description?: string; type: string; value?: unknown; set?: boolean;
+  activitySwitch?: 'global' | 'activity' | 'mode';
+  activityGroup?: { id: string; name: string };
   locked?: boolean; consequential?: boolean; canonical?: string; canonicalLabel?: string; source?: string;
   writesOnSave?: string; pendingRestart?: boolean; restartRequired?: boolean;
   env?: string | null; seededFrom?: string | null; lockedReason?: string | null; canonicalRoute?: string | null;

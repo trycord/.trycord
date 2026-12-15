@@ -311,7 +311,7 @@ const SCHEMA = [
   {
     key: 'activities.relayEnabled', env: 'TRYCORD_RELAY_ENABLED', type: 'boolean', default: true,
     category: 'activities', label: 'Allow Relay',
-    description: 'Block Practice, Versus and Quick Play together. Active server matches end; saved settings stay unchanged.',
+    description: 'Block all Relay modes together. Active server matches end; saved settings stay unchanged.',
     live: true,
   },
   {
@@ -397,6 +397,18 @@ const SCHEMA = [
     key: 'activities.sketch', env: 'TRYCORD_SKETCH_ENABLED', type: 'boolean', default: false,
     category: 'activities', label: 'Sketch Together',
     description: 'Enable a shared canvas for joined voice participants. The board stays in memory; use it only on a single API process, not replicas.',
+    live: true,
+  },
+  {
+    key: 'activities.relayDefense', env: 'TRYCORD_RELAY_DEFENSE_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Relay co-op Beacon Hold',
+    description: 'Enable private voice-channel crews defending a beacon from drones. Turning this off stops the activity without changing Relay PvP.',
+    live: true,
+  },
+  {
+    key: 'activities.relayMissions', env: 'TRYCORD_RELAY_MISSIONS_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Relay solo missions',
+    description: 'Offer the Signal Recovery solo operation. Disabling blocks new launches without changing other Relay modes.',
     live: true,
   },
   {
@@ -952,6 +964,13 @@ const SECRETS = new Set([
 const DEPLOYMENT_ONLY = ['dashboard.mode'];
 
 const BY_KEY = new Map(SCHEMA.map((s) => [s.key, s]));
+const activityCatalogue = require('./activities/catalogue');
+const ACTIVITY_SWITCHES = activityCatalogue.dashboardSwitches(SCHEMA);
+for (const key of ACTIVITY_SWITCHES.keys()) {
+  if (DEPLOYMENT_ONLY.includes(key) || SECRETS.has(key) || canonicalInterface(key)) {
+    throw new Error('Activity switch must be editable under Features and availability: ' + key);
+  }
+}
 
 // A secret is declared in SCHEMA so it has a label, a category and an environment
 // variable, which is what lets an install configured through .env keep working and
@@ -1744,6 +1763,8 @@ function describeSetting(s, state) {
         allowed: s.allowed || null,
         restartRequired: !s.live,
         pendingRestart: store.pendingRestart.has(s.key),
+        ...(ACTIVITY_SWITCHES.has(s.key) ? { activitySwitch: ACTIVITY_SWITCHES.get(s.key) } : {}),
+        ...(activityCatalogue.dashboardGroups.has(s.key) ? { activityGroup: activityCatalogue.dashboardGroups.get(s.key) } : {}),
         consequential: !!s.consequential,
         showIf: s.showIf || null,
         // A deployment variable that seeds a setting an administrator has since saved.

@@ -53,3 +53,23 @@ test('global and mode-class switches never grant an otherwise disabled activity'
   assert.deepEqual(availability(reader({...values,'activities.multiplayerEnabled':false}),true),
     {...off,relayPractice:true,sovereignSolo:true});
 });
+
+test('missing, hidden, restart-only, default-on and reused mode switches fail the dashboard contract',()=>{
+  const {dashboardSwitches}=require('../../src/services/activities/catalogue');
+  const key='activities.relayPractice';
+  for(const mutation of [
+    () => null,
+    s=>({...s,showIf:{key:'activities.enabled',value:true}}),
+    s=>({...s,category:'general'}),
+    s=>({...s,live:false}),
+    s=>({...s,default:true}),
+    s=>({...s,type:'string'}),
+  ]){
+    const changed=config.SCHEMA.map(s=>s.key===key?mutation(s):s).filter(Boolean);
+    assert.throws(()=>dashboardSwitches(changed),/dashboard Activity switch: activities.relayPractice/);
+  }
+  const relay=catalogue.find(x=>x.id==='relay');
+  const bad={...relay,modes:[...relay.modes,{...relay.modes[0],id:'duplicate',legacyFlag:'duplicate'}]};
+  assert.throws(()=>dashboardSwitches(config.SCHEMA,[bad]),/duplicate dashboard Activity switch/);
+  assert.equal(modeAvailable({...quickPlayMode},reader({'activities.relayQuickPlay':true}),false),false);
+});

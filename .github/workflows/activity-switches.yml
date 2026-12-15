@@ -1,0 +1,23 @@
+name: Activity availability contract
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  activity-switches:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+        working-directory: backend
+      - run: node --test tests/unit/activity-catalogue.test.js tests/integration/activities-admission.test.js tests/integration/relay-missions-entry.test.js tests/integration/relay-defense-entry.test.js
+        working-directory: backend
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npx vitest run tests/parity/admin-configuration.test.tsx
+        working-directory: frontend

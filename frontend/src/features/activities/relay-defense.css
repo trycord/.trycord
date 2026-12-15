@@ -1,0 +1,20 @@
+.tc-relay-defense { box-sizing: border-box; width: min(100%, 66rem); margin-inline: auto; padding: clamp(.65rem, 3vw, 1.75rem); min-width: 0; }
+.tc-relay-defense-head, .tc-relay-defense-hud { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem 1rem; }
+.tc-relay-defense-head { justify-content: space-between; margin-block-end: 1rem; }
+.tc-relay-defense-head h2, .tc-relay-defense-head p { margin: 0; }
+.tc-relay-defense-hud { padding: .5rem .65rem; border: 1px solid var(--edge); border-radius: var(--radius-md);
+  background: var(--surface); margin-block-end: .5rem; color: var(--text-dim); }
+.tc-relay-defense-hud b { color: var(--text); font-variant-numeric: tabular-nums; }
+.tc-relay-defense-stage { position: relative; overflow: hidden; min-width: 0; background: #19212a; border-radius: var(--radius-md); }
+.tc-relay-defense-stage canvas { display: block; width: 100%; aspect-ratio: 16/9; touch-action: none; }
+.tc-relay-defense-stage canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+.tc-relay-defense-stage-notice { position: absolute; inset: .5rem .5rem auto; margin: 0; padding: .4rem; text-align: center; background: var(--surface); }
+.tc-relay-defense-sight { position: absolute; top: 46%; left: 50%; width: .32rem; height: .32rem; border: 1px solid white;
+  border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.tc-relay-defense-lobby { padding: clamp(.7rem, 3vw, 1.3rem); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--radius-md); }
+.tc-relay-defense button { min-height: 44px; }
+.tc-relay-defense-map { position: absolute; inset: .5rem .5rem auto auto; width: clamp(4.5rem, 19%, 9rem);
+  background: #10191ce8; border: 1px solid #769592; border-radius: .3rem; pointer-events: none; }
+@media (pointer: coarse) and (max-width: 650px) {
+  .tc-relay-defense-stage canvas { aspect-ratio: auto; min-height: 225px; }
+}

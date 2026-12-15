@@ -12,8 +12,9 @@ import type { RelayRoomPage, RelayRoomScreens, RelaySeat } from './relayMenuType
 const Stage=lazy(()=>import('./RelayPractice'));
 const Versus=lazy(()=>import('./RelayVersusLobby'));
 const Quick=lazy(()=>import('./RelayQuickPlay'));
+const Defense=lazy(()=>import('./RelayDefense'));
 const Match=lazy(()=>import('./RelayMatchView'));
-type Flags={relayPractice?:boolean;relayVersus?:boolean;relayQuickPlay?:boolean};
+type Flags={relayDefense?:boolean;relayMissions?:boolean;relayPractice?:boolean;relayVersus?:boolean;relayQuickPlay?:boolean};
 type OpenMatch=RelaySeat & { mode:RelayRoomPage };
 function RelayActivity({flags,channel,mode,onClose}:{flags:Flags;channel?:string;mode?:string;onClose:()=>void}){
   const [match,setMatch]=useState<OpenMatch|null>(null);
@@ -25,12 +26,13 @@ function RelayActivity({flags,channel,mode,onClose}:{flags:Flags;channel?:string
   if(flags.relayQuickPlay)rooms.quick={label:'Quick Play',title:'Quick Play',render:back=><Suspense fallback={<RelayLoading stage="quick" />}>
     <Quick onClose={back} onEnter={seat=>setMatch({...seat,mode:'quick'})}/>
   </Suspense>};
+  if(channel&&mode==='defense'&&flags.relayDefense)return <Defense channelId={channel} onClose={onClose}/>;
   if(match)return <Match channelId={match.channelId} matchId={match.matchId} viewerId={match.viewerId} exitLabel={match.mode==='quick'?'Back to Quick Play':undefined} onClose={()=>{
     if(match.mode==='quick')void request('POST','/api/voice/relay/quick-play',{body:{action:'leave'},timeoutMs:5000,cache:'no-store'}).catch(()=>{});
     setBackPage(match.mode);setMatch(null);
   }}/>;
-  return <Stage onClose={onClose} rooms={rooms}
-    initialPage={backPage!=='main'&&!rooms[backPage]?'main':backPage} practiceEnabled={flags.relayPractice===true}/>;
+  return <Stage mode={mode==='signal-recovery'?'signal-recovery':'practice'} onClose={onClose} rooms={rooms}
+    initialPage={backPage!=='main'&&!rooms[backPage]?'main':backPage} practiceEnabled={flags.relayPractice===true||flags.relayMissions===true}/>;
 }
 
 export default function RelayWindow({mode,server,channel,onClose,popout=false}:{mode?:string;server?:string;channel?:string;onClose?:()=>void;popout?:boolean}){
@@ -59,6 +61,18 @@ export default function RelayWindow({mode,server,channel,onClose,popout=false}:{
     const options={signal:controller.signal,cache:'no-store' as const};
     const get=async()=>{
       try{
+        if(mode==='signal-recovery'&&!server&&!channel){
+          const entry=await request<{activity:string;mode:string}>('GET','/api/voice/activities/relay/signal-recovery/entry',options);
+          if(entry.activity!=='relay'||entry.mode!=='signal-recovery')throw new Error('This Relay mission is unavailable.');
+          if(!controller.signal.aborted)setFlags({relayMissions:true});
+          return;
+        }
+        if(mode==='defense'&&server&&channel){
+          const entry=await request<{serverId:string}>('GET','/api/voice/channels/'+encodeURIComponent(channel)+'/relay-defense',options);
+          if(entry.serverId!==server)throw new Error('That Relay activity belongs to another channel.');
+          if(!controller.signal.aborted)setFlags({relayDefense:true});
+          return;
+        }
         const available=await request<Flags>('GET','/api/voice/activities',options);
         if(mode==='quick'&&!server&&!channel){
           if(!available.relayQuickPlay)throw new Error('Quick Play is off on this instance.');

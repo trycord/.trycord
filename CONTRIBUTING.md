@@ -11,6 +11,7 @@ Thanks for stopping by. Trycord is open source, and contributions are welcome. A
 - **Keep the tree tidy.** Update the canonical document rather than adding a second copy. Remove superseded notes after moving anything still useful; leave scratch logs, screenshots and one-off local scripts out of commits.
 - **Don't add unnecessary dependencies.** If something can be implemented cleanly using the existing stack, prefer that over introducing another package.
 - **A control that does nothing is worse than no control.** If a button, a setting or an endpoint is offered, it has to do the thing it says. A feature that is not implemented should be absent or plainly marked as not implemented — not a placeholder that reports success.
+- **No new Activity or mode without a dashboard kill switch.** Register an independent, live Boolean switch under Admin → Configuration → Features and availability. New modes default off. Gate entry, matchmaking and gameplay on the server as well as on the launcher; test direct access with the mode and master switched off. Opt-in previews count. Never delete saves when disabling a mode. Document what happens to matches already in progress. For other operator-controlled features, include the dashboard control in the same change.
 - **Write the test that would have caught the defect.** A fix without one will be broken again, and the next person will not know what it was.
 
 ## The shape of the repository

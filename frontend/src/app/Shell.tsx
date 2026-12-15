@@ -60,7 +60,7 @@ function CommunityMark({ server }: { server: ServerSummary }) {
 
 const activitiesPath = '/home/activities';
 function activitiesCurrent(pathname: string) {
-  return pathname === activitiesPath ? 'page' : (pathname === '/home/relay' || pathname === '/home/bridge' || pathname === '/home/andromeda' || pathname === '/home/containment' || pathname === '/home/velocity' || pathname === '/home/sovereign' || pathname === '/home/blackout') ? 'location' : undefined;
+  return pathname === activitiesPath ? 'page' : (pathname === '/home/relay' || pathname === '/home/relay/missions' || pathname === '/home/bridge' || pathname === '/home/andromeda' || pathname === '/home/containment' || pathname === '/home/velocity' || pathname === '/home/sovereign' || pathname === '/home/blackout') ? 'location' : undefined;
 }
 
 function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggleColumn, stageTarget }: {

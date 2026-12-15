@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from '../ui/Link';
 import { Dialog } from '../ui/overlays';
 import { Button, Notice } from '../ui/primitives';
@@ -71,8 +71,35 @@ function safeUrl(text: string) {
   } catch { return false; }
 }
 
+function dashboardActivitySwitch(setting: Setting) {
+  return ['global','activity','mode'].includes(setting.activitySwitch ?? '')
+    && /^activities\.[A-Za-z][A-Za-z0-9]*$/.test(setting.key)
+    && setting.type === 'boolean' && typeof setting.value === 'boolean';
+}
+const legacyGameNames = {
+  relay: 'Relay', bridge: 'Bridge', blackout: 'Blackout', containment: 'Containment',
+  sovereign: 'Sovereign', velocity: 'Velocity', andromeda: 'Andromeda', sketch: 'Sketch Together',
+} as const;
+
+function activityGroup(setting: Setting) {
+  if (setting.type === 'secret' || !/^activities\.[A-Za-z][A-Za-z0-9]*$/.test(setting.key)
+    || (!safeKeys.has(setting.key) && !dashboardActivitySwitch(setting))) return undefined;
+  const group = setting.activityGroup;
+  if (group && /^[a-z][a-z0-9-]*$/.test(group.id) && typeof group.name === 'string' && group.name.trim()) return group;
+  if (!safeKeys.has(setting.key)) return undefined;
+  for (const [id, name] of Object.entries(legacyGameNames)) {
+    const suffix = setting.key.slice(('activities.' + id).length);
+    if (setting.key.startsWith('activities.' + id) && (!suffix || /^[A-Z]/.test(suffix))) return { id, name };
+  }
+  return undefined;
+}
+
+function isGameSwitch(setting: Setting) {
+  return setting.activitySwitch === 'activity' || activityAvailabilityKeys.has(setting.key);
+}
+
 function showValue(setting: Setting): SettingValue | undefined {
-  if (!safeKeys.has(setting.key) || setting.type === 'secret') return undefined;
+  if ((!safeKeys.has(setting.key) && !dashboardActivitySwitch(setting)) || setting.type === 'secret') return undefined;
   const { type, value } = setting;
   if (type === 'boolean' && typeof value === 'boolean') return value;
   if (type === 'integer' && typeof value === 'number' && Number.isSafeInteger(value)) return value;
@@ -160,7 +187,7 @@ function ReadOnlySetting({ setting, deploymentOnly }: { setting: Setting; deploy
   </>;
 }
 
-function SettingEditor({ setting, value, submit, busy }: { setting: Setting; value: SettingValue; submit: Submit; busy: boolean }) {
+function SettingEditor({ setting, value, submit, busy, compact = false }: { setting: Setting; value: SettingValue; submit: Submit; busy: boolean; compact?: boolean }) {
   const id = useId();
   const initialDraft = controlDraft(value);
   const [draft, setDraft] = useState(initialDraft);
@@ -178,16 +205,16 @@ function SettingEditor({ setting, value, submit, busy }: { setting: Setting; val
   }
   const inputOptions = { id, disabled: busy, 'aria-describedby': setting.description ? id + '-desc' : undefined,
     'aria-invalid': (attempted || draft !== initialDraft) && !!invalid };
-  return <form className="ta-config-editor" onSubmit={send} noValidate>
+  return <form className={compact ? "ta-config-editor ta-config-editor-compact" : "ta-config-editor"} onSubmit={send} noValidate>
     <div className="ta-config-row-head">
-      <label htmlFor={id}>{setting.label}</label>
+      {!compact ? <label htmlFor={id}>{setting.label}</label> : null}
       {typeof draft === 'boolean' ? <label className="ta-config-switch">
         <input {...inputOptions} type="checkbox" role="switch" className="ui-switch-input" checked={draft}
           aria-label={setting.label} onChange={(event) => setDraft(event.currentTarget.checked)} />
         <span>{draft ? 'On' : 'Off'}</span>
       </label> : null}
     </div>
-    {setting.description ? <p id={id + '-desc'} className="ta-config-copy">{setting.description}</p> : null}
+    {setting.description ? <p id={id + '-desc'} className={compact ? 'ta-config-switch-description' : 'ta-config-copy'}>{setting.description}</p> : null}
     {typeof draft === 'string' ? options?.length
       ? <select {...inputOptions} className="ui-input" value={draft} onChange={event => setDraft(event.currentTarget.value)}>
         {!options.includes(draft) ? <option value={draft} disabled>Unsupported value</option> : null}
@@ -201,17 +228,34 @@ function SettingEditor({ setting, value, submit, busy }: { setting: Setting; val
           maxLength={setting.key === 'instance.name' ? 100 : 512} value={draft} onChange={event => setDraft(event.currentTarget.value)} />
       : null}
     {setting.type === 'list' ? <p className="ta-config-copy">Separate items with commas or new lines.</p> : null}
-    <SettingMetadata setting={setting} deploymentOnly={false} />
+    {!compact || setting.pendingRestart || setting.restartRequired ? <SettingMetadata setting={setting} deploymentOnly={false} /> : null}
     {env ? <p className="ta-config-copy">Saving writes to the deployment environment.</p> : null}
     {invalid && (attempted || draft !== initialDraft) ? <p className="ta-config-error" role="status">{invalid}</p> : null}
     <div className="ta-config-actions">
-      <Button type="submit" disabled={busy || !change}>{'Save ' + setting.label.toLowerCase()}</Button>
+      {!compact || change ? <Button type="submit" aria-label={'Save ' + setting.label.toLowerCase()}
+        disabled={busy || !change}>{compact ? 'Save' : 'Save ' + setting.label.toLowerCase()}</Button> : null}
       {draft !== initialDraft ? <Button tone="quiet" disabled={busy} onClick={() => { setDraft(initialDraft); setAttempted(false); }}>Discard edit</Button> : null}
       {(setting.source === 'instance' || (env && setting.source === 'environment')) ? <Button tone="quiet"
         aria-label={'Reset ' + setting.label.toLowerCase()} disabled={busy}
         onClick={() => submit({ kind: 'reset', setting })}>Reset</Button> : null}
     </div>
   </form>;
+}
+
+function GameSettings({ name, search, controls, children }: {
+  name: string; search: string; controls: ReactNode; children?: ReactNode;
+}) {
+  const panel = useId();
+  const [toggle, setToggle] = useState<{ search: string; open: boolean } | null>(null);
+  const expanded = toggle?.search === search ? toggle.open : !!search;
+  return <div className="ta-config-game-row">
+    {children ? <button type="button" className="ta-config-game-label ta-config-game-trigger"
+      aria-expanded={expanded} aria-controls={panel} onClick={() => setToggle({ search, open: !expanded })}>
+      <span className="ta-config-game-chevron" aria-hidden="true">›</span>{name}
+    </button> : <strong className="ta-config-game-label">{name}</strong>}
+    {controls}
+    {children ? <div id={panel} className="ta-config-game-panel" hidden={!expanded}>{children}</div> : null}
+  </div>;
 }
 
 export function AdminConfiguration({ basic = false, credentialsAvailable = false }: { basic?: boolean; credentialsAvailable?: boolean } = {}) {
@@ -255,7 +299,7 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
     ...category,
     settings: category.settings.filter(setting => (!basic || needle || explicitlySelected || selected==='__all' || category.id === 'features' || basicKeys.has(setting.key))
       && (!setting.showIf || values.get(setting.showIf.key) === setting.showIf.value)
-      && (!needle || [setting.key, setting.label, setting.description, category.label]
+      && (!needle || [setting.key, setting.label, setting.description, category.label, activityGroup(setting)?.name]
         .some(value => value?.toLocaleLowerCase().includes(needle)))),
   })).filter(category => category.settings.length);
 
@@ -331,8 +375,26 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
         const local = category.settings;
         const editableHere = (setting: Setting) => !(setting.key === 'dashboard.mode' || data?.deploymentOnly?.includes(setting.key))
           && !setting.locked && !canonicalOwner(setting) && showValue(setting) !== undefined;
-        const editable = local.filter(editableHere);
-        const infoOnly = local.filter(setting => !editableHere(setting));
+        const games = new Map<string, { name: string; settings: Setting[] }>();
+        const global: Setting[] = [];
+        const rest = local.filter(setting => {
+          if (category.id !== 'features') return true;
+          const group = activityGroup(setting);
+          if (group) {
+            const game = games.get(group.id) ?? { name: group.name, settings: [] };
+            game.settings.push(setting);
+            games.set(group.id, game);
+            return false;
+          }
+          if (setting.activitySwitch === 'global' && dashboardActivitySwitch(setting) ||
+              activityAvailabilityKeys.has(setting.key)) {
+            global.push(setting);
+            return false;
+          }
+          return true;
+        });
+        const editable = rest.filter(editableHere);
+        const infoOnly = rest.filter(setting => !editableHere(setting));
         const rows = (items: Setting[]) => items.length ? <ul className="ta-config-list">{items.map(setting => {
           const locked = setting.key === 'dashboard.mode' || !!data?.deploymentOnly?.includes(setting.key);
           const value = showValue(setting);
@@ -349,11 +411,29 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
             <span>{local.length} {local.length === 1 ? 'setting' : 'settings'}</span>
           </div>
           {category.id === 'storage' && credentialsAvailable ? <p className="ta-config-copy"><Link to="/admin/credentials/storage">Manage storage credentials</Link></p> : null}
-          {category.id === 'features' && (basic ? editable : local).some(setting => activityAvailabilityKeys.has(setting.key)) ? <>
-            <h3 className="ops-section-title">Activities availability</h3>
-            {rows((basic ? editable : local).filter(setting => activityAvailabilityKeys.has(setting.key)))}
-          </> : null}
-          {rows((basic ? editable : local).filter(setting => category.id !== 'features' || !activityAvailabilityKeys.has(setting.key)))}
+          {global.length || games.size ? <section className="ta-config-activities" aria-label="Activities availability">
+            <h3 className="ops-section-title">Activities</h3>
+            {global.length ? <details className="ta-config-game" open={needle ? true : undefined}>
+              <summary>Shared availability</summary>{rows(global)}
+            </details> : null}
+            {Array.from(games, ([id, game]) => {
+              const master = game.settings.find(isGameSwitch) ?? [...flagChoices.values()].find(setting =>
+                isGameSwitch(setting) && activityGroup(setting)?.id === id);
+              const options = game.settings.filter(setting => setting !== master);
+              const enabled = master ? showValue(master) : undefined;
+              return <GameSettings key={id} name={game.name} search={needle} controls={master ?
+                <div className="ta-config-game-switch">
+                  {editableHere(master) && typeof enabled === 'boolean'
+                    ? <SettingEditor key={JSON.stringify([enabled, master.source])} setting={master} value={enabled}
+                        submit={submit} busy={working || pending !== null} compact />
+                    : <span aria-label={master.label} title={master.lockedReason || 'Managed by deployment'}>
+                        {enabled === true ? 'On' : enabled === false ? 'Off' : 'Unavailable'} · Read only
+                      </span>}
+                  {feedback?.key === master.key ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
+                </div> : null}>{rows(options)}</GameSettings>;
+            })}
+          </section> : null}
+          {rows(basic ? editable : rest)}
           {basic && infoOnly.length ? <details className="ta-config-delegated" open={needle ? true : undefined}>
             <summary>Host-managed and read-only settings ({infoOnly.length})</summary>{rows(infoOnly)}
           </details> : null}

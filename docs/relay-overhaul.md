@@ -581,3 +581,27 @@ require the updated backend.
 Multiplayer yaw conversion matches Practice on mouse, touch and keyboard.
 Loading screens show which stage is pending instead of guessing an asset
 percentage.
+
+### Activity availability is a release gate
+
+Every registered Activity has a live administrator switch. Every new mode has
+its own switch and defaults off. The server validates that each switch is unique,
+belongs to the Activities settings catalogue, is immediately effective, and
+isn't hidden behind another setting. Admin → Configuration → Features and
+availability renders these registered switches without a second frontend
+allowlist. This does not replace admission tests on each mode's real HTTP or
+gateway entry point. The Activity availability workflow covers registration,
+dashboard presentation and representative direct entry tests.
+
+Signal Recovery is an opt-in standalone solo mission: link two stations, then
+extract. Beacon Hold is an independently opt-in private co-op defense mission
+for up to four people in an eligible voice channel. It has authoritative
+movement, traveling virtual bolts and shared outcomes, and is separate from
+Team Tag and Quick Play. Its rooms are process-local and resource-bounded;
+there is no public PvE matchmaking or persistent campaign.
+
+Nightglass keeps the room-based survival simulation with first-person
+presentation, physical door and equipment interaction, optional game audio,
+and map controls as an alternative. The new ruleset warns before the powered
+spindle attracts the Wisp and offers a one-use alcove. Older V1 saves retain
+V1 behavior.

@@ -172,3 +172,57 @@ it('retains a new backend diagnostic unless an existing editor actually covers i
   expect(view.queryByText('server-data-not-yet-reviewed')).toBeNull();
   expect(view.getByText('Managed by this host.')).toBeTruthy();
 });
+
+it('groups new registered switches without adding an allowlist entry',async()=>{
+  history.replaceState(null,'','/admin/settings?area=activities');
+  const initial=fixture();
+  const group={id:'example',name:'Example Game'};
+  initial.categories.push({id:'activities',label:'Activities',settings:[
+    {key:'activities.exampleEnabled',label:'Allow Example Game',type:'boolean',value:true,activitySwitch:'activity',activityGroup:group},
+    {key:'activities.exampleMode',label:'Example mission',type:'boolean',value:false,activitySwitch:'mode',activityGroup:group},
+    {key:'activities.unknown',label:'Unregistered boolean',type:'boolean',value:false,activityGroup:group},
+    {key:'security.fake',label:'Sensitive unrelated key',type:'boolean',value:false,activitySwitch:'mode',activityGroup:group},
+  ]});
+  backend.settings.mockResolvedValue(initial);
+  const view=render(<AdminConfiguration/>);
+  const game=await view.findByRole('button',{name:'Example Game'});
+  expect(game.getAttribute('aria-expanded')).toBe('false');
+  expect(view.getByRole('switch',{name:'Allow Example Game'})).toBeTruthy();
+  expect(view.queryByRole('switch',{name:'Example mission'})).toBeNull();
+  fireEvent.click(game);
+  expect(game.getAttribute('aria-expanded')).toBe('true');
+  expect(view.getByRole('switch',{name:'Example mission'})).toBeTruthy();
+  expect(view.queryByRole('switch',{name:'Unregistered boolean'})).toBeNull();
+  expect(view.queryByRole('switch',{name:'Sensitive unrelated key'})).toBeNull();
+});
+
+it('keeps older game controls in their own submenus and finds nested settings by search',async()=>{
+  history.replaceState(null,'','/admin/settings?area=activities');
+  const initial=fixture();
+  initial.categories.push({id:'activities',label:'Activities',settings:[
+    {key:'activities.enabled',label:'Allow Activities',type:'boolean',value:true},
+    {key:'activities.relayEnabled',label:'Allow Relay',type:'boolean',value:true},
+    {key:'activities.relayMaxTeamSize',label:'Team size',type:'integer',value:2,min:1,max:5},
+    {key:'activities.bridgeEnabled',label:'Allow Bridge',type:'boolean',value:true},
+    {key:'activities.bridgeSolo',label:'Solo rescue',type:'boolean',value:false},
+  ]});
+  backend.settings.mockResolvedValue(initial);
+  backend.saveSetting.mockResolvedValue({...initial,categories:initial.categories.map(category=>({...category,
+    settings:category.settings.map(setting=>setting.key==='activities.relayEnabled'?{...setting,value:false}:setting),
+  }))});
+  const view=render(<AdminConfiguration basic/>);
+  const relay=await view.findByRole('button',{name:'Relay'});
+  expect(view.queryByRole('spinbutton',{name:'Team size'})).toBeNull();
+  fireEvent.click(relay);
+  expect(view.getByRole('spinbutton',{name:'Team size'})).toBeTruthy();
+  expect(view.queryByRole('switch',{name:'Solo rescue'})).toBeNull();
+  fireEvent.change(view.getByRole('searchbox',{name:'Find settings'}),{target:{value:'Team size'}});
+  expect(view.getByRole('spinbutton',{name:'Team size'})).toBeTruthy();
+  expect(view.queryByRole('button',{name:'Bridge'})).toBeNull();
+  fireEvent.click(view.getByRole('switch',{name:'Allow Relay'}));
+  fireEvent.click(view.getByRole('button',{name:'Save allow relay'}));
+  fireEvent.click(within(await view.findByRole('dialog')).getByRole('button',{name:'Confirm save'}));
+  await waitFor(()=>expect(backend.saveSetting).toHaveBeenCalledWith('activities.relayEnabled',false,false));
+  expect((view.getByRole('switch',{name:'Allow Relay'}) as HTMLInputElement).checked).toBe(false);
+  expect(view.getByRole('spinbutton',{name:'Team size'})).toBeTruthy();
+});

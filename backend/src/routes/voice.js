@@ -143,6 +143,48 @@ async function mayUseRelay(channel, userId) {
   return !await enforcement.isRestricted(userId, 'VOICE')
     && await permissions.hasChannelPermission(userId,channel.server_id,channel.id,'CONNECT');
 }
+const defensePath='/channels/:channelId/relay-defense';
+const defenseEnabled=()=>activities().relayDefense===true;
+let defenseStore=null;
+function defenseDisabled(res){
+  defenseStore?.stopAll();
+  return fail(res,'FEATURE_DISABLED','Beacon Hold is off on this instance.',403);
+}
+async function defenseOperation(req,res,action) {
+  res.set('Cache-Control','no-store');
+  if(!defenseEnabled())return defenseDisabled(res);
+  const channel=await db.get('SELECT id, server_id, type FROM channels WHERE id = ?', [req.params.channelId]);
+  if(channel?.type!=='voice'||!await mayUseRelay(channel,req.user.id)){
+    if(channel)defenseStore?.remove(channel.id,req.user.id);
+    return fail(res,'PERMISSION_DENIED','You cannot access Beacon Hold in this voice channel.',403);
+  }
+  if(!defenseEnabled())return defenseDisabled(res);
+  const store=defenseStore??=require('../services/voice/relay-defense-lobby');
+  const actor={id:req.user.id,name:(req.user.display_name||req.user.username||'Member').slice(0,64)};
+  let checked=null;
+  try {
+    if(action==='start'){
+      checked=store.roster(channel.id,actor.id);
+      if(checked.id!==req.body.lobbyId)return fail(res,'NOT_FOUND','That defense lobby no longer exists.',404);
+      const allowed=await Promise.all(checked.ids.map(id=>mayUseRelay(channel,id)));
+      if(allowed.some(value=>!value))return fail(res,'CONFLICT','A crew member no longer has access to this voice channel.',409);
+    }
+    if(!defenseEnabled())return defenseDisabled(res);
+    const data=action==='read'?store.get(channel.id,actor.id):store.act(channel.id,actor,req.body,Date.now(),checked);
+    return res.json({...data,serverId:channel.server_id});
+  }catch(error){
+    const status={CONFLICT:409,NOT_FOUND:404,PERMISSION_DENIED:403,VALIDATION_ERROR:400}[error?.code];
+    if(status)return fail(res,error.code,error.message,status);
+    throw error;
+  }
+}
+router.get(defensePath,requireVerified,limit({windowMs:1000,max:12,key:'relay-defense-read'}),wrap((req,res)=>defenseOperation(req,res,'read')));
+router.post(defensePath,requireVerified,limit({windowMs:1000,max:16,key:'relay-defense-write'}),wrap((req,res)=>{
+  const action=req.body?.action;
+  if(!['create','join','start','leave','input'].includes(action))return fail(res,'VALIDATION_ERROR','Choose a Beacon Hold action.',400);
+  return defenseOperation(req,res,action);
+}));
+
 // Bridge shares the existing authenticated voice-channel access checks. The
 // runtime is loaded only for a Bridge request and all member operations recheck
 // current channel permissions. A disabled new-launch switch drains members

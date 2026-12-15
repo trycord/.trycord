@@ -29,3 +29,7 @@
 .tc-relay-weapon-info dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr)); gap:.45rem; margin:0; }
 .tc-relay-weapon-info dt { color:#b6c0cc; font-size:.72rem; }
 .tc-relay-weapon-info dd { margin:0; font-variant-numeric:tabular-nums; }
+.tc-relay-signal{border-inline-start:3px solid #ffc183;max-width:min(100%,36rem)}
+.tc-relay-signal-state{display:block;color:#f2d5b0;font-size:.72rem;line-height:1.28;margin-top:.17rem}
+.tc-relay-signal-act{min-height:44px;min-width:5rem;border:1px solid #d5ab83;border-radius:.32rem;background:#efc098;color:#171923;font-weight:780;pointer-events:auto}
+.tc-relay-signal-act:focus-visible{outline:2px solid #fff3da;outline-offset:2px}

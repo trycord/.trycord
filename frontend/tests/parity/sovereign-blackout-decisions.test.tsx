@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
+import {spindleCue} from '../../src/features/activities/blackoutSpindleAudio';
 import BlackoutActivity from '../../src/features/activities/BlackoutActivity';
 import SovereignActivity from '../../src/features/activities/SovereignActivity';
 
@@ -47,9 +48,39 @@ it('Blackout spends the single hush field, restores its counter and exposes supp
   click('Load local save');
   click('Fit the sun spindle');
   expect(screen.getByText('Hush field in Spindle Chamber · 3 turns left')).toBeTruthy();
-  expect(screen.getByText('The hush field softened the sound in Spindle Chamber.')).toBeTruthy();
-  click('Wait a turn');click('Wait a turn');click('Wait a turn');
+  expect(screen.getByText(/Spindle winding up/)).toBeTruthy();
+  click('Rest in the emergency alcove');
+  expect(screen.getByText(/Emergency alcove · Listen or leave cover safely/)).toBeTruthy();
+  expect(screen.getByText('The hush field softened the spindle hum.')).toBeTruthy();
+  click('Leave room cover');click('Wait a turn');
   expect(screen.getByText('The hush field faded in Spindle Chamber.')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Place hush field'})).toBeNull();
   page.unmount();
+});
+
+it('plays only the observed spindle cues, not unrelated reports or hidden threat signals',()=>{
+  expect(spindleCue([{code:'power',text:'Lit'}])).toBeNull();
+  expect(spindleCue([{code:'spindleWarning',text:'Next turn'}])).toBe('wind');
+  expect(spindleCue([{code:'spindleHum',text:'Audible'}])).toBe('hum');
+  expect(spindleCue([{code:'spindleMuffled',text:'Muffled'}])).toBe('muffled');
+  expect(spindleCue([{code:'contact',text:'Strain'}])).toBeNull();
+});
+
+it('loads an RC14 browser save and completes through the old rules',()=>{
+  const move=(room:string)=>({type:'move',room});
+  const saveKey='blackout-legacy-test';
+  localStorage.setItem(saveKey,JSON.stringify({version:1,scenario:'nightglass',seed:0,companion:'spotter',
+    orders:[move('rotunda'),move('locker'),{type:'interact'},move('dynamo'),{type:'interact'}]}));
+  render(<BlackoutActivity saveKey={saveKey} onExit={vi.fn()} />);
+  click('Load local save');
+  expect(screen.getByRole('heading',{name:'Spindle Chamber'})).toBeTruthy();
+  expect(screen.queryByText(/Spindle winding up/)).toBeNull();
+  expect(screen.queryByRole('button',{name:'Rest in the emergency alcove'})).toBeNull();
+  for(const name of ['Index Stacks','Read the prism index','Prism Threshold','Nightglass Vault','Lift the Nightglass lens',
+    'Return Lift','Departure Dock','Depart with the lens'])click(name);
+  expect(screen.getByRole('heading',{name:'Extraction complete'})).toBeTruthy();
+  click('Save');
+  const save=JSON.parse(localStorage.getItem(saveKey)!);
+  expect(save.version).toBe(1);
+  expect(save.orders).toHaveLength(13);
 });

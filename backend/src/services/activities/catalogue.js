@@ -2,8 +2,8 @@
 
 // Register only activities that have a working entry point. The registry does
 // not start games, import simulators, or allocate session state.
-function activity(id, name, enableSetting, modes) {
-  return Object.freeze({ id, name, enableSetting,
+function activity(id, name, enableSetting, modes, options = []) {
+  return Object.freeze({ id, name, enableSetting, options: Object.freeze(options),
     modes: Object.freeze(modes.map(mode => Object.freeze({ ...mode, enableSetting }))) });
 }
 
@@ -12,10 +12,13 @@ const catalogue = Object.freeze([
     { id: 'draw', legacyFlag: 'sketch', setting: 'activities.sketch', surface: 'voice', kind: 'multiplayer' },
   ]),
   activity('relay', 'Relay', 'activities.relayEnabled', [
+    { id: 'defense', legacyFlag: 'relayDefense', setting: 'activities.relayDefense', surface: 'voice', kind: 'multiplayer', omitWhenDisabled: true },
+    { id: 'signal-recovery', legacyFlag: 'relayMissions', setting: 'activities.relayMissions', surface: 'directory', kind: 'solo', omitWhenDisabled: true },
     { id: 'practice', legacyFlag: 'relayPractice', setting: 'activities.relayPractice', surface: 'voice', kind: 'solo' },
     { id: 'versus', legacyFlag: 'relayVersus', setting: 'activities.relayVersus', surface: 'voice', kind: 'multiplayer' },
     { id: 'quick-play', legacyFlag: 'relayQuickPlay', setting: 'activities.relayQuickPlay', surface: 'directory', kind: 'multiplayer', omitWhenDisabled: true },
-  ]),
+  ], ['activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayElevatedArenas',
+    'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots']),
   activity('bridge', 'Bridge', 'activities.bridgeEnabled', [
     { id: 'rescue', legacyFlag: 'bridgeSolo', setting: 'activities.bridgeSolo', surface: 'directory', kind: 'solo', omitWhenDisabled: true },
     { id: 'crew', legacyFlag: 'bridgeMultiplayer', setting: 'activities.bridgeMultiplayer', surface: 'voice', kind: 'multiplayer', omitWhenDisabled: true },
@@ -37,7 +40,45 @@ const catalogue = Object.freeze([
   ]),
 ]);
 
+const globalSwitches = ['activities.enabled', 'activities.soloEnabled', 'activities.multiplayerEnabled'];
+const registeredModes = new Set(catalogue.flatMap(entry => entry.modes));
+
+// One contract drives both server admission and administrative discovery.
+// Refuse to boot or pass CI if a new entry cannot be switched off live.
+function dashboardSwitches(schema, entries = catalogue) {
+  const keys = new Map(), ids = new Set(), flags = new Set();
+  function add(key, kind) {
+    const matches = schema.filter(setting => setting.key === key);
+    const setting = matches[0];
+    const valid = typeof key === 'string' && /^activities\.[A-Za-z][A-Za-z0-9]*$/.test(key)
+      && matches.length === 1 && setting.category === 'activities' && setting.type === 'boolean'
+      && setting.live === true && !setting.showIf && typeof setting.label === 'string' && setting.label.trim()
+      && typeof setting.default === 'boolean' && (kind !== 'mode' || setting.default === false);
+    if (!valid || keys.has(key)) throw new Error('Invalid or duplicate dashboard Activity switch: ' + key);
+    keys.set(key, kind);
+  }
+  for (const key of globalSwitches) add(key, 'global');
+  for (const entry of entries) {
+    if (!/^[a-z][a-z0-9-]*$/.test(entry.id || '') || typeof entry.name !== 'string' || !entry.name.trim() || ids.has(entry.id) || !entry.modes.length) throw new Error('Invalid Activity registration: ' + entry.id);
+    ids.add(entry.id);
+    add(entry.enableSetting, 'activity');
+    const modeIds = new Set();
+    for (const mode of entry.modes) {
+      if (!mode.id || modeIds.has(mode.id) || !mode.legacyFlag || flags.has(mode.legacyFlag)
+          || mode.enableSetting !== entry.enableSetting || !['directory','voice'].includes(mode.surface)
+          || !['solo','multiplayer'].includes(mode.kind)) throw new Error('Invalid Activity mode: ' + entry.id + '/' + mode.id);
+      modeIds.add(mode.id);
+      flags.add(mode.legacyFlag);
+      // Preserve the deployed Sketch flag that serves both its single mode and master.
+      if (entry.id === 'sketch' && mode.id === 'draw' && mode.setting === entry.enableSetting) continue;
+      add(mode.setting, 'mode');
+    }
+  }
+  return keys;
+}
+
 function modeAvailable(mode, read, voiceEnabled) {
+  if (!registeredModes.has(mode)) return false;
   if (read('activities.enabled', true) !== true) return false;
   const category = mode.kind === 'solo' ? 'activities.soloEnabled' : 'activities.multiplayerEnabled';
   if (read(category, true) !== true) return false;
@@ -61,4 +102,9 @@ function standaloneMode(activityId, modeId) {
   return catalogue.find(entry => entry.id === activityId)?.modes
     .find(mode => mode.id === modeId && mode.surface === 'directory' && mode.kind === 'solo');
 }
-module.exports = { catalogue, availability, modeAvailable, quickPlayMode, standaloneMode };
+const dashboardGroups = new Map(catalogue.flatMap(({ id, name, enableSetting, modes, options }) => {
+  const group = Object.freeze({ id, name });
+  return [...new Set([enableSetting, ...modes.map(mode => mode.setting), ...options])]
+    .map(key => [key, group]);
+}));
+module.exports = { catalogue, dashboardSwitches, dashboardGroups, availability, modeAvailable, quickPlayMode, standaloneMode };

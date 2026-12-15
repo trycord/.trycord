@@ -1,5 +1,8 @@
-import {useId,useState} from 'react';
+import {useId,useMemo,useRef,useState} from 'react';
 import {advanceScenario,createScenario,loadScenario,projectScenario,saveScenario,ROOMS,LINKS,DAMPENER,LAMP_CAPACITY,STRAIN_LIMIT} from '../../../../backend/src/services/activities/blackout/scenario.mjs';
+import BlackoutViewport,{type BlackoutAim} from './BlackoutViewport';
+import {blackoutStart,buildBlackoutScene} from './blackoutScene';
+import {useBlackoutSpindleAudio} from './blackoutSpindleAudio';
 import './blackout-activity.css';
 
 type State=ReturnType<typeof createScenario>;
@@ -37,12 +40,31 @@ export default function BlackoutActivity({saveKey,onExit}:{saveKey:string;onExit
   const [seed,setSeed]=useState(15);
   const [notice,setNotice]=useState('');
   const [saved,setSaved]=useState(()=>{try{return !!localStorage.getItem(saveKey);}catch{return false;}});
-  const view=state&&projectScenario(state);
-  function open(next:State){setState(next);setMenu(false);setNotice('');}
+  const yaw=useRef(0);
+  const [aim,setAim]=useState<BlackoutAim|null>(null);
+  const face=(target:BlackoutAim['target'])=>setAim(old=>({target,revision:(old?.revision??0)+1}));
+  const view=useMemo(()=>state?projectScenario(state):null,[state]);
+  const scene=useMemo(()=>view?.result==='running'?buildBlackoutScene(view):null,[view]);
+  const audio=useBlackoutSpindleAudio();
+  function open(next:State){setState(next);setMenu(false);setAim(null);setNotice('');}
   function act(action:Action){
     if(!state)return;
     const result=advanceScenario(state,action);
-    if(result.ok){setState(result.state);setNotice('');}
+    if(result.ok){
+      setState(result.state);setNotice('');
+      let heard:{pan:number}|undefined;
+      if(audio.enabled){
+        const next=projectScenario(result.state), cue=next.threatCue;
+        if(cue){
+          const changed=next.player!==view?.player;
+          const room=changed?buildBlackoutScene(next):scene;
+          const door='room' in cue?room?.exits.find(exit=>exit.room===cue.room && !exit.blocked):null;
+          const facing=changed&&room?blackoutStart(room,view?.player).yaw:yaw.current;
+          heard={pan:door?Math.sin(door.yaw-facing)*.8:0};
+        }
+      }
+      audio.play(result.state.report,heard);
+    }
     else setNotice(reasons[result.code]??'This action is unavailable.');
   }
   function save(){
@@ -83,8 +105,12 @@ export default function BlackoutActivity({saveKey,onExit}:{saveKey:string;onExit
       <div><p className="tc-blackout-kicker">BLACKOUT / NIGHTGLASS</p>
         <h2>{active?ROOMS[view.player].name:view.result==='won'?'Extraction complete':'Expedition lost'}</h2>
         <p>Turn {view.turn} · {view.remainingTurns} remaining</p></div>
-      <div className="tc-blackout-row"><button type="button" onClick={save}>Save</button><button type="button" onClick={()=>{setMenu(true);setNotice('');}}>Menu</button></div>
+      <div className="tc-blackout-row">{active&&audio.available?<button type="button" aria-pressed={audio.enabled} onClick={()=>void audio.toggle()}>Game audio {audio.enabled?'on':'off'}</button>:null}<button type="button" onClick={save}>Save</button><button type="button" onClick={()=>{setMenu(true);setNotice('');}}>Menu</button></div>
     </header>
+    {active&&scene?<div>
+      <BlackoutViewport view={view} scene={scene} aim={aim} act={act} onYaw={value=>{yaw.current=value;}}/>
+      <p className="tc-nightglass-controls">WASD to walk. Drag or use arrows to look. E uses a nearby door or object. Walking inside a room does not spend a turn.</p>
+    </div>:null}
     <dl className="tc-blackout-resources">
       <div><dt>Lamp cells</dt><dd>{view.charge}/{LAMP_CAPACITY}</dd></div><div><dt>Strain</dt><dd>{view.strain}/{STRAIN_LIMIT}</dd></div>
       <div><dt>Decoys</dt><dd>{view.decoys}</dd></div><div><dt>Lamp</dt><dd>{view.lamp?'On':'Off'}</dd></div>
@@ -93,17 +119,27 @@ export default function BlackoutActivity({saveKey,onExit}:{saveKey:string;onExit
       <div className="tc-blackout-console">
         {active?<><h3>Current objective</h3><p>{objectiveText[view.objective]}</p>
           <p role="status">{cueText??'No nearby movement detected.'}{view.hiding?' You are in cover.':''}</p>
+          <div aria-live="polite">
+            {view.version>=2&&view.player==='dynamo'&&view.spindle&&!view.power?<p>Fitting the spindle will draw the Wisp. You have one action before the first pulse.</p>:null}
+            {view.spindleHum?.phase==='primed'?<p>Spindle winding up. Hum starts after your next action. Use the alcove, place a hush field, or move on.</p>
+              :view.spindleHum?<p>{view.spindleHum.muffled?'Muffled spindle hum':'Spindle hum'} · {view.spindleHum.pulsesRemaining ? `${view.spindleHum.pulsesRemaining} ${view.spindleHum.pulsesRemaining===1?'pulse':'pulses'} left`:'fading'}</p>:null}
+            {view.alcoveBreather>0?<p>Emergency alcove · Listen or leave cover safely this turn.</p>
+              :view.player==='dynamo'&&view.power&&view.version>=2&&!view.alcoveUsed?<p>Emergency alcove · One use. Eases up to 2 Strain.</p>:null}
+          </div>
           {view.dampener?<p>Hush field in {ROOMS[view.dampener.room].name} · {view.dampener.remainingTurns} {view.dampener.remainingTurns===1?'turn':'turns'} left</p>:null}
           <div className="tc-blackout-row">
-            {view.interaction?<div><button type="button" disabled={!!view.interaction.blocked} onClick={()=>act({type:'interact'})}>{view.interaction.label}</button>{view.interaction.blocked?<small>{reasons[view.interaction.blocked]}</small>:null}</div>:null}
+            {view.interaction?<div><button type="button" disabled={!!view.interaction.blocked} onClick={()=>act({type:'interact'})}>{view.interaction.label}</button>{!view.hiding?<button type="button" className="tc-blackout-decoy" onClick={()=>face('equipment')}>Face equipment</button>:null}{view.interaction.blocked?<small>{reasons[view.interaction.blocked]}</small>:null}</div>:null}
             <button type="button" disabled={!view.charge&&!view.lamp} onClick={()=>act({type:'lamp'})}>{view.lamp?'Switch lamp off':'Switch lamp on'}</button>
-            {ROOMS[view.player].cover?<button type="button" onClick={()=>act({type:'hide'})}>Take cover</button>:null}
+            {ROOMS[view.player].cover?(view.hiding&&view.version>=2
+              ?<button type="button" onClick={()=>act({type:'stand'})}>Leave room cover</button>
+              :<button type="button" onClick={()=>act({type:'hide'})}>Take cover</button>):null}
             <button type="button" onClick={()=>act({type:'wait'})}>Wait a turn</button>
             {view.dampenerCharges>0?<button type="button" aria-describedby={dampenerHint} onClick={()=>act({type:'dampen'})}>Place hush field</button>:null}
           </div>
           {view.dampenerCharges>0?<small id={dampenerHint}>Single use · muffles actions in this room for {DAMPENER.turns} turns. Lamps and decoys still work normally.</small>:null}
           <h3>Exits</h3><ul className="tc-blackout-exits">{view.exits.map(exit=><li key={exit.room}>
             <button type="button" disabled={!!exit.blocked} onClick={()=>act({type:'move',room:exit.room})}>{ROOMS[exit.room].name}</button>
+            {!view.hiding?<button type="button" className="tc-blackout-decoy" onClick={()=>face(exit.room)}>Face {ROOMS[exit.room].name}</button>:null}
             {exit.blocked?<small>{reasons[exit.blocked]}</small>:view.decoys>0?<button type="button" className="tc-blackout-decoy" onClick={()=>act({type:'decoy',room:exit.room})}>Decoy toward {ROOMS[exit.room].name}</button>:null}
           </li>)}</ul>
         </>:<p>{view.result==='won'?'The crew escaped with the Nightglass lens.':'The crew did not make it out with the lens.'}</p>}

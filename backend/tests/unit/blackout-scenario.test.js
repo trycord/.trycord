@@ -158,14 +158,14 @@ test('resume replays actions and refuses invalid or post-finish orders instead o
   assert.ok(!continued.visited.includes('lake'));
   assert.notEqual(continued.report[0].text,'edited');
   for(const patch of [
-    {version:2},{scenario:'nope'},{companion:null},{orders:[null]},{orders:[move('lens')]},
+    {version:99},{scenario:'nope'},{companion:null},{orders:[null]},{orders:[move('lens')]},
     {orders:Array(TURN_LIMIT+1).fill(wait)},{orders:[...sequence,wait]},
   ])assert.throws(()=>loadScenario({...save,...patch}),RangeError);
 });
 
 test('single-use hush field muffles local puzzle noise without suppressing a decoy',async()=>{
   const {createScenario,advanceScenario,previewAction,projectScenario,DAMPENER,saveScenario,loadScenario}=await engine;
-  const start=createScenario({seed:0,companion:'none'});
+  const start=createScenario({seed:0,companion:'none',version:1});
   const dynamo=run(advanceScenario,start,route.slice(0,4));
   const placed=next(advanceScenario,dynamo,{type:'dampen'});
   assert.deepEqual(projectScenario(placed).dampener,{room:'dynamo',remainingTurns:DAMPENER.turns});
@@ -193,4 +193,70 @@ test('single-use hush field muffles local puzzle noise without suppressing a dec
   assert.equal(projectScenario(expired).dampener,null);
   assert.ok(expired.report.some(entry=>entry.code==='dampenerFaded'));
   assert.deepEqual(advanceScenario(expired,{type:'dampen'}),{ok:false,code:'NO_DAMPENER'});
+});
+
+test('v2 power forecasts a pulse; path-based hearing reacts to hush and decoy choices',async()=>{
+  const {createScenario,advanceScenario,projectScenario}=await engine;
+  const chamber=run(advanceScenario,createScenario({seed:0}),route.slice(0,4));
+  const threat={...chamber.threat,mode:'patrol',room:'rotunda',target:'cloister',cooldown:0};
+  const powered=next(advanceScenario,{...chamber,threat},interact);
+  assert.equal(powered.version,2);
+  assert.ok(powered.report.some(note=>note.code==='spindleWarning'));
+  assert.ok(!powered.report.some(note=>note.code==='spindleHum'));
+  assert.equal(powered.threat.mode,'patrol');
+  assert.equal(powered.threat.room,'cloister');
+  assert.deepEqual(projectScenario(powered).spindleHum,{phase:'primed',pulsesRemaining:3,muffled:false});
+  const heard=next(advanceScenario,powered,wait);
+  assert.equal(heard.threat.mode,'investigate');
+  assert.equal(heard.threat.target,'dynamo');
+  assert.equal(projectScenario(heard).spindleHum.pulsesRemaining,2);
+  const muffled=next(advanceScenario,powered,{type:'dampen'});
+  assert.ok(muffled.report.some(note=>note.code==='spindleMuffled'));
+  assert.equal(muffled.threat.mode,'patrol');
+  const decoy=next(advanceScenario,powered,{type:'decoy',room:'locker'});
+  assert.equal(decoy.threat.target,'locker');
+  assert.equal(projectScenario({...heard,player:'lens'}).spindleHum,null);
+  assert.ok(!('threat' in projectScenario(heard)));
+});
+
+test('one alcove use relieves strain and covers a single listen or standing exit',async()=>{
+  const {createScenario,advanceScenario,previewAction,projectScenario,loadScenario,saveScenario}=await engine;
+  const powered=run(advanceScenario,createScenario({seed:0}),route.slice(0,5));
+  const close={...powered,strain:6,threat:{...powered.threat,room:'dynamo',target:'dynamo',mode:'investigate',cooldown:0}};
+  const rest=next(advanceScenario,close,interact);
+  assert.equal(rest.strain,4);
+  assert.ok(rest.hiding);
+  assert.equal(projectScenario(rest).alcoveBreather,1);
+  assert.deepEqual(previewAction(rest,interact),{ok:false,code:'NOTHING_TO_USE'});
+  assert.equal(next(advanceScenario,rest,wait).strain,4);
+  const stood=next(advanceScenario,rest,{type:'stand'});
+  assert.ok(!stood.hiding);
+  assert.equal(stood.strain,4);
+  assert.ok(stood.report.some(note=>note.code==='alcoveHeld'));
+  assert.ok(next(advanceScenario,{...rest,alcoveThrough:null},{type:'stand'}).strain>4);
+  for(const seed of [0,1,2,15]){
+    const recovered=run(advanceScenario,createScenario({seed}),[
+      ...route.slice(0,5),{type:'dampen'},interact,{type:'stand'},...route.slice(5),
+    ]);
+    assert.equal(recovered.result,'won');
+    assert.deepEqual(loadScenario(saveScenario(recovered)),recovered);
+  }
+});
+
+test('RC14 v1 snapshot resumes with the released Wisp state and remains v1 after extraction',async()=>{
+  const {advanceScenario,loadScenario,projectScenario,saveScenario}=await engine;
+  const rc14={version:1,scenario:'nightglass',seed:0,companion:'spotter',orders:route.slice(0,5)};
+  const state=loadScenario(JSON.parse(JSON.stringify(rc14)));
+  assert.deepEqual(saveScenario(state),rc14);
+  assert.equal(state.strain,3);
+  assert.deepEqual(state.threat,{room:'dynamo',mode:'search',target:'dynamo',patrol:3,patience:1,cooldown:2});
+  assert.deepEqual(state.report.map(entry=>entry.code),['power','contact']);
+  assert.equal(projectScenario(state).spindleHum,null);
+  assert.equal(projectScenario(state).interaction,null);
+  const extracted=run(advanceScenario,state,route.slice(5));
+  assert.equal(extracted.result,'won');
+  assert.equal(extracted.turn,13);
+  assert.equal(extracted.strain,3);
+  assert.equal(saveScenario(extracted).version,1);
+  assert.deepEqual(loadScenario(saveScenario(extracted)),extracted);
 });

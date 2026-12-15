@@ -1,3 +1,4 @@
+import { newSignalMission, SIGNAL_GUARDS, SIGNAL_MAP, SIGNAL_TIME, signalObjectiveFaces, SIGNAL_OBJECTIVES, tickSignal, type SignalMission } from './relaySignalMission';
 import { paintRelayWorld } from './relayWebGL';
 import { relayBoltFaces, relayImpactFaces } from './relayBoltFaces';
 import { RelayImpactEffects } from './relayImpactEffects';
@@ -13,7 +14,7 @@ export type { Arena } from './relayMaps';
 import { detailedOperative, drawTagger, operative, type Face, type Tagger, type TaggerMotion, type Vec } from './relayModels';
 export type { Vec } from './relayModels';
 type Target = Vec & { hit: boolean; integrity?: number; frost?: boolean; modelYaw?: number; emitterPitch?:number; pose?:RelayPose };
-export type State = { bolts?:RelayBolt[]; pendingLaunchImpact?:RelayBoltImpact; anchoredLens?:boolean; boltImpacts?:RelayBoltImpact[]; impactEffects?:RelayImpactEffects; nextBoltId?:number; player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; cooldown?:number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean; confirmTime?:number; preview?:boolean; taggerMotion?:TaggerMotion };
+export type State = { mission?:SignalMission; bolts?:RelayBolt[]; pendingLaunchImpact?:RelayBoltImpact; anchoredLens?:boolean; boltImpacts?:RelayBoltImpact[]; impactEffects?:RelayImpactEffects; nextBoltId?:number; player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; cooldown?:number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean; confirmTime?:number; preview?:boolean; taggerMotion?:TaggerMotion };
 export const ROUND_SECONDS = 45;
 export const DRONE_RADIUS = .43;
 export const arenaScale = .025;
@@ -23,6 +24,31 @@ export function newRound(mapId?: string, enhanced=false): State {
   return { arena, impactEffects:new RelayImpactEffects(), pitch:0, body:enhanced?makeBody(54,arena.height/2):undefined, player:{x:54*arenaScale,y:1.55,z:arena.height*arenaScale/2}, yaw:Math.PI/2,
     targets:arena.drones.map(([x,z])=>({x:x!*arenaScale,y:(eyeHeight+terrainHeight(arena.relief,x!,z!))*arenaScale,z:z!*arenaScale,hit:false,integrity:100})),
     remaining:ROUND_SECONDS,state:'ready',pulse:0 };
+}
+export function newSignalRound(enhanced=false):State{
+  const state=newRound(SIGNAL_MAP,enhanced);
+  state.mission=newSignalMission();
+  state.remaining=SIGNAL_TIME;
+  state.targets=SIGNAL_GUARDS.map(({x,z})=>({x:x*arenaScale,z:z*arenaScale,y:1.55,hit:false,integrity:66,frost:true}));
+  return state;
+}
+function missionInterference(state:State){
+  const from=state.player,arena=state.arena??defaultRelayMap;
+  return state.targets.some(target=>{
+    const distance=Math.hypot(target.x-from.x,target.z-from.z);
+    if(target.hit||distance>2.65)return false;
+    const cuts=Math.ceil(distance/.12);
+    for(let i=1;i<cuts;i++){
+      const t=i/cuts;
+      if(solid(arena,from.x+(target.x-from.x)*t,from.z+(target.z-from.z)*t,0))return false;
+    }
+    return true;
+  });
+}
+function stepMission(state:State,seconds:number){
+  if(!state.mission||seconds<=0)return;
+  tickSignal(state.mission,state.remaining,seconds,state.player,state.remaining>0&&missionInterference(state));
+  if(state.mission.outcome){state.state='ended';state.bolts=[];}
 }
 function solid(arena: Arena, x:number,z:number,margin:number) {
   x/=arenaScale; z/=arenaScale; margin/=arenaScale;
@@ -38,9 +64,9 @@ export function step(state: State, seconds: number, forward: number, side: numbe
   state.confirmTime=Math.max(0,(state.confirmTime??0)-dt);
   state.boltImpacts=state.pendingLaunchImpact?[state.pendingLaunchImpact]:[];
   state.pendingLaunchImpact=undefined;
-  if (!state.remaining) { state.state='ended'; state.bolts=[];return; }
+  if (!state.remaining) { stepMission(state,dt); state.state='ended'; state.bolts=[];return; }
   if(dt>0)advancePracticeBolts(state,dt);
-  if(!state.remaining||state.targets.every(t=>t.hit)){state.state='ended';state.bolts=[];return;}
+  if(!state.remaining||(!state.mission&&state.targets.every(t=>t.hit))){state.state='ended';state.bolts=[];return;}
   state.yaw = (state.yaw+turn+Math.PI*2)%(Math.PI*2);
   if(state.body){
     state.pitch=Math.max(-pitchLimit,Math.min(pitchLimit,(state.pitch??0)+tilt));
@@ -50,12 +76,14 @@ export function step(state: State, seconds: number, forward: number, side: numbe
     state.player.x=state.body.x*arenaScale;
     state.player.z=state.body.y*arenaScale;
     state.player.y=(eyeHeight+state.body.lift)*arenaScale;
+    stepMission(state,dt);
     return;
   }
   const a=Math.sin(state.yaw), b=Math.cos(state.yaw), speed=3.55*dt/Math.max(1,Math.hypot(forward,side));
   const dx=(a*forward+b*side)*speed,dz=(b*forward-a*side)*speed;
   if (!solid(state.arena??defaultRelayMap,state.player.x+dx,state.player.z,.29)) state.player.x+=dx;
   if (!solid(state.arena??defaultRelayMap,state.player.x,state.player.z+dz,.29)) state.player.z+=dz;
+  stepMission(state,dt);
 }
 export function relayTouchAimSpeed(state:State) {
   // Practice-only friction: no snapping, tracking, wider hit ray, or extra damage.
@@ -194,6 +222,13 @@ function minimap(ctx:CanvasRenderingContext2D, state:State, arena:Arena, width:n
   ctx.fillStyle='#8997a8';
   for(const r of arena.walls) ctx.fillRect(x+r.x*s,y+r.y*s,r.w*s,r.h*s);
   if(arena.relief){const r=arena.relief;ctx.strokeStyle='#c2b9ec';ctx.strokeRect(x+r.x*s,y+r.y*s,r.w*s,r.h*s);}
+  if(state.mission){
+    const goal=SIGNAL_OBJECTIVES[state.mission.stage];
+    if(goal){
+      ctx.fillStyle='#ffcd85';ctx.beginPath();
+      ctx.arc(x+goal.x*s,y+goal.z*s,Math.max(2.4,w*.024),0,Math.PI*2);ctx.fill();
+    }
+  }
   const a=x+state.player.x/arenaScale*s,b=y+state.player.z/arenaScale*s;
   ctx.translate(a,b);ctx.rotate(-state.yaw);
   ctx.fillStyle='#fff4e6';ctx.strokeStyle='#0e151f';ctx.lineWidth=1;
@@ -250,6 +285,7 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
     if((dx*s+dz*c)*cp+(target.y-player.y)*sp<-.85)return [];
     return drone(target,dx*dx+dz*dz<profile.robotRange**2);
   });
+  if(state.mission)meshes.push(...signalObjectiveFaces(state.mission));
   if(!state.preview&&state.bolts?.length)meshes.push(...relayBoltFaces(state.bolts,arenaScale,state.suppressFlash));
   if(!state.preview){
     if(!state.suppressFlash&&state.boltImpacts?.length)
