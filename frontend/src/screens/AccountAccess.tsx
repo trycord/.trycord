@@ -114,7 +114,7 @@ export function AccountAccess({ mode, token }: { mode: 'register' | 'forgot' | '
   const missingToken = (reset || verify) && !token;
   const title = register ? 'Create an account' : reset ? 'Reset password' : verify ? 'Verify email' : 'Forgot password';
   return <AuthFrame title={challenge ? 'Two-step sign-in' : title}
-    phase={challenge ? 'challenge' : mode}
+    phase={challenge ? 'challenge' : mode} verified={verify && done && message?.ok === true}
     summary={challenge ? 'Your password has been changed. Complete your second factor to sign in.'
       : register ? consent?.startsWith('/bot-install/')
         ? 'Create an account on this instance. Bot installation still requires an eligible community.'

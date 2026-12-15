@@ -175,9 +175,64 @@
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-visual-motion='reduced']) .tc-auth-phase { animation: tc-auth-arrive 210ms ease-out both; }
 }
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :root:not([data-visual-motion='reduced']) .tc-auth-geometry {
-    transform: translate(var(--auth-x, 0), var(--auth-y, 0)); transition: transform 230ms ease-out;
+@keyframes tc-auth-arrive { from { opacity: .88; } to { opacity: 1; } }
+
+/* Only the brand and its decoration move; form geometry and hit areas stay put. */
+.tc-auth {
+  --auth-frost: #93defa;
+}
+:root[data-theme='light'] .tc-auth { --auth-frost: #146a8e; }
+.tc-auth-brand-mark { position: relative; display: grid; place-items: center; }
+.tc-auth-brand-mark::after, .tc-auth-node-primary::after {
+  content: ''; pointer-events: none; position: absolute; inset: -4px;
+  border: 1px solid var(--auth-frost); border-radius: 28%;
+  opacity: 0;
+}
+.tc-auth[data-auth-verified] :is(.tc-auth-brand-mark, .tc-auth-node-primary)::after { opacity: .7; }
+.tc-auth[data-auth-verified] .tc-auth-panel::before {
+  background: linear-gradient(90deg, transparent, var(--auth-frost), transparent);
+}
+.tc-auth-form .tc-auth-submit:not(:disabled) {
+  box-shadow: inset 0 1px #fff3, 0 5px 16px color-mix(in srgb, var(--auth-ember) 23%, transparent);
+}
+@media (min-width: 880px) {
+  .tc-auth-node-primary {
+    width: clamp(80px, 10.7vw, 130px); height: auto; aspect-ratio: 1;
+    inset: 9% auto auto 15%; border-radius: 26%;
+    background: radial-gradient(ellipse at 50% 70%, var(--auth-wash), transparent 80%), var(--auth-panel);
+    box-shadow: inset 0 1px #ffe2cc38, 0 0 48px var(--auth-wash), 0 17px 45px var(--auth-shadow);
+  }
+  .tc-auth-node-primary img { width: 65%; height: auto; }
+}
+@media (max-width: 879px) {
+  .tc-auth-chrome {
+    position: relative; isolation: isolate;
+    background: radial-gradient(ellipse at 0% 50%, var(--auth-wash), transparent 67%);
   }
 }
-@keyframes tc-auth-arrive { from { opacity: .88; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-visual-motion='reduced']) .tc-auth-node-primary img {
+    animation: tc-auth-flame-reveal 640ms cubic-bezier(.22,.7,.25,1) both;
+  }
+  :root:not([data-visual-motion='reduced']) .tc-auth[data-auth-verified] :is(.tc-auth-brand-mark, .tc-auth-node-primary)::after {
+    animation: tc-auth-frost-confirm 600ms ease-out both;
+  }
+}
+@keyframes tc-auth-flame-reveal {
+  from { clip-path: inset(100% 0 0); opacity: .25; }
+  to { clip-path: inset(0); opacity: 1; }
+}
+@keyframes tc-auth-frost-confirm {
+  0% { opacity: 0; transform: scale(.85); }
+  35% { opacity: 1; }
+  100% { opacity: .7; transform: scale(1); }
+}
+@media (forced-colors: active) {
+  .tc-auth[data-auth-verified] :is(.tc-auth-brand-mark, .tc-auth-node-primary)::after { border-color: Highlight; }
+  .tc-auth-form .tc-auth-submit:not(:disabled) { box-shadow: none; }
+}
+@media (max-width: 879px) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-visual-motion='reduced']) .tc-auth-brand-mark img {
+    animation: tc-auth-flame-reveal 420ms ease-out both;
+  }
+}

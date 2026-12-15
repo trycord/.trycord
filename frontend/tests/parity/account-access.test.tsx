@@ -75,6 +75,17 @@ describe('account access', () => {
     expect(backend.verify).toHaveBeenCalledWith({ challengeToken: 'challenge-local', code: 'ABCDE-12345' });
   });
 
+  it('shows Frost confirmation only after the server verifies an email', async () => {
+    backend.request.mockResolvedValue({ ok: true });
+    const view = render(<AccountAccess mode="verify" token="local-token" />);
+    const frame = view.getByRole('main');
+    expect(frame.hasAttribute('data-auth-verified')).toBe(false);
+    fireEvent.click(view.getByRole('button', { name: 'Verify email' }));
+    await view.findByText('Email verified. You can now sign in.');
+    expect(frame.getAttribute('data-auth-verified')).toBe('true');
+    expect(backend.signIn).not.toHaveBeenCalled();
+  });
+
   it('explains an incomplete verification link without a live action', () => {
     const view = render(<AccountAccess mode="verify" />);
     expect(view.getByRole('alert').textContent).toContain('incomplete');
