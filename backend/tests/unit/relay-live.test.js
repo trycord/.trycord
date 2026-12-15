@@ -45,3 +45,24 @@ test('owned in-match input uses its own bounded lane, stale leave is ignored, an
   live.leaveSocket(a,data);
   assert.equal(live.input(a,'a',{...input,seq:9}),undefined);
 });
+
+test('virtual seats cannot be watched and per-instance bot limits are bounded', async t=>{
+  t.after(()=>live.stopAll());
+  const lobby={id:'reserved',players:[{id:'owner',team:'ember'}]};
+  const botIds=[];
+  for(const [team,slots] of [['ember',4],['frost',5]])for(let slot=0;slot<slots;slot++){
+    const id=team+slot;
+    botIds.push(id);lobby.players.push({id,team});
+  }
+  const opts={botIds};
+  assert.ok(live.start('bot-1',lobby,async()=>true,()=>true,()=>{},null,opts));
+  const matchId=live.matchId('bot-1');
+  assert.ok(live.start('bot-2',lobby,async()=>true,()=>true,()=>{},null,opts));
+  assert.equal(live.start('bot-3',lobby,async()=>true,()=>true,()=>{},null,opts),null);
+  const agent=socket();
+  await live.watch(agent,botIds[0],{channelId:'bot-1',matchId});
+  assert.deepEqual(agent.frames,[]);
+  const human=socket();
+  await live.watch(human,'owner',{channelId:'bot-1',matchId});
+  assert.equal(human.frames[0].snapshot.players.filter(p=>p.bot).length,9);
+});

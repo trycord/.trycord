@@ -349,6 +349,13 @@ const SCHEMA = [
     live:true,
   },
 
+  {
+    key:'activities.relayLobbyBots', env:'TRYCORD_RELAY_LOBBY_BOTS', type:'boolean', default:false,
+    category:'activities', label:'Relay private lobby bots',
+    description:'Let hosts fill empty seats with clearly labeled training bots when locking a private Relay lobby. Does not change Quick Play.',
+    live:true,
+  },
+
   // ---- the media providers.
   //
   // Each provider owns its own settings, so choosing a different one cannot

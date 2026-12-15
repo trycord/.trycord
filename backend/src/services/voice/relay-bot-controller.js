@@ -91,19 +91,28 @@ function waypoint(arena, bot, target) {
 }
 
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
-function createRelayBot(virtualId) {
+function createRelayBot(virtualId, slot=0) {
   if (typeof virtualId !== 'string' || !virtualId) throw new TypeError('Expected a virtual Relay player.');
-  let current = null, targetPoint = null;
+  let current = null, targetPoint = null, targetId = null;
   let planAt = 0, visibleSince = null, nextTag = 0;
 
   return (match, now) => {
-    if (match?.phase !== 'playing' || !Number.isFinite(now) || match.players.size !== 2) return;
+    if (match?.phase !== 'playing' || !Number.isFinite(now) || match.players.size > 10) return;
     if (current !== match) {
-      current = match; targetPoint = null; visibleSince = null; planAt = nextTag = now;
+      current=match;targetPoint=targetId=visibleSince=null;planAt=now+slot*57;nextTag=now;
     }
     const bot = match.players.get(virtualId);
     if (!bot) return;
-    const target = [...match.players.values()].find(player => player.team !== bot.team);
+    const arena=match.arena;
+    let target,rank=Infinity;
+    for(const enemy of match.players.values()){
+      if(enemy.team===bot.team||enemy.respawnAt!==null)continue;
+      // Keep attention on the same opponent unless a meaningfully better
+      // option comes into view. Different seats plan on different ticks.
+      const cost=distance(bot,enemy)+(segmentOpen(arena,bot,enemy,0)?0:160)-(enemy.id===targetId?23:0);
+      if(cost<rank){rank=cost;target=enemy;}
+    }
+    if(target?.id!==targetId){targetId=target?.id??null;visibleSince=null;targetPoint=null;}
     if (bot.respawnAt !== null || !target || target.respawnAt !== null) {
       visibleSince = null;
       targetPoint = null;
@@ -111,7 +120,6 @@ function createRelayBot(virtualId) {
       setInput(match, virtualId, { seq: bot.seq + 1, x: 0, y: 0 });
       return;
     }
-    const arena = match.arena;
     const gap = distance(bot, target);
     const inSight = segmentOpen(arena, bot, target, 0);
     const canApproach = segmentOpen(arena, bot, target);
@@ -137,11 +145,17 @@ function createRelayBot(virtualId) {
       yaw = wrap(yaw + turn);
     }
     const aim = Math.atan2(target.y - bot.y, target.x - bot.x);
-    const ready = visibleSince !== null && now - visibleSince >= REACTION_MS && now >= nextTag
+    const ready = visibleSince !== null && now - visibleSince >= REACTION_MS + slot%4*55 && now >= nextTag
       && now >= target.protectedUntil && Math.abs(wrap(aim - yaw)) < .20;
     const speed = advance ? Math.min(.68, journey / 26) : 0;
-    const x = advance ? speed * (destination.x - bot.x) / journey : 0;
-    const y = advance ? speed * (destination.y - bot.y) / journey : 0;
+    let x=advance?speed*(destination.x-bot.x)/journey:0;
+    let y=advance?speed*(destination.y-bot.y)/journey:0;
+    for(const ally of match.players.values()){
+      if(ally===bot||ally.team!==bot.team||ally.respawnAt!==null)continue;
+      const gap=distance(bot,ally);
+      if(gap>0&&gap<26){const separation=.32*(1-gap/26)/gap;x+=(bot.x-ally.x)*separation;y+=(bot.y-ally.y)*separation;}
+    }
+    const magnitude=Math.max(1,Math.hypot(x,y));x/=magnitude;y/=magnitude;
     const pitch = match.motion ? Math.max(-1.15, Math.min(1.15,
       Math.atan2((target.body?.lift ?? 0) - (bot.body?.lift ?? 0), Math.max(1, gap)))) : undefined;
     if (setInput(match, virtualId, { seq: bot.seq + 1, x, y, yaw, pitch, tag: ready }) && ready) nextTag = now + TAG_MS;

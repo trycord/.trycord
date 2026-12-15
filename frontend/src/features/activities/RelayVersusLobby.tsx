@@ -10,10 +10,10 @@ import './relay-practice.css';
 
 type Team = 'ember' | 'frost';
 type Lobby = {
-  id: string; hostId: string; teamSize: number; mapId?: string; locked: boolean; elevated?: boolean;
+  id: string; hostId: string; teamSize: number; mapId?: string; locked: boolean; elevated?: boolean; withBots?:boolean;
   players: Array<{ id: string; name: string; team: Team }>;
 };
-type State = { mapIds?: string[]; maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null; physics?: 'lightweight' | 'enhanced' };
+type State = { allowBots?:boolean; mapIds?: string[]; maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null; physics?: 'lightweight' | 'enhanced' };
 type Action = 'create' | 'join' | 'leave' | 'format' | 'map' | 'lock' | 'unlock' | 'start';
 const RelayMatchView = lazy(()=>import('./RelayMatchView'));
 const teams: Team[] = ['ember', 'frost'];
@@ -64,12 +64,14 @@ export default function RelayVersusLobby({ channelId, onClose, standalone=false 
   const mine = lobby?.players.find(player => player.id === state?.viewerId);
   const host = !!mine && !!lobby && mine.id === lobby.hostId;
   const full = !!lobby && teams.every(team => lobby.players.filter(player => player.team === team).length === lobby.teamSize);
+  const reservedBots=lobby?.withBots?lobby.teamSize*2-lobby.players.length:0;
   const max = Math.min(5, Math.max(1, Math.floor(state?.maxTeamSize || 1)));
-  function move(action: Action, selectedMap = mapId) {
+  function move(action: Action, selectedMap = mapId, withBots=false) {
     if (action !== 'create' && !lobby) return;
     void exchange({
       action,
       ...(['create','join','start'].includes(action) ? { terrainVersion: 1 } : {}),
+      ...(action === 'lock' && withBots ? { withBots:true } : {}),
       ...(action === 'map' || action === 'create' ? { mapId:selectedMap } : {}),
       ...(action !== 'create' && lobby ? { lobbyId: lobby.id } : {}),
       ...(action === 'create' || action === 'format' ? { teamSize: size } : {}),
@@ -85,15 +87,17 @@ export default function RelayVersusLobby({ channelId, onClose, standalone=false 
       {!state && busy ? <p role="status">Reading the lobby…</p> : null}
       {lobby ? <>
         <header className="tc-relay-lobby-brief">
-          <div><h3>Team Tag</h3><p>{lobby.teamSize} vs {lobby.teamSize} · {lobby.players.length}/{lobby.teamSize * 2} seats filled</p></div>
+          <div><h3>Team Tag</h3><p>{lobby.teamSize} vs {lobby.teamSize} · {reservedBots?
+            `${lobby.players.length} ${lobby.players.length===1?'player':'players'} + ${reservedBots} ${reservedBots===1?'bot':'bots'}`:
+            `${lobby.players.length}/${lobby.teamSize*2} seats filled`}</p></div>
           <p role="status" className="tc-relay-lobby-state" data-locked={lobby.locked}>
-            {state?.matchId ? 'Match in progress' : lobby.locked ? 'Teams locked' : full ? 'Ready to lock' : 'Waiting for players'}
+            {state?.matchId ? 'Match in progress' : lobby.locked ? lobby.withBots?'Teams locked with bots':'Teams locked' : full ? 'Ready to lock' : 'Waiting for players'}
           </p>
         </header>
         <div className="tc-relay-teams">{teams.map(team => {
           const players = lobby.players.filter(player => player.team === team);
           return <section key={team} data-team={team}>
-            <h3>{team === 'ember' ? 'Ember' : 'Frost'} <span>{players.length}/{lobby.teamSize}</span></h3>
+            <h3>{team === 'ember' ? 'Ember' : 'Frost'} <span>{lobby.withBots?lobby.teamSize:players.length}/{lobby.teamSize}</span></h3>
             <ul aria-label={(team === 'ember' ? 'Ember' : 'Frost') + ' roster'}>
               {players.map(player => <li key={player.id}>
                 <strong>{player.name}</strong>
@@ -103,7 +107,7 @@ export default function RelayVersusLobby({ channelId, onClose, standalone=false 
                 </span>
               </li>)}
               {Array.from({ length: Math.max(0, lobby.teamSize - players.length) }, (_, index) =>
-                <li key={'empty-' + index} className="tc-relay-seat-empty"><span>Open seat</span></li>)}
+                <li key={'empty-' + index} className="tc-relay-seat-empty"><span>{lobby.withBots?'Training bot':'Open seat'}</span></li>)}
             </ul>
           </section>;
         })}</div>
@@ -127,17 +131,18 @@ export default function RelayVersusLobby({ channelId, onClose, standalone=false 
         {lobby && !mine ? <Button disabled={busy || lobby.locked || full} onClick={() => move('join')}>Join lobby</Button> : null}
         {host && lobby && !lobby.locked ? <>
           <Button tone="quiet" disabled={busy || size === lobby.teamSize} onClick={() => move('format')}>Save team size</Button>
-          <Button disabled={busy || !full} onClick={() => move('lock')}>Lock teams</Button>
+          {state?.allowBots&&!full?<Button disabled={busy} onClick={()=>move('lock',mapId,true)}>Fill with bots and lock</Button>:<Button disabled={busy || !full} onClick={() => move('lock')}>Lock teams</Button>}
         </> : null}
         {host && lobby?.locked && !state?.matchId ? <>
           <Button tone="quiet" disabled={busy} onClick={() => move('unlock')}>Unlock teams</Button>
-          {!ui.locked?<Button disabled={busy} onClick={()=>move('start')}>Start match</Button>:null}
+          {!ui.locked?<Button disabled={busy || (lobby.withBots===true && state?.allowBots!==true)} onClick={()=>move('start')}>Start match</Button>:null}
         </> : null}
         {mine && state?.matchId && !ui.locked ? <Button onClick={()=>setMatch(state.matchId!)}>Enter match</Button>:null}
         {mine ? <Button tone="quiet" disabled={busy} onClick={() => move('leave')}>Leave lobby</Button> : null}
         <Button tone="quiet" disabled={busy} onClick={() => void exchange()}>Refresh lobby</Button>
       </div>
-      {host && lobby && !lobby.locked && !full ? <p className="tb-muted">Fill both teams before locking them.</p> : null}
+      {host && lobby && !lobby.locked && !full && !state?.allowBots ? <p className="tb-muted">Fill both teams before locking them.</p> : null}
+      {host && lobby?.withBots && !state?.allowBots && !state?.matchId ? <p className="tb-muted">Training bots were disabled. Unlock teams to change the roster.</p> : null}
       {ui.locked?<LandscapePrompt/>:null}
       {mine ? <p className="tb-muted">Closing this window keeps your seat. Use Leave lobby to give it up.</p> : null}
     </div>

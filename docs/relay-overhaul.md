@@ -309,3 +309,25 @@ For an integrated proof, run `RELAY_LARGE=1 RELAY_RENDERER=webgl2 node
 frontend/scripts/qa/relay-versus.cjs` to enter Meridian Array in two separate
 browser sessions and assert a travelling snapshot. Also run the Practice
 browser fixture, including its non-WebGL fallback.
+
+## Private-lobby training bots
+
+Instance Admin → Features and availability → **Relay private lobby bots**
+allows hosts to pick **Fill with bots and lock** instead of waiting for two
+full teams. The setting is off by default and separate from the Quick Play
+opponent fallback. Players who join before the lobby is locked keep their
+seats. Empty seats are labeled **Training bot** and become match-local actors
+when the host starts. Unlocking releases the reserved seats for people.
+
+Bots use the ordinary server movement, energy bolts, cover and scoring. They
+are not accounts, cannot join voice, and cannot be controlled through the
+gateway. Private lobbies support one human and up to nine bots subject to the
+instance team limit. Each API process caps bot matches at four and active bot
+seats at eighteen, across private matches and Quick Play. Planning is bounded
+and paused without a human viewer. The normal lobby and no-bot path are
+unchanged. Turning the setting off prevents starting new bot-filled lobbies;
+existing matches can finish.
+
+Browser check: `RELAY_PRIVATE_BOTS=1 RELAY_RENDERER=webgl2 node
+frontend/scripts/qa/relay-versus.cjs` opens a private 5v5, checks nine labeled
+training seats, and waits for server-owned movement and scoring.

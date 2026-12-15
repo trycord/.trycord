@@ -10,6 +10,7 @@
 // what they are missing, and whether the other end answers.
 
 const express = require('express');
+const { randomUUID } = require('node:crypto');
 const { fail, wrap } = require('../errors');
 const limit = require('../middleware/ratelimit');
 const auth = require('../middleware/auth');
@@ -97,6 +98,7 @@ const { physicsFor } = require('../services/voice/relay-physics');
 const quickPlay = require('../services/voice/relay-quick-play');
 const quickEnabled = () => settings.read('activities.relayQuickPlay', false) === true;
 const relayBotFallback=()=>settings.read('activities.relayBotFallback',false)===true;
+const relayLobbyBots=()=>settings.read('activities.relayLobbyBots',false)===true;
 const relayLoadoutStats=()=>settings.read('activities.relayLoadoutStats',true)===true;
 const relayPhysics = () => physicsFor(settings.read('activities.relayPhysics', 'auto'));
 const enforcement = require('../services/enforcement');
@@ -168,7 +170,7 @@ function relayView(channelId, userId) {
   if(view.lobby?.mapId==='signal-ring'&&physics==='enhanced'&&elevationEnabled()&&relayLobbies.snapshot(channelId)?.terrainReady){
     view.lobby.elevated=true;
   }
-  return {...view, matchId:relayLive.matchId(channelId), physics};
+  return {...view, ...(relayLobbyBots()?{allowBots:true}:{}), matchId:relayLive.matchId(channelId), physics};
 }
 router.get(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-lobby-read'}), wrap(relayAccess), (req,res) =>
   res.json(relayView(req.relayChannel.id,req.user.id)));
@@ -195,9 +197,21 @@ router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-
       return fail(res,'FEATURE_DISABLED','The instance no longer allows this setup.',403);
     }
     if (relayPhysics()!==current.physics) return fail(res,'RELAY_RULES_CHANGED','Movement settings changed. Start the match again.',409);
-    const matchId=relayLive.start(channel.id,lobby,id=>mayUseRelay(channel,id),()=>activities().relayVersus,()=>{
+    if(lobby.withBots&&!relayLobbyBots())return fail(res,'FEATURE_DISABLED','Training bots were disabled. Unlock the lobby first.',403);
+    const botIds=[];
+    const matchLobby={...lobby,players:[...lobby.players]};
+    if(lobby.withBots){
+      for(const team of ['ember','frost']){
+        const filled=lobby.players.filter(row=>row.team===team).length;
+        for(let slot=filled;slot<lobby.teamSize;slot++){
+          const id='training-'+randomUUID();
+          botIds.push(id);matchLobby.players.push({id,team});
+        }
+      }
+    }
+    const matchId=relayLive.start(channel.id,matchLobby,id=>mayUseRelay(channel,id),()=>activities().relayVersus,()=>{
       relayLobbies.change(channel.id,{id:lobby.hostId},{action:'unlock',lobbyId:lobby.id},relayTeamCap());
-    },motion,{elevated:lobby.elevated===true&&after.terrainReady&&elevationEnabled()&&input.terrainVersion===1,loadoutStats:relayLoadoutStats(),projectiles});
+    },motion,{elevated:lobby.elevated===true&&after.terrainReady&&elevationEnabled()&&input.terrainVersion===1,loadoutStats:relayLoadoutStats(),projectiles,botIds});
     if (!matchId) return fail(res,'ROOM_FULL','No room for another match right now.',409);
     return res.json(relayView(channel.id,req.user.id));
   }
@@ -215,7 +229,7 @@ router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-
     }
   }
   if (!activities().relayVersus) { relayLobbies.clear(); relayLive.stopAll({channelOnly:true}); return fail(res,'FEATURE_DISABLED','Relay Versus is off on this instance.',403); }
-  const result=relayLobbies.change(channel.id,{id:req.user.id,name:account?.display_name || account?.username || 'Member'},input,relayTeamCap(),checked);
+  const result=relayLobbies.change(channel.id,{id:req.user.id,name:account?.display_name || account?.username || 'Member'},input,relayTeamCap(),checked,relayLobbyBots());
   if (!result.data) return fail(res,result.code,result.message,result.status);
   if (current.matchId && input.action==='leave' && current.lobby?.players.some(p=>p.id===req.user.id)) {
     relayLive.stop(channel.id,'A player left the match.');

@@ -7,6 +7,7 @@ const TICK_MS = 125;
 const ENHANCED_TICK_MS = 60;
 const MAX_ENHANCED_MATCHES = 8;
 const MAX_BOT_MATCHES = 4;
+const MAX_ACTIVE_BOTS = 18;
 const WATCH_RECHECK_MS = 10000;
 const BUFFER_LIMIT = 65536;
 const open = ws => ws.readyState === 1;
@@ -17,11 +18,15 @@ function send(ws, payload) {
 }
 function frame(record, channel, userId, snapshot=matchSnapshot(record.game)) {
   const ack=record.game.players.get(userId)?.appliedSeq;
+  const players=record.anonymous||record.bots.size?snapshot.players.map(p=>{
+    const bot=record.bots.has(p.id);
+    return {...p,...(record.anonymous&&p.id!==userId?{id:'opponent-'+p.team}:{}),...(bot?{bot:true}:{})};
+  }):snapshot.players;
   return {type:'relay:state',channelId:channel,matchId:record.id,tick:record.tick,serverTime:Date.now(),
-    ...(ack>=0?{inputAck:ack}:{}),snapshot:record.anonymous ? {
-    ...snapshot, ...(record.started ? {} : {phase:'staging'}), players:snapshot.players.map(p=>p.id===userId?p:{...p,id:'opponent-'+p.team,...(p.id===record.botId?{bot:true}:{})}),
-  } : snapshot};
+    ...(ack>=0?{inputAck:ack}:{}),
+    snapshot:{...snapshot, ...(record.started ? {} : {phase:'staging'}), players}};
 }
+
 function stop(channel, reason) {
   const match=active.get(channel);
   if (!match) return;
@@ -66,21 +71,27 @@ function admitFastInput(ws,userId,data,now){
   recent.push(now);
   return true;
 }
-function start(channel, lobby, canWatch, enabled, onEnd, motion = null, {anonymous=false,elevated=false,loadoutStats=false,botId=null,projectiles=null} = {}) {
-  if (active.has(channel) || active.size>=MAX_MATCHES ||
-      (botId && [...active.values()].filter(match=>match.botId).length>=MAX_BOT_MATCHES) ||
-      (motion && [...active.values()].filter(match=>match.game.motion).length>=MAX_ENHANCED_MATCHES)) return null;
+function start(channel, lobby, canWatch, enabled, onEnd, motion = null,
+  {anonymous=false,elevated=false,loadoutStats=false,botId=null,botIds=[],projectiles=null} = {}) {
+  const bots=new Set(botId?[botId]:botIds);
+  const matches=[...active.values()];
+  if(active.has(channel)||matches.length>=MAX_MATCHES||
+      (bots.size&&(matches.filter(match=>match.bots.size).length>=MAX_BOT_MATCHES||
+        matches.reduce((count,match)=>count+match.bots.size,0)+bots.size>MAX_ACTIVE_BOTS))||
+      (motion&&matches.filter(match=>match.game.motion).length>=MAX_ENHANCED_MATCHES))return null;
   const teams=['ember','frost'].map(team=>lobby.players.filter(row=>row.team===team).map(row=>row.id));
-  if(botId&&(!anonymous||lobby.players.length!==2||!teams.some(team=>team.includes(botId))))return null;
+  const roster=teams.flat();
+  if(bots.size>=roster.length||[...bots].some(id=>!roster.includes(id))||
+      (anonymous&&(roster.length!==2||bots.size>1)))return null;
   const game=createMatch(teams,Date.now(),lobby.mapId,motion,elevated,loadoutStats,projectiles);
-  const controlBot=botId?require('./relay-bot-controller').createRelayBot(botId):null;
-  const record={tick:0,anonymous,botId,started:!anonymous,id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now()};
+  const controlBots=[...bots].map((id,slot)=>require('./relay-bot-controller').createRelayBot(id,slot));
+  const record={tick:0,anonymous,bots,started:!anonymous,id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now()};
   active.set(channel,record);
   record.interval=setInterval(()=>{
     if (!enabled()) { stop(channel,'Relay Versus is disabled.'); onEnd(); return; }
     const now=Date.now();
     const audience=[...record.watchers].filter(([ws,peer])=>open(ws)&&peer.validUntil>now).length;
-    if (audience >= (anonymous&&!botId?2:1)) {
+    if (audience >= (anonymous&&!bots.size?2:1)) {
       record.lastViewerAt=now;
       if(!record.started){
         game.endsAt=now+(game.endsAt-game.lastAt);
@@ -89,8 +100,8 @@ function start(channel, lobby, canWatch, enabled, onEnd, motion = null, {anonymo
     }
     if (now-record.lastViewerAt>15000) { stop(channel,anonymous?'A player did not stay in Quick Play.':'No players stayed in the match.'); onEnd(); return; }
     if(record.started){
-      if(audience>0)controlBot?.(game,now);
-      else if(botId)neutral(record,botId);
+      if(audience>0){for(const control of controlBots)control(game,now);}
+      else for(const id of bots)neutral(record,id);
       stepMatch(game,now);
     }
     record.tick++;
@@ -124,7 +135,7 @@ async function watch(ws,userId,data) {
   const channel=typeof data.channelId==='string' ? data.channelId : '';
   const record=active.get(channel);
   if (!record || !record.enabled() || record.id!==data.matchId ||
-      !matchSnapshot(record.game).players.some(p=>p.id===userId)) return;
+      !record.game.players.has(userId) || record.bots.has(userId)) return;
   const current=record.watchers.get(ws);
   if(current?.userId===userId && current.validUntil>Date.now()) {
     send(ws,frame(record,channel,userId));
@@ -163,5 +174,5 @@ function input(ws,userId,data) {
 }
 module.exports={start,stop,stopAll,watch,input,leaveSocket,admitFastInput,
   matchId: channel => active.get(channel)?.id || null,
-  opponentKind: channel => active.get(channel)?.botId?'bot':'human',
+  opponentKind: channel => active.get(channel)?.bots.size?'bot':'human',
 };

@@ -122,6 +122,35 @@ const until = async (check, name, timeout=10000) => {
       assert.equal(actor.ctx.pages().length,1);
       return actor.page.getByRole('region',{name:'Relay Versus',exact:true});
     }
+    if(process.env.RELAY_PRIVATE_BOTS==='1'){
+      assert.ok(!olderBackend);
+      const admin=await owner.put('/api/admin/settings',{'activities.relayLobbyBots':true});
+      assert.equal(admin.status,200,JSON.stringify(admin.data));
+      await a.page.goto(origin+'/app/admin/settings?area=features');
+      await a.page.getByText('Relay private lobby bots',{exact:true}).waitFor();
+      const room=await lobby(a);
+      await room.getByRole('combobox',{name:'Players per team'}).selectOption('5');
+      await room.getByRole('combobox',{name:'Map',exact:true}).selectOption('meridian-array');
+      await room.getByRole('button',{name:'Create lobby'}).click();
+      await room.getByRole('button',{name:'Fill with bots and lock'}).click();
+      await room.getByText('Teams locked with bots',{exact:true}).waitFor();
+      assert.equal(await room.getByText('Training bot',{exact:true}).count(),9);
+      if(process.env.RELAY_ART)await room.screenshot({path:process.env.RELAY_ART.replace('.png','-lobby.png')});
+      await room.getByRole('button',{name:'Start match'}).click();
+      await room.getByRole('button',{name:'Enter match'}).click();
+      const game=a.page.getByRole('region',{name:'Relay · Meridian Array'});
+      await game.getByRole('button',{name:'Play',exact:true}).click();
+      if(process.env.RELAY_RENDERER)await a.page.waitForFunction(mode=>
+        document.querySelector('canvas[aria-label="Versus field"]')?.dataset.renderer===mode,process.env.RELAY_RENDERER);
+      await until(()=>a.frame?.phase==='playing'&&a.frame.players.length===10,'one person and nine training bots in a 5v5');
+      const bots=a.frame.players.filter(p=>p.bot===true);assert.equal(bots.length,9);
+      await until(()=>a.frame.players.some(p=>p.bot&&bots.some(q=>q.id===p.id&&Math.hypot(p.x-q.x,p.y-q.y)>12)),'server-owned training bots move on Meridian Array');
+      await until(()=>a.frame.scores.some(score=>score>0),'bots can score using authoritative gameplay',24000);
+      assert.deepEqual(a.errors,[]);
+      if(process.env.RELAY_ART)await game.screenshot({path:process.env.RELAY_ART});
+      console.log('PASS the host fills a private 5v5 with nine labeled, moving training bots and the simulation awards a real score.');
+      return;
+    }
     const la=await lobby(a);
     await la.getByText(/more modes are coming soon/).waitFor();
     await la.getByRole('combobox',{name:'Players per team'}).getByRole('option',{name:'5 vs 5'}).waitFor({state:'attached'});

@@ -87,3 +87,16 @@ it('only offers Meridian on instances that support the shared map catalogue', as
     body:{action:'create',teamSize:1,mapId:'meridian-array',terrainVersion:1},
   }));
 });
+
+it('offers labeled training seats only when the instance enables bot fill and the viewer is host',async()=>{
+  const base={maxTeamSize:5,viewerId:'alice',allowBots:true,lobby:{...lobby,teamSize:2}};
+  request.mockResolvedValueOnce(base);
+  request.mockResolvedValueOnce({...base,lobby:{...base.lobby,locked:true,withBots:true}});
+  const view=render(<RelayVersusLobby channelId="voice-1" onClose={vi.fn()} />);
+  fireEvent.click(await view.findByRole('button',{name:'Fill with bots and lock'}));
+  await view.findByText('Teams locked with bots');
+  expect(view.getAllByText('Training bot')).toHaveLength(3);
+  expect(request).toHaveBeenLastCalledWith('POST',url,expect.objectContaining({
+    body:{action:'lock',lobbyId:'fixture',withBots:true},
+  }));
+});

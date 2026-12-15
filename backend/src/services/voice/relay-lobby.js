@@ -17,6 +17,7 @@ function createRelayLobbyStore({ now = Date.now, capacity = MAX_LOBBIES, idleMs 
     const lobby = get(channel);
     return { maxTeamSize, viewerId, mapIds:[...mapIds], lobby: lobby ? {
       id: lobby.id, hostId: lobby.hostId, teamSize: lobby.teamSize, mapId: lobby.mapId, locked: lobby.locked,
+      ...(lobby.locked&&lobby.withBots?{withBots:true}:{}),
       players: [...lobby.players.values()].map(({id, name, team}) => ({id, name, team})),
     } : null };
   }
@@ -30,13 +31,14 @@ function createRelayLobbyStore({ now = Date.now, capacity = MAX_LOBBIES, idleMs 
     if (lobby.hostId===id) lobby.hostId = lobby.players.keys().next().value;
     // A seat opening invalidates a locked formation; do not pretend a match started.
     lobby.locked = false;
+    lobby.withBots = false;
     lobby.revision++;
   }
   function snapshot(channel) {
     const lobby = get(channel);
     return lobby ? { id:lobby.id, revision:lobby.revision, users:[...lobby.players.keys()], terrainReady:[...lobby.players.values()].every(player=>player.terrainReady) } : null;
   }
-  function change(channel, actor, input, maxTeamSize, checkedRoster) {
+  function change(channel, actor, input, maxTeamSize, checkedRoster, allowBots=false) {
     const action = input?.action;
     const size = input?.teamSize;
     const lobby = get(channel);
@@ -70,7 +72,7 @@ function createRelayLobbyStore({ now = Date.now, capacity = MAX_LOBBIES, idleMs 
       if (!lobby.players.size) { rooms.delete(channel); return ok(); }
     } else {
       if (lobby.hostId!==actor.id) return fail(403,'PERMISSION_DENIED','Only the current host can edit the lobby.');
-      if (action === 'unlock') lobby.locked = false;
+      if (action === 'unlock') {lobby.locked = false; lobby.withBots = false;}
       else {
         if (lobby.locked) return fail(409,'RELAY_LOBBY_LOCKED','Unlock the teams before making changes.');
         if (action==='format') {
@@ -83,15 +85,21 @@ function createRelayLobbyStore({ now = Date.now, capacity = MAX_LOBBIES, idleMs 
           if (!map) return fail(400,'VALIDATION_ERROR','Choose a listed Relay map.');
           lobby.mapId = map.id;
         } else {
+          if(input.withBots!==undefined&&typeof input.withBots!=='boolean')return fail(400,'VALIDATION_ERROR','Choose whether to fill empty seats with bots.');
+          if(input.withBots&&!allowBots)return fail(403,'FEATURE_DISABLED','Training bots are off for this instance.');
           if (lobby.teamSize>maxTeamSize) return fail(409,'RELAY_FORMAT_CHANGED','Choose a format within the current instance limit.');
           if (!checkedRoster || checkedRoster.revision!==lobby.revision || checkedRoster.id!==lobby.id) {
             return fail(409,'RELAY_ROSTER_CHANGED','Refresh the lobby and try again.');
           }
           for (const id of lobby.players.keys()) if (!checkedRoster.users.has(id)) drop(lobby,id);
+          if(!lobby.players.size)rooms.delete(channel);
+          if(lobby.hostId!==actor.id || !lobby.players.has(actor.id))
+            return fail(403,'PERMISSION_DENIED','The current host no longer has access to the lobby.');
           const n=counts(lobby);
-          if (n.ember!==lobby.teamSize || n.frost!==lobby.teamSize) {
+          if (!input.withBots&&(n.ember!==lobby.teamSize || n.frost!==lobby.teamSize)) {
             return fail(409,'RELAY_TEAMS_INCOMPLETE','Both teams must be full before you lock them.');
           }
+          lobby.withBots=input.withBots===true&&(n.ember<lobby.teamSize||n.frost<lobby.teamSize);
           lobby.locked=true;
         }
       }

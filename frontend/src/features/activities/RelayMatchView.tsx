@@ -45,7 +45,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   const pulse=useRef(0);
   const sequence=useRef(recapture());
   const [mapName,setMapName]=useState('');
-  const [training,setTraining]=useState(false);
+  const [botCount,setBotCount]=useState(0);
   const [enhanced,setEnhanced]=useState(false);
   const [scores,setScores]=useState<MatchHud|null>(null);
   const [result,setResult]=useState<RelayRoundResult|null>(null);
@@ -156,7 +156,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
           previous.players.find(p=>p.id===viewerId)?.respawnAt===null)audio.play('receive');
         if(state.phase==='finished'&&previous.phase!=='finished')audio.play('finish');
       }
-      setMapName(state.arena.name??'');setTraining(state.players.some(player=>player.bot===true));
+      setMapName(state.arena.name??'');setBotCount(state.players.filter(player=>player.bot===true).length);
       setEnhanced(state.physics==='enhanced');
       const mine=state.players.find(p=>p.id===viewerId);
       setFrost(mine?.team===1);
@@ -299,7 +299,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   }
   return <RelayGameViewport title={mapName ? `Relay · ${mapName}` : 'Relay · Team Tag'} mode="Team Tag" menu={menu} canvas={node}
     landscape={ui.locked} touch={ui.touch} retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast}
-    onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={taggerName[tagger]+(training?' · Training bot':'')} disabled={!!result}
+    onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={taggerName[tagger]+(botCount===1?' · Training bot':botCount>1?` · ${botCount} training bots`:'')} disabled={!!result}
     results={result?()=> <RelayRoundResults result={result} onExit={onClose} exitLabel="Back to activity lobby"/>:undefined}
     notice={disconnected||respawning?<div className="tc-relay-connection">
       <span role="status">{disconnected||'Respawning…'}</span>
