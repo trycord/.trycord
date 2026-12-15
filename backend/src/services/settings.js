@@ -290,6 +290,12 @@ const SCHEMA = [
   },
 
   {
+    key: 'activities.velocitySolo', env: 'TRYCORD_VELOCITY_SOLO_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Velocity solo circuit race',
+    description: 'Offer Meridian Loop with optional AI rivals. Disabling blocks new launches; a race already open can finish locally.',
+    live: true,
+  },
+  {
     key: 'activities.containmentSolo', env: 'TRYCORD_CONTAINMENT_SOLO_ENABLED', type: 'boolean', default: false,
     category: 'activities', label: 'Containment solo scenario',
     description: 'Offer the Shattered Refrain signal-recovery scenario. Saves stay on the player’s device; disabling blocks new launches.',

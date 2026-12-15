@@ -6,7 +6,7 @@ import { useStore } from '../platform/useStore';
 import { Card } from '../ui/primitives';
 import { LoadState, Page, PageLink, useRead } from './PageDirectory';
 
-type Flags = { containmentSolo?:boolean; bridgeMultiplayer?: boolean; andromedaSolo?: boolean; bridgeSolo?: boolean; sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
+type Flags = { velocitySolo?:boolean; containmentSolo?:boolean; bridgeMultiplayer?: boolean; andromedaSolo?: boolean; bridgeSolo?: boolean; sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
 const launchers = [
   { key: 'relayPractice', mode: 'practice' },
   { key: 'relayVersus', mode: 'versus' },
@@ -29,7 +29,11 @@ export function ActivitiesDirectory() {
   const roomActivities = !!(data?.sketch || data?.relayPractice || data?.relayVersus || data?.bridgeMultiplayer);
   return <Page group="Workspace" title="Activities" summary="Find an activity to play solo or with others.">
     <LoadState waiting={flags.waiting && 'Checking available activities…'} error={flags.error} retry={flags.retry}
-      empty={data && !data.relayQuickPlay && !data.bridgeSolo && !data.andromedaSolo && !data.containmentSolo && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
+      empty={data && !data.relayQuickPlay && !data.bridgeSolo && !data.andromedaSolo && !data.containmentSolo && !data.velocitySolo && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
+    {data?.velocitySolo ? <Card title="Velocity">
+      <p className="tp-description">Race Meridian Loop solo or with AI rivals.</p>
+      <PageLink to="/home/velocity">Open Velocity</PageLink>
+    </Card> : null}
     {data?.containmentSolo ? <Card title="Containment">
       <p className="tp-description">Run Prism and Echo to stabilize the Shattered Refrain signal.</p>
       <PageLink to="/home/containment">Open Containment</PageLink>

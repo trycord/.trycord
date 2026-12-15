@@ -1,0 +1,16 @@
+.tc-velocity{position:relative;min-width:0;display:grid;min-height:clamp(430px,72vh,720px);color:#f3f5f1;background:#202733;border:1px solid #49556a;border-radius:10px;overflow:hidden}
+.tc-velocity canvas{position:absolute;width:100%;height:100%;display:block;touch-action:none}
+.tc-velocity canvas:focus-visible{outline:2px solid #e8ad77;outline-offset:-3px}
+.tc-velocity button,.tc-velocity select{color:#f8f6ef;background:#1a2934;border:1px solid #73818c;border-radius:6px;padding:.43rem .62rem;font:inherit;min-height:44px}
+.tc-velocity button{cursor:pointer;touch-action:none}.tc-velocity :is(button,select):focus-visible{outline:2px solid #e8ad77;outline-offset:2px}
+.tc-velocity-menu{isolation:isolate;display:grid;align-content:center;justify-items:start;gap:.74rem;min-width:0;padding:clamp(.85rem,4vw,2.1rem);background:linear-gradient(95deg,#13202eea,#14222c91 64%,#17263230);text-shadow:0 1px 5px #000}
+.tc-velocity-menu :is(h2,p,ol){margin:0}.tc-velocity-menu h2{font-size:clamp(2rem,6vw,4rem);line-height:1}.tc-velocity-menu p{max-width:48ch}.tc-velocity-menu small{color:#ffd39e;letter-spacing:.14em}
+.tc-velocity-options,.tc-velocity-actions{display:flex;flex-wrap:wrap;gap:.53rem}.tc-velocity-options label{display:grid;gap:.22rem}
+.tc-velocity-actions button:first-child{color:#18202a;background:#ffe1b5;border-color:#ffe1b5;text-shadow:none}
+.tc-velocity-hud{position:absolute;inset:.65rem .65rem auto;display:flex;flex-wrap:wrap;gap:.47rem;align-items:center;justify-content:space-between}
+.tc-velocity-hud p,.tc-velocity-split{margin:0;padding:.4rem .55rem;background:#142332eb;border:1px solid #72818b;border-radius:5px;font-size:.81rem}
+.tc-velocity-hud strong{font-variant-numeric:tabular-nums}.tc-velocity-speed strong{font-size:1.55rem}
+.tc-velocity-split{position:absolute;bottom:.6rem;left:50%;translate:-50% 0}
+.tc-velocity-touch{display:none;position:absolute;inset:auto .55rem .55rem;justify-content:space-between;gap:.25rem}
+@media (pointer:coarse){.tc-velocity-touch{display:flex}.tc-velocity-split{bottom:3.85rem}}
+@media(max-width:600px){.tc-velocity-hud{justify-content:flex-start}.tc-velocity{min-height:65vh}}

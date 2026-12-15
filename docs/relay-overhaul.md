@@ -400,7 +400,8 @@ released by this audit.
 | Andromeda | Early solo campaign: four deterministic galaxy shapes, 16–384 systems, scout missions and fog of war, colonization, resource production, two research unlocks and up to four deterministic rivals. A local save can resume the same simulation by replaying validated orders. The internal menu and map are available only when the instance enables the solo campaign. | Ship design and fleets, diplomacy, advanced economies, strategic victory paths, authoritative multiplayer, cross-device saves and production load testing. |
 | Relay | Existing match caps use a synchronous process-local reservation that is released on close or failed setup. The configured logic and wire formats are unchanged. | Cross-activity reservation integration, capacity benchmarks and configurable draining. |
 | Containment | Shattered Refrain: original solo signal-recovery scenario with two coupled stations, crew assistance, an observer option, three stages and one local replay save. Admin-gated and default-off. | Shared facility multiplayer, additional scenarios, persistent campaign and hardware/load profiling. |
-| Other activities | No public entries or controls. | Velocity, Sovereign and Blackout remain queued. |
+| Velocity | Meridian Loop solo race with three handling setups, zero to five rule-based rivals, directional checkpoints, standings, recovery, local 3D chase camera, keyboard/touch controls and a default-off launch gate. | Vehicle contact, controller support, more circuits and modes, richer presentation, authoritative multiplayer and physical-device profiling. |
+| Other activities | No public entries or controls. | Sovereign and Blackout remain queued. |
 
 Bridge's default-off setting uses the existing configuration catalogue and
 `TRYCORD_BRIDGE_SOLO_ENABLED`. It gates the authenticated launch endpoint and
@@ -467,3 +468,16 @@ Containment uses `TRYCORD_CONTAINMENT_SOLO_ENABLED`. Its abstract signal
 puzzle does not model real industrial equipment. Live discovery and direct
 launch are gated independently; already-running local games and scoped local
 saves are retained if the switch is disabled.
+
+
+Velocity uses `TRYCORD_VELOCITY_SOLO_ENABLED`. The client advances fixed
+50 ms ticks and renders the same authored circuit data independently. Each
+opponent drives the same car physics as the player without car-to-car contact.
+The server authorizes launch but does not allocate a race simulation. Eleven
+focused backend tests covered admission, fixed inputs, checkpoint direction,
+distinct handling and finishes. A Chromium worker matched a deterministic
+Node run. No production capacity or hardware FPS is claimed.
+Mounted Chromium additionally verified the actual 3D circuit, keyboard
+acceleration, race HUD, pause/resume, mobile-width touch layout and the
+default-off launch gate. The engine regression completed a player-driven race
+and a separate eight-lap race with five AI finishers.

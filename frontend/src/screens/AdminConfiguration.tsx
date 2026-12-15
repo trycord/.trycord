@@ -10,7 +10,7 @@ import './admin-configuration.css';
 // Generic catalogue metadata does not make an arbitrary value safe to display.
 // New keys intentionally stay read-only and unrendered until reviewed.
 const safeKeys = new Set([
-  'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots',
+  'activities.velocitySolo', 'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots',
   'instance.name', 'instance.description', 'instance.publicUrl', 'instance.supportUrl',
   'instance.backendRole', 'instance.discoverable', 'instance.quickSetup',
   'registration.enabled', 'registration.approval', 'registration.emailVerification',
@@ -30,7 +30,7 @@ const basicKeys = new Set([
   'instance.name', 'instance.description', 'instance.publicUrl', 'instance.supportUrl', 'instance.discoverable',
   'registration.enabled', 'registration.approval', 'registration.emailVerification',
   'security.require2fa', 'content.discovery', 'features.uploads', 'features.bots',
-  'storage.provider', 'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots',
+  'storage.provider', 'activities.velocitySolo', 'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots',
 ]);
 const configurationGroups = [
   { label: 'Instance', ids: ['general', 'features', 'registration', 'security'] },

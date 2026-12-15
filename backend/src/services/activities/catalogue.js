@@ -22,6 +22,9 @@ const catalogue = Object.freeze([
   activity('containment', 'Containment', [
     { id: 'scenario', legacyFlag: 'containmentSolo', setting: 'activities.containmentSolo', surface: 'directory', kind: 'solo', omitWhenDisabled: true },
   ]),
+  activity('velocity', 'Velocity', [
+    { id: 'race', legacyFlag: 'velocitySolo', setting: 'activities.velocitySolo', surface: 'directory', kind: 'solo', omitWhenDisabled: true },
+  ]),
   activity('andromeda', 'Andromeda', [
     { id: 'campaign', legacyFlag: 'andromedaSolo', setting: 'activities.andromedaSolo', surface: 'directory', kind: 'solo', omitWhenDisabled: true },
   ]),
