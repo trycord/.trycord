@@ -290,6 +290,12 @@ const SCHEMA = [
   },
 
   {
+    key: 'activities.sovereignSolo', env: 'TRYCORD_SOVEREIGN_SOLO_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Sovereign solo scenario',
+    description: 'Offer Common Ground, a civic strategy scenario. Disabling blocks new launches and does not erase local saves.',
+    live: true,
+  },
+  {
     key: 'activities.velocitySolo', env: 'TRYCORD_VELOCITY_SOLO_ENABLED', type: 'boolean', default: false,
     category: 'activities', label: 'Velocity solo circuit race',
     description: 'Offer Meridian Loop with optional AI rivals. Disabling blocks new launches; a race already open can finish locally.',

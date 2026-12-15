@@ -6,7 +6,7 @@ import { useStore } from '../platform/useStore';
 import { Card } from '../ui/primitives';
 import { LoadState, Page, PageLink, useRead } from './PageDirectory';
 
-type Flags = { velocitySolo?:boolean; containmentSolo?:boolean; bridgeMultiplayer?: boolean; andromedaSolo?: boolean; bridgeSolo?: boolean; sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
+type Flags = { sovereignSolo?:boolean; velocitySolo?:boolean; containmentSolo?:boolean; bridgeMultiplayer?: boolean; andromedaSolo?: boolean; bridgeSolo?: boolean; sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
 const launchers = [
   { key: 'relayPractice', mode: 'practice' },
   { key: 'relayVersus', mode: 'versus' },
@@ -29,7 +29,11 @@ export function ActivitiesDirectory() {
   const roomActivities = !!(data?.sketch || data?.relayPractice || data?.relayVersus || data?.bridgeMultiplayer);
   return <Page group="Workspace" title="Activities" summary="Find an activity to play solo or with others.">
     <LoadState waiting={flags.waiting && 'Checking available activities…'} error={flags.error} retry={flags.retry}
-      empty={data && !data.relayQuickPlay && !data.bridgeSolo && !data.andromedaSolo && !data.containmentSolo && !data.velocitySolo && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
+      empty={data && !data.relayQuickPlay && !data.bridgeSolo && !data.andromedaSolo && !data.containmentSolo && !data.sovereignSolo && !data.velocitySolo && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
+    {data?.sovereignSolo ? <Card title="Sovereign">
+      <p className="tp-description">Build infrastructure, provision Ivesh and negotiate accords in Common Ground.</p>
+      <PageLink to="/home/sovereign">Open Sovereign</PageLink>
+    </Card> : null}
     {data?.velocitySolo ? <Card title="Velocity">
       <p className="tp-description">Race Meridian Loop solo or with AI rivals.</p>
       <PageLink to="/home/velocity">Open Velocity</PageLink>
