@@ -349,7 +349,7 @@ async function publishedHtml(route) {
     String(route), 'PUBLISHED',
   ]);
   if (!row) return null;
-  return content.toHtml(parse(row.published_body));
+  return content.toPublicHtml(parse(row.published_body));
 }
 
 module.exports = {

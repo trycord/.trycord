@@ -145,18 +145,18 @@ test('every page with operator placeholders marks them for review', () => {
   assert.deepEqual(failures, [], failures.join('\n'));
 });
 
-test('operator placeholders are marked up the way the editor expects', () => {
-  for (const name of LEGAL_PAGES) {
+test('unpublished disclosures keep their stable fields without drafting labels', () => {
+  for (const name of [...LEGAL_PAGES, 'template.html']) {
     const html = page(name);
     const fields = html.match(/<span class="op-field"[^>]*>/g) || [];
     for (const field of fields) {
       assert.match(field, /data-op="[a-z0-9-]+"/,
         name + ': an operator field has no stable data-op name: ' + field);
     }
-    // The editor looks for the all-caps prefix to know a field is still empty.
+    assert.doesNotMatch(html, /OPERATOR:|<code>OPERATOR<\/code>/, name + ': exposes a drafting label');
     for (const value of html.match(/<span class="op-field"[^>]*>([^<]*)<\/span>/g) || []) {
-      assert.match(value, />OPERATOR:/,
-        name + ': an operator field does not carry the OPERATOR prefix: ' + value);
+      assert.match(value, />Not published for this instance<\/span>$/,
+        name + ': an unpublished disclosure does not identify its status: ' + value);
     }
   }
 });

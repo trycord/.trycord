@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/css/ember-docs.css">
   <link rel="stylesheet" href="/css/workbench.css">
   <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/public-ground.css">
 </head>
 <body class="workbench-page">
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -119,6 +120,7 @@
   </header>
 
   <main id="main" class="ember-showcase ember-workbench">
+    <div class="wrap zero-home-grid">
     <section class="workbench-lead wrap" aria-labelledby="ember-title">
       <p class="workbench-label">Open-source community chat</p>
       <h1 id="ember-title" data-rotating-headline>A community you can host.</h1>
@@ -131,12 +133,15 @@
     <div class="wrap workbench-stage-wrap">
       <div class="workbench-stage">
         <figure class="workbench-screen">
+          <div class="zero-screen-rail" aria-hidden="true"><span><i></i><i></i><i></i></span><span>TRYCORD / WORKSPACE</span></div>
           <picture class="workbench-image">
             <source media="(max-width: 570px)" srcset="/media/ember-mobile-preview.webp" width="390" height="844">
             <img src="/media/ember-workspace-preview.png" width="1440" height="900" fetchpriority="high" alt="The After Hours community in Trycord, with a sample rehearsal conversation">
           </picture>
         </figure>
       </div>
+    </div>
+
     </div>
 
     <section class="wrap workbench-demos" id="demos" aria-labelledby="demos-title">

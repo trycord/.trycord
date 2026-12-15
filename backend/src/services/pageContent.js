@@ -344,6 +344,26 @@ function toHtml(blocks) {
     .join('\n      ');
 }
 
+const MISSING_OPERATOR_FIELD = 'Not published for this instance';
+
+function toPublicHtml(blocks) {
+  return toHtml((blocks || []).map(block => {
+    const fields = OPERATOR_FIELDS[block?.type];
+    if (!Array.isArray(fields) || !fields.length) return block;
+    let copy = block;
+    for (const field of fields) {
+      const value = block[field];
+      if (typeof value !== 'string') continue;
+      // Replace explicit bracketed prompts even next to real labels. A bare
+      // prefix is only recognized at the start of a field, not in normal prose.
+      const clean = /^\s*OPERATOR:/.test(value) ? MISSING_OPERATOR_FIELD
+        : value.replace(/\[OPERATOR:[^\]\r\n]*\]/g, MISSING_OPERATOR_FIELD);
+      if (value !== clean) copy = { ...copy, [field]: clean };
+    }
+    return copy;
+  }));
+}
+
 // Which operator fields a published page still has unfilled. Read straight out
 // of the stored body, so the console can show an operator which parts of their
 // policy are still a template without them having to remember.
@@ -509,6 +529,6 @@ function toBBCode(blocks) {
 }
 
 module.exports = {
-  normalise, toHtml, toBBCode, measure, operatorFields, descriptionOf, compare,
+  normalise, toHtml, toPublicHtml, toBBCode, measure, operatorFields, descriptionOf, compare,
   MAX_BLOCKS, MAX_COLUMNS, MAX_ROWS,
 };

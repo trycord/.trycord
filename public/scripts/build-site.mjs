@@ -212,12 +212,12 @@ for (const name of pages) {
   const file = path.join(PUBLIC, name);
   const source = fs.readFileSync(file, 'utf8');
   let next = replaceRegion(source, '<header class="site-header">', '</header>', HEADER);
+  if (next === null) throw new Error('Public masthead missing: ' + name);
   next = replaceRegion(next, '<footer class="site-footer">', '</footer>', FOOTER);
-  if (next === null || next === source) {
-    if (next !== source) continue;
-    // Nothing changed: the page already carries the shared furniture.
-    continue;
-  }
+  if (next === null) throw new Error('Public footer missing: ' + name);
+  const design = '  <link rel="stylesheet" href="/css/public-ground.css">\n';
+  if (!next.includes('</head>')) throw new Error('Public document head missing: ' + name);
+  next = next.replaceAll(design, '').replace('</head>', design + '</head>');
   if (next === source) continue;
   written++;
   if (CHECK) {

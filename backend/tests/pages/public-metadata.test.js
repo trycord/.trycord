@@ -23,7 +23,12 @@ test('a public page carries its own name, description and address', async (t) =>
   const instance = await startInstance({ jobs: false });
   t.after(() => instance.stop());
 
-  for (const path of ['/', '/features', '/developers', '/terms']) {
+  const developerRedirect = await fetch(instance.baseUrl + '/developers', { redirect: 'manual' });
+  assert.equal(developerRedirect.status, 301);
+  assert.equal(new URL(developerRedirect.headers.get('location'), instance.baseUrl).pathname, '/developers/');
+  await developerRedirect.body?.cancel();
+
+  for (const path of ['/', '/features', '/developers/', '/terms']) {
     const answer = await page(instance, path);
     assert.equal(answer.status, 200, path + ' did not answer');
     assert.match(answer.type, /text\/html/, path + ' was not a page');
