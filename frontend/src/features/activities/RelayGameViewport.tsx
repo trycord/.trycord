@@ -136,8 +136,11 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
     return ()=>document.removeEventListener('pointerlockchange',update);
   },[canvas,setPage]);
   useEffect(()=>{
-    if(!playing&&canvas.current&&document.pointerLockElement===canvas.current)document.exitPointerLock?.();
-  },[playing,canvas]);
+    if(canvas.current&&document.pointerLockElement===canvas.current&&(!playing||touch)){
+      if (touch&&playing) lockedBefore.current=false;
+      document.exitPointerLock?.();
+    }
+  },[playing,canvas,touch]);
   function release(){
     if(canvas.current&&document.pointerLockElement===canvas.current)document.exitPointerLock?.();
   }
@@ -164,7 +167,7 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
   const liveMatch = mode === 'Team Tag';
   const heading = roomPage ? roomPage.title : visiblePage === 'main' ? title : visiblePage === 'paused'
     ? (liveMatch ? 'Controls paused' : 'Paused') : settingsPage ? 'Settings' : loadoutPage ? 'Loadout' : 'Controls';
-  return <section className="tc-game-viewport" ref={view} data-display={display} data-game-viewport data-no-interface-sound aria-label={title} data-retro={retro?'on':'off'}
+  return <section className="tc-game-viewport" ref={view} data-display={display} data-input-mode={touch?"touch":"mouse"} data-game-viewport data-no-interface-sound aria-label={title} data-retro={retro?'on':'off'}
     data-motion={reducedMotion?'still':'normal'} data-contrast={highContrast?'high':'normal'}
     onContextMenu={event=>event.preventDefault()}
     onDragStart={event=>event.preventDefault()}

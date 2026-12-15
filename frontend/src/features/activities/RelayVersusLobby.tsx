@@ -75,7 +75,7 @@ export default function RelayVersusLobby({ channelId, onClose, onEnter }: { chan
       ...(action === 'create' || action === 'format' ? { teamSize: size } : {}),
     });
   }
-  return <section className="tc-relay-lobby" aria-label="Relay Versus">
+  return <section data-relay-input className="tc-relay-lobby" aria-label="Relay Versus">
       <button type="button" className="tc-game-menu-action" data-relay-menu-back onClick={onClose}>Back to Relay menu</button>
       <p className="tb-muted">Team Tag is the first mode. Relay Capture and more modes are coming soon.</p>
       {error ? <Notice tone="bad">{error}</Notice> : null}

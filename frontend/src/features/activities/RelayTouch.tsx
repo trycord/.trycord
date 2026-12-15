@@ -1,14 +1,42 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 
+type InputMode = 'touch' | 'mouse';
+const coarsePrimary = '(pointer: coarse)';
+const finePointer = '(any-pointer: fine)';
+const portraitQuery = '(orientation: portrait)';
+
+function initialInput(coarse: boolean, fine: boolean, touchPoints: number): InputMode {
+  return coarse || (touchPoints > 0 && !fine) ? 'touch' : 'mouse';
+}
+
 export function useRelayTouch() {
-  const match=()=>({touch:window.matchMedia('(pointer: coarse)').matches, portrait:window.matchMedia('(orientation: portrait)').matches});
-  const [view,setView]=useState(match);
+  const read = () => ({
+    touch: initialInput(!!window.matchMedia?.(coarsePrimary).matches,
+      !!window.matchMedia?.(finePointer).matches, navigator.maxTouchPoints ?? 0) === 'touch',
+    portrait: window.matchMedia?.(portraitQuery).matches ?? window.innerHeight > window.innerWidth,
+  });
+  const [capability,setCapability] = useState(read);
+  const [latest,setLatest] = useState<InputMode|null>(null);
   useEffect(()=>{
-    const update=()=>setView(match());
-    addEventListener('resize',update);
-    return ()=>removeEventListener('resize',update);
+    const queries=[coarsePrimary,finePointer,portraitQuery].map(query=>window.matchMedia?.(query));
+    const update=()=>setCapability(read());
+    const pointerDown=(event: globalThis.PointerEvent)=>{
+      if(!(event.target instanceof Element) ||
+        !event.target.closest('[data-game-viewport], [data-relay-input]'))return;
+      if(event.pointerType==='touch'||event.pointerType==='pen')setLatest('touch');
+      if(event.pointerType==='mouse')setLatest('mouse');
+    };
+    queries.forEach(query=>query?.addEventListener?.('change',update));
+    window.addEventListener('resize',update);
+    window.addEventListener('pointerdown',pointerDown,true);
+    return ()=>{
+      queries.forEach(query=>query?.removeEventListener?.('change',update));
+      window.removeEventListener('resize',update);
+      window.removeEventListener('pointerdown',pointerDown,true);
+    };
   },[]);
-  return {...view,locked:view.touch&&view.portrait};
+  const touch=latest===null ? capability.touch : latest==='touch';
+  return {touch,portrait:capability.portrait,locked:touch&&capability.portrait};
 }
 
 export function LandscapePrompt(){
@@ -66,20 +94,32 @@ export function RelayTouchLayout({ leftHanded, onChange }: { leftHanded:boolean;
 export default function RelayTouch({change,tag,jump,leftHanded=false}:{
   change:(key:string,down:boolean)=>void;tag:()=>void;jump?:()=>void;leftHanded?:boolean;
 }){
+  const held=useRef(new Set<string>());
+  const changeRef=useRef(change);
+  useEffect(()=>{changeRef.current=change;},[change]);
+  useEffect(()=>{
+    const keys=held.current;
+    return ()=>{keys.forEach(key=>changeRef.current(key,false));keys.clear();};
+  },[]);
+  const setKey=(key:string,down:boolean)=>{
+    if(down)held.current.add(key);
+    else if(!held.current.delete(key))return;
+    change(key,down);
+  };
   const movement=<div className="tc-relay-dpad" key="movement">
       {([['w','Forward','↑'],['a','Left','←'],['s','Back','↓'],['d','Right','→']] as const).map(([key,label,icon])=>
         <button key={key} type="button" className={'tc-relay-touch-btn tc-relay-'+key} aria-label={'Move '+label.toLowerCase()}
           onPointerDown={event=>{
             event.preventDefault();
             try{event.currentTarget.setPointerCapture?.(event.pointerId);}catch{ /* Release on leave when capture is unavailable. */ }
-            change(key,true);
+            setKey(key,true);
           }}
-          onPointerUp={()=>change(key,false)} onPointerCancel={()=>change(key,false)}
-          onPointerLeave={event=>{if(!event.currentTarget.hasPointerCapture?.(event.pointerId))change(key,false);}}
-          onLostPointerCapture={()=>change(key,false)}
-          onKeyDown={event=>{if(event.key===' '||event.key==='Enter'){event.preventDefault();change(key,true);}}}
-          onKeyUp={event=>{if(event.key===' '||event.key==='Enter'){event.preventDefault();change(key,false);}}}
-          onBlur={()=>change(key,false)}>{icon}</button>)}
+          onPointerUp={()=>setKey(key,false)} onPointerCancel={()=>setKey(key,false)}
+          onPointerLeave={event=>{if(!event.currentTarget.hasPointerCapture?.(event.pointerId))setKey(key,false);}}
+          onLostPointerCapture={()=>setKey(key,false)}
+          onKeyDown={event=>{if(event.key===' '||event.key==='Enter'){event.preventDefault();setKey(key,true);}}}
+          onKeyUp={event=>{if(event.key===' '||event.key==='Enter'){event.preventDefault();setKey(key,false);}}}
+          onBlur={()=>setKey(key,false)}>{icon}</button>)}
     </div>;
   const actions=<div className="tc-relay-touch-actions" key="actions">
       {jump?<button className="tc-relay-touch-btn" type="button" onPointerDown={event=>event.preventDefault()} onClick={jump}>Jump</button>:null}

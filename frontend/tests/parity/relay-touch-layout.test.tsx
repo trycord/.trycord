@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import RelayTouch, { RelayTouchLayout } from '../../src/features/activities/RelayTouch';
+import RelayTouch, { RelayTouchLayout, useRelayTouch } from '../../src/features/activities/RelayTouch';
 import { useRelayPreference } from '../../src/features/activities/RelayGameViewport';
 
 afterEach(()=>{cleanup();localStorage.clear();});
@@ -40,4 +40,47 @@ it('does not strand movement when a browser rejects pointer capture',()=>{
   fireEvent.keyDown(right,{key:' '});
   fireEvent.keyUp(right,{key:' '});
   expect(move.mock.calls.slice(-2)).toEqual([['d',true],['d',false]]);
+});
+
+it('uses capability, orientation and the active pointer instead of treating narrow desktops as phones',()=>{
+  let portrait=true, coarse=false, fine=true;
+  const originals=Object.getOwnPropertyDescriptor(window,'matchMedia');
+  const points=Object.getOwnPropertyDescriptor(navigator,'maxTouchPoints');
+  Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:3});
+  Object.defineProperty(window,'matchMedia',{configurable:true,value:(query:string)=>({
+    get matches(){return query.includes('orientation')?portrait:query.includes('coarse')?coarse:fine;},
+  })});
+  try {
+    function View(){
+      const ui=useRelayTouch();
+      return <section data-game-viewport><button type="button">{ui.locked?'Rotate':ui.touch?'Touch':'Desktop'}</button></section>;
+    }
+    const view=render(<View/>);
+    const input=(pointerType:string)=>fireEvent(view.getByRole('button'),new PointerEvent('pointerdown',{bubbles:true,pointerType}));
+    expect(view.getByRole('button').textContent).toBe('Desktop');
+    input('touch');
+    expect(view.getByRole('button').textContent).toBe('Rotate');
+    portrait=false;
+    act(()=>{window.dispatchEvent(new Event('resize'));});
+    expect(view.getByRole('button').textContent).toBe('Touch');
+    input('mouse');
+    expect(view.getByRole('button').textContent).toBe('Desktop');
+    view.unmount();
+    fine=false;
+    const touchOnly=render(<View/>);
+    expect(touchOnly.getByRole('button').textContent).toBe('Touch');
+  } finally {
+    if(points)Object.defineProperty(navigator,'maxTouchPoints',points);
+    else Reflect.deleteProperty(navigator,'maxTouchPoints');
+    if(originals)Object.defineProperty(window,'matchMedia',originals);
+    else Reflect.deleteProperty(window,'matchMedia');
+  }
+});
+
+it('releases active movement if the touch overlay is removed',()=>{
+  const move=vi.fn();
+  const view=render(<RelayTouch change={move} tag={vi.fn()}/>);
+  fireEvent.keyDown(view.getByRole('button',{name:'Move right'}),{key:'Enter'});
+  view.unmount();
+  expect(move.mock.calls).toEqual([['d',true],['d',false]]);
 });

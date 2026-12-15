@@ -41,7 +41,7 @@ export default function RelayQuickPlay({onClose,onEnter}:{onClose:()=>void;onEnt
     else onClose();
   };
   const pairedWithBot = !!seat?.matchId && seat.opponentKind === 'bot';
-  return <section className="tb-stack" aria-label="Relay Quick Play">
+  return <section data-relay-input className="tb-stack" aria-label="Relay Quick Play">
       <button type="button" data-relay-menu-back className="tc-game-menu-action" disabled={busy} onClick={close}>Back to Relay menu</button>
       <p className="tb-muted">Anonymous 1v1 on this instance. Quick Play never joins voice or opens a chat.</p>
       {ui.locked?<LandscapePrompt/>:null}

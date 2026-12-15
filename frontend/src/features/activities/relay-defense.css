@@ -15,6 +15,6 @@
 .tc-relay-defense button { min-height: 44px; }
 .tc-relay-defense-map { position: absolute; inset: .5rem .5rem auto auto; width: clamp(4.5rem, 19%, 9rem);
   background: #10191ce8; border: 1px solid #769592; border-radius: .3rem; pointer-events: none; }
-@media (pointer: coarse) and (max-width: 650px) {
-  .tc-relay-defense-stage canvas { aspect-ratio: auto; min-height: 225px; }
+@media (max-width: 650px) {
+  .tc-relay-defense[data-relay-input="touch"] .tc-relay-defense-stage canvas { aspect-ratio: auto; min-height: 225px; }
 }
