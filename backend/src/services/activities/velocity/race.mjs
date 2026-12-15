@@ -63,16 +63,8 @@ function segmentLength(dx,dz) {
   return squared - square(lower) > lower ? lower + 1 : lower;
 }
 
-function circuit() {
-  // Quarry straight → signal tower bends → split-level-looking switchback
-  // (entire course is flat) → western causeway → short final sweep.
-  const markers = [
-    [-68, 58, 'Start / Finish'], [54, 58, 'Quarry Straight'], [86, 40, 'Signal Rise'],
-    [101, 12, 'Signal Tower'], [98, -23, 'Blue Approach'], [73, -49, 'Blue Gate'],
-    [35, -55, 'The Split'], [18, -31, 'Inner S-Bend'], [-14, -28, 'Lattice Bend'],
-    [-31, -55, 'Fringe Gate'], [-68, -60, 'Western Causeway'], [-99, -46, 'Quarry West'],
-    [-112, -17, 'West Turn'], [-104, 24, 'Outer Sweep'], [-92, 48, 'Home Sweep'],
-  ].map(([x,z,name]) => ({ x: x * 1000, z: z * 1000, name }));
+function circuit(id, name, halfWidth, points) {
+  const markers = points.map(([x,z,name]) => ({ x: x * 1000, z: z * 1000, name }));
   let offset = 0;
   const segments = markers.map((point, index) => {
     const next = markers[(index + 1) % markers.length];
@@ -88,23 +80,41 @@ function circuit() {
     const len = segmentLength(tangentX,tangentZ);
     return { ...point, id, tangentX: q(tangentX,1024,len), tangentZ: q(tangentZ,1024,len) };
   });
-  return freeze({ id: 'meridian-loop', name: 'Meridian Loop', halfWidth: 10500, length: offset, gates, segments });
+  return freeze({ id, name, halfWidth, length: offset, gates, segments });
 }
-const TRACK = circuit();
-export const TRACKS = freeze({ [TRACK.id]: TRACK });
+const TRACK = circuit('meridian-loop', 'Meridian Loop', 10500, [
+    [-68, 58, 'Start / Finish'], [54, 58, 'Quarry Straight'], [86, 40, 'Signal Rise'],
+    [101, 12, 'Signal Tower'], [98, -23, 'Blue Approach'], [73, -49, 'Blue Gate'],
+    [35, -55, 'The Split'], [18, -31, 'Inner S-Bend'], [-14, -28, 'Lattice Bend'],
+    [-31, -55, 'Fringe Gate'], [-68, -60, 'Western Causeway'], [-99, -46, 'Quarry West'],
+    [-112, -17, 'West Turn'], [-104, 24, 'Outer Sweep'], [-92, 48, 'Home Sweep'],
+  ]);
+const BREAKWATER = circuit('breakwater-run', 'Breakwater Run', 12500, [
+  [39, -57, 'Start / Finish'], [20, 42, 'North Pier'], [-11, 64, 'Harbour Sweep'],
+  [-52, 67, 'Cargo Straight'], [-85, 49, 'Container Bend'], [-96, 17, 'West Quay'],
+  [-78, -13, 'Warehouse Gate'], [-49, -19, 'Loading Apron'], [-26, -48, 'Floodgate'],
+  [-36, -74, 'Sea Wall'], [-16, -99, 'Lighthouse Bend'], [16, -100, 'South Pier'],
+  [41, -80, 'Breakwater Turn'],
+]);
+export const TRACKS = freeze({ [TRACK.id]: TRACK, [BREAKWATER.id]: BREAKWATER });
 
 const own = (value, key) => typeof key === 'string' && Object.hasOwn(value, key);
 const reject = code => ({ ok: false, code });
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const ZERO = Object.freeze({ throttle: 0, steer: 0, brake: 0, recover: false });
 
-function placeCar(id, car, seat) {
-  const start = TRACK.gates[0];
+function placeCar(track, id, car, seat) {
+  const start = track.gates[0];
+  const front = track.segments[0];
+  const heading = headingOf(front.dx, front.dz);
+  const [dx,dz] = directionTable[heading];
+  const behind = Math.floor(seat / 2) * 3600 + 4800;
+  const lateral = seat % 2 ? 2700 : -2700;
   return {
     id, car, ai: seat !== 0,
-    x: start.x - Math.floor(seat / 2) * 3600 - 4800,
-    z: start.z + (seat % 2 ? 2700 : -2700),
-    heading: 0, velocityX: 0, velocityZ: 0, speed: 0,
+    x: start.x - q(behind,dx) - q(lateral,dz),
+    z: start.z - q(behind,dz) + q(lateral,dx),
+    heading, velocityX: 0, velocityZ: 0, speed: 0,
     laps: 0, nextGate: 1, passedGates: 0, finishTick: null, finishRank: null,
     offTrack: false, offTrackTicks: 0, recoveries: 0, lastRecovery: -RACE_LIMITS.resetCooldownTicks,
   };
@@ -115,8 +125,8 @@ export function createRace({ car = 'vector', laps = 3, rivals = 3, track = TRACK
   if (!own(TRACKS, track)) throw new RangeError('Unknown Velocity circuit.');
   if (!Number.isInteger(laps) || laps < 1 || laps > RACE_LIMITS.maxLaps) throw new RangeError('Velocity supports one to eight laps.');
   if (!Number.isInteger(rivals) || rivals < 0 || rivals > RACE_LIMITS.maxRivals) throw new RangeError('Velocity supports up to five rivals.');
-  const drivers = [placeCar('player', car, 0), ...Array.from({ length: rivals }, (_, index) =>
-    placeCar('rival-' + (index + 1), CAR_IDS[index % CAR_IDS.length], index + 1))];
+  const drivers = [placeCar(TRACKS[track], 'player', car, 0), ...Array.from({ length: rivals }, (_, index) =>
+    placeCar(TRACKS[track], 'rival-' + (index + 1), CAR_IDS[index % CAR_IDS.length], index + 1))];
   return { version: RACE_VERSION, track, targetLaps: laps, tick: 0, cars: drivers, phase: 'racing', notices: [] };
 }
 

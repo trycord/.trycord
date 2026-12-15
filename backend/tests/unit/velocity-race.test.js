@@ -151,9 +151,32 @@ test('idle races terminate as DNF within the tick bound', async () => {
   assert.deepEqual(advanceRace(state,{ throttle:100 }),{ok:false,code:'RACE_COMPLETE'});
 });
 
-test('separately supplied player controls can finish a race and produce a terminal result', async () => {
+test('Breakwater starts the entire grid facing its own first segment and all opponents finish', async () => {
+  const { createRace, advanceRace, TRACKS } = await engine;
+  const track=TRACKS['breakwater-run'];
+  assert.equal(track.name,'Breakwater Run');
+  assert.equal(track.gates[1].name,'North Pier');
+  let state=createRace({track:track.id,rivals:5,laps:2});
+  const start=track.gates[0];
+  const nextGate=track.gates[1];
+  assert.equal(new Set(state.cars.map(car=>car.x+':'+car.z)).size,6);
+  for(const car of state.cars) {
+    const heading=car.heading*Math.PI/128;
+    assert.ok(Math.cos(heading)*(nextGate.x-start.x)+Math.sin(heading)*(nextGate.z-start.z)>100000);
+    assert.ok((car.x-start.x)*(nextGate.x-start.x)+(car.z-start.z)*(nextGate.z-start.z)<0);
+  }
+  for(let i=0;i<2000&&state.cars.slice(1).some(car=>car.finishTick===null);i++)state=next(advanceRace,state);
+  for(const car of state.cars.slice(1)){
+    assert.equal(car.laps,2);
+    assert.equal(car.passedGates,2*track.gates.length);
+    assert.equal(car.recoveries,0);
+    assert.ok(car.finishTick>0);
+  }
+});
+
+for (const track of ['meridian-loop','breakwater-run']) test(`separately supplied player controls can finish a race on ${track}`, async () => {
   const { createRace, advanceRace, projectRace } = await engine;
-  let state=createRace({ rivals:3,laps:1 });
+  let state=createRace({ track,rivals:3,laps:1 });
   for (let i=0;i<2000 && state.phase==='racing';i++) {
     // Drive exclusively through the projected game surface, using this
     // external controller as a repeatable substitute for keyboard inputs.

@@ -14,3 +14,6 @@
 .tc-velocity-touch{display:none;position:absolute;inset:auto .55rem .55rem;justify-content:space-between;gap:.25rem}
 @media (pointer:coarse){.tc-velocity-touch{display:flex}.tc-velocity-split{bottom:3.85rem}}
 @media(max-width:600px){.tc-velocity-hud{justify-content:flex-start}.tc-velocity{min-height:65vh}}
+.tc-velocity-track-row{display:flex;align-items:center;gap:.65rem;max-width:100%}.tc-velocity-track-row label{display:grid;gap:.22rem}
+.tc-velocity-circuit-preview{width:clamp(54px,13vw,96px);height:48px;flex-shrink:0;color:#a6c4cf}
+.tc-velocity-circuit-preview path{fill:none;stroke:currentColor;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}.tc-velocity-circuit-preview circle{fill:#ffd39e}

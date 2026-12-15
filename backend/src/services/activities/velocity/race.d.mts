@@ -1,5 +1,5 @@
 export type CarId = 'cinder' | 'finch' | 'vector';
-export type TrackId = 'meridian-loop';
+export type TrackId = 'meridian-loop' | 'breakwater-run';
 export type DriverId = 'player' | `rival-${number}`;
 export type RacePhase = 'racing' | 'finished';
 export interface RaceOptions { car?: CarId; laps?: number; rivals?: number; track?: TrackId }

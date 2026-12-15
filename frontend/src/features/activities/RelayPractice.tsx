@@ -6,7 +6,7 @@ import RelayRoundResults from './RelayRoundResults';
 import { relayMap } from './relayMaps';
 import { useEffect, useRef, useState } from 'react';
 import RelayGameViewport, { useRelayMenu, useRelayPreference } from './RelayGameViewport';
-import RelayTouch, { useRelayTouch, useTouchLook } from './RelayTouch';
+import RelayTouch, { RelayTouchLayout, useRelayTouch, useTouchLook } from './RelayTouch';
 import RelayGraphics, { useRelayResolution, useRelayGraphics } from './RelayGraphics';
 import { PracticeHud, RelayEquipmentHud, rechargeSegments } from './RelayHud';
 import RelayMapPicker from './RelayMapPicker';
@@ -31,6 +31,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   const [enhanced,setEnhanced]=useRelayPreference('practice.physics',true);
   const [retro,setRetro]=useRelayPreference('retro',true);
   const [tapToTag,setTapToTag]=useRelayPreference('tap.tag',true);
+  const [leftHanded,setLeftHanded]=useRelayPreference('touch.leftHanded',false);
   const [aimAssist,setAimAssist]=useRelayPreference('practice.aimAssist',false);
   const [mouseAim,setMouseAim]=useRelayPreference('pointer',false);
   const [reduced,setReduced]=useRelayPreference('motion',window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -131,6 +132,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
       {label:'Controls',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={mouseAim} onChange={event=>setMouseAim(event.currentTarget.checked)}/> Capture mouse on Play or Resume</label>
         {ui.touch?<><label className="tc-game-setting-toggle"><input type="checkbox" checked={tapToTag}
           onChange={event=>setTapToTag(event.currentTarget.checked)}/> Tap the arena to fire</label>
+        <RelayTouchLayout leftHanded={leftHanded} onChange={setLeftHanded}/>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={aimAssist}
           onChange={event=>setAimAssist(event.currentTarget.checked)}/> Practice aim assist (slows aim near visible targets)</label></>:null}
         <label className="tc-game-setting-toggle"><input type="checkbox" disabled={menu.played.current&&!summary.finished} checked={enhanced} onChange={event=>setEnhanced(event.currentTarget.checked)}/> Enhanced physics for next round</label></>},
@@ -140,7 +142,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={contrast} onChange={event=>setContrast(event.currentTarget.checked)}/> Stronger HUD contrast</label></>},
     ]}
     help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or touch arrows</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd><dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd><dt>Jump</dt><dd>Space or Jump with Enhanced physics</dd><dt>Menu</dt><dd>Escape or tap Menu</dd></dl>}
-    controls={ui.touch?<RelayTouch change={(key,down)=>{if(down){canvas.current?.focus({preventScroll:true});keys.current.add(key);}else keys.current.delete(key);}}
+    controls={ui.touch?<RelayTouch leftHanded={leftHanded} change={(key,down)=>{if(down){canvas.current?.focus({preventScroll:true});keys.current.add(key);}else keys.current.delete(key);}}
       tag={tag} jump={enhanced?()=>{canvas.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
     stage={<canvas width={width} height={height} ref={canvas} tabIndex={active?0:-1} aria-label="Practice field" onBlur={clear}
       onMouseMove={event=>{if(active&&document.pointerLockElement===canvas.current)step(model.current,0,0,0,event.movementX*.006,-event.movementY*.006);}}

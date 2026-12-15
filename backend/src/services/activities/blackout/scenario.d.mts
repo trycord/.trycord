@@ -7,10 +7,10 @@ export type Failure = 'overwhelmed'|'deadline';
 export type BlockingCode = 'POWER_REQUIRED'|'SEAL_REQUIRED'|'LIFT_LOCKED';
 export type ActionError =
   | 'SCENARIO_COMPLETE'|'INVALID_ACTION'|'UNKNOWN_ROOM'|'NOT_ADJACENT'|BlockingCode
-  | 'NOTHING_TO_USE'|'SPINDLE_REQUIRED'|'LAMP_EMPTY'|'NO_COVER'|'NO_DECOY';
+  | 'NOTHING_TO_USE'|'SPINDLE_REQUIRED'|'LAMP_EMPTY'|'NO_COVER'|'NO_DECOY'|'NO_DAMPENER';
 export type Action =
   | {type:'move'|'decoy';room:RoomId}
-  | {type:'interact'|'lamp'|'hide'|'wait'};
+  | {type:'interact'|'lamp'|'hide'|'wait'|'dampen'};
 export interface Room {
   name:string;
   x:number;
@@ -33,7 +33,7 @@ export interface Threat {
   cooldown:number;
 }
 export interface Report {
-  code:'moved'|'lamp'|'hidden'|'wait'|'decoy'|'spindle'|'power'|'seal'|'core'|'recharged'|'settled'|'won'|'contact'|'technician'|'dark'|'lost';
+  code:'moved'|'lamp'|'hidden'|'wait'|'decoy'|'spindle'|'power'|'seal'|'core'|'recharged'|'settled'|'won'|'contact'|'technician'|'dark'|'lost'|'dampener'|'dampened'|'dampenerFaded';
   text:string;
   room?:RoomId;
 }
@@ -54,6 +54,8 @@ export interface Scenario {
   lamp:boolean;
   charge:number;
   decoys:number;
+  dampenerCharges:number;
+  dampener:{room:RoomId;expires:number}|null;
   strain:number;
   relief:number;
   hiding:boolean;
@@ -67,9 +69,10 @@ export type ThreatCue =
   | {kind:'sighted';room:RoomId;mode:ThreatMode}
   | {kind:'spotter';room:RoomId}
   | {kind:'nearby'};
-export interface ScenarioView extends Omit<Scenario,'threat'|'log'> {
+export interface ScenarioView extends Omit<Scenario,'threat'|'log'|'dampener'> {
   rooms:(Room&{id:RoomId;visited:boolean})[];
   exits:{room:RoomId;blocked:BlockingCode|null}[];
+  dampener:{room:RoomId;remainingTurns:number}|null;
   objective:Objective;
   threatCue:ThreatCue|null;
   remainingTurns:number;
@@ -87,6 +90,7 @@ export const SCENARIO_ID:'nightglass';
 export const TURN_LIMIT:48;
 export const STRAIN_LIMIT:9;
 export const LAMP_CAPACITY:6;
+export const DAMPENER:Readonly<{turns:number;reduction:number}>;
 export const CREW_ROLES:readonly Companion[];
 export const ROOMS:Readonly<Record<RoomId,Readonly<Room>>>;
 export const LINKS:readonly Readonly<Link>[];

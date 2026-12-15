@@ -7,6 +7,7 @@ export const SCENARIO_ID = 'nightglass';
 export const TURN_LIMIT = 48;
 export const STRAIN_LIMIT = 9;
 export const LAMP_CAPACITY = 6;
+export const DAMPENER = Object.freeze({ turns: 4, reduction: 2 });
 export const CREW_ROLES = Object.freeze(['none','spotter','technician']);
 
 function freeze(value) {
@@ -82,7 +83,7 @@ export function createScenario({ seed, companion = 'spotter' } = {}) {
     version: SCENARIO_VERSION, scenario: SCENARIO_ID, seed: seed===0?0:seed,
     turn:0, result:'running', failure:null, player:'dock', visited:['dock'],
     power:false, seal:false, core:false, spindle:false, reserveTaken:false,
-    lamp:false, charge:LAMP_CAPACITY, decoys:2, strain:0, relief:1, hiding:false,
+    lamp:false, charge:LAMP_CAPACITY, decoys:2, dampenerCharges:1, dampener:null, strain:0, relief:1, hiding:false,
     companion, companionPack:companion==='technician'?1:0,
     threat:{room:PATROL[patrol],mode:'patrol',target:PATROL[(patrol+1)%PATROL.length],patrol,patience:0,cooldown:0},
     report:[], log:[],
@@ -124,6 +125,7 @@ function assess(state,action) {
       if(!reachable(state,state.player).includes(action.room))return reject('NOT_ADJACENT');
       return {ok:true,command:{type:'decoy',room:action.room}};
     }
+    case 'dampen': return state.dampenerCharges<=0?reject('NO_DAMPENER'):{ok:true,command:{type:'dampen'}};
     case 'wait': return {ok:true,command:{type:'wait'}};
     default:return reject('INVALID_ACTION');
   }
@@ -151,6 +153,10 @@ function apply(state,checked) {
     report(state,'hidden','You settled behind cover and killed the lamp.');
   }else if(action.type==='wait'){
     report(state,'wait',state.hiding?'You stayed quiet behind cover.':'You held position and listened.');
+  }else if(action.type==='dampen'){
+    state.dampenerCharges--;
+    state.dampener={room:state.player,expires:state.turn+DAMPENER.turns};
+    report(state,'dampener','The hush field surrounds '+ROOMS[state.player].name+' for the next '+DAMPENER.turns+' turns.',state.player);
   }else if(action.type==='decoy'){
     state.decoys--;
     report(state,'decoy','A glass moth rang from '+ROOMS[action.room].name+'.',action.room);
@@ -241,13 +247,21 @@ export function advanceScenario(state,action) {
   const checked=assess(state,action);
   if(!checked.ok)return checked;
   const next={...state,turn:state.turn+1,visited:[...state.visited],threat:{...state.threat},report:[]};
-  const sound=apply(next,checked);
+  let sound=apply(next,checked);
+  if(sound && checked.command.type!=='decoy' && next.dampener?.room===sound.room && next.turn<=next.dampener.expires){
+    sound={...sound,strength:Math.max(0,sound.strength-DAMPENER.reduction)};
+    report(next,'dampened','The hush field softened the sound in '+ROOMS[sound.room].name+'.',sound.room);
+  }
   if(next.result==='running'){
     // Unrecharged lamps are extinguished before exposure checks.
     if(next.lamp&&next.charge<=0)next.lamp=false;
     tickThreat(next,sound);
     if(next.lamp&&--next.charge===0){next.lamp=false;report(next,'dark','The last lamp charge faded.');}
     crewStep(next);
+    if(next.dampener && next.turn>=next.dampener.expires){
+      report(next,'dampenerFaded','The hush field faded in '+ROOMS[next.dampener.room].name+'.',next.dampener.room);
+      next.dampener=null;
+    }
     if(next.strain>=STRAIN_LIMIT||next.turn>=TURN_LIMIT){
       next.result='lost';next.failure=next.strain>=STRAIN_LIMIT?'overwhelmed':'deadline';
       report(next,'lost',next.failure==='overwhelmed'?'Strain overcame the crew.':'The dock window closed before you returned.');
@@ -258,7 +272,7 @@ export function advanceScenario(state,action) {
 }
 
 export function projectScenario(state) {
-  const { threat,log: _log,visited,report: notes,...inventory }=state;
+  const { threat,log: _log,visited,report: notes,dampener,...inventory }=state;
   const edges=ADJACENCY[state.player].map(edge=>({room:otherEnd(edge,state.player),blocked:gate(state,edge)}));
   const known=new Set([...visited,...edges.map(exit=>exit.room)]);
   const canSee=threat.room===state.player||reachable(state,state.player).includes(threat.room)
@@ -273,6 +287,7 @@ export function projectScenario(state) {
     ...inventory,visited:[...visited],report:notes.map(entry=>({...entry})),
     rooms:[...known].map(id=>({id,...ROOMS[id],visited:visited.includes(id)})),
     exits:edges,threatCue:cue,objective,remainingTurns:TURN_LIMIT-state.turn,
+    dampener:dampener?{room:dampener.room,remainingTurns:dampener.expires-state.turn}:null,
     interaction:interaction?{label:interaction.label,blocked:interaction.error??null}:null,
   };
 }

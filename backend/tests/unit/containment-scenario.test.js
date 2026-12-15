@@ -127,3 +127,18 @@ test('replays staffed choices deterministically and refuses malformed or trailin
     { orders: Array(ROUND_LIMIT).fill({ prism: 'wait' }) },
   ]) assert.throws(() => loadScenario({ ...save, ...patch }), RangeError);
 });
+
+test('Quiet Crossing forecasts periodic surges, remains beatable, and reloads the same chamber', async () => {
+  const { createScenario, advanceScenario, projectScenario, saveScenario, loadScenario } = await engine;
+  let state = createScenario({ seed: 42, scenario: 'quiet-crossing', staffed: [] });
+  assert.equal(state.glow, 48);
+  assert.notEqual(state.glow, createScenario({ seed: 42, staffed: [] }).glow);
+  while (state.result === 'running') {
+    const forecast = projectScenario(state).forecast;
+    assert.ok((state.round + 1) % 4 === 0 ? forecast.glow >= 13 : forecast.glow <= 6);
+    state = next(advanceScenario, state, {});
+    assert.deepEqual(loadScenario(saveScenario(state)), state);
+  }
+  assert.equal(state.result, 'won');
+  assert.throws(() => createScenario({ seed: 1, scenario: 'not-a-chamber' }), RangeError);
+});

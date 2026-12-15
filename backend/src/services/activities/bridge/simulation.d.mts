@@ -65,3 +65,5 @@ export declare const terminal: (s: Ship) => boolean;
 export declare function bridgeMission(): Ship;
 export declare function bridgeAction(s: Ship, a: Action): Ship;
 export declare function tickBridge(initial: Ship, assignment: Assignment, dt: number): Ship;
+
+export declare function bridgeField(ship: Ship): {field:boolean;surging:boolean;seconds:number;observed:boolean};

@@ -80,7 +80,7 @@ test('authorized reconciliation drops revoked humans and safely fills vacated se
   assert.equal(inherited.seats.captain,null);
   assert.equal(inherited.seats.navigation,'pilot');
   await store.assign(id,'pilot','navigation',null);
-  jump(35000);
+  jump(50000);
   assert.equal((await store.view(id,'pilot')).session.ship.phase,'won');
   assert.equal(store.closeScope('other'),0);
   assert.equal(store.closeScope('room'),1);

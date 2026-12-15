@@ -12,7 +12,7 @@ const description: Partial<Record<string,string>>={
   foundry:'Adds 8 alloy income per round.',
 };
 const issues: Record<string,string> = {
-  INVALID_SYSTEM:'Select an available system.', NOT_ON_FRONTIER:'Choose a system on your survey frontier.',
+  SURVEY_IN_PROGRESS:'A surveyor is already on its way to that system.', INVALID_SYSTEM:'Select an available system.', NOT_ON_FRONTIER:'Choose a system on your survey frontier.',
   NOT_COLONIZABLE:'Survey this system before colonizing it.', SYSTEM_OCCUPIED:'That system is already occupied.',
   SHIP_REQUIRED:'Build the appropriate ship first.', QUEUE_BUSY:'This queue is already working on an order.',
   INSUFFICIENT_RESOURCES:'Not enough resources for this order.', TECHNOLOGY_REQUIRED:'Research the prerequisite first.',
@@ -109,6 +109,8 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
   const costs=(cost:{alloy:number;science:number;rounds:number})=>
     [cost.alloy&&cost.alloy+' alloy',cost.science&&cost.science+' science',cost.rounds+' rounds'].filter(Boolean).join(' · ');
   function canAfford(cost:{alloy:number;science:number}) {return !!view&&view.alloy>=cost.alloy&&view.science>=cost.science;}
+  const surveyingSelected = [view?.jobs.mission,view?.jobs.survey].some(job =>
+    job?.order.type==='explore'&&job.order.systemId===selected);
   function jobTitle(job:NonNullable<CampaignView['jobs']['industry']>){
     const value=job.order;
     return (value.type==='produce'?names[value.item]:value.type==='research'?names[value.technology]:
@@ -154,11 +156,12 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
             <label>Visible system <select value={selected??''} onChange={event=>setSelected(event.currentTarget.value===''?null:Number(event.currentTarget.value))}>
               <option value="">Select a system</option>{view.systems.map(item=><option key={item.id} value={item.id}>{systemName(item.id)} · {item.visibility}</option>)}
             </select></label>
-            {system?.visibility==='frontier'?<button type="button" disabled={view.complete||!!view.jobs.mission||!view.ships.surveyor||!canAfford(CAMPAIGN_RULES.exploration)}
-              onClick={()=>order({type:'explore',systemId:system.id})}>Survey · {costs({...CAMPAIGN_RULES.exploration,rounds:view.technology.includes('surveyNetwork')?1:CAMPAIGN_RULES.exploration.rounds})}</button>:null}
+            {system?.visibility==='frontier'?<button type="button" disabled={view.complete||(!!view.jobs.mission&&!!view.jobs.survey)||surveyingSelected||!view.ships.surveyor||!canAfford(CAMPAIGN_RULES.exploration)}
+              onClick={()=>order({type:'explore',systemId:system.id})}>{surveyingSelected?'Survey in progress':'Survey'} · {costs({...CAMPAIGN_RULES.exploration,rounds:view.technology.includes('surveyNetwork')?1:CAMPAIGN_RULES.exploration.rounds})}</button>:null}
             {system?.visibility==='observed'&&system.owner===null?<button type="button" disabled={view.complete||!!view.jobs.mission||!view.ships.colonyVessel||!canAfford(CAMPAIGN_RULES.colonization)}
               onClick={()=>order({type:'colonize',systemId:system.id})}>Colonize · {costs(CAMPAIGN_RULES.colonization)}</button>:null}
-            <p>{view.jobs.mission?jobTitle(view.jobs.mission):'No mission queued'}</p>
+            <p>Main mission: {view.jobs.mission?jobTitle(view.jobs.mission):'Available'}</p>
+            <p>Reserve survey: {view.jobs.survey?jobTitle(view.jobs.survey):'Available with a free surveyor'}</p>
           </section>
           <section><h3>Industry</h3><p>{view.ships.surveyor} surveyors · {view.ships.colonyVessel} colony vessels · {view.foundries} foundries</p>
             {view.jobs.industry?<p>{jobTitle(view.jobs.industry)}</p>:null}

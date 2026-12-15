@@ -56,21 +56,36 @@ export function useTouchLook(look:(dx:number,dy:number)=>void,tap?:()=>void) {
   };
 }
 
-export default function RelayTouch({change,tag,jump}:{change:(key:string,down:boolean)=>void;tag:()=>void;jump?:()=>void}){
-  return <div className="tc-relay-touch">
-    <div className="tc-relay-dpad">
+export function RelayTouchLayout({ leftHanded, onChange }: { leftHanded:boolean; onChange:(next:boolean)=>void }) {
+  return <label className="tc-game-setting-toggle">
+    <input type="checkbox" checked={leftHanded} onChange={event=>onChange(event.currentTarget.checked)} />
+    Left-handed touch controls
+  </label>;
+}
+
+export default function RelayTouch({change,tag,jump,leftHanded=false}:{
+  change:(key:string,down:boolean)=>void;tag:()=>void;jump?:()=>void;leftHanded?:boolean;
+}){
+  const movement=<div className="tc-relay-dpad" key="movement">
       {([['w','Forward','↑'],['a','Left','←'],['s','Back','↓'],['d','Right','→']] as const).map(([key,label,icon])=>
         <button key={key} type="button" className={'tc-relay-touch-btn tc-relay-'+key} aria-label={'Move '+label.toLowerCase()}
-          onPointerDown={event=>{event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);change(key,true);}}
+          onPointerDown={event=>{
+            event.preventDefault();
+            try{event.currentTarget.setPointerCapture?.(event.pointerId);}catch{ /* Release on leave when capture is unavailable. */ }
+            change(key,true);
+          }}
           onPointerUp={()=>change(key,false)} onPointerCancel={()=>change(key,false)}
+          onPointerLeave={event=>{if(!event.currentTarget.hasPointerCapture?.(event.pointerId))change(key,false);}}
           onLostPointerCapture={()=>change(key,false)}
           onKeyDown={event=>{if(event.key===' '||event.key==='Enter'){event.preventDefault();change(key,true);}}}
           onKeyUp={event=>{if(event.key===' '||event.key==='Enter'){event.preventDefault();change(key,false);}}}
           onBlur={()=>change(key,false)}>{icon}</button>)}
-    </div>
-    <div className="tc-relay-touch-actions">
+    </div>;
+  const actions=<div className="tc-relay-touch-actions" key="actions">
       {jump?<button className="tc-relay-touch-btn" type="button" onPointerDown={event=>event.preventDefault()} onClick={jump}>Jump</button>:null}
       <button className="tc-relay-touch-btn" type="button" onPointerDown={event=>event.preventDefault()} onClick={tag}>Fire</button>
-    </div>
+    </div>;
+  return <div className="tc-relay-touch" data-handedness={leftHanded?'left':'right'}>
+    {leftHanded?[actions,movement]:[movement,actions]}
   </div>;
 }

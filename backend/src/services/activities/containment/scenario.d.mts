@@ -2,7 +2,8 @@ export type Station = 'prism' | 'echo';
 export type PrismAction = 'shade' | 'focus' | 'weave' | 'wait';
 export type EchoAction = 'hush' | 'align' | 'listen' | 'wait';
 export interface StationOrders { prism?: PrismAction; echo?: EchoAction }
-export interface ScenarioOptions { seed: number; staffed?: Station[] }
+export type ScenarioId = 'shattered-refrain' | 'quiet-crossing';
+export interface ScenarioOptions { seed: number; staffed?: Station[]; scenario?: ScenarioId }
 export type ContainmentPhase = 'balance' | 'weave' | 'hold';
 export type ContainmentResult = 'running' | 'won' | 'lost';
 export type Failure = 'fractured' | 'outOfRounds';
@@ -13,7 +14,7 @@ export type Report =
   | { code: 'disturbance' | 'spill' | 'woven' | 'misweave' | 'fracture' | 'weaveUnlocked' | 'holdUnlocked' | 'won' | 'lost'; text: string };
 export interface ScenarioState {
   version: 1;
-  scenario: 'shattered-refrain';
+  scenario: ScenarioId;
   seed: number;
   staffed: Station[];
   round: number;
@@ -36,13 +37,14 @@ export interface ScenarioView extends Omit<ScenarioState, 'log'> {
 }
 export interface ScenarioSave {
   version: 1;
-  scenario: 'shattered-refrain';
+  scenario: ScenarioId;
   seed: number;
   staffed: Station[];
   orders: StationOrders[];
 }
 export const SCENARIO_VERSION: 1;
 export const SCENARIO_ID: 'shattered-refrain';
+export const SCENARIO_CHOICES: Readonly<Record<ScenarioId, Readonly<{name: string; chamber: string; description: string}>>>;
 export const ROUND_LIMIT: 40;
 export const STATION_ACTIONS: Readonly<{ prism: readonly PrismAction[]; echo: readonly EchoAction[] }>;
 export const ACTION_DESCRIPTIONS: Readonly<{ prism: Readonly<Record<PrismAction, string>>; echo: Readonly<Record<EchoAction, string>> }>;

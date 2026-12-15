@@ -4,6 +4,10 @@
  */
 export const SCENARIO_VERSION = 1;
 export const SCENARIO_ID = 'shattered-refrain';
+export const SCENARIO_CHOICES = Object.freeze({
+  [SCENARIO_ID]: Object.freeze({ name: 'Shattered Refrain', chamber: '04', description: 'Recover a hot, noisy lattice.' }),
+  'quiet-crossing': Object.freeze({ name: 'Quiet Crossing', chamber: '09', description: 'Start in band, but brace for a Glow surge every fourth round.' }),
+});
 export const ROUND_LIMIT = 40;
 export const STATION_ACTIONS = Object.freeze({
   prism: Object.freeze(['shade', 'focus', 'weave', 'wait']),
@@ -34,36 +38,41 @@ const reject = code => ({ ok: false, code });
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const inBand = (glow, dissonance) => glow >= 32 && glow <= 65 && dissonance <= 42;
 
-export function createScenario({ seed, staffed = ['prism'] } = {}) {
+export function createScenario({ seed, staffed = ['prism'], scenario = SCENARIO_ID } = {}) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('Containment seed must be uint32.');
   if (!Array.isArray(staffed) || staffed.length > STATIONS.length || new Set(staffed).size !== staffed.length
     || [...staffed].some(station => !STATIONS.includes(station))) throw new RangeError('Invalid Containment stations.');
+  if (!Object.hasOwn(SCENARIO_CHOICES, scenario)) throw new RangeError('Unknown Containment scenario.');
+  const crossing = scenario === 'quiet-crossing';
   return {
     version: SCENARIO_VERSION,
-    scenario: SCENARIO_ID,
+    scenario,
     seed: seed === 0 ? 0 : seed,
     staffed: STATIONS.filter(station => staffed.includes(station)),
     round: 0,
     phase: 'balance',
     result: 'running',
     failure: null,
-    glow: 73,
-    dissonance: 54,
-    lattice: 24,
-    fracture: 6,
+    glow: crossing ? 48 : 73,
+    dissonance: crossing ? 26 : 54,
+    lattice: crossing ? 15 : 24,
+    fracture: crossing ? 18 : 6,
     streak: 0,
     report: [],
     log: [],
   };
 }
 
-function disturbanceAt(seed, round) {
+function disturbanceAt(seed, round, scenario) {
   // Indexed rather than stateful so a saved scenario needs no hidden RNG
   // cursor, and the same round has identical forcing for every staffing mode.
   let number = (seed ^ Math.imul(round, 0x9e3779b9)) >>> 0;
   number = Math.imul(number ^ (number >>> 16), 0x7feb352d) >>> 0;
   number = Math.imul(number ^ (number >>> 15), 0x846ca68b) >>> 0;
   number = (number ^ (number >>> 16)) >>> 0;
+  if (scenario === 'quiet-crossing') {
+    return { glow: (round % 4 === 0 ? 13 : 3) + number % 4, dissonance: 3 + (number >>> 9) % 4 };
+  }
   return { glow: 4 + number % 5, dissonance: 2 + (number >>> 9) % 4 };
 }
 
@@ -108,13 +117,13 @@ function resolveControls(state, submitted, forecast) {
 export function advanceScenario(state, submitted = {}) {
   if (state.result !== 'running') return reject('SCENARIO_COMPLETE');
   const round = state.round + 1;
-  const forecast = disturbanceAt(state.seed, round);
+  const forecast = disturbanceAt(state.seed, round, state.scenario);
   const controls = resolveControls(state, submitted, forecast);
   if (!controls.ok) return controls;
   const { prism, echo, order } = controls;
   const a = effects.prism[prism], b = effects.echo[echo];
   const report = [
-    { code: 'disturbance', text: 'The Refrain added ' + forecast.glow + ' Glow and ' + forecast.dissonance + ' Dissonance.' },
+    { code: 'disturbance', text: 'The disturbance added ' + forecast.glow + ' Glow and ' + forecast.dissonance + ' Dissonance.' },
     { code: 'prism', text: a.text, action: prism, assistant: !state.staffed.includes('prism') },
     { code: 'echo', text: b.text, action: echo, assistant: !state.staffed.includes('echo') },
   ];
@@ -146,7 +155,7 @@ export function advanceScenario(state, submitted = {}) {
   if (fracture >= 100) {
     result = 'lost';
     failure = 'fractured';
-    report.push({ code: 'lost', text: 'The Lattice fractured before you could close the Refrain.' });
+    report.push({ code: 'lost', text: 'The Lattice fractured before you could contain the signal.' });
   } else if (phase === 'balance') {
     streak = safe ? streak + 1 : 0;
     if (streak >= 2) {
@@ -164,7 +173,7 @@ export function advanceScenario(state, submitted = {}) {
     streak = safe && lattice >= 68 ? streak + 1 : 0;
     if (streak >= 4) {
       result = 'won';
-      report.push({ code: 'won', text: 'The pattern held for four rounds. The Refrain is contained.' });
+      report.push({ code: 'won', text: 'The pattern held for four rounds. The signal is contained.' });
     }
   }
   if (result === 'running' && round >= ROUND_LIMIT) {
@@ -185,7 +194,7 @@ export function projectScenario(state) {
     staffed: [...state.staffed],
     report: state.report.map(entry => ({ ...entry })),
     remainingRounds: ROUND_LIMIT - state.round,
-    forecast: state.result === 'running' ? disturbanceAt(state.seed, state.round + 1) : null,
+    forecast: state.result === 'running' ? disturbanceAt(state.seed, state.round + 1, state.scenario) : null,
     goal: state.phase === 'balance' ? { measure: 'streak', target: 2, current: state.streak }
       : state.phase === 'weave' ? { measure: 'lattice', target: 68, current: state.lattice }
         : { measure: 'streak', target: 4, current: state.streak },
@@ -195,17 +204,17 @@ export function projectScenario(state) {
 
 export function saveScenario(state) {
   return {
-    version: SCENARIO_VERSION, scenario: SCENARIO_ID,
+    version: SCENARIO_VERSION, scenario: state.scenario,
     seed: state.seed, staffed: [...state.staffed], orders: state.log.map(order => ({ ...order })),
   };
 }
 
 export function loadScenario(save) {
-  if (!isObject(save) || save.version !== SCENARIO_VERSION || save.scenario !== SCENARIO_ID
+  if (!isObject(save) || save.version !== SCENARIO_VERSION || !Object.hasOwn(SCENARIO_CHOICES, save.scenario)
     || !Array.isArray(save.orders) || save.orders.length > ROUND_LIMIT || !Array.isArray(save.staffed)) {
     throw new RangeError('Invalid Containment save.');
   }
-  let state = createScenario({ seed: save.seed, staffed: save.staffed });
+  let state = createScenario({ seed: save.seed, staffed: save.staffed, scenario: save.scenario });
   for (const order of save.orders) {
     if (!isObject(order)) throw new RangeError('Invalid Containment order in save.');
     const next = advanceScenario(state, order);

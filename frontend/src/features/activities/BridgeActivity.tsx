@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {availablePower,bridgeAction,bridgeMission,defaults,MISSION_SECONDS,rescueDuration,stations,terminal,tickBridge,usedPower,type Action,type Assignment,type Order,type Ship,type Station} from './bridgeSimulation';
+import {availablePower,bridgeAction,bridgeField,bridgeMission,defaults,MISSION_SECONDS,rescueDuration,stations,terminal,tickBridge,usedPower,type Action,type Assignment,type Order,type Ship,type Station} from './bridgeSimulation';
 import BridgeViewport, { type BridgeQuality } from './BridgeViewport';
 import './bridge-activity.css';
 
@@ -29,6 +29,8 @@ function ThrottleControl({ship,editable,apply,commit}:{ship:Ship;editable:boolea
   </label>;
 }
 export function RoleConsole({station,ship,apply,editable,commitThrottle=false}:{station:Station;ship:Ship;apply:(action:Action)=>void;editable:boolean;commitThrottle?:boolean}){
+  const weather=bridgeField(ship);
+  const forecast=weather.observed?(weather.surging?`Surge active · clears in ${Math.ceil(weather.seconds)}s`:`Next surge in ${Math.ceil(weather.seconds)}s`):'No live forecast';
   const button=(name:string,action:Action,valid=true)=><button type="button" disabled={!editable||!valid} onClick={()=>apply(action)}>{name}</button>;
   if(station==='captain')return <div className="tc-bridge-command">
     {orderList.map(value=><button type="button" key={value} disabled={!editable||bridgeAction(ship,{type:'order',value})===ship}
@@ -41,6 +43,7 @@ export function RoleConsole({station,ship,apply,editable,commitThrottle=false}:{
   if(station==='navigation')return <div className="tc-bridge-command">
     {(['hold','sheltered','direct'] as const).map(value=><button type="button" key={value} disabled={!editable||(value==='sheltered'&&(!ship.scanned||!ship.identified))} aria-pressed={ship.course===value}
       onClick={()=>apply({type:'course',value})}>{value}</button>)}
+    {ship.phase==='outbound'||ship.phase==='return'?<p>{forecast}{weather.field?' · In radiation field':' · Outside radiation field'}</p>:null}
     <ThrottleControl ship={ship} editable={editable} apply={apply} commit={commitThrottle}/>
     {ship.phase==='docking'?<p>Docking: aim for 15–30% throttle, with drive power available.</p>:null}
   </div>;
@@ -57,7 +60,8 @@ export function RoleConsole({station,ship,apply,editable,commitThrottle=false}:{
   </div>;
   if(station==='science')return <div className="tc-bridge-command">
     {button(ship.identified?'Hazard identified':'Analyze hazard',{type:'analyze'},bridgeAction(ship,{type:'analyze'})!==ship)}
-    <p>{ship.identified?'Navigation can now use a sheltered route.':'Analysis needs Tactical’s scan, two comms power units, and working sensors.'}</p>
+    <p>{forecast}</p>
+    <p>{ship.identified?'Navigation can now use a sheltered route. Sensors and comms power keep the forecast live.':'Analysis needs Tactical’s scan, two comms power units, and working sensors.'}</p>
   </div>;
   if(station==='tactical')return <div className="tc-bridge-command">
     {button(ship.scanned?'Corridor mapped':'Scan corridor',{type:'scan'},bridgeAction(ship,{type:'scan'})!==ship)}

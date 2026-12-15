@@ -145,5 +145,28 @@ test('ends within the documented round bound and bounds the largest accepted ord
   assert.equal(advanceCampaign(end), end);
   assert.deepEqual(submitOrder(end, { type: 'produce', item: 'surveyor' }), { ok: false, code: 'CAMPAIGN_COMPLETE' });
   assert.deepEqual(loadCampaign(saveCampaign(end)), end);
-  assert.throws(() => loadCampaign({ ...saveCampaign(start), orders: Array(4).fill(null) }), /save envelope/);
+  assert.throws(() => loadCampaign({ ...saveCampaign(start), orders: Array(5).fill(null) }), /save envelope/);
+});
+
+test('spare surveyors can independently chart two systems, reject duplicate work, and replay in a save', async () => {
+  const { createCampaign, advanceCampaign, projectCampaign, submitOrder, saveCampaign, loadCampaign } = await simulation;
+  let state = createCampaign(settings);
+  const targets = projectCampaign(state).systems.filter(system => system.visibility === 'frontier');
+  assert.ok(targets.length >= 2);
+  const survey = target => ({ type:'explore', systemId:target.id });
+  state = enqueue(submitOrder, state, {type:'produce',item:'surveyor'});
+  state = tick(advanceCampaign, state, 2);
+  state = enqueue(submitOrder, state, survey(targets[0]));
+  assert.deepEqual(submitOrder(state, survey(targets[0])), {ok:false,code:'SURVEY_IN_PROGRESS'});
+  state = enqueue(submitOrder, state, survey(targets[1]));
+  const view = projectCampaign(state);
+  assert.equal(view.ships.surveyor, 0);
+  assert.equal(view.jobs.mission.order.systemId, targets[0].id);
+  assert.equal(view.jobs.survey.order.systemId, targets[1].id);
+  assert.deepEqual(projectCampaign(loadCampaign(saveCampaign(state))), view);
+  state = tick(advanceCampaign, loadCampaign(saveCampaign(state)), 2);
+  const complete = projectCampaign(state);
+  assert.equal(complete.ships.surveyor, 2);
+  assert.equal(complete.jobs.survey, null);
+  assert.equal(complete.messages.filter(entry => entry.kind === 'explored').length, 2);
 });

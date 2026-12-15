@@ -1,5 +1,5 @@
-import {useState} from 'react';
-import {advanceScenario,createScenario,loadScenario,projectScenario,saveScenario,ROOMS,LINKS,LAMP_CAPACITY,STRAIN_LIMIT} from '../../../../backend/src/services/activities/blackout/scenario.mjs';
+import {useId,useState} from 'react';
+import {advanceScenario,createScenario,loadScenario,projectScenario,saveScenario,ROOMS,LINKS,DAMPENER,LAMP_CAPACITY,STRAIN_LIMIT} from '../../../../backend/src/services/activities/blackout/scenario.mjs';
 import './blackout-activity.css';
 
 type State=ReturnType<typeof createScenario>;
@@ -12,7 +12,7 @@ const objectiveText={
 };
 const reasons:Record<string,string>={POWER_REQUIRED:'Needs spindle power',SEAL_REQUIRED:'Needs the prism index',
   LIFT_LOCKED:'The vault releases this lift',SPINDLE_REQUIRED:'Requires the sun spindle',NO_COVER:'No cover in this room',LAMP_EMPTY:'No lamp charge',
-  NOTHING_TO_USE:'Nothing to use here',SCENARIO_COMPLETE:'The expedition has ended'};
+  NO_DAMPENER:'You already placed the dampener',NOTHING_TO_USE:'Nothing to use here',SCENARIO_COMPLETE:'The expedition has ended'};
 function Floorplan({view}:{view:View}){
   const known=new Set(view.rooms.map(room=>room.id));
   const sensedRoom=view.threatCue&&'room' in view.threatCue?view.threatCue.room:null;
@@ -30,6 +30,7 @@ function Floorplan({view}:{view:View}){
   </svg>;
 }
 export default function BlackoutActivity({saveKey,onExit}:{saveKey:string;onExit:()=>void}){
+  const dampenerHint=useId();
   const [state,setState]=useState<State|null>(null);
   const [menu,setMenu]=useState(true);
   const [companion,setCompanion]=useState<'spotter'|'technician'|'none'>('spotter');
@@ -56,7 +57,7 @@ export default function BlackoutActivity({saveKey,onExit}:{saveKey:string;onExit
   if(menu||!view)return <section className="tc-blackout tc-blackout-menu" aria-label="Blackout activity">
     <div className="tc-blackout-iris" aria-hidden="true"><i/><i/><i/></div>
     <div><p className="tc-blackout-kicker">NIGHTGLASS OBSERVATORY / SOLO EXPEDITION</p>
-      <h2>Blackout</h2><p>Recover the lens and get back to the dock. Noise carries. Light makes it easier to see, and easier to be seen.</p>
+      <h2>Blackout</h2><p>Recover the lens and get back to the dock. Noise carries. Light makes it easier to see, and easier to be seen. Your single-use hush field muffles local sounds temporarily.</p>
       <form className="tc-blackout-row" onSubmit={event=>{event.preventDefault();try{open(createScenario({seed,companion}));}catch{setNotice('Enter a whole seed from 0 to 4,294,967,295.');}}}>
         <label>Crew companion<select value={companion} onChange={event=>setCompanion(event.currentTarget.value as typeof companion)}>
           <option value="spotter">Spotter · warns of nearby movement</option>
@@ -92,12 +93,15 @@ export default function BlackoutActivity({saveKey,onExit}:{saveKey:string;onExit
       <div className="tc-blackout-console">
         {active?<><h3>Current objective</h3><p>{objectiveText[view.objective]}</p>
           <p role="status">{cueText??'No nearby movement detected.'}{view.hiding?' You are in cover.':''}</p>
+          {view.dampener?<p>Hush field in {ROOMS[view.dampener.room].name} · {view.dampener.remainingTurns} {view.dampener.remainingTurns===1?'turn':'turns'} left</p>:null}
           <div className="tc-blackout-row">
             {view.interaction?<div><button type="button" disabled={!!view.interaction.blocked} onClick={()=>act({type:'interact'})}>{view.interaction.label}</button>{view.interaction.blocked?<small>{reasons[view.interaction.blocked]}</small>:null}</div>:null}
             <button type="button" disabled={!view.charge&&!view.lamp} onClick={()=>act({type:'lamp'})}>{view.lamp?'Switch lamp off':'Switch lamp on'}</button>
             {ROOMS[view.player].cover?<button type="button" onClick={()=>act({type:'hide'})}>Take cover</button>:null}
             <button type="button" onClick={()=>act({type:'wait'})}>Wait a turn</button>
+            {view.dampenerCharges>0?<button type="button" aria-describedby={dampenerHint} onClick={()=>act({type:'dampen'})}>Place hush field</button>:null}
           </div>
+          {view.dampenerCharges>0?<small id={dampenerHint}>Single use · muffles actions in this room for {DAMPENER.turns} turns. Lamps and decoys still work normally.</small>:null}
           <h3>Exits</h3><ul className="tc-blackout-exits">{view.exits.map(exit=><li key={exit.room}>
             <button type="button" disabled={!!exit.blocked} onClick={()=>act({type:'move',room:exit.room})}>{ROOMS[exit.room].name}</button>
             {exit.blocked?<small>{reasons[exit.blocked]}</small>:view.decoys>0?<button type="button" className="tc-blackout-decoy" onClick={()=>act({type:'decoy',room:exit.room})}>Decoy toward {ROOMS[exit.room].name}</button>:null}

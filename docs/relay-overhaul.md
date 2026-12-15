@@ -534,3 +534,25 @@ permissions. The deployment variables `TRYCORD_RELAY_ENABLED`,
 switches without changing the existing defaults. Sketch retains its existing
 `TRYCORD_SKETCH_ENABLED` setting. Instance-level switches do not alter
 community voice or modify local save files.
+
+### Playable iteration
+
+- Relay supports a device-local left-handed touch layout in Practice and
+  Versus; pointer cancel/leave releases movement.
+- Bridge's Science and Navigation stations share a radiation surge forecast
+  based on actual sensor condition and comms power. An automated helm can wait
+  for a safer crossing.
+- Containment adds Quiet Crossing, with a different starting state and a
+  forecast Glow surge every fourth round. Original scenario saves still load.
+- Velocity adds Breakwater Run, a second authored circuit with a distinct
+  starting grid, checkpoint sequence, map and harbor geometry. Rivals remain
+  non-contact.
+- Sovereign adds optional food conservation: pay coin and suspend growth to
+  stretch grain supplies for three months.
+- Blackout adds a single-use hush field. It temporarily muffles local puzzle
+  sounds without preventing sightings or interrupting decoys.
+- Andromeda can run a second survey alongside the main mission if the player
+  builds another surveyor; both active routes are restored on load.
+
+These changes do not add co-op to solo-only activities, persistent Bridge
+campaigns, or cross-device saves.

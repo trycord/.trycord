@@ -1,5 +1,5 @@
 import {useId,useState} from 'react';
-import {advanceScenario,ATLAS,BUILDINGS,createScenario,loadScenario,previewAction,projectScenario,saveScenario,TRADE_RULES,TREATIES,VICTORY,
+import {advanceScenario,ATLAS,BUILDINGS,CONSERVATION,createScenario,loadScenario,previewAction,projectScenario,saveScenario,TRADE_RULES,TREATIES,VICTORY,
   type ActionError,type Building,type Direction,type PlayerAction,type RegionId,type Report,type Scenario,type Treaty} from '../../../../backend/src/services/activities/sovereign/scenario.mjs';
 import './sovereign-activity.css';
 
@@ -14,6 +14,7 @@ const errors:Record<ActionError,string>={
   UNKNOWN_TREATY:'Unknown accord.',TREATY_ACTIVE:'Already active.',MARKET_REQUIRED:'Open a market first.',OFFER_DECLINED:'Build more trust first.',
   INVALID_TRADE:'Enter a whole quantity of at least four.',SHIPMENT_LIMIT:'Above this route’s shipment limit.',
   TRADE_FUNDS:'The buyer cannot afford this shipment.',TRADE_STOCK:'This shipment exceeds available stock, safe surplus, or storage.',
+  CONSERVATION_ACTIVE:'Food conservation is already active.',
 };
 function reportText(report:Report){
   const name=ATLAS[report.id].name;
@@ -26,6 +27,8 @@ function reportText(report:Report){
     case 'pactShipment': return `${name} supplied ${report.amount} emergency grain to ${ATLAS[report.partner].name}.`;
     case 'shortage': return `${name} was short ${report.amount} grain.`;
     case 'debt': return `${name} carried ${report.amount} in debt.`;
+    case 'conservationStarted': return `${name} began food conservation for ${report.amount} months.`;
+    case 'conservationEnded': return `${name} returned to regular provisions.`;
     case 'lost': return `${name} did not meet its civic charter.`;
     case 'won': return `${name} fulfilled its civic charter.`;
   }
@@ -100,7 +103,7 @@ export default function SovereignActivity({saveKey,onExit}:{saveKey:string;onExi
   const goals:[boolean,string][]=[
     [view.goals.population,`Population ≥ ${VICTORY.population}`],[view.goals.stability,`Stability ≥ ${VICTORY.stability}`],
     [view.goals.treasury,`Treasury ≥ ${VICTORY.treasury}`],[view.goals.grain,`Grain ≥ ${VICTORY.grain}`],
-    [view.goals.infrastructure,'Sun terraces and rest house'],[view.goals.aidPacts,`Mutual aid accords · ${view.goals.aidPactCount}/${VICTORY.aidPacts}`],
+    [view.goals.infrastructure,'Sun terraces, granary depot, and rest house'],[view.goals.aidPacts,`Mutual aid accords · ${view.goals.aidPactCount}/${VICTORY.aidPacts}`],
   ];
   return <section className="tc-sovereign" aria-label="Sovereign activity">
     <header className="tc-sovereign-heading"><div><span className="tc-sovereign-kicker">SOVEREIGN / COMMON GROUND</span>
@@ -112,6 +115,11 @@ export default function SovereignActivity({saveKey,onExit}:{saveKey:string;onExi
     <div className="tc-sovereign-district"><h3>{ATLAS[selected].name}</h3>
       {selected==='ivesh'?<>
         {active?<p>Next month: {view.nextHarvest} forecast harvest · {view.nextDemand} demand. Each order advances one month.</p>:null}
+        {active?<section aria-label="Food policy">
+          {player.conservation>0?<p>Food conservation · {player.conservation} {player.conservation===1?'month':'months'} left · {view.ordinaryDemand} regular demand. Population growth paused.</p>
+            :<div className="tc-sovereign-policy"><p>Use about {CONSERVATION.grainReductionPercent}% less grain for {CONSERVATION.turns} months. Population growth pauses. Costs {CONSERVATION.cost} coin.</p>
+            {actionButton('Start food conservation',{type:'conserve'})}</div>}
+        </section>:null}
         {player.project?<p>{BUILDINGS[player.project.building].name} under construction · {player.project.remaining} remaining</p>:null}
         {active?<div className="tc-sovereign-projects">{buildings.map(building=><div key={building}>
           <div>{BUILDINGS[building].description} <small>{BUILDINGS[building].cost} coin · {BUILDINGS[building].turns} months · {BUILDINGS[building].upkeep} upkeep</small></div>

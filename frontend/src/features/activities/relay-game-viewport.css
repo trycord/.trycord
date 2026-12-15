@@ -163,3 +163,11 @@ body:has(.tc-game-viewport[data-display="expanded"]) { overflow:hidden; overscro
 .tc-game-viewport:is([data-display="expanded"],:fullscreen):has(> .tc-relay-touch) .tc-game-equipment {
   inset-block-end:calc(102px + max(10px,env(safe-area-inset-bottom)));
 }
+/* Keep the loadout readout above the action buttons in either touch layout. */
+.tc-game-viewport:has(> .tc-relay-touch[data-handedness="left"]) .tc-game-equipment {
+  inset-inline-start:10px;
+  inset-inline-end:auto;
+}
+.tc-game-viewport:is([data-display="expanded"],:fullscreen):has(> .tc-relay-touch[data-handedness="left"]) .tc-game-equipment {
+  inset-inline-start:max(12px,env(safe-area-inset-left));
+}

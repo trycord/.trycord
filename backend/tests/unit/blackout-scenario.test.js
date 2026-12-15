@@ -162,3 +162,35 @@ test('resume replays actions and refuses invalid or post-finish orders instead o
     {orders:Array(TURN_LIMIT+1).fill(wait)},{orders:[...sequence,wait]},
   ])assert.throws(()=>loadScenario({...save,...patch}),RangeError);
 });
+
+test('single-use hush field muffles local puzzle noise without suppressing a decoy',async()=>{
+  const {createScenario,advanceScenario,previewAction,projectScenario,DAMPENER,saveScenario,loadScenario}=await engine;
+  const start=createScenario({seed:0,companion:'none'});
+  const dynamo=run(advanceScenario,start,route.slice(0,4));
+  const placed=next(advanceScenario,dynamo,{type:'dampen'});
+  assert.deepEqual(projectScenario(placed).dampener,{room:'dynamo',remainingTurns:DAMPENER.turns});
+  assert.equal(placed.dampenerCharges,0);
+  assert.deepEqual(previewAction(placed,{type:'dampen'}),{ok:false,code:'NO_DAMPENER'});
+  const resumed=loadScenario(JSON.parse(JSON.stringify(saveScenario(placed))));
+  assert.deepEqual(resumed,placed);
+  const initialThreat={...placed.threat,room:'rotunda',mode:'patrol',target:'cloister',cooldown:0};
+  const normal=next(advanceScenario,{...resumed,dampener:null,threat:initialThreat},interact);
+  const muffled=next(advanceScenario,{...resumed,threat:initialThreat},interact);
+  assert.equal(normal.threat.mode,'investigate');
+  assert.equal(normal.threat.target,'dynamo');
+  assert.equal(muffled.threat.mode,'patrol');
+  assert.equal(muffled.threat.room,'cloister');
+  assert.ok(muffled.power);
+  assert.ok(muffled.report.some(entry=>entry.code==='dampened'));
+  const decoy={type:'decoy',room:'dynamo'};
+  const inLocker={...muffled,player:'locker',threat:{...muffled.threat,room:'cloister',cooldown:0}};
+  const thrown=next(advanceScenario,inLocker,decoy);
+  assert.equal(thrown.threat.mode,'investigate');
+  assert.equal(thrown.threat.target,'dynamo');
+  assert.ok(!thrown.report.some(entry=>entry.code==='dampened'));
+  const inDock=next(advanceScenario,start,{type:'dampen'});
+  const expired=run(advanceScenario,inDock,Array(DAMPENER.turns).fill(wait));
+  assert.equal(projectScenario(expired).dampener,null);
+  assert.ok(expired.report.some(entry=>entry.code==='dampenerFaded'));
+  assert.deepEqual(advanceScenario(expired,{type:'dampen'}),{ok:false,code:'NO_DAMPENER'});
+});

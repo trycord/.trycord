@@ -13,7 +13,7 @@ import { realtime } from '../../platform/legacy';
 import RelayGameViewport, { useRelayMenu, useRelayPreference } from './RelayGameViewport';
 import RelayGraphics, { useRelayResolution, useRelayGraphics } from './RelayGraphics';
 import { VersusHud, RelayEquipmentHud, rechargeSegments, type MatchHud } from './RelayHud';
-import RelayTouch, { useRelayTouch, useTouchLook } from './RelayTouch';
+import RelayTouch, { RelayTouchLayout, useRelayTouch, useTouchLook } from './RelayTouch';
 import { arenaScale, arenaScene, eyeHeight, pitchLimit, render, terrainHeight, type Arena } from './relayEngine';
 import RelayTaggerPicker from './RelayTaggerPicker';
 import { taggerName, type Tagger } from './relayModels';
@@ -60,6 +60,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   const retry=useRef<()=>void>(()=>{});
   const [retro,setRetro]=useRelayPreference('retro',true);
   const [tapToTag,setTapToTag]=useRelayPreference('tap.tag',true);
+  const [leftHanded,setLeftHanded]=useRelayPreference('touch.leftHanded',false);
   const [mouseAim,setMouseAim]=useRelayPreference('pointer',false);
   const [reduced,setReduced]=useRelayPreference('motion',window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [contrast,setContrast]=useRelayPreference('contrast',false);
@@ -320,8 +321,9 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       {label:'Graphics',content:<><RelayGraphics value={quality} onChange={setQuality}/>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={retro} onChange={event=>setRetro(event.currentTarget.checked)}/> Retro filter</label></>},
       {label:'Controls',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={mouseAim} onChange={event=>setMouseAim(event.currentTarget.checked)}/> Capture mouse on Play or Resume</label>
-        {ui.touch?<label className="tc-game-setting-toggle"><input type="checkbox" checked={tapToTag}
-          onChange={event=>setTapToTag(event.currentTarget.checked)}/> Tap the arena to fire</label>:null}</> },
+        {ui.touch?<><label className="tc-game-setting-toggle"><input type="checkbox" checked={tapToTag}
+          onChange={event=>setTapToTag(event.currentTarget.checked)}/> Tap the arena to fire</label>
+        <RelayTouchLayout leftHanded={leftHanded} onChange={setLeftHanded}/></>:null}</> },
       {label:'Audio',content:<RelayAudioSettings sound={sound}/>},
       {label:'Connection',content:<p className="tb-muted">{inputResponse===null?'No input response measured yet.':`Input response: ${inputResponse} ms (includes the server update interval).`}</p>},
       {label:'Interface',content:<label className="tc-game-setting-toggle"><input type="checkbox" checked={minimap} onChange={event=>setMinimap(event.currentTarget.checked)}/> Show minimap</label>},
@@ -331,7 +333,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
     help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or touch arrows</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd>
       <dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd>{enhanced?<><dt>Jump</dt><dd>Space or Jump</dd></>:null}
       <dt>Menu</dt><dd>Escape or tap Menu. The match keeps running.</dd></dl>}
-    controls={ui.touch&&!result?<RelayTouch change={touchMove} tag={()=>{node.current?.focus({preventScroll:true});tag();}}
+    controls={ui.touch&&!result?<RelayTouch leftHanded={leftHanded} change={touchMove} tag={()=>{node.current?.focus({preventScroll:true});tag();}}
       jump={enhanced?()=>{node.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
     stage={<canvas aria-label="Versus field" width={width} height={height} ref={node} tabIndex={playing?0:-1}
       onBlur={clear} onPointerMove={touchLook.onPointerMove} onLostPointerCapture={touchLook.onLostPointerCapture}

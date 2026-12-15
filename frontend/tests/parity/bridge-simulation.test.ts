@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {availablePower,bridgeAction,bridgeMission,defaults,rescueDuration,tickBridge,usedPower,type Assignment,type Ship} from '../../src/features/activities/bridgeSimulation';
+import {availablePower,bridgeAction,bridgeField,bridgeMission,defaults,rescueDuration,tickBridge,usedPower,type Assignment,type Ship} from '../../src/features/activities/bridgeSimulation';
 
 const allCrew:Assignment={...defaults,captain:'crew'};
 const allPlayer:Assignment={captain:'player',navigation:'player',engineering:'player',tactical:'player',science:'player',comms:'player'};
@@ -77,4 +77,22 @@ it('carries real equipment damage and spends a repair kit only at safe speed and
   expect(fixed.sensorIntegrity).toBe(100);
   expect(fixed.shieldIntegrity).toBe(55);
   expect(bridgeAction(fixed,{type:'shield'}).shield).toBe(true);
+});
+
+it('forecasts radiation windows only with working sensors and applies extra surge damage on the same transit',()=>{
+  const flight:Ship={...bridgeMission(),phase:'outbound',order:'intercept',course:'direct',
+    throttle:.4,velocity:.4,leg:.35,identified:true,time:4};
+  const surge={...flight,time:10};
+  expect(bridgeField(flight)).toEqual({field:true,surging:false,seconds:5,observed:true});
+  expect(bridgeField(surge)).toEqual({field:true,surging:true,seconds:2,observed:true});
+  expect(bridgeField({...surge,sensorIntegrity:34}).observed).toBe(false);
+  expect(bridgeField({...surge,power:{...surge.power,comms:0}}).observed).toBe(false);
+  const baseline=tickBridge(flight,allPlayer,.05),worse=tickBridge(surge,allPlayer,.05);
+  expect(worse.hull).toBeLessThan(baseline.hull);
+  expect(worse.heat).toBeGreaterThan(baseline.heat);
+  expect(worse.sensorIntegrity).toBeLessThan(baseline.sensorIntegrity);
+  const approach={...surge,leg:.16,velocity:.1};
+  const autopilot:Assignment={...allPlayer,navigation:'crew'};
+  expect(tickBridge(approach,autopilot,.05).throttle).toBe(0);
+  expect(tickBridge({...approach,time:4},autopilot,.05).throttle).toBe(.9);
 });

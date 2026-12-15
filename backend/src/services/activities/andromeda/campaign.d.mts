@@ -9,7 +9,7 @@ export type Order =
 export type CampaignOptions = GalaxyOptions & { rivals?: number };
 export type FactionId = 'player' | `rival-${number}`;
 export type Job = { order: Order; finishesAt: number };
-export type Queues = Record<'industry' | 'science' | 'mission', Job | null>;
+export type Queues = Record<'industry' | 'science' | 'mission' | 'survey', Job | null>;
 export type Ships = Record<'surveyor' | 'colonyVessel', number>;
 export type Outcome =
   | { kind: 'produced'; value: ProductionItem }
@@ -67,7 +67,7 @@ export interface CampaignSave {
 export type OrderError =
   | 'CAMPAIGN_COMPLETE' | 'INVALID_ORDER' | 'UNKNOWN_PRODUCTION' | 'UNKNOWN_TECHNOLOGY' | 'TECHNOLOGY_REQUIRED'
   | 'ALREADY_RESEARCHED' | 'INVALID_SYSTEM' | 'NOT_ON_FRONTIER' | 'NOT_COLONIZABLE'
-  | 'SYSTEM_OCCUPIED' | 'SHIP_REQUIRED' | 'QUEUE_BUSY' | 'INSUFFICIENT_RESOURCES' | 'TOO_LATE';
+  | 'SURVEY_IN_PROGRESS' | 'SYSTEM_OCCUPIED' | 'SHIP_REQUIRED' | 'QUEUE_BUSY' | 'INSUFFICIENT_RESOURCES' | 'TOO_LATE';
 export type OrderResult = { ok: true; state: CampaignState } | { ok: false; code: OrderError };
 type ResourceBundle = Readonly<{ alloy: number; science: number }>;
 type Cost = ResourceBundle & Readonly<{ rounds: number }>;

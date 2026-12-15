@@ -7,6 +7,21 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const announce = (s, line) => ({ ...s, log: [line, ...s.log].slice(0, 8) });
 export const usedPower = (s) => Object.values(s.power).reduce((a, b) => a + b, 0);
 export const terminal = (s) => s.phase === 'won' || s.phase === 'lost';
+const FIELD_START = .24;
+const FIELD_END = .85;
+const SURGE_PERIOD_SECONDS = 12;
+const SURGE_SECONDS = 3;
+const SURGE_WARNING_SECONDS = 2;
+const isTransit = phase => phase === 'outbound' || phase === 'return';
+
+export function bridgeField(ship) {
+    const field = isTransit(ship.phase) && ship.leg > FIELD_START && ship.leg < FIELD_END;
+    const clock = (ship.time + SURGE_SECONDS) % SURGE_PERIOD_SECONDS;
+    const surging = clock < SURGE_SECONDS;
+    const seconds = surging ? SURGE_SECONDS - clock : SURGE_PERIOD_SECONDS - clock;
+    const observed = ship.identified && ship.sensorIntegrity >= 35 && ship.power.comms >= 1;
+    return { field, surging, seconds, observed };
+}
 export function bridgeMission() {
     return { identified: false, sensorIntegrity: 100, shieldIntegrity: 100, repairKits: 2, phase: 'signal', order: 'standby', time: 0, elapsed: 0, leg: 0, course: 'hold', throttle: 0, velocity: 0,
         heat: 12, hull: 100, power: { drive: 2, shield: 1, comms: 1, cooling: 2 },
@@ -75,8 +90,11 @@ function crew(s, assignments) {
     }
     if (assignments.navigation === 'crew') {
         const moving = s.identified && ((s.phase === 'outbound' && s.order === 'intercept') || (s.phase === 'return' && s.order === 'return'));
+        const weather = bridgeField(s);
+        const waiting = weather.observed && s.leg >= .13 && s.leg < .20 &&
+            (weather.surging || weather.seconds < SURGE_WARNING_SECONDS);
         s = { ...s, course: moving ? 'sheltered' : s.phase === 'docking' && s.order === 'dock' ? 'direct' : 'hold',
-            throttle: moving ? (s.leg < .87 ? .9 : .35) : s.phase === 'docking' && s.order === 'dock' ? .24 : 0 };
+            throttle: moving ? (waiting ? 0 : s.leg < .87 ? .9 : .35) : s.phase === 'docking' && s.order === 'dock' ? .24 : 0 };
     }
     return s;
 }
@@ -89,19 +107,23 @@ export function tickBridge(initial, assignment, dt) {
     const permitted = moving || (s.phase === 'docking' && s.order === 'dock');
     const velocity = s.velocity + ((permitted && s.course !== 'hold' ? s.throttle : 0) - s.velocity) * Math.min(1, dt * 3);
     const shield = s.shield && s.power.shield >= 2 && s.shieldIntegrity >= 20;
-    const hazard = (s.phase === 'outbound' || s.phase === 'return') && s.leg > .24 && s.leg < .85;
-    const load = (hazard ? (s.course === 'sheltered' ? 5 : 15) : 0) + (velocity * s.power.drive * 3) + (shield ? 2 : 0);
+    const weather = bridgeField(s);
+    const hazard = weather.field;
+    const intensity = weather.surging ? 2 : 1;
+    const load = (hazard ? (s.course === 'sheltered' ? 5 : 15) * intensity : 0) + (velocity * s.power.drive * 3) + (shield ? 2 : 0);
     const heat = clamp(s.heat + dt * (load - s.power.cooling * 3.1), 0, 100);
-    const hull = clamp(s.hull - dt * ((hazard ? (s.course === 'sheltered' ? 2 : 8) * (shield ? .08 : 1) : 0) + (heat > 85 ? (heat > 96 ? 8 : 3) : 0)), 0, 100);
+    const hull = clamp(s.hull - dt * ((hazard ? (s.course === 'sheltered' ? 2 : 8) * (shield ? .08 : 1) * intensity : 0) + (heat > 85 ? (heat > 96 ? 8 : 3) : 0)), 0, 100);
     const time = s.time + dt;
     const leg = s.leg + (moving ? velocity * s.power.drive * (s.course === 'sheltered' ? .038 : .057) * dt : 0);
     const recovering = s.phase === 'rescue' && s.order === 'recover' && s.transfer && s.power.comms >= 2 && velocity < .08;
     const recovered = clamp(s.recovered + (recovering ? dt : 0), 0, rescueDuration);
-    const sensorStress = (hazard ? (s.course === 'sheltered' ? 1.5 : 5) * (shield ? .36 : 1) : 0) + (heat > 87 ? 2.5 : 0);
-    const shieldStress = (hazard && shield ? (s.course === 'sheltered' ? .8 : 3.3) : 0) + (heat > 95 ? 2 : 0);
+    const sensorStress = (hazard ? (s.course === 'sheltered' ? 1.5 : 5) * (shield ? .36 : 1) * intensity : 0) + (heat > 87 ? 2.5 : 0);
+    const shieldStress = (hazard && shield ? (s.course === 'sheltered' ? .8 : 3.3) * intensity : 0) + (heat > 95 ? 2 : 0);
     const sensorIntegrity = clamp(s.sensorIntegrity - dt * sensorStress, 0, 100);
     const shieldIntegrity = clamp(s.shieldIntegrity - dt * shieldStress, 0, 100);
     let next = { ...s, velocity, heat, hull, leg, time, recovered, sensorIntegrity, shieldIntegrity, elapsed: s.elapsed + dt };
+    if (hazard && weather.surging && !bridgeField({ ...s, time: Math.max(0, s.time - dt) }).surging)
+        next = announce(next, 'Tactical: radiation surge. Shield and cooling load increased.');
     if (s.sensorIntegrity >= 35 && sensorIntegrity < 35)
         next = announce(next, 'Science: sensor integrity too low for new analysis.');
     if (s.shieldIntegrity >= 20 && shieldIntegrity < 20)

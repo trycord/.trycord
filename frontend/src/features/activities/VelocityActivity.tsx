@@ -1,12 +1,27 @@
 import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import {advanceRace,CARS,createRace,projectRace,RACE_LIMITS,TICK_MS,TRACKS,
-  type CarId,type Driver,type RaceInput,type RaceView} from '../../../../backend/src/services/activities/velocity/race.mjs';
+  type CarId,type TrackId,type Track,type Driver,type RaceInput,type RaceView} from '../../../../backend/src/services/activities/velocity/race.mjs';
 import {disposeRelayWorld,paintRelayWorld} from './relayWebGL';
 import {paintSceneFallback} from './clientSceneFallback';
 import {buildVelocityCircuit,velocityCamera,velocityCar} from './velocityScene';
 import './velocity-activity.css';
 
-const scene=buildVelocityCircuit(TRACKS['meridian-loop']);
+const circuits=(Object.keys(TRACKS) as TrackId[]);
+const scenes=new Map<TrackId,ReturnType<typeof buildVelocityCircuit>>();
+function sceneFor(track:Track){
+  let scene=scenes.get(track.id);
+  if(!scene){scene=buildVelocityCircuit(track);scenes.set(track.id,scene);}
+  return scene;
+}
+function CircuitPreview({track}:{track:Track}){
+  const xs=track.gates.map(g=>g.x/1000),zs=track.gates.map(g=>-g.z/1000);
+  const x=Math.min(...xs)-16,z=Math.min(...zs)-16;
+  const outline=xs.map((px,i)=>`${i?'L':'M'}${px} ${zs[i]}`).join(' ')+'Z';
+  return <svg className="tc-velocity-circuit-preview" aria-hidden="true"
+    viewBox={`${x} ${z} ${Math.max(...xs)-x+16} ${Math.max(...zs)-z+16}`}>
+    <path d={outline}/><circle cx={xs[0]} cy={zs[0]} r={5}/>
+  </svg>;
+}
 const keyboard:Record<string,'throttle'|'brake'|'left'|'right'|'recover'>={
   w:'throttle',arrowup:'throttle',s:'brake',arrowdown:'brake',a:'left',arrowleft:'left',
   d:'right',arrowright:'right',r:'recover',
@@ -24,11 +39,12 @@ function inputFrom(keys:Set<Input>):RaceInput {
 }
 export default function VelocityActivity({onExit}:{onExit:()=>void}){
   const [car,setCar]=useState<CarId>('vector'),[laps,setLaps]=useState(2),[rivals,setRivals]=useState(3);
+  const [track,setTrack]=useState<TrackId>('meridian-loop');
   const [mode,setMode]=useState<'menu'|'racing'|'paused'|'results'>('menu');
   const [view,setView]=useState<RaceView>(()=>projectRace(createRace()));
   const canvas=useRef<HTMLCanvasElement>(null),model=useRef(createRace()),keys=useRef(new Set<Input>());
   function start(){
-    model.current=createRace({car,laps,rivals});
+    model.current=createRace({car,laps,rivals,track});
     setView(projectRace(model.current));keys.current.clear();setMode('racing');
     canvas.current?.focus({preventScroll:true});
   }
@@ -56,11 +72,13 @@ export default function VelocityActivity({onExit}:{onExit:()=>void}){
         const w=Math.min(1700,Math.max(260,Math.round(c.clientWidth*.91)));
         const h=Math.min(930,Math.max(190,Math.round(c.clientHeight*.91)));
         if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
-        const cars=model.current.cars.map((d,i)=>mix(previous[i],d,Math.min(1,carry/TICK_MS)));
+        const cars=mode==='racing'?model.current.cars.map((d,i)=>mix(previous[i],d,Math.min(1,carry/TICK_MS))):model.current.cars;
+        const circuit=TRACKS[model.current.track],scene=sceneFor(circuit);
         const own=cars[0]!;
         const camera=velocityCamera(own),actors=cars.flatMap(velocityCar);
         const sky=context.createLinearGradient(0,0,0,h*.72);
-        sky.addColorStop(0,'#527c8f');sky.addColorStop(1,'#b3b395');
+        sky.addColorStop(0,circuit.id==='breakwater-run'?'#345c7a':'#527c8f');
+        sky.addColorStop(1,circuit.id==='breakwater-run'?'#b4c6ca':'#b3b395');
         context.fillStyle=sky;context.fillRect(0,0,w,h);
         if(!paintRelayWorld(context,camera,scene,actors,'#859391',2,w,h))
           paintSceneFallback(context,camera,scene,actors,w,h);
@@ -114,10 +132,19 @@ export default function VelocityActivity({onExit}:{onExit:()=>void}){
         <button type="button" {...hold('throttle')}>Throttle</button>
       </div>
     </>:<div className="tc-velocity-menu">
-      <small>VELOCITY / MERIDIAN LOOP</small>
+      <small>VELOCITY / {view.track.name.toUpperCase()}</small>
       <h2>{mode==='paused'?'Race paused':mode==='results'?(player.finishMs===null?'Did not finish':'Finish'): 'Velocity'}</h2>
       {mode==='menu'?<>
         <p>A closed circuit race. Opponents use the same driving rules and do not collide with your car in this mode.</p>
+        <div className="tc-velocity-track-row">
+          <CircuitPreview track={TRACKS[track]}/>
+          <label>Circuit <select aria-label="Circuit" value={track} onChange={event=>{
+            const id=event.currentTarget.value as TrackId;
+            setTrack(id);model.current=createRace({car,laps,rivals,track:id});setView(projectRace(model.current));
+          }}>
+            {circuits.map(id=><option key={id} value={id}>{TRACKS[id].name}</option>)}
+          </select></label>
+        </div>
         <div className="tc-velocity-options">
           <label>Car <select aria-label="Car" value={car} onChange={event=>setCar(event.currentTarget.value as CarId)}>
             {(Object.keys(CARS) as CarId[]).map(id=><option key={id} value={id}>{CARS[id].name}</option>)}

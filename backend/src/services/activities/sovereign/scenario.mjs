@@ -27,6 +27,7 @@ export const TREATIES = freeze({
   mutualAid: { name: 'Mutual Aid Pact', trust: 68, description: 'An active partner supplies grain during shortages when it has a safe surplus.' },
 });
 export const TRADE_RULES = Object.freeze({ unitPrice: 2, freight: 4, minimum: 4, ordinaryMax: 10, accordMax: 16, depotMax: 22, aidGrain: 10, aidCoin: 4, aidDelay: 3 });
+export const CONSERVATION = Object.freeze({ cost: 6, turns: 3, grainReductionPercent: 20 });
 export const VICTORY = Object.freeze({ population: 185, stability: 70, treasury: 40, grain: 30, stableTurns: 3, aidPacts: 2 });
 
 const IDS = Object.keys(ATLAS);
@@ -44,12 +45,16 @@ const clamp = (value,lo,hi) => Math.max(lo,Math.min(hi,value));
 const pair = (a,b) => a < b ? a + ':' + b : b + ':' + a;
 const reject = code => ({ok:false,code});
 const grainCap = region => 85 + (region.buildings.includes('depot') ? BUILDINGS.depot.storage : 0);
-const needs = region => Math.ceil(region.population / 12);
+const ordinaryNeeds = region => Math.ceil(region.population / 12);
+const needs = region => {
+  const ordinary = ordinaryNeeds(region);
+  return region.conservation > 0 ? Math.max(1, ordinary - Math.ceil(ordinary * CONSERVATION.grainReductionPercent / 100)) : ordinary;
+};
 
 export function createScenario({ seed } = {}) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('Sovereign seed must be uint32.');
   const regions = Object.fromEntries(IDS.map(id => [id, {
-    id, ...profiles[id], aidStreak: 0, buildings: [], project: null, shortage: 0, strain: 0,
+    id, ...profiles[id], aidStreak: 0, buildings: [], project: null, shortage: 0, strain: 0, conservation: 0,
     lastHarvest: 0, lastProvision: 0, lastIncome: 0,
   }]));
   const relations = Object.fromEntries(Object.entries(startingTrust).map(([id,trust]) => [
@@ -95,6 +100,10 @@ function assess(state, id, action) {
   const self = state.regions[id];
   switch (action.type) {
     case 'wait': return {ok:true,command:{type:'wait'}};
+    case 'conserve':
+      if (self.conservation > 0) return reject('CONSERVATION_ACTIVE');
+      if (self.coin < CONSERVATION.cost) return reject('INSUFFICIENT_FUNDS');
+      return {ok:true,command:{type:'conserve'}};
     case 'build': {
       if (!own(BUILDINGS,action.building)) return reject('UNKNOWN_BUILDING');
       if (self.project) return reject('CONSTRUCTION_BUSY');
@@ -144,6 +153,12 @@ function apply(state,id,detail) {
   const {command,exchange} = detail;
   const region = state.regions[id];
   if (command.type === 'wait') return;
+  if (command.type === 'conserve') {
+    region.coin -= CONSERVATION.cost;
+    region.conservation = CONSERVATION.turns;
+    report(state,'conservationStarted',id,null,CONSERVATION.turns);
+    return;
+  }
   if (command.type === 'build') {
     const spec = BUILDINGS[command.building];
     region.coin -= spec.cost;
@@ -257,9 +272,10 @@ function concludeEconomy(state) {
       report(state,'shortage',id,null,demand-served);
     } else {
       region.shortage = 0;
-      const growth = (region.grain >= 3 ? 1 : 0) + (region.buildings.includes('clinic') ? BUILDINGS.clinic.growth : 0);
+      const conserving = region.conservation > 0;
+      const growth = conserving ? 0 : (region.grain >= 3 ? 1 : 0) + (region.buildings.includes('clinic') ? BUILDINGS.clinic.growth : 0);
       region.population = Math.min(260,region.population + growth);
-      region.stability = Math.min(100,region.stability + (region.grain >= 15 ? 2 : 1));
+      region.stability = Math.min(100,region.stability + (!conserving && region.grain >= 15 ? 2 : 1));
     }
     if (region.coin < 0) {
       region.strain++;
@@ -268,6 +284,7 @@ function concludeEconomy(state) {
     } else {
       region.strain = 0;
     }
+    if (region.conservation > 0 && --region.conservation === 0) report(state,'conservationEnded',id);
   }
 }
 
@@ -340,6 +357,7 @@ export function projectScenario(state) {
     goals: goalsFor(state),
     nextHarvest: state.result === 'running' ? player.harvest + climate(state.seed,state.month+1,0) + (nextTerrace ? BUILDINGS.terrace.harvest : 0) : null,
     nextDemand: state.result === 'running' ? needs(player) : null,
+    ordinaryDemand: state.result === 'running' ? ordinaryNeeds(player) : null,
     playerGrainCapacity: grainCap(player),
   };
 }

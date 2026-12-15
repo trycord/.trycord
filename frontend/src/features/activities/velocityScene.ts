@@ -14,8 +14,11 @@ const paint=['#367b95','#cf7645','#7b8ab3','#83a77c','#bb9e56','#a57a91'];
 const asphalt=['#39434d','#3c4750'];
 export function buildVelocityCircuit(track:Track):Face[] {
   const tiles:Face[]=[];
+  const harbour=track.id==='breakwater-run';
   for(let z=-110;z<110;z+=22)for(let x=-110;x<110;x+=22){
-    tiles.push(floor((x+z)%44?'#3d4c43':'#425349',[p(x,-.036,z),p(x+22,-.036,z),p(x+22,-.036,z+22),p(x,-.036,z+22)]));
+    const ground=harbour?(x>=44?'#31536a':(x+z)%44?'#465357':'#4c585b'):
+      (x+z)%44?'#3d4c43':'#425349';
+    tiles.push(floor(ground,[p(x,-.036,z),p(x+22,-.036,z),p(x+22,-.036,z+22),p(x,-.036,z+22)]));
   }
   const lines=track.gates.map(g=>({
     x:g.x*unit,z:-g.z*unit,nx:g.tangentZ/1024,nz:g.tangentX/1024,
@@ -32,7 +35,7 @@ export function buildVelocityCircuit(track:Track):Face[] {
       const lo=j/n,hi=(j+1)/n;
       const strip=(color:string,u:number,v:number,h=0,t0=lo,t1=hi)=>floor(color,
         [section(i,t0,u,h),section(i,t1,u,h),section(i,t1,v,h),section(i,t0,v,h)]);
-      tiles.push(strip(asphalt[(i+j)%2]!,-width,width,.008));
+      tiles.push(strip((harbour?['#303e4d','#374554']:asphalt)[(i+j)%2]!,-width,width,.008));
       for(const sign of [-1,1]){
         const edge=sign*width;
         tiles.push(strip(j%2?'#e7d5b5':'#b45343',edge-sign*.25,edge+sign*.26,.025));
@@ -49,6 +52,23 @@ export function buildVelocityCircuit(track:Track):Face[] {
     const u=-width+2*width*i/18;
     tiles.push(floor(i%2?'#cdd7cb':'#1f272c',[section(0,0,u,.039),section(0,.62/len,u,.039),
       section(0,.62/len,u+2*width/18,.039),section(0,0,u+2*width/18,.039)]));
+  }
+  if(harbour){
+    // Dock cranes, cargo rows and seawall sit far outside the drivable road.
+    tiles.push(...box(41,-.03,-106,.73,.60,210,['#586368','#708183','#89959a']));
+    for(const z of [-38,3,44]){
+      const x=38.2;
+      tiles.push(...box(x,0,z,2.4,.62,2.8,['#424e57','#596975']),
+        ...box(x+.79,.57,z+.9,.52,8.60,.53,['#b18152','#d3ac69']),
+        ...box(x+.91,8.65,z+1,7.8,.46,.32,['#b18152','#d3ac69']),
+        ...box(x+7.82,5.25,z+1.11,.1,3.54,.12,['#4a5559']));
+    }
+    for(let i=0;i<8;i++){
+      const x=-62+i*.41,z=-57+i*12.3;
+      tiles.push(...box(x,0,z,2.7,1.31,6.45,['#607d83','#496267','#8b9b97']),
+        ...box(x+.13,1.31,z+.19,2.48,1.24,6.06,i%2?['#ab724d','#855c49']:['#568293','#456878']));
+    }
+    return tiles;
   }
   for(const g of track.gates){
     if(g.id%3!==0||g.id===0)continue;

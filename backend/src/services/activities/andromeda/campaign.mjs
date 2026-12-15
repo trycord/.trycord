@@ -81,7 +81,7 @@ export function createCampaign(options) {
     foundries: 0,
     technology: [],
     revealed: [home],
-    jobs: { industry: null, science: null, mission: null },
+    jobs: { industry: null, science: null, mission: null, survey: null },
   }));
   const owners = galaxy.systems.map(system => factions.find(faction => faction.home === system.id)?.id ?? null);
   return {
@@ -133,6 +133,8 @@ function orderDetails(state, faction, order) {
       const explored = faction.revealed.includes(id);
       if (order.type === 'explore') {
         if (explored || !state.adjacency[id].some(next => faction.revealed.includes(next))) return reject('NOT_ON_FRONTIER');
+        if ([faction.jobs.mission, faction.jobs.survey].some(job =>
+          job?.order.type === 'explore' && job.order.systemId === id)) return reject('SURVEY_IN_PROGRESS');
         ship = 'surveyor';
         cost = CAMPAIGN_RULES.exploration;
       } else {
@@ -145,7 +147,9 @@ function orderDetails(state, faction, order) {
         cost = CAMPAIGN_RULES.colonization;
       }
       if (!faction.ships[ship]) return reject('SHIP_REQUIRED');
-      slot = 'mission';
+      // Keep old saves and rival initiative unchanged. Only the player can
+      // launch a reserve surveyor while the main mission is underway.
+      slot = order.type === 'explore' && faction.id === 'player' && faction.jobs.mission ? 'survey' : 'mission';
       command = { type: order.type, systemId: id };
       break;
     }
@@ -248,7 +252,7 @@ export function advanceCampaign(state) {
   // deterministic initiative, not arrival order or a permanent first seat.
   for (let i = 0; i < next.factions.length; i++) {
     const faction = next.factions[(next.round + i) % next.factions.length];
-    for (const slot of ['industry', 'science', 'mission']) resolveJob(next, faction, slot);
+    for (const slot of ['industry', 'science', 'mission', 'survey']) resolveJob(next, faction, slot);
   }
   const colonies = new Map(next.factions.map(faction => [faction.id, 0]));
   for (const owner of next.owners) if (owner) colonies.set(owner, colonies.get(owner) + 1);
@@ -310,7 +314,7 @@ export function saveCampaign(state) {
 export function loadCampaign(save) {
   if (!isObject(save) || save.version !== CAMPAIGN_VERSION || save.galaxyVersion !== GALAXY_VERSION
     || !Number.isInteger(save.round) || save.round < 0 || save.round > CAMPAIGN_LIMITS.maxRounds
-    || !Array.isArray(save.orders) || save.orders.length > 3 * (save.round + 1)) {
+    || !Array.isArray(save.orders) || save.orders.length > 4 * (save.round + 1)) {
     throw new RangeError('Invalid Andromeda save envelope.');
   }
   let state = createCampaign(save.options);

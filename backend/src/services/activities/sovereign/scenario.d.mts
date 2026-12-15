@@ -7,14 +7,14 @@ export type PlayerAction =
   | { type: 'trade'; partner: RegionId; direction: Direction; quantity: number }
   | { type: 'offer'; partner: RegionId; treaty: Treaty }
   | { type: 'aid'; partner: RegionId }
-  | { type: 'wait' };
+  | { type: 'wait' | 'conserve' };
 export type Result = 'running' | 'won' | 'lost';
 export type Failure = 'civicCollapse' | 'insolvent' | 'deadline';
 export type ActionError =
   | 'SCENARIO_COMPLETE' | 'INVALID_ACTION' | 'UNKNOWN_BUILDING' | 'CONSTRUCTION_BUSY' | 'ALREADY_BUILT'
   | 'INSUFFICIENT_FUNDS' | 'NOT_NEIGHBORS' | 'AID_COOLDOWN' | 'NO_SAFE_SURPLUS' | 'UNKNOWN_TREATY'
   | 'TREATY_ACTIVE' | 'MARKET_REQUIRED' | 'OFFER_DECLINED' | 'INVALID_TRADE' | 'SHIPMENT_LIMIT'
-  | 'TRADE_FUNDS' | 'TRADE_STOCK';
+  | 'TRADE_FUNDS' | 'TRADE_STOCK' | 'CONSERVATION_ACTIVE';
 export interface Region {
   id: RegionId;
   population: number;
@@ -27,6 +27,7 @@ export interface Region {
   project: { building: Building; remaining: number } | null;
   shortage: number;
   strain: number;
+  conservation: number;
   lastHarvest: number;
   lastProvision: number;
   lastIncome: number;
@@ -43,7 +44,8 @@ export type Report =
   | { code: 'gift' | 'trade' | 'pactShipment'; id: RegionId; partner: RegionId; amount: number }
   | { code: 'shortage' | 'debt'; id: RegionId; amount: number }
   | { code: 'lost'; id: RegionId; amount: Failure }
-  | { code: 'won'; id: RegionId };
+  | { code: 'conservationStarted'; id: RegionId; amount: number }
+  | { code: 'conservationEnded'|'won'; id: RegionId };
 export interface Scenario {
   version: 1;
   scenario: 'common-ground';
@@ -80,6 +82,7 @@ export interface ScenarioView extends Omit<Scenario,'log'|'report'> {
   goals: Goals;
   nextHarvest: number | null;
   nextDemand: number | null;
+  ordinaryDemand: number | null;
   playerGrainCapacity: number;
 }
 export interface ScenarioSave {
@@ -101,6 +104,7 @@ export const BUILDINGS: Readonly<{
 }>;
 export const TREATIES: Readonly<Record<Treaty,Readonly<{name: string; trust: number; description: string}>>>;
 export const TRADE_RULES: Readonly<{unitPrice:number; freight:number; minimum:number; ordinaryMax:number; accordMax:number; depotMax:number; aidGrain:number; aidCoin:number; aidDelay:number}>;
+export const CONSERVATION: Readonly<{cost:number;turns:number;grainReductionPercent:number}>;
 export const VICTORY: Readonly<{population:number; stability:number; treasury:number; grain:number; stableTurns:number; aidPacts:number}>;
 export function createScenario(options: { seed: number }): Scenario;
 export function previewAction(state: Scenario, action: PlayerAction):

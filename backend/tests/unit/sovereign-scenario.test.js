@@ -165,3 +165,28 @@ test('versioned save replay recreates budgets, negotiations, and opponents witho
     {orders:Array(TURN_LIMIT+1).fill({type:'wait'})},{orders:[...agenda,...Array(TURN_LIMIT-agenda.length).fill({type:'wait'})]},
   ])assert.throws(()=>loadScenario({...save,...patch}),RangeError);
 });
+
+test('food conservation spends coin, saves provisions, and pauses growth for exactly three months',async()=>{
+  const {createScenario,advanceScenario,previewAction,projectScenario,CONSERVATION,saveScenario,loadScenario}=await engine;
+  const start=createScenario({seed:0});
+  const ordinary=next(advanceScenario,start,{type:'wait'});
+  const conserved=next(advanceScenario,start,{type:'conserve'});
+  assert.equal(conserved.regions.ivesh.coin,ordinary.regions.ivesh.coin-CONSERVATION.cost);
+  assert.equal(conserved.regions.ivesh.population,start.regions.ivesh.population);
+  assert.ok(ordinary.regions.ivesh.population>start.regions.ivesh.population);
+  assert.equal(conserved.regions.ivesh.conservation,CONSERVATION.turns-1);
+  assert.equal(conserved.regions.ivesh.lastProvision,ordinary.regions.ivesh.lastProvision-3);
+  assert.equal(conserved.regions.ivesh.grain,ordinary.regions.ivesh.grain+3);
+  assert.equal(projectScenario(conserved).ordinaryDemand,12);
+  assert.equal(projectScenario(conserved).nextDemand,9);
+  assert.deepEqual(previewAction(conserved,{type:'conserve'}),{ok:false,code:'CONSERVATION_ACTIVE'});
+  const resumed=loadScenario(JSON.parse(JSON.stringify(saveScenario(conserved))));
+  assert.deepEqual(resumed,conserved);
+  const mid=next(advanceScenario,resumed,{type:'wait'});
+  const final=next(advanceScenario,mid,{type:'wait'});
+  assert.equal(final.regions.ivesh.population,start.regions.ivesh.population);
+  assert.equal(final.regions.ivesh.conservation,0);
+  assert.equal(projectScenario(final).nextDemand,12);
+  assert.ok(final.report.some(entry=>entry.code==='conservationEnded'));
+  assert.ok(next(advanceScenario,final,{type:'wait'}).regions.ivesh.population>start.regions.ivesh.population);
+});
