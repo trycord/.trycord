@@ -171,3 +171,7 @@ body:has(.tc-game-viewport[data-display="expanded"]) { overflow:hidden; overscro
 .tc-game-viewport:is([data-display="expanded"],:fullscreen):has(> .tc-relay-touch[data-handedness="left"]) .tc-game-equipment {
   inset-inline-start:max(12px,env(safe-area-inset-left));
 }
+
+.tc-round-buy { position:absolute; z-index:6; inset:0; overflow:auto; overscroll-behavior:contain; background:#0d1017ed; }
+.tc-round-buy-content { max-width:620px; padding:clamp(12px,4vw,36px); }
+.tc-round-buy-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:.45rem; }

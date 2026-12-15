@@ -55,10 +55,10 @@ function HudControls({ value, change }: { value: RelayHudPreferences; change: (n
   </fieldset>;
 }
 
-export default function RelayGameViewport({title,mode,menu,canvas,stage,settings,loadout,help,hud,notice,landscape,touch,retro,mouseAim,
+export default function RelayGameViewport({title,mode,menu,canvas,stage,settings,loadout,help,hud,notice,overlay,landscape,touch,retro,mouseAim,
   onPlay,onResume,onExit,controls,reducedMotion,highContrast,equipment,results,disabled=false,rooms,playEnabled=true,playLabel,exitLabel,returnFromPause}:{
   title:string;mode:string;menu:ReturnType<typeof useRelayMenu>;canvas:RefObject<HTMLCanvasElement|null>;
-  stage:ReactNode;settings:SettingGroup[];rooms?:RelayRoomScreens;playEnabled?:boolean;playLabel?:string;exitLabel?:string;returnFromPause?:()=>void;loadout?:ReactNode;help:ReactNode;hud:ReactNode;notice?:ReactNode;
+  stage:ReactNode;settings:SettingGroup[];rooms?:RelayRoomScreens;playEnabled?:boolean;playLabel?:string;exitLabel?:string;returnFromPause?:()=>void;loadout?:ReactNode;help:ReactNode;hud:ReactNode;notice?:ReactNode;overlay?:ReactNode;
   landscape:boolean;touch:boolean;retro:boolean;mouseAim:boolean;reducedMotion:boolean;highContrast:boolean;
   onPlay:()=>void;onResume?:()=>void;onExit:()=>void;controls?:ReactNode;equipment?:ReactNode;results?:(replay:()=>void)=>ReactNode;disabled?:boolean;
 }){
@@ -116,16 +116,17 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
   const menuContent=useRef<HTMLDivElement>(null);
   const lockedBefore=useRef(false);
   const visiblePage=page==='playing'&&landscape?'paused':page;
-  const playing=visiblePage==='playing';
+  const hasOverlay=Boolean(overlay);
+  const playing=visiblePage==='playing'&&!hasOverlay;
   useEffect(()=>{if(landscape&&page==='playing')setPage('paused');},[landscape,page,setPage]);
   useEffect(()=>{
     if(playing)return;
     const frame=requestAnimationFrame(()=>{
-      const target = first.current&&!first.current.disabled ? first.current : menuContent.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+      const target = hasOverlay ? view.current?.querySelector<HTMLButtonElement>('.tc-round-buy button:not(:disabled)') : first.current&&!first.current.disabled ? first.current : menuContent.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
       target?.focus({preventScroll:true});
     });
     return ()=>cancelAnimationFrame(frame);
-  },[playing,visiblePage]);
+  },[playing,visiblePage,hasOverlay]);
   useEffect(()=>{
     const update=()=>{
       const locked=!!canvas.current&&document.pointerLockElement===canvas.current;
@@ -165,7 +166,7 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
   const settingsPage=visiblePage==='settings', loadoutPage=visiblePage==='loadout', helpPage=visiblePage==='help';
   const roomPage=visiblePage==='versus'||visiblePage==='quick' ? rooms?.[visiblePage] : undefined;
   const resultsPage=visiblePage==='results'&&!!results;
-  const liveMatch = mode === 'Team Tag';
+  const liveMatch = mode === 'Team Tag' || mode === 'Round Tag';
   const heading = roomPage ? roomPage.title : visiblePage === 'main' ? title : visiblePage === 'paused'
     ? (liveMatch ? 'Controls paused' : 'Paused') : settingsPage ? 'Settings' : loadoutPage ? 'Loadout' : 'Controls';
   return <section className="tc-game-viewport" ref={view} data-display={display} data-input-mode={touch?"touch":"mouse"} data-game-viewport data-no-interface-sound aria-label={title} data-retro={retro?'on':'off'}
@@ -179,7 +180,7 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
         else if(items.length&&!event.shiftKey&&document.activeElement===items.at(-1)){event.preventDefault();items[0]?.focus();}
         return;
       }
-      if(event.key!=='Escape'||event.repeat)return;
+      if(event.key!=='Escape'||event.repeat||hasOverlay)return;
       event.preventDefault();event.stopPropagation();
       if(playing){setPage('paused');release();}
       else if(roomPage){
@@ -199,8 +200,9 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
       {controls}
       {captureIssue?<p className="tc-game-notice" role="status">Mouse capture unavailable. Arrow keys still work.</p>:null}
     </>:null}
+    {overlay&&!resultsPage?overlay:null}
     {notice&&!resultsPage?<div className="tc-game-event">{notice}</div>:null}
-    {!playing ? <div className="tc-game-menu">
+    {!playing&&!hasOverlay ? <div className="tc-game-menu">
       <div className={"tc-game-menu-content"+(roomPage?" tc-game-room-content":"")} ref={menuContent}>
         {!resultsPage?<header className="tc-game-menu-head">
           <p className="tc-game-kicker"><span aria-hidden="true" />Relay <span className="tc-game-mode">{mode}</span></p>

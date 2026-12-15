@@ -95,7 +95,7 @@ function roundSnapshot(series,viewerId) {
   const self=series.wallets.get(viewerId),match=matchSnapshot(series.match);
   return {phase:series.phase,phaseEndsAt:series.phaseEndsAt,round:series.round,scores:[...series.scores],
     winner:series.winner,lastResult:series.lastResult&&{...series.lastResult},
-    credits:self.credits,prices:PRICES,
+    credits:self.credits,tagger:self.tagger,prices:PRICES,
     match:{...match,players:match.players.map(p=>({...p,respawnAt:p.respawnAt===null?null:series.phaseEndsAt}))}};
 }
 

@@ -100,6 +100,7 @@ const activityCatalogue = require('../services/activities/catalogue');
 const quickEnabled = () => activityCatalogue.modeAvailable(activityCatalogue.quickPlayMode, settings.read, false);
 const relayBotFallback=()=>settings.read('activities.relayBotFallback',false)===true;
 const relayLobbyBots=()=>settings.read('activities.relayLobbyBots',false)===true;
+const relayRounds=()=>settings.read('activities.relayRounds',false)===true;
 const relayLoadoutStats=()=>settings.read('activities.relayLoadoutStats',true)===true;
 const relayPhysics = () => physicsFor(settings.read('activities.relayPhysics', 'auto'));
 const enforcement = require('../services/enforcement');
@@ -298,15 +299,26 @@ function relayView(channelId, userId) {
   if(view.lobby?.mapId==='signal-ring'&&physics==='enhanced'&&elevationEnabled()&&relayLobbies.snapshot(channelId)?.terrainReady){
     view.lobby.elevated=true;
   }
-  return {...view, ...(relayLobbyBots()?{allowBots:true}:{}), matchId:relayLive.matchId(channelId), physics};
+  return {...view, ...(relayRounds()?{allowRounds:true}:{}), ...(relayLobbyBots()?{allowBots:true}:{}), matchId:relayLive.matchId(channelId), physics};
 }
 router.get(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-lobby-read'}), wrap(relayAccess), (req,res) =>
   res.json(relayView(req.relayChannel.id,req.user.id)));
 router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-lobby-write'}), wrap(relayAccess), wrap(async(req,res)=>{
   const channel=req.relayChannel, input=req.body||{};
+  if(input.action==='purchase'){
+    if(!relayRounds())return fail(res,'FEATURE_DISABLED','Relay Round Tag is off on this instance.',403);
+    if(!relayLive.purchase(channel.id,input.matchId,req.user.id,input.round,input.tagger)){
+      return fail(res,'RELAY_PURCHASE','That purchase is unavailable or the buy window is closed.',409);
+    }
+    return res.json({ok:true});
+  }
+
   const account=await db.get('SELECT username, display_name FROM users WHERE id = ?', [req.user.id]);
   const current=relayView(channel.id,req.user.id);
   if (input.action==='start') {
+    const roundMode=input.mode==='rounds';
+    if(input.mode!==undefined&&!roundMode)return fail(res,'BAD_REQUEST','Unknown Relay mode.',400);
+    if(roundMode&&!relayRounds())return fail(res,'FEATURE_DISABLED','Relay Round Tag is off on this instance.',403);
     const lobby=current.lobby;
     if (!lobby || lobby.id!==input.lobbyId) return fail(res,'NOT_FOUND','That relay lobby no longer exists.',404);
     if (lobby.hostId!==req.user.id) return fail(res,'PERMISSION_DENIED','Only the current host can start the match.',403);
@@ -324,6 +336,7 @@ router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-
     if (!activities().relayVersus || lobby.teamSize>relayTeamCap()) {
       return fail(res,'FEATURE_DISABLED','The instance no longer allows this setup.',403);
     }
+    if(roundMode&&(!relayRounds()||lobby.withBots))return fail(res,'FEATURE_DISABLED','Round Tag needs eligible human teams and must be enabled.',403);
     if (relayPhysics()!==current.physics) return fail(res,'RELAY_RULES_CHANGED','Movement settings changed. Start the match again.',409);
     if(lobby.withBots&&!relayLobbyBots())return fail(res,'FEATURE_DISABLED','Training bots were disabled. Unlock the lobby first.',403);
     const botIds=[];
@@ -337,9 +350,9 @@ router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-
         }
       }
     }
-    const matchId=relayLive.start(channel.id,matchLobby,id=>mayUseRelay(channel,id),()=>activities().relayVersus,()=>{
+    const matchId=relayLive.start(channel.id,matchLobby,id=>mayUseRelay(channel,id),()=>activities().relayVersus&&(!roundMode||relayRounds()),()=>{
       relayLobbies.change(channel.id,{id:lobby.hostId},{action:'unlock',lobbyId:lobby.id},relayTeamCap());
-    },motion,{elevated:lobby.elevated===true&&after.terrainReady&&elevationEnabled()&&input.terrainVersion===1,loadoutStats:relayLoadoutStats(),projectiles,botIds});
+    },motion,{elevated:lobby.elevated===true&&after.terrainReady&&elevationEnabled()&&input.terrainVersion===1,loadoutStats:relayLoadoutStats(),projectiles,botIds,roundMode});
     if (!matchId) return fail(res,'ROOM_FULL','No room for another match right now.',409);
     return res.json(relayView(channel.id,req.user.id));
   }

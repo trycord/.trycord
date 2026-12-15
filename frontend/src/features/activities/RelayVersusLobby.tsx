@@ -13,7 +13,7 @@ type Lobby = {
   id: string; hostId: string; teamSize: number; mapId?: string; locked: boolean; elevated?: boolean; withBots?:boolean;
   players: Array<{ id: string; name: string; team: Team }>;
 };
-type State = { allowBots?:boolean; mapIds?: string[]; maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null; physics?: 'lightweight' | 'enhanced' };
+type State = { allowRounds?:boolean; allowBots?:boolean; mapIds?: string[]; maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null; physics?: 'lightweight' | 'enhanced' };
 type Action = 'create' | 'join' | 'leave' | 'format' | 'map' | 'lock' | 'unlock' | 'start';
 const teams: Team[] = ['ember', 'frost'];
 
@@ -64,10 +64,10 @@ export default function RelayVersusLobby({ channelId, onClose, onEnter }: { chan
   const full = !!lobby && teams.every(team => lobby.players.filter(player => player.team === team).length === lobby.teamSize);
   const reservedBots=lobby?.withBots?lobby.teamSize*2-lobby.players.length:0;
   const max = Math.min(5, Math.max(1, Math.floor(state?.maxTeamSize || 1)));
-  function move(action: Action, selectedMap = mapId, withBots=false) {
+  function move(action: Action, selectedMap = mapId, withBots=false, mode?:'rounds') {
     if (action !== 'create' && !lobby) return;
     void exchange({
-      action,
+      action, mode,
       ...(['create','join','start'].includes(action) ? { terrainVersion: 1 } : {}),
       ...(action === 'lock' && withBots ? { withBots:true } : {}),
       ...(action === 'map' || action === 'create' ? { mapId:selectedMap } : {}),
@@ -78,6 +78,7 @@ export default function RelayVersusLobby({ channelId, onClose, onEnter }: { chan
   return <section data-relay-input className="tc-relay-lobby" aria-label="Relay Versus">
       <button type="button" className="tc-game-menu-action" data-relay-menu-back onClick={onClose}>Back to Relay menu</button>
       <p className="tb-muted">Team Tag is the first mode. Relay Capture and more modes are coming soon.</p>
+      {state?.allowRounds?<p className="tb-muted">Round Tag: buy gear before each round and stay out until the next round when eliminated.</p>:null}
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {!state && busy ? <p role="status">Reading the lobby…</p> : null}
       {lobby ? <>
@@ -131,6 +132,7 @@ export default function RelayVersusLobby({ channelId, onClose, onEnter }: { chan
         {host && lobby?.locked && !state?.matchId ? <>
           <Button tone="quiet" disabled={busy} onClick={() => move('unlock')}>Unlock teams</Button>
           {!ui.locked?<Button disabled={busy || (lobby.withBots===true && state?.allowBots!==true)} onClick={()=>move('start')}>Start match</Button>:null}
+          {!ui.locked&&state?.allowRounds&&full&&!lobby.withBots?<Button disabled={busy} onClick={()=>move('start',mapId,false,'rounds')}>Start Round Tag</Button>:null}
         </> : null}
         {mine && state?.matchId && !ui.locked && onEnter ? <Button onClick={()=>onEnter({channelId,matchId:state.matchId!,viewerId:state.viewerId})}>Enter match</Button>:null}
         {mine ? <Button tone="quiet" disabled={busy} onClick={() => move('leave')}>Leave lobby</Button> : null}

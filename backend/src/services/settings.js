@@ -437,6 +437,12 @@ const SCHEMA = [
     live: true,
   },
   {
+    key:'activities.relayRounds', env:'TRYCORD_RELAY_ROUNDS_ENABLED', type:'boolean', default:false,
+    category:'activities', label:'Relay Round Tag',
+    description:'Allow private human-only Relay rounds with credits and a buy window. Requires Relay Versus.',
+    live:true,
+  },
+  {
     key: 'activities.relayMaxTeamSize', env: 'TRYCORD_RELAY_MAX_TEAM_SIZE', type: 'integer', default: 2,
     category: 'activities', label: 'Relay maximum players per team',
     description: 'Lobby hosts can choose any equal-team format up to this limit, between 1v1 and 5v5.',

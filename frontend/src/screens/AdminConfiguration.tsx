@@ -17,7 +17,7 @@ const activityAvailabilityKeys = new Set([
 ]);
 const safeKeys = new Set([
   ...activityAvailabilityKeys,
-  'activities.blackoutSolo', 'activities.sovereignSolo', 'activities.velocitySolo', 'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots',
+  'activities.blackoutSolo', 'activities.sovereignSolo', 'activities.velocitySolo', 'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots', 'activities.relayRounds',
   'instance.name', 'instance.description', 'instance.publicUrl', 'instance.supportUrl',
   'instance.backendRole', 'instance.discoverable', 'instance.quickSetup',
   'registration.enabled', 'registration.approval', 'registration.emailVerification',
@@ -38,7 +38,7 @@ const basicKeys = new Set([
   'instance.name', 'instance.description', 'instance.publicUrl', 'instance.supportUrl', 'instance.discoverable',
   'registration.enabled', 'registration.approval', 'registration.emailVerification',
   'security.require2fa', 'content.discovery', 'features.uploads', 'features.bots',
-  'storage.provider', 'activities.blackoutSolo', 'activities.sovereignSolo', 'activities.velocitySolo', 'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots',
+  'storage.provider', 'activities.blackoutSolo', 'activities.sovereignSolo', 'activities.velocitySolo', 'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots', 'activities.relayRounds',
 ]);
 const configurationGroups = [
   { label: 'Instance', ids: ['general', 'features', 'registration', 'security'] },

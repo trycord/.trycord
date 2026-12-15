@@ -14,6 +14,7 @@ const until = async (check, name, timeout=10000) => {
 };
 (async()=>{
   const profiling=process.env.RELAY_PROFILE==='1';
+  const rounds=process.env.RELAY_ROUNDS==='1';
   const mouseLook=process.env.RELAY_LOOK==='1';
   const teamSize=Number(process.env.RELAY_TEAM_SIZE||1);
   assert.ok(Number.isInteger(teamSize)&&teamSize>=1&&teamSize<=5);
@@ -62,7 +63,7 @@ const until = async (check, name, timeout=10000) => {
         ws.on('framereceived',({payload})=>{
           try { const frame=JSON.parse(payload); if(frame.type==='relay:state'){
             if(large&&frame.snapshot?.bolts?.length)result.bolts.push(...frame.snapshot.bolts);
-            result.frame=frame.snapshot;result.tick=frame.tick;result.ack=frame.inputAck;log('down',payload);
+            result.wallet=frame.rounds;result.frame=frame.snapshot;result.tick=frame.tick;result.ack=frame.inputAck;log('down',payload);
           } } catch {}
         });
         if(profiling||mouseLook)ws.on('framesent',({payload})=>{
@@ -189,6 +190,34 @@ const until = async (check, name, timeout=10000) => {
     }
     await la.getByRole('button',{name:'Refresh lobby'}).click();
     await la.getByRole('button',{name:'Lock teams'}).click();
+    if(rounds){
+      const endpoint='/api/voice/channels/'+channel.data.id+'/relay';
+      const room=await owner.get(endpoint);
+      const start={action:'start',mode:'rounds',lobbyId:room.data.lobby.id,terrainVersion:1};
+      assert.equal((await owner.post(endpoint,start)).status,403);
+      assert.equal((await owner.put('/api/admin/settings',{'activities.relayRounds':true})).status,200);
+      assert.equal((await peer.post(endpoint,start)).status,403);
+      await la.getByRole('button',{name:'Refresh lobby'}).click();
+      await la.getByRole('button',{name:'Start Round Tag'}).click();
+      await lb.getByRole('button',{name:'Refresh lobby'}).click();
+      await la.getByRole('button',{name:'Enter match'}).click();
+      await lb.getByRole('button',{name:'Enter match'}).click();
+      const buy=a.page.getByRole('region',{name:'Round Tag buy menu'});
+      assert.equal(await buy.getByRole('button',{name:/Buy Beacon prism/}).isDisabled(),true);
+      await buy.getByRole('button',{name:/Buy Drift loop/}).click();
+      await buy.getByText('300 credits · Drift loop equipped').waitFor();
+      assert.equal(b.wallet.credits,650);
+      assert.equal((await owner.post(endpoint,{action:'purchase',matchId:(await owner.get(endpoint)).data.matchId,round:2,tagger:'sidearm'})).status,409);
+      await buy.waitFor({state:'hidden',timeout:14500});
+      assert.equal(a.wallet.phase,'active');
+      assert.equal(a.frame.players.find(p=>p.id===owner.user.id).tagger,'compact');
+      assert.equal((await owner.post(endpoint,{action:'purchase',matchId:(await owner.get(endpoint)).data.matchId,round:1,tagger:'sidearm'})).status,409);
+      await a.page.getByRole('button',{name:'Play',exact:true}).click();
+      await b.page.getByRole('button',{name:'Play',exact:true}).click();
+      assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+      console.log('PASS Round Tag is admin-gated and host-owned; private wallets, purchase and active equipment are authoritative.');
+      return;
+    }
     await la.getByRole('button',{name:'Start match'}).click();
     for(const seat of seats){
       if(seat.actor!==a)await seat.lobby.getByRole('button',{name:'Refresh lobby'}).click();

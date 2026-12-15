@@ -1,3 +1,4 @@
+const {createRoundSeries,purchaseRoundTagger,setRoundInput,tickRoundSeries,roundSnapshot}=require('./relay-rounds');
 const { createMatch, setInput, stepMatch, matchSnapshot } = require('./relay-match');
 const { randomUUID } = require('node:crypto');
 const { createSessionBudget } = require('../activities/session-budget');
@@ -16,6 +17,12 @@ function send(ws, payload) {
   }
 }
 function frame(record, channel, userId, snapshot=matchSnapshot(record.game)) {
+  const rounds=record.series&&roundSnapshot(record.series,userId);
+  if(rounds){
+    const {match,phase,phaseEndsAt,scores,winner,...economy}=rounds;
+    snapshot={...match,endsAt:phaseEndsAt,scores,winner,phase:phase==='finished'?'finished':phase==='active'?'playing':'staging'};
+    rounds.display={...economy,phase:record.started?phase:'waiting',phaseEndsAt};
+  }
   const ownPlayer=record.game.players.get(userId);
   const ack=ownPlayer?.appliedSeq;
   const serverTime=Date.now();
@@ -29,7 +36,7 @@ function frame(record, channel, userId, snapshot=matchSnapshot(record.game)) {
   }):snapshot.players;
   return {type:'relay:state',channelId:channel,matchId:record.id,tick:record.tick,serverTime,
     ...(ownPlayer?{recharge,integrity:ownPlayer.integrity}:{}),
-    ...(ack>=0?{inputAck:ack}:{}),
+    ...(ack>=0?{inputAck:ack}:{}),...(rounds?{rounds:rounds.display}:{}),
     snapshot:{...snapshot, ...(record.started ? {} : {phase:'staging'}), players}};
 }
 
@@ -79,9 +86,9 @@ function admitFastInput(ws,userId,data,now){
   return true;
 }
 function start(channel, lobby, canWatch, enabled, onEnd, motion = null,
-  {anonymous=false,elevated=false,loadoutStats=false,botId=null,botIds=[],projectiles=null} = {}) {
+  {anonymous=false,elevated=false,loadoutStats=false,botId=null,botIds=[],projectiles=null,roundMode=false} = {}) {
   const bots=new Set(botId?[botId]:botIds);
-  if(active.has(channel))return null;
+  if(active.has(channel)||roundMode&&(anonymous||bots.size))return null;
   const teams=['ember','frost'].map(team=>lobby.players.filter(row=>row.team===team).map(row=>row.id));
   const roster=teams.flat();
   if(bots.size>=roster.length||[...bots].some(id=>!roster.includes(id))||
@@ -90,9 +97,10 @@ function start(channel, lobby, canWatch, enabled, onEnd, motion = null,
   if(!reservation)return null;
   let game,controlBots,record;
   try {
-    game=createMatch(teams,Date.now(),lobby.mapId,motion,elevated,loadoutStats,projectiles);
+    const series=roundMode?createRoundSeries(teams,Date.now(),lobby.mapId,motion,elevated,projectiles):null;
+    game=series?.match??createMatch(teams,Date.now(),lobby.mapId,motion,elevated,loadoutStats,projectiles);
     controlBots=[...bots].map((id,slot)=>require('./relay-bot-controller').createRelayBot(id,slot,bots));
-    record={tick:0,anonymous,bots,started:!anonymous,id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now(),reservation};
+    record={tick:0,anonymous,bots,series,started:!(anonymous||roundMode),id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now(),reservation};
   } catch (error) {
     reservation.release();
     throw error;
@@ -102,9 +110,13 @@ function start(channel, lobby, canWatch, enabled, onEnd, motion = null,
     if (!enabled()) { stop(channel,'Relay Versus is disabled.'); onEnd(); return; }
     const now=Date.now();
     const audience=[...record.watchers].filter(([ws,peer])=>open(ws)&&peer.validUntil>now).length;
-    if (audience >= (anonymous&&!bots.size?2:1)) {
+    if (audience >= (roundMode?roster.length:anonymous&&!bots.size?2:1)) {
       record.lastViewerAt=now;
       if(!record.started){
+        if(record.series){
+          record.series=createRoundSeries(teams,now,lobby.mapId,motion,elevated,projectiles);
+          record.game=game=record.series.match;
+        }
         game.endsAt=now+(game.endsAt-game.lastAt);
         game.lastAt=now;record.started=true;
       }
@@ -113,7 +125,8 @@ function start(channel, lobby, canWatch, enabled, onEnd, motion = null,
     if(record.started){
       if(audience>0){for(const control of controlBots)control(game,now);}
       else for(const id of bots)neutral(record,id);
-      stepMatch(game,now);
+      if(record.series){tickRoundSeries(record.series,now);record.game=game=record.series.match;}
+      else stepMatch(game,now);
     }
     record.tick++;
     const snapshot=matchSnapshot(game);
@@ -132,7 +145,7 @@ function start(channel, lobby, canWatch, enabled, onEnd, motion = null,
       }
       send(ws,frame(record,channel,watcher.userId,snapshot));
     }
-    if (snapshot.phase !== 'playing') {
+    if (record.series?record.series.phase==='finished':snapshot.phase!=='playing') {
       clearInterval(record.interval);
       // A late viewer can still retrieve the result; no tick continues meanwhile.
       const timeout=setTimeout(()=>{if(active.get(channel)===record) { stop(channel,'The round is over.'); onEnd(); }},8000);
@@ -181,9 +194,14 @@ async function watch(ws,userId,data) {
 function input(ws,userId,data) {
   const record=currentWatcher(ws,userId,data);
   if(!record||!record.started||!record.enabled())return;
-  return setInput(record.game,userId,data);
+  return record.series?setRoundInput(record.series,userId,data):setInput(record.game,userId,data);
 }
-module.exports={start,stop,stopAll,watch,input,leaveSocket,admitFastInput,
+function purchase(channel,matchId,userId,round,tagger){
+  const record=active.get(channel);
+  return Boolean(record?.series&&record.started&&record.enabled()&&record.id===matchId&&record.series.round===round&&
+    purchaseRoundTagger(record.series,userId,tagger,Date.now()));
+}
+module.exports={start,stop,stopAll,watch,input,leaveSocket,admitFastInput,purchase,
   matchId: channel => active.get(channel)?.id || null,
   opponentKind: channel => active.get(channel)?.bots.size?'bot':'human',
 };

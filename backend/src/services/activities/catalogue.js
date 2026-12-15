@@ -18,7 +18,7 @@ const catalogue = Object.freeze([
     { id: 'versus', legacyFlag: 'relayVersus', setting: 'activities.relayVersus', surface: 'voice', kind: 'multiplayer' },
     { id: 'quick-play', legacyFlag: 'relayQuickPlay', setting: 'activities.relayQuickPlay', surface: 'directory', kind: 'multiplayer', omitWhenDisabled: true },
   ], ['activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayElevatedArenas',
-    'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots']),
+    'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots', 'activities.relayRounds']),
   activity('bridge', 'Bridge', 'activities.bridgeEnabled', [
     { id: 'rescue', legacyFlag: 'bridgeSolo', setting: 'activities.bridgeSolo', surface: 'directory', kind: 'solo', omitWhenDisabled: true },
     { id: 'crew', legacyFlag: 'bridgeMultiplayer', setting: 'activities.bridgeMultiplayer', surface: 'voice', kind: 'multiplayer', omitWhenDisabled: true },
