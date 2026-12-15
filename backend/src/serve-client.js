@@ -46,8 +46,10 @@ function allowChatMedia(res) {
 // Capture is reserved to the first-party client, never public pages or frames.
 function allowClientCapture(res) {
   const { enabled, camera } = require('./features').current.voiceVideo;
+  const dmCamera = enabled && require('./services/settings').read('voice.dmVideo', false)
+    && require('./services/voice/config').selected() === 'mesh';
   res.setHeader('Permissions-Policy',
-    `camera=${camera ? '(self)' : '()'}, microphone=${enabled ? '(self)' : '()'}, geolocation=(), interest-cohort=()`);
+    `camera=${camera || dmCamera ? '(self)' : '()'}, microphone=${enabled ? '(self)' : '()'}, geolocation=(), interest-cohort=()`);
   return res;
 }
 
