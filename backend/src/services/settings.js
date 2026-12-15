@@ -221,7 +221,7 @@ const SCHEMA = [
   },
   {
     key: 'voice.dmVideo', env: 'TRYCORD_DM_VIDEO_ENABLED', type: 'boolean', default: false,
-    category: 'voice', label: 'One-to-one DM video calls',
+    category: 'features', label: 'One-to-one DM video calls',
     description: 'Allow private two-person video calls when Mesh voice is enabled. Both people must opt in.',
     live: true,
   },
