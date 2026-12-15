@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "1.0.0-rc14",
+  "version": "1.0.0-rc15",
   "description": "Trycord backend: REST API, realtime WebSocket gateway, and the static server for the web client",
   "main": "src/server.js",
   "repository": {

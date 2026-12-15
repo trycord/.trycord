@@ -3,9 +3,10 @@ import { MobileChatAvatar } from '../features/dms/MobileChatAvatar';
 import { backToDmInbox } from '../features/dms/mobileInbox';
 import '../features/dms/mobile-inbox.css';
 import '../features/dms/mobile-bubbles.css';
+import '../features/dms/mobile-thread.css';
 // Encrypted messages are opened on-device and sent using the shared E2EE adapter.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import {
   Api, type DmDetail, type DmMessage,
@@ -38,6 +39,48 @@ import { StageToolbar } from '../app/StageToolbar';
 import { Icon } from '../ui/Icon';
 import { Button, ContextAction, Notice } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
+
+const MOBILE_DM = '(max-width: 900px)';
+function subscribeDmViewport(callback: () => void) {
+  const size = window.matchMedia?.(MOBILE_DM);
+  size?.addEventListener?.('change', callback);
+  return () => size?.removeEventListener?.('change', callback);
+}
+const isMobileDm = () => globalThis.matchMedia?.(MOBILE_DM).matches ?? false;
+const serverDmViewport = () => false;
+
+type ThreadReturn = { active: HTMLElement | null; source: string; top: number; anchor?: { id: string; delta: number } };
+
+function GroupActionOverflow({ compact, children }: { compact: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const holder = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useId();
+  useEffect(() => {
+    if (!open || !compact) return;
+    function outside(event: globalThis.PointerEvent) {
+      if (!(event.target instanceof Element) || holder.current?.contains(event.target)
+        || event.target.closest('.ui-dialog-veil')) return;
+      setOpen(false);
+    }
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open, compact]);
+
+  return <div ref={holder} className="tb-dm-group-overflow" onKeyDown={event => {
+    if (compact && open && event.key === 'Escape' && event.target instanceof Node && holder.current?.contains(event.target)) {
+      event.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus({ preventScroll: true });
+    }
+  }}>
+    {compact ? <button ref={trigger} type="button" className="tb-dm-chat-back tb-dm-overflow-trigger"
+      aria-label="More group actions" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(value => !value)}>
+      <Icon name="more" size={21} />
+    </button> : null}
+    <div id={panel} className="tb-dm-group-options" hidden={compact && !open}>{children}</div>
+  </div>;
+}
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Try again.';
@@ -118,11 +161,51 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const [thread, setThread] = useState<string | null>(null);
   const [replyFocus, setReplyFocus] = useState(0);
   const { host: conversation, fits: canDockThread } = useThreadDock();
-  const threadDocked = !!thread && canDockThread;
-  const closeThread = useCallback(() => { setThread(null); setReplyFocus(0); }, []);
+  const mobile = useSyncExternalStore(subscribeDmViewport, isMobileDm, serverDmViewport);
+  const threadDocked = !!thread && canDockThread && !mobile;
+  const returnToChat = useRef<ThreadReturn | null>(null);
+  const restoreFrame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(restoreFrame.current), []);
+  const closeThread = useCallback(() => {
+    setThread(null);
+    setReplyFocus(0);
+    const saved = returnToChat.current;
+    returnToChat.current = null;
+    if (!saved) return;
+    cancelAnimationFrame(restoreFrame.current);
+    restoreFrame.current = requestAnimationFrame(() => {
+      const host = conversation.current;
+      const scroll = host?.querySelector<HTMLElement>('.tb-convo-scroll');
+      if (!scroll) return;
+      const nodes = Array.from(scroll.querySelectorAll<HTMLElement>('[data-chat-message]'));
+      const anchor = saved.anchor && nodes.find(node => node.dataset.chatMessage === saved.anchor?.id);
+      scroll.scrollTop = anchor && saved.anchor
+        ? scroll.scrollTop + anchor.getBoundingClientRect().top - scroll.getBoundingClientRect().top - saved.anchor.delta
+        : saved.top;
+      const source = saved.active?.isConnected && host?.contains(saved.active)
+        ? saved.active : nodes.find(node => node.dataset.chatMessage === saved.source) || scroll;
+      // Do not reopen the software keyboard when returning from the thread.
+      (source.matches('textarea,input,[contenteditable]') ? scroll : source).focus({ preventScroll: true });
+    });
+  }, [conversation]);
   function openThread(entry: DmMessage, reply?: boolean) {
+    if (mobile && !thread) {
+      const scroll = conversation.current?.querySelector<HTMLElement>('.tb-convo-scroll');
+      if (scroll) {
+        const bounds = scroll.getBoundingClientRect();
+        const visible = Array.from(scroll.querySelectorAll<HTMLElement>('[data-chat-message]'))
+          .find(node => node.getBoundingClientRect().bottom > bounds.top);
+        const id = visible?.dataset.chatMessage;
+        returnToChat.current = {
+          active: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+          source: entry.id, top: scroll.scrollTop,
+          anchor: visible && id ? { id, delta: visible.getBoundingClientRect().top - bounds.top } : undefined,
+        };
+      }
+    }
+    cancelAnimationFrame(restoreFrame.current);
     setThread(entry.threadRootId || entry.id);
-    setReplyFocus((value) => reply ? value + 1 : 0);
+    setReplyFocus((value) => reply && !mobile ? value + 1 : 0);
   }
   const [typingWho, setTypingWho] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; content: string } | null>(null);
@@ -383,14 +466,24 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
           </div>
         </div>
         <div className="tb-convo-actions">
-          {dm?.isGroup && dm.permissions?.canAddMembers
-            ? <GroupInvitations conversationId={conversationId} members={dm.people || dm.members || []}
+          {dm?.isGroup && mobile ? <>
+            <ContextAction icon="search" label="Find" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages} />
+            <GroupActionOverflow compact>
+              {dm.permissions?.canAddMembers ? <GroupInvitations conversationId={conversationId} members={dm.people || dm.members || []}
+                onMembersChanged={() => { notifyInboxChanged(); void Api.dm(conversationId).then(setDm).catch(e => setError(message(e))); }} /> : null}
+              <ContextAction icon="settings" label="Group settings" onClick={() => { closeThread(); setGroupOpen(true); }} />
+              <EncryptionControl id={conversationId} />
+              <ContextAction icon="pin" label="Pinned" onClick={() => setPinsOpen(true)} />
+            </GroupActionOverflow>
+          </> : <>
+            {dm?.isGroup && dm.permissions?.canAddMembers ? <GroupInvitations conversationId={conversationId} members={dm.people || dm.members || []}
               onMembersChanged={() => { notifyInboxChanged(); void Api.dm(conversationId).then(setDm).catch(e => setError(message(e))); }} /> : null}
-          {dm?.isGroup ? <ContextAction icon="settings" label="Group settings"
-            onClick={() => { closeThread(); setGroupOpen(true); }} /> : null}
-          {dm ? <EncryptionControl id={conversationId} /> : null}
-          <ContextAction icon="search" label="Find" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages} />
-          <ContextAction icon="pin" label="Pinned" onClick={() => setPinsOpen(true)} />
+            {dm?.isGroup ? <ContextAction icon="settings" label="Group settings"
+              onClick={() => { closeThread(); setGroupOpen(true); }} /> : null}
+            {dm ? <EncryptionControl id={conversationId} /> : null}
+            <ContextAction icon="search" label="Find" onClick={() => { closeThread(); setSearchOpen(true); }} disabled={!messages} />
+            <ContextAction icon="pin" label="Pinned" onClick={() => setPinsOpen(true)} />
+          </>}
         </div>
       </header></StageToolbar>
       <span className="tb-dm-chat-edge" aria-hidden="true" {...inboxSwipe.handlers} />
@@ -462,7 +555,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
 
       {thread ? <ThreadDialog reportScope={{ targetType: 'dm' }} key={thread} scopeId={conversationId} messageId={thread} meId={meId}
         history={messages} liveVersion={threadVersion(messages, thread)} load={loadThread} post={postReply}
-        onPosted={(row) => setMessages((previous) => receiveMessage(previous, row))} onClose={closeThread} docked={threadDocked} parentLabel={title} focusRequest={replyFocus} /> : null}
+        onPosted={(row) => setMessages((previous) => receiveMessage(previous, row))} onClose={closeThread} docked={threadDocked} fullscreen={mobile} parentLabel={title} focusRequest={replyFocus} /> : null}
 
       <Dialog open={!!deleting} title="Delete message" description="This removes the message for everyone in this conversation."
         onClose={() => { if (!deletePending) setDeleting(null); }} actions={<>

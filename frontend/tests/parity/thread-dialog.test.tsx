@@ -21,6 +21,24 @@ import { ThreadDialog } from '../../src/features/messages/ThreadDialog';
 afterEach(cleanup);
 
 describe('the thread dialog', () => {
+  it('uses one accessible Back control and one composer in a full-screen DM thread', async () => {
+    const load = vi.fn(async () => ({ root: { id: 'root', content: 'Private root' }, replies: [] }));
+    const close = vi.fn();
+    const view = render(<ThreadDialog scopeId="private" messageId="root" liveVersion=""
+      reportScope={{ targetType: 'dm' }} parentLabel="Group sample" fullscreen docked
+      load={load} post={vi.fn()} onPosted={vi.fn()} onClose={close} />);
+    const overlay = view.getByRole('dialog', { name: 'Thread' });
+    expect(overlay.parentElement?.classList.contains('ui-dialog-veil--fullscreen')).toBe(true);
+    const back = view.getByRole('button', { name: 'Back to conversation' });
+    expect(document.activeElement).toBe(back);
+    expect(view.queryByRole('button', { name: 'Close' })).toBeNull();
+    expect(await view.findByText('Private root')).toBeTruthy();
+    expect(view.getAllByRole('textbox', { name: 'Reply in thread' })).toHaveLength(1);
+    expect(document.activeElement).toBe(back);
+    fireEvent.click(back);
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it('reads the real root and sends a reply against that root even when opened from a reply', async () => {
     const load = vi.fn(async () => ({
       root: { id: 'root', content: 'Original message' },

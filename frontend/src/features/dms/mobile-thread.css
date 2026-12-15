@@ -1,0 +1,46 @@
+.ui-dialog-veil--fullscreen {
+  place-items: stretch;
+  inset-block-start: var(--ui-fullscreen-top, 0px);
+  inset-block-end: auto;
+  height: var(--ui-fullscreen-height, 100dvh);
+  padding: 0;
+  background: var(--canvas);
+}
+
+.ui-dialog-veil--fullscreen > .ui-dialog:has(.tb-thread-screen) {
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%; height: 100%; max-height: none; gap: 0; padding: 0;
+  border: 0; border-radius: 0; box-shadow: none; background: var(--canvas);
+}
+
+.ui-dialog-veil--fullscreen .ui-dialog-head {
+  min-height: 55px; align-items: center; justify-content: flex-start; gap: .35rem;
+  padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 4px max(4px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--edge);
+}
+
+.ui-dialog-veil--fullscreen .ui-dialog-heading { min-width: 0; }
+.ui-dialog-veil--fullscreen .ui-dialog-heading > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ui-dialog-veil--fullscreen .ui-dialog-heading p { font-size: .75rem; margin-block-start: .13rem; }
+.ui-dialog-veil--fullscreen .ui-dialog-back { flex: 0 0 44px; width: 44px; height: 44px; background: transparent; color: var(--text); border-color: transparent; }
+
+.ui-dialog-veil--fullscreen .ui-dialog-body:has(.tb-thread-screen) { grid-row: 2; }
+.tb-thread-modal.tb-thread-screen {
+  position: relative; min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.tb-thread-screen > .tb-thread-flow--mobile {
+  padding: .65rem max(.7rem, env(safe-area-inset-right)) .65rem max(.7rem, env(safe-area-inset-left));
+  overscroll-behavior: auto contain;
+  touch-action: pan-y pinch-zoom;
+}
+
+.tb-thread-flow--mobile :is(.tb-thread-root, .tb-thread-replies) { padding-inline: .5rem; }
+.tb-thread-screen > .tb-message-composer {
+  min-width: 0;
+  padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.tb-thread-screen .tb-composer-input { font-size: 16px; }

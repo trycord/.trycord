@@ -6,6 +6,7 @@ import { trackChatWrite } from './WriteNotice';
 import { Button } from '../../ui/primitives';
 import { Icon } from '../../ui/Icon';
 import { Dialog } from '../../ui/overlays';
+import { useDirectionalSwipe } from '../../ui/useDirectionalSwipe';
 import type { MessageReportScope } from '../reports/ReportDialog';
 import { MessageTimeline } from './Timeline';
 import { messageRow } from './rows';
@@ -14,13 +15,14 @@ import { useConversationDraft } from './useConversationDraft';
 import { useComposerWriteLock } from './useComposerWriteLock';
 
 export function ThreadDialog({
-  scopeId, messageId, meId, history, channelBackfill, liveVersion, load, post, onPosted, onClose, docked, parentLabel, focusRequest, reportScope, jumpTarget,
+  scopeId, messageId, meId, history, channelBackfill, liveVersion, load, post, onPosted, onClose, docked, parentLabel, focusRequest, reportScope, jumpTarget, fullscreen,
 }: {
   scopeId: string;
   messageId: string;
   meId?: string;
   liveVersion: string;
   docked?: boolean;
+  fullscreen?: boolean;
   parentLabel?: string;
   focusRequest?: number;
   jumpTarget?: string | null;
@@ -33,6 +35,8 @@ export function ThreadDialog({
   onClose: () => void;
 }) {
   const flowRef = useRef<HTMLDivElement>(null);
+  const direction = typeof document !== 'undefined' && document.documentElement.dir === 'rtl' ? 'left' : 'right';
+  const backSwipe = useDirectionalSwipe(direction, fullscreen ? onClose : undefined, true);
   const jumped = useRef<string | null>(null);
   const [thread, setThread] = useState<MessageThread | null>(null);
   const { draft, update: setDraft, nonceForSend, clearIfSent, isCurrentDraftOwner } =
@@ -119,7 +123,17 @@ export function ThreadDialog({
   const summary = thread ? count + (count === 1 ? ' reply' : ' replies') : 'Reading thread';
   const actions = { resolveMedia: mediaUrl, reportScope };
   const flow = (
-    <div className="tb-thread-flow" ref={flowRef}>
+    <div className={'tb-thread-flow' + (fullscreen ? ' tb-thread-flow--mobile' : '')} ref={flowRef}
+      {...(fullscreen ? backSwipe.handlers : {})}
+      onPointerDown={fullscreen ? event => {
+        if (!event.isPrimary) { backSwipe.handlers.onPointerDown(event); return; }
+        // Start only in the leading content gutter, not at the OS edge,
+        // over text or controls, or in the reply composer.
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const distance = direction === 'left' ? bounds.right - event.clientX : event.clientX - bounds.left;
+        const padding = Number.parseFloat(getComputedStyle(event.currentTarget).paddingInlineStart) || 0;
+        if (distance >= Math.max(12, padding) && distance < Math.max(12, padding) + 10) backSwipe.handlers.onPointerDown(event);
+      } : undefined}>
       {error ? <EmberNotice title={thread ? 'Thread could not refresh' : 'Thread unavailable'} tone="warning">
         {error} <Button tone="quiet" onClick={() => retryLoad(n => n + 1)}>Retry thread</Button>
       </EmberNotice> : null}
@@ -127,11 +141,11 @@ export function ThreadDialog({
       {threadRows[0] ? <>
         <section className="tb-thread-root" aria-label="Original message">
           <h3 className="tb-thread-kicker">Original message</h3>
-          <MessageTimeline messages={[threadRows[0]]} meId={meId} actions={actions} hideDaySeparators />
+          <MessageTimeline mobileDm={fullscreen} messages={[threadRows[0]]} meId={meId} actions={actions} hideDaySeparators />
         </section>
         <section className="tb-thread-replies" aria-label="Replies">
           <h3 className="tb-thread-kicker">{summary}</h3>
-          {count > 0 ? <MessageTimeline messages={threadRows.slice(1)} meId={meId} actions={actions} hideDaySeparators />
+          {count > 0 ? <MessageTimeline mobileDm={fullscreen} messages={threadRows.slice(1)} meId={meId} actions={actions} hideDaySeparators />
             : <p className="tb-muted">No replies yet.</p>}
         </section>
       </> : null}
@@ -145,7 +159,7 @@ export function ThreadDialog({
         mentionServerId={reportScope?.targetType === 'message' ? reportScope.serverId : undefined} mentionViewerId={meId} />
     : <p className="tb-thread-note tb-muted">You cannot reply in this channel.</p>) : null;
 
-  if (docked) return (
+  if (docked && !fullscreen) return (
     <aside className="tb-thread-dock" aria-label="Thread"
       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
       <header className="tb-thread-header">
@@ -160,11 +174,13 @@ export function ThreadDialog({
   );
 
   return (
-    <Dialog open title="Thread" description={parentLabel} wide onClose={onClose}>
-      <div className="tb-thread-modal">
-        <Button tone="quiet" className="tb-thread-back" onClick={onClose}>
-          <Icon name="chevron-left" size={14} /> Back to conversation
-        </Button>
+    <Dialog open title="Thread" description={parentLabel} wide onClose={onClose} fullscreen={fullscreen}
+      backLabel={fullscreen ? 'Back to conversation' : undefined}>
+      <div className={'tb-thread-modal' + (fullscreen ? ' tb-thread-screen' : '')}>
+        {!fullscreen ?
+          <Button tone="quiet" className="tb-thread-back" onClick={onClose}>
+            <Icon name="chevron-left" size={14} /> Back to conversation
+          </Button> : null}
         {flow}
         {composer}
       </div>

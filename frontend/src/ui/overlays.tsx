@@ -31,10 +31,13 @@ export interface DialogProps {
   navigation?: boolean;
   mobileProfile?: boolean;
   handle?: ReactNode;
+  fullscreen?: boolean;
+  backLabel?: string;
 }
 
-export function Dialog({ open, title, description, children, actions, onClose, wide, navigation, mobileProfile, handle }: DialogProps) {
+export function Dialog({ open, title, description, children, actions, onClose, wide, navigation, mobileProfile, handle, fullscreen, backLabel }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
+  const veil = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
@@ -79,12 +82,38 @@ export function Dialog({ open, title, description, children, actions, onClose, w
     const content = panel.current?.querySelector<HTMLElement>(
       '.ui-dialog-body button, .ui-dialog-body [href], .ui-dialog-body input, .ui-dialog-body select, .ui-dialog-body textarea',
     );
-    (content || focusables()[0] || panel.current)?.focus();
+    (panel.current?.querySelector<HTMLElement>('.ui-dialog-back') || content || focusables()[0] || panel.current)?.focus({ preventScroll: true });
     return () => {
       document.removeEventListener('keydown', onKey, true);
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
   }, [open]);
+
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const element = veil.current;
+    if (!open || !fullscreen || !viewport || !element) return;
+    const update = () => {
+      // A software keyboard can shrink the visible viewport without resizing
+      // the layout viewport. Let browser pinch zoom stay browser-controlled.
+      if (Math.abs(viewport.scale - 1) > .01 || viewport.height <= 0) {
+        element.style.removeProperty('--ui-fullscreen-height');
+        element.style.removeProperty('--ui-fullscreen-top');
+        return;
+      }
+      element.style.setProperty('--ui-fullscreen-height', viewport.height + 'px');
+      element.style.setProperty('--ui-fullscreen-top', viewport.offsetTop + 'px');
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+      element.style.removeProperty('--ui-fullscreen-height');
+      element.style.removeProperty('--ui-fullscreen-top');
+    };
+  }, [open, fullscreen]);
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -95,7 +124,7 @@ export function Dialog({ open, title, description, children, actions, onClose, w
   // Like menus, dialogs cannot be fixed to a scroller or a frosted pane:
   // backdrop-filter makes that ancestor a containing block.
   return createPortal(
-    <div className={'ui-dialog-veil' + (navigation ? ' ui-dialog-veil--navigation' : '') + (mobileProfile ? ' ui-dialog-veil--mobile-profile' : '')} onMouseDown={onVeil}>
+    <div ref={veil} className={'ui-dialog-veil' + (fullscreen ? ' ui-dialog-veil--fullscreen' : '') + (navigation ? ' ui-dialog-veil--navigation' : '') + (mobileProfile ? ' ui-dialog-veil--mobile-profile' : '')} onMouseDown={onVeil}>
       <div
         ref={panel}
         className={'ui-dialog' + (wide ? ' ui-dialog--wide' : '')}
@@ -105,13 +134,21 @@ export function Dialog({ open, title, description, children, actions, onClose, w
         tabIndex={-1}
       >
         {handle}
-        <div className="ui-dialog-head">
+        {backLabel ? <div className="ui-dialog-head">
+          <button type="button" className="ui-dialog-close ui-dialog-back" aria-label={backLabel} onClick={onClose}>
+            <Icon name="chevron-left" size={23} />
+          </button>
+          <div className="ui-dialog-heading">
+            <h2 className="ui-dialog-title">{title}</h2>
+            {description ? <p className="ui-dialog-text">{description}</p> : null}
+          </div>
+        </div> : <div className="ui-dialog-head">
           <h2 className="ui-dialog-title">{title}</h2>
           <button type="button" className="ui-dialog-close" aria-label="Close" onClick={onClose}>
             <Icon name="x" size={16} />
           </button>
-        </div>
-        {description ? <p className="ui-dialog-text">{description}</p> : null}
+        </div>}
+        {!backLabel && description ? <p className="ui-dialog-text">{description}</p> : null}
         {children ? <div className="ui-dialog-body">{children}</div> : null}
         {actions ? <div className="ui-dialog-actions">{actions}</div> : null}
       </div>
