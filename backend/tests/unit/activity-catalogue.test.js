@@ -9,7 +9,7 @@ const reader = (values = {}) => (key, fallback) => values[key] ?? fallback;
 
 test('only registered playable modes have unique flag and real configuration keys', () => {
   const registeredModes = catalogue.flatMap(activity => activity.modes);
-  assert.deepEqual(catalogue.map(activity => activity.id), ['sketch', 'relay', 'bridge', 'containment', 'velocity', 'andromeda']);
+  assert.deepEqual(catalogue.map(activity => activity.id), ['sketch', 'relay', 'bridge', 'containment', 'blackout', 'sovereign', 'velocity', 'andromeda']);
   assert.equal(new Set(registeredModes.map(mode => mode.legacyFlag)).size, registeredModes.length);
   for (const mode of registeredModes) {
     assert.equal(config.SCHEMA.find(entry => entry.key === mode.setting)?.type, 'boolean');
@@ -29,4 +29,10 @@ test('legacy flags keep their existing shape and independently respect voice ava
   assert.deepEqual(availability(read, true), { sketch: true, relayPractice: true, relayVersus: true, relayQuickPlay: true });
   assert.equal(modeAvailable(quickPlayMode, read, false), true);
   assert.equal(modeAvailable(quickPlayMode, reader(), false), false);
+});
+
+test('Sovereign and Blackout are independent and do not require voice', () => {
+  const off = { sketch: false, relayPractice: false, relayVersus: false };
+  assert.deepEqual(availability(reader({'activities.sovereignSolo':true}),false), {...off,sovereignSolo:true});
+  assert.deepEqual(availability(reader({'activities.blackoutSolo':true}),false), {...off,blackoutSolo:true});
 });
