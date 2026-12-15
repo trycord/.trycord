@@ -6,7 +6,7 @@ import { applyDensity, DENSITIES, storedDensity } from '../platform/appearance';
 
 import { Api, type ChannelRow, type ChannelTree, type DmSummary, type ServerSummary } from '../platform/api';
 import { loadChannels } from '../platform/channels';
-import { notifyChannelActivity, useChannelActivity } from '../platform/channelActivity';
+import { notifyChannelActivity, useChannelActivity, useCommunityActivity } from '../platform/channelActivity';
 import { SidebarCreateDialog, type SidebarCreation } from '../features/community/SidebarCreateDialog';
 import type { CategoryRow } from '../platform/pagesApi';
 import { conversationName } from '../features/dms/preview';
@@ -113,6 +113,8 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
   pathname: string; embedded?: boolean; onPreview?: (path: string) => void;
 }) {
   const state = useStore(places);
+  const viewerId = useStore(session).user?.id;
+  const activity = useCommunityActivity(viewerId, state.servers.length > 0);
   const activeId = matchRoute(['/server/:id'], pathname)?.params.id;
   const { rows: federatedRows } = useFederatedPlaces();
   const [menu, setMenu] = useState<{ x: number; y: number; serverId: string; name: string; origin: HTMLElement } | null>(null);
@@ -151,10 +153,22 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
             {state.servers.map(server => {
               const selected = activeId === server.id;
               const path = '/server/' + server.id;
+              const signal = activity.get(String(server.id));
+              const mentions = signal?.mentions || 0;
+              const unread = signal?.unread || mentions > 0;
+              const label = server.name + (unread ? ', unread messages' : '')
+                + (mentions ? ', ' + mentions + (mentions === 1 ? ' mention' : ' mentions') : '');
+              const content = <>
+                <CommunityMark server={server} />
+                {unread ? <span className="tb-community-activity-badge" aria-hidden="true">
+                  {mentions ? (mentions > 99 ? '99+' : mentions) : null}
+                </span> : null}
+              </>;
               const shared = {
-                className: 'tb-rail-link tb-rail-community' + (selected ? ' is-current' : ''),
-                title: server.name,
-                'aria-label': server.name,
+                className: 'tb-rail-link tb-rail-community' + (selected ? ' is-current' : '')
+                  + (unread ? ' is-unread' : '') + (mentions ? ' has-mentions' : ''),
+                title: label,
+                'aria-label': label,
                 onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => keyboardContext(event, (anchor) =>
                   setMenu({ ...anchor, serverId: server.id, name: server.name })),
                 onContextMenu: (event: MouseEvent<HTMLElement>) => {
@@ -164,10 +178,10 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
               };
               return onPreview
                 ? <button key={server.id} type="button" {...shared} aria-pressed={selected} onClick={() => onPreview(path)}>
-                  <CommunityMark server={server} />
+                  {content}
                 </button>
                 : <Link key={server.id} to={path} {...shared} aria-current={selected ? 'location' : undefined}>
-                  <CommunityMark server={server} />
+                  {content}
                 </Link>;
             })}
             {state.status === 'loading' ? <span className="tb-rail-note" role="status" aria-label="Loading communities">…</span> : null}

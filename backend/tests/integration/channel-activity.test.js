@@ -24,12 +24,18 @@ test('sidebar activity is scoped to the reader, reflects genuine mentions, and r
     const out = await reader.get(activity);
     assert.equal(out.status, 200, JSON.stringify(out.data));
     assert.match(out.headers.get('Cache-Control'), /no-store/);
+    const rail = await reader.get('/api/servers/activity');
+    assert.equal(rail.status, 200);
+    assert.match(rail.headers.get('Cache-Control'), /no-store/);
+    assert.deepEqual(rail.data.servers, out.data.channels.map(({ unread, mentions }) => ({ serverId: place.serverId, unread, mentions })));
     return out.data.channels;
   }
 
   assert.equal((await outsider.get(activity)).status, 403);
   assert.deepEqual(await counts(), []);
   await send('New message without a mention.');
+  assert.deepEqual((await outsider.get('/api/servers/activity')).data.servers, []);
+  assert.deepEqual((await owner.get('/api/servers/activity')).data.servers, []);
   assert.deepEqual(await counts(), [{ channelId, unread: true, mentions: 0 }]);
   await send('@cue_reader first mention');
   const latest = await send('@cue_reader second mention');

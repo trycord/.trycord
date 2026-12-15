@@ -29,3 +29,31 @@
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
+
+.tb-rail .tb-rail-community.is-unread {
+  border-color: #7bcde9;
+  box-shadow: inset 0 0 12px #63d2f848;
+}
+.tb-community-activity-badge {
+  position: absolute;
+  inset-block-end: 1px;
+  inset-inline-end: 1px;
+  min-width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #adf1ff;
+  color: #0a2432;
+  box-shadow: 0 0 0 2px #102838;
+}
+.tb-rail-community.has-mentions .tb-community-activity-badge {
+  display: grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding-inline: 3px;
+  font: 800 10px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tb-rail .tb-rail-community.is-unread { transition: none; }
+}

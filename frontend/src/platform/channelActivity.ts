@@ -2,15 +2,16 @@ import { useEffect, useState } from 'react';
 import { ApiError, request } from './api';
 import { notificationEvent, realtime } from './legacy';
 
-export interface ChannelActivity {
-  channelId: string;
+export interface ActivitySignal {
   unread: boolean;
   mentions: number;
 }
+export interface ChannelActivity extends ActivitySignal { channelId: string }
+interface CommunityActivity extends ActivitySignal { serverId: string }
 const REFRESH = 15_000;
 const MIN_INTERVAL = 2_000;
 const CHANGED = 'trycord:channel-activity';
-const EMPTY: ReadonlyMap<string, ChannelActivity> = new Map();
+const EMPTY: ReadonlyMap<string, never> = new Map<string, never>();
 
 export function notifyChannelActivity(serverId: string) {
   window.dispatchEvent(new CustomEvent(CHANGED, { detail: serverId }));
@@ -19,8 +20,28 @@ export function notifyChannelActivity(serverId: string) {
 // Channels not joined to the current socket get no message frames. Poll only
 // the visible sidebar and coalesce local cursor and mention invalidations.
 export function useChannelActivity(serverId: string, viewerId: string | undefined, visible = true) {
+  return useActivity(serverId, viewerId, visible, loadChannels);
+}
+
+export function useCommunityActivity(viewerId: string | undefined, visible = true) {
+  return useActivity(undefined, viewerId, visible, loadCommunities);
+}
+
+async function loadChannels(serverId: string | undefined, signal: AbortSignal) {
+  const result = await request<{ channels: ChannelActivity[] }>('GET',
+    '/api/servers/' + encodeURIComponent(serverId!) + '/channels/activity', { signal });
+  return new Map((result?.channels || []).map(row => [row.channelId, row]));
+}
+
+async function loadCommunities(_serverId: string | undefined, signal: AbortSignal) {
+  const result = await request<{ servers: CommunityActivity[] }>('GET', '/api/servers/activity', { signal });
+  return new Map((result?.servers || []).map(row => [row.serverId, row]));
+}
+
+function useActivity<T extends ActivitySignal>(serverId: string | undefined, viewerId: string | undefined,
+  visible: boolean, load: (serverId: string | undefined, signal: AbortSignal) => Promise<Map<string, T>>) {
   const key = JSON.stringify([serverId, viewerId]);
-  const [snapshot, setSnapshot] = useState<{ key: string; signals: ReadonlyMap<string, ChannelActivity> } | null>(null);
+  const [snapshot, setSnapshot] = useState<{ key: string; signals: ReadonlyMap<string, T> } | null>(null);
   useEffect(() => {
     if (!viewerId || !visible) return;
     let active = true;
@@ -39,9 +60,8 @@ export function useChannelActivity(serverId: string, viewerId: string | undefine
         running = true;
         last = Date.now();
         try {
-          const result = await request<{ channels: ChannelActivity[] }>('GET',
-            '/api/servers/' + encodeURIComponent(serverId) + '/channels/activity', { signal: controller.signal });
-          if (active) setSnapshot({ key, signals: new Map((result?.channels || []).map(row => [row.channelId, row])) });
+          const signals = await load(serverId, controller.signal);
+          if (active) setSnapshot({ key, signals });
         } catch (error) {
           if (active && error instanceof ApiError && [401, 403, 404].includes(error.status)) {
             setSnapshot({ key, signals: EMPTY });
@@ -52,7 +72,7 @@ export function useChannelActivity(serverId: string, viewerId: string | undefine
         }
       }, Math.max(0, MIN_INTERVAL - (Date.now() - last)));
     }
-    const changed = (event: Event) => { if ((event as CustomEvent).detail === serverId) schedule(); };
+    const changed = (event: Event) => { if (!serverId || (event as CustomEvent).detail === serverId) schedule(); };
     const offNotification = realtime.on(notificationEvent, (event) => {
       if ((event as { notification?: { type?: string } }).notification?.type === 'mention') schedule();
     });
@@ -72,6 +92,6 @@ export function useChannelActivity(serverId: string, viewerId: string | undefine
       window.removeEventListener('focus', schedule);
       document.removeEventListener('visibilitychange', schedule);
     };
-  }, [key, serverId, viewerId, visible]);
+  }, [key, serverId, viewerId, visible, load]);
   return snapshot?.key === key ? snapshot.signals : EMPTY;
 }

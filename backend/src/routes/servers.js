@@ -39,6 +39,13 @@ router.post('/', auth.requireVerified, rateLimit({ windowMs: 60000, max: 10 }), 
   } catch (e) { serviceError(res, e); }
 });
 
+router.get('/activity', rateLimit({ windowMs: 60000, max: 45, key: 'community-rail-activity' }), async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ servers: await require('../services/channelActivity').forRail(req.user.id) });
+  } catch (e) { next(e); }
+});
+
 // Safe pre-join preview for code holders (subset only — no members, messages,
 // or settings). Rate limited because a join code is 32 bits, so an
 // unthrottled endpoint is a working oracle for guessing one.
