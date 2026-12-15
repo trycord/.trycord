@@ -70,6 +70,9 @@ async function dmCall(req,res,next) {
     if(req.query.ice==='1'){
       if(req.method!=='GET'||!call||call.phase!=='active'||call.id!==req.query.id)
         return fail(res,'NOT_FOUND','DM calls are unavailable',404);
+      // Community joins normally provision Mesh via the voice registry.
+      // A DM must also work before either participant joins a community room.
+      await require('../services/voice/relay').ensureInHouse();
       return res.json({iceServers:config.iceServers('mesh',{credentials:true,userId:viewer})});
     }
     res.json({call});
