@@ -366,3 +366,28 @@ cooldown. No balance or spawning changes.
 | [Shell Shockers: reticle controls](https://bluewizard.com/shell-shockers-update-eggstreme-sports/) and [pointer lock guidance](https://bluewizard.com/shell-shockers-bug-fix/) | Make the reticle and active controls obvious. Keep explicit mouse capture and keyboard/touch alternatives. | Requiring pointer lock just to open a mode. |
 | [War Brokers performance FAQ](https://www.warbrokers.io/FAQ.html) | Let each player choose rendering quality, and keep the game window separate from chat. | Shipping more geometry, shadows, or effects to every device. |
 | [Mini Royale: common issues](https://faraway.gitbook.io/faq/game-issues-and-bugs/common-bugs) | Test graphics and connectivity separately. They produce different symptoms and need different settings. | Treating a better graphics preset as a networking improvement. |
+
+## Activities expansion: foundation audit
+
+Verified baseline: product RC13, before the shared activity framework.
+
+| Surface | Existing behavior and what to reuse | Gap |
+| --- | --- | --- |
+| Registration and discovery | The Activities directory, Atlas, channel launcher and legacy discovery route already work. Relay and Sketch are implemented in product main. | Discover from a shared catalogue without loading renderers. Andromeda was not found in this checkout; its registration and lifecycle are unverified. |
+| Identity and access | Existing Trycord auth, verified-account checks, voice-channel visibility, CONNECT, bans, timeouts and platform restrictions gate Relay. Sketch additionally checks the live voice seat. Relay Quick Play is a separate, authenticated entry without a voice dependency. | No generic launch/join/host policy combining instance, community, channel and session restrictions. |
+| Lifecycle and gateway | Relay already has private lobby rosters, a Quick Play queue, ephemeral matches and authoritative WebSocket state with gateway admission and connection rechecks. Sketch sessions are capped in memory. | No shared durable campaigns, common resource budget, general matchmaking or administrative session monitoring. Current Relay kill switches end affected games, not drain them. Do not silently change that contract. |
+| Administration | The typed instance settings catalogue persists live changes and supports the existing deployment authority rules, including `TRYCORD_ENV_AUTHORITY`. | Add only controls actually enforced by every admission path. Scope future multiplayer, solo, AI and persistence policies separately. |
+| Client and capacity | Relay uses browser WebGL with Canvas fallback and runs solo simulation on the same device. The match loop only starts for a live session, with hard caps of 16 matches, 8 Enhanced, 4 bot matches and 18 bots per process, plus no-audience cleanup. | No measured mixed-workload Wispbyte capacity. Existing disposable Relay snapshots are a bandwidth baseline, not a host capacity claim. Test physical mobile devices and voice continuity separately. |
+
+First foundation change: register Relay and Sketch and resolve their existing
+mode flags from one table. Discovery keeps its existing response contract,
+including the omitted disabled Quick Play flag. The registry neither allocates
+sessions nor advertises planned games.
+
+Next: introduce explicit admission policy with tests for discovery, HTTP and
+gateway paths; then add bounded resource accounting and a drain policy before
+exposing global controls. Reuse Relay's current lobby and transport until the
+shared lifecycle can prove equivalent permission and reconnect behavior.
+Validate that lifecycle with a small but complete Bridge mission before adding
+new activity entries. No new activity, settings switch, or capacity target is
+released by this audit.

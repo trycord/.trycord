@@ -96,7 +96,8 @@ const relayLobbies = require('../services/voice/relay-lobby').createRelayLobbySt
 const relayLive = require('../services/voice/relay-live');
 const { physicsFor } = require('../services/voice/relay-physics');
 const quickPlay = require('../services/voice/relay-quick-play');
-const quickEnabled = () => settings.read('activities.relayQuickPlay', false) === true;
+const activityCatalogue = require('../services/activities/catalogue');
+const quickEnabled = () => activityCatalogue.modeAvailable(activityCatalogue.quickPlayMode, settings.read, false);
 const relayBotFallback=()=>settings.read('activities.relayBotFallback',false)===true;
 const relayLobbyBots=()=>settings.read('activities.relayLobbyBots',false)===true;
 const relayLoadoutStats=()=>settings.read('activities.relayLoadoutStats',true)===true;
@@ -104,12 +105,7 @@ const relayPhysics = () => physicsFor(settings.read('activities.relayPhysics', '
 const enforcement = require('../services/enforcement');
 const settings = require('../services/settings');
 function activities(voiceEnabled = require('../features').current.voiceVideo.enabled) {
-  return {
-    sketch: voiceEnabled && settings.read('activities.sketch', false),
-    relayPractice: voiceEnabled && settings.read('activities.relayPractice', false),
-    relayVersus: voiceEnabled && settings.read('activities.relayVersus', false),
-    ...(quickEnabled()?{relayQuickPlay:true}:{}),
-  };
+  return activityCatalogue.availability(settings.read, voiceEnabled);
 }
 const sketchEnabled = () => activities().sketch;
 
