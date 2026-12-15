@@ -23,7 +23,7 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
     assert.ok(voice.data.id,JSON.stringify(voice.data));
     const url=local+'/app/server/'+id+'/channel/'+voice.data.id;
     browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:[
-      '--no-sandbox','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+      '--no-sandbox',...(process.env.RELAY_RENDERER==='webgl2'?['--enable-unsafe-swiftshader','--use-angle=swiftshader']:process.env.RELAY_RENDERER==='canvas2d'?['--disable-webgl']:[]),'--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
     ]});
     async function context(options) {
       const ctx=await browser.newContext({...options,serviceWorkers:'block'});
@@ -41,6 +41,16 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
           window.__relayOscillators++;
           return make.apply(this,args);
         };
+      });
+      if(process.env.RELAY_CONTEXT_LOSS==='1')await ctx.addInitScript(()=>{
+        const original=HTMLCanvasElement.prototype.getContext;
+        let webgl;
+        HTMLCanvasElement.prototype.getContext=function(kind,...args){
+          const ctx=original.call(this,kind,...args);
+          if(kind==='webgl2'&&ctx)webgl=ctx;
+          return ctx;
+        };
+        window.__relayLoseContext=()=>webgl?.getExtension('WEBGL_lose_context')?.loseContext();
       });
       const page=await ctx.newPage();page.setDefaultTimeout(7500);
       return [ctx,page];
@@ -111,6 +121,7 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
     await page.waitForFunction(()=>document.querySelector('[data-game-viewport]')?.getAttribute('data-display')==='embedded');
     console.log(realFullscreen?'PASS native fullscreen enters and exits on the game viewport.':'PASS in-app expanded mode enters and exits without closing Relay.');
     const canvas=game.getByLabel('Practice field');
+    if(process.env.RELAY_RENDERER)await page.waitForFunction(mode=>document.querySelector('canvas[aria-label="Practice field"]')?.dataset.renderer===mode,process.env.RELAY_RENDERER);
     const before=await canvas.evaluate(node=>node.toDataURL());
     await game.getByRole('button',{name:'Settings',exact:true}).click();
     const graphics=game.getByRole('combobox',{name:'Graphics'});
@@ -182,6 +193,13 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
     await page.keyboard.down('w');await page.waitForTimeout(380);await page.keyboard.up('w');
     assert.notEqual(await canvas.evaluate(node=>node.toDataURL()),before);
     if(process.env.RELAY_ART) await game.screenshot({path:process.env.RELAY_ART.replace('.png','-playing.png')});
+    if(process.env.RELAY_CONTEXT_LOSS==='1'){
+      assert.equal(await canvas.getAttribute('data-renderer'),'webgl2');
+      await page.evaluate(()=>window.__relayLoseContext());
+      await page.waitForFunction(()=>document.querySelector('canvas[aria-label="Practice field"]')?.dataset.renderer==='canvas2d');
+      await game.getByText(/^1\/5 targets/).waitFor();
+      console.log('PASS graphics context loss switches to Canvas without resetting the round.');
+    }
     await canvas.press('Escape');
     await game.getByRole('heading',{name:'Paused'}).waitFor();
     assert.equal(await page.evaluate(()=>!!document.pointerLockElement),false);

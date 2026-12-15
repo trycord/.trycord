@@ -35,7 +35,7 @@ const until = async (check, name, timeout=10000) => {
     const channel=await owner.post('/api/servers/'+server.data.serverId+'/channels',{name:'Arena',type:'voice'});
     assert.ok(channel.data.id);
     const channelUrl=origin+'/app/server/'+server.data.serverId+'/channel/'+channel.data.id;
-    browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--no-sandbox','--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
+    browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--no-sandbox',...(process.env.RELAY_RENDERER==='webgl2'?['--enable-unsafe-swiftshader','--use-angle=swiftshader']:process.env.RELAY_RENDERER==='canvas2d'?['--disable-webgl']:[]),'--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
     async function open(account) {
       const ctx=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
       await ctx.route(u=>u.origin!==origin,r=>r.abort('blockedbyclient'));
@@ -149,6 +149,8 @@ const until = async (check, name, timeout=10000) => {
       const game=seat.actor.page.getByRole('region',{name:'Relay · Signal Ring'});
       await game.getByRole('button',{name:'Play',exact:true}).click();
       assert.equal(await game.getByRole('combobox').count(),0);
+      if(process.env.RELAY_RENDERER)await seat.actor.page.waitForFunction(mode=>
+        document.querySelector('canvas[aria-label="Versus field"]')?.dataset.renderer===mode,process.env.RELAY_RENDERER);
     }
     await until(()=>seats.every(({actor})=>actor.frame?.phase==='playing'&&actor.frame.players.length===seats.length),
       'all authenticated clients receive the full playing roster');

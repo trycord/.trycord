@@ -1,3 +1,4 @@
+import { disposeRelayWorld } from './relayWebGL';
 import RelayRoundResults from './RelayRoundResults';
 import { relayMap } from './relayMaps';
 import { useEffect, useRef, useState } from 'react';
@@ -16,6 +17,7 @@ import './relay-practice.css';
 
 export default function RelayPractice({onClose}:{onClose:()=>void}) {
   const canvas=useRef<HTMLCanvasElement>(null);
+  useEffect(()=>{const surface=canvas.current;return ()=>{if(surface)disposeRelayWorld(surface);};},[]);
   const model=useRef(newRound(undefined,true));
   const keys=useRef(new Set<string>());
   const jump=useRef(false);

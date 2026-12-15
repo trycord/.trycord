@@ -1,3 +1,4 @@
+import { disposeRelayWorld } from './relayWebGL';
 import { advanceRelayGait, initialRelayGait, type RelayGait } from './relayLocomotion';
 import { projectRelayCamera } from './relayPrediction';
 import { RelayInputAcks } from './relayInputAcks';
@@ -26,6 +27,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   channelId:string; matchId:string; viewerId:string; onClose:()=>void;
 }) {
   const node=useRef<HTMLCanvasElement>(null);
+  useEffect(()=>{const surface=node.current;return ()=>{if(surface)disposeRelayWorld(surface);};},[]);
   const recent=useRef<Snapshot|null>(null);
   const angle=useRef<number|null>(null);
   const selectedTagger=useRef<Tagger>('carbine');

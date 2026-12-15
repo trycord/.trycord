@@ -256,3 +256,29 @@ about 2.2 kB per update and ~36 kB/s per client; the two graphics presets used
 the same payload format. All ten canvases and the server were on one host, so
 draw timing in this fixture is a contention result, not a single-device FPS
 measurement or a production load test.
+
+## Depth-buffered renderer
+
+Practice and the shared multiplayer game viewport now try WebGL 2 for arenas,
+actors, and the first-person hand and equipment meshes. The browser uploads
+arena geometry once per map and streams the visible actor geometry. Terrain,
+animated meshes, world sign lettering, lighting and fog go through the depth
+buffer; the first-person rig has its own depth pass to avoid clipping through
+the world. The existing interaction canvas composites the result and still
+draws the minimap and lightweight HUD effects. The separate Loadout turntable
+remains on its previous renderer.
+
+All five graphics presets retain the same resolution budgets and map
+geometry. Simulation, hit detection, permissions, the network protocol and
+voice are unchanged. Browsers without WebGL 2, or a session that loses its
+graphics context, use the existing Canvas renderer without leaving the round.
+Reopening the activity attempts WebGL again. Closing the activity frees its
+graphics resources.
+
+Browser verification on a disposable instance:
+`RELAY_RENDERER=webgl2 RELAY_CONTEXT_LOSS=1 node frontend/scripts/qa/relay-practice.cjs`,
+`RELAY_RENDERER=canvas2d node frontend/scripts/qa/relay-practice.cjs`, and
+`RELAY_RENDERER=webgl2 RELAY_ELEVATED=1 node frontend/scripts/qa/relay-versus.cjs`.
+The WebGL fixture uses Chromium's software rasterizer to exercise the GPU
+pipeline deterministically; it is not a GPU performance benchmark. Native
+hardware, Safari and browser variance need separate checks.

@@ -1,3 +1,4 @@
+import { paintRelayWorld } from './relayWebGL';
 import type { RelayPose } from './relayLocomotion';
 import { loadoutProfile } from './relayLoadouts';
 import { arenaPaint, arenaTheme } from './relayArenaSets';
@@ -229,42 +230,47 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
     if((dx*s+dz*c)*cp+(target.y-player.y)*sp<-.85)return [];
     return drone(target,dx*dx+dz*dz<profile.robotRange**2);
   });
-  const seen:{view:Vec[];color:string;details?:Face[];depth:number;lit:number}[]=[];
-  function gather(faces:Face[]){
-    for(const {points,color,normal,details} of faces){
-    const a=points[0]!;
-    if(normal&&(player.x-a.x)*normal.x+(player.y-a.y)*normal.y+(player.z-a.z)*normal.z<=0) continue;
-    const projected=points.map(toCamera);
-    if(outsideRelayView(projected,horizontal,above,below))continue;
-    const view=projected.every(v=>v.z>=.14)?projected:clip(projected);
-    if(view.length<3)continue;
-    const lit=normal&&profile.details>=2?normal.y>0?3:normal.y<0?-4:normal.z===-1?6:normal.x===1?-4:0:0;
-    seen.push({view,color,details,depth:view.reduce((sum,v)=>sum+v.z,0)/view.length,lit});
+  const gpu=paintRelayWorld(ctx,state,scene,meshes,theme.fog,profile.details,width,height,state.preview||state.hideTagger?undefined:{
+    id:state.tagger??'carbine',frost:!!state.frost,pulse:state.suppressFlash?0:state.pulse,motion:state.taggerMotion,
+  });
+  if(!gpu){
+    const seen:{view:Vec[];color:string;details?:Face[];depth:number;lit:number}[]=[];
+    function gather(faces:Face[]){
+      for(const {points,color,normal,details} of faces){
+      const a=points[0]!;
+      if(normal&&(player.x-a.x)*normal.x+(player.y-a.y)*normal.y+(player.z-a.z)*normal.z<=0) continue;
+      const projected=points.map(toCamera);
+      if(outsideRelayView(projected,horizontal,above,below))continue;
+      const view=projected.every(v=>v.z>=.14)?projected:clip(projected);
+      if(view.length<3)continue;
+      const lit=normal&&profile.details>=2?normal.y>0?3:normal.y<0?-4:normal.z===-1?6:normal.x===1?-4:0:0;
+      seen.push({view,color,details,depth:view.reduce((sum,v)=>sum+v.z,0)/view.length,lit});
+      }
     }
-  }
-  gather(scene);gather(meshes);seen.sort((a,b)=>b.depth-a.depth);
-  const polygon=(view:Vec[],color:string)=>{
-    if(view.length<3)return;
-    ctx.beginPath();
-    view.forEach((v,i)=>{const [a,b]=project(v);
-      if(i) ctx.lineTo(a,b);else ctx.moveTo(a,b);});
-    ctx.closePath();ctx.fillStyle=color;ctx.fill();
-  };
-  for(const {view,color,depth,details,lit} of seen){
-    polygon(view,mist(color,theme.fog,depth,lit));
-    const detailsRange=profile.details===4?Infinity:profile.details===3?17:profile.details===2?12:profile.details===1?7:4;
-    if(details&&depth<detailsRange)for(const detail of details){
-      const face=detail.points.map(toCamera);
-      if(outsideRelayView(face,horizontal,above,below))continue;
-      polygon(face.every(v=>v.z>=.14)?face:clip(face),mist(detail.color,theme.fog,depth,lit));
-      if(!detail.mark||face.some(point=>point.z<.24))continue;
-      const left=project(face[3]!),right=project(face[2]!),base=project(face[0]!);
-      const ax=right[0]-left[0], ay=right[1]-left[1], bx=base[0]-left[0], by=base[1]-left[1];
-      if(Math.hypot(ax,ay)<25||Math.hypot(bx,by)<7)continue;
-      ctx.save();
-      ctx.transform(ax/100,ay/100,bx/24,by/24,left[0],left[1]);
-      ctx.fillStyle='#efe6d6';ctx.font='700 13px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.fillText(detail.mark,50,12,88);ctx.restore();
+    gather(scene);gather(meshes);seen.sort((a,b)=>b.depth-a.depth);
+    const polygon=(view:Vec[],color:string)=>{
+      if(view.length<3)return;
+      ctx.beginPath();
+      view.forEach((v,i)=>{const [a,b]=project(v);
+        if(i) ctx.lineTo(a,b);else ctx.moveTo(a,b);});
+      ctx.closePath();ctx.fillStyle=color;ctx.fill();
+    };
+    for(const {view,color,depth,details,lit} of seen){
+      polygon(view,mist(color,theme.fog,depth,lit));
+      const detailsRange=profile.details===4?Infinity:profile.details===3?17:profile.details===2?12:profile.details===1?7:4;
+      if(details&&depth<detailsRange)for(const detail of details){
+        const face=detail.points.map(toCamera);
+        if(outsideRelayView(face,horizontal,above,below))continue;
+        polygon(face.every(v=>v.z>=.14)?face:clip(face),mist(detail.color,theme.fog,depth,lit));
+        if(!detail.mark||face.some(point=>point.z<.24))continue;
+        const left=project(face[3]!),right=project(face[2]!),base=project(face[0]!);
+        const ax=right[0]-left[0], ay=right[1]-left[1], bx=base[0]-left[0], by=base[1]-left[1];
+        if(Math.hypot(ax,ay)<25||Math.hypot(bx,by)<7)continue;
+        ctx.save();
+        ctx.transform(ax/100,ay/100,bx/24,by/24,left[0],left[1]);
+        ctx.fillStyle='#efe6d6';ctx.font='700 13px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(detail.mark,50,12,88);ctx.restore();
+      }
     }
   }
   if(state.preview)return;
@@ -277,7 +283,7 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
     ctx.stroke();
   }
   if(!state.hideTagger){
-    const emitter=drawTagger(ctx,width,height,state.tagger??'carbine',state.suppressFlash?0:state.pulse,!!state.frost,state.taggerMotion);
+    const emitter=(gpu&&gpu.emitter)||drawTagger(ctx,width,height,state.tagger??'carbine',state.suppressFlash?0:state.pulse,!!state.frost,state.taggerMotion);
     relayParticles(ctx,state,width,height,profile.details,emitter);
   }
   if(!state.hideMinimap)minimap(ctx,state,state.arena??defaultRelayMap,width,height);
