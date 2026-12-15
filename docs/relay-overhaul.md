@@ -520,3 +520,17 @@ are denied. Relay matches stop when the mode becomes disabled; Sketch access
 is denied. Already-open solo games remain local and can finish. No save data
 is deleted. These switches do not claim remote revocation of downloaded
 assets or implement configurable suspension and termination policies.
+
+Each registered game has an independent master switch in the Activities
+availability subsection. Relay's switch covers Practice, Versus and Quick
+Play; Bridge's covers both Rescue and Crew. Single-mode games and Sketch
+Together can also be disabled individually. Switching a game back on
+restores the prior mode choices. Global and solo/multiplayer restrictions
+still apply; enabling a game is never sufficient to bypass them or channel
+permissions. The deployment variables `TRYCORD_RELAY_ENABLED`,
+`TRYCORD_BRIDGE_ENABLED`, `TRYCORD_ANDROMEDA_ENABLED`,
+`TRYCORD_CONTAINMENT_ENABLED`, `TRYCORD_VELOCITY_ENABLED`,
+`TRYCORD_SOVEREIGN_ENABLED` and `TRYCORD_BLACKOUT_ENABLED` seed these
+switches without changing the existing defaults. Sketch retains its existing
+`TRYCORD_SKETCH_ENABLED` setting. Instance-level switches do not alter
+community voice or modify local save files.

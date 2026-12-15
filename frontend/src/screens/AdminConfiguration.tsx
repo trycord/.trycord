@@ -9,8 +9,15 @@ import './admin-configuration.css';
 
 // Generic catalogue metadata does not make an arbitrary value safe to display.
 // New keys intentionally stay read-only and unrendered until reviewed.
+const activityAvailabilityKeys = new Set([
+  'activities.enabled', 'activities.soloEnabled', 'activities.multiplayerEnabled',
+  'activities.relayEnabled', 'activities.bridgeEnabled', 'activities.andromedaEnabled',
+  'activities.containmentEnabled', 'activities.velocityEnabled', 'activities.sovereignEnabled',
+  'activities.blackoutEnabled', 'activities.sketch',
+]);
 const safeKeys = new Set([
-  'activities.enabled', 'activities.soloEnabled', 'activities.multiplayerEnabled', 'activities.blackoutSolo', 'activities.sovereignSolo', 'activities.velocitySolo', 'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots',
+  ...activityAvailabilityKeys,
+  'activities.blackoutSolo', 'activities.sovereignSolo', 'activities.velocitySolo', 'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots',
   'instance.name', 'instance.description', 'instance.publicUrl', 'instance.supportUrl',
   'instance.backendRole', 'instance.discoverable', 'instance.quickSetup',
   'registration.enabled', 'registration.approval', 'registration.emailVerification',
@@ -27,10 +34,11 @@ const safeKeys = new Set([
   'server.port', 'server.hostType', 'dashboard.mode',
 ]);
 const basicKeys = new Set([
+  ...activityAvailabilityKeys,
   'instance.name', 'instance.description', 'instance.publicUrl', 'instance.supportUrl', 'instance.discoverable',
   'registration.enabled', 'registration.approval', 'registration.emailVerification',
   'security.require2fa', 'content.discovery', 'features.uploads', 'features.bots',
-  'storage.provider', 'activities.enabled', 'activities.soloEnabled', 'activities.multiplayerEnabled', 'activities.blackoutSolo', 'activities.sovereignSolo', 'activities.velocitySolo', 'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots',
+  'storage.provider', 'activities.blackoutSolo', 'activities.sovereignSolo', 'activities.velocitySolo', 'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots',
 ]);
 const configurationGroups = [
   { label: 'Instance', ids: ['general', 'features', 'registration', 'security'] },
@@ -41,7 +49,7 @@ const configurationGroups = [
 const groupedAreas = new Set<string>(configurationGroups.flatMap(group => [...group.ids]));
 
 const sensitiveAction = new Set([
-  'activities.enabled', 'activities.multiplayerEnabled',
+  'activities.enabled', 'activities.multiplayerEnabled', 'activities.relayEnabled', 'activities.sketch',
   'content.discovery', 'instance.discoverable', 'instance.backendRole', 'instance.publicUrl',
   'server.port', 'server.hostType', 'continuum.enabled', 'limits.rateMax',
   'storage.provider', 'storage.s3Endpoint', 'storage.s3Bucket', 'storage.s3AccessKeyId',
@@ -325,7 +333,7 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
           && !setting.locked && !canonicalOwner(setting) && showValue(setting) !== undefined;
         const editable = local.filter(editableHere);
         const infoOnly = local.filter(setting => !editableHere(setting));
-        const rows = (items: Setting[]) => <ul className="ta-config-list">{items.map(setting => {
+        const rows = (items: Setting[]) => items.length ? <ul className="ta-config-list">{items.map(setting => {
           const locked = setting.key === 'dashboard.mode' || !!data?.deploymentOnly?.includes(setting.key);
           const value = showValue(setting);
           return <li key={setting.key} className="ta-config-row">
@@ -334,14 +342,18 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
               : <ReadOnlySetting setting={setting} deploymentOnly={locked} />}
             {feedback?.key === setting.key ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
           </li>;
-        })}</ul>;
+        })}</ul> : null;
         return <section className="ops-section ta-config-section" key={category.id} aria-label={category.label}>
           <div className="ta-config-section-head">
             <h2 className="ops-section-title">{category.label}</h2>
             <span>{local.length} {local.length === 1 ? 'setting' : 'settings'}</span>
           </div>
           {category.id === 'storage' && credentialsAvailable ? <p className="ta-config-copy"><Link to="/admin/credentials/storage">Manage storage credentials</Link></p> : null}
-          {!basic ? rows(local) : editable.length ? rows(editable) : null}
+          {category.id === 'features' && (basic ? editable : local).some(setting => activityAvailabilityKeys.has(setting.key)) ? <>
+            <h3 className="ops-section-title">Activities availability</h3>
+            {rows((basic ? editable : local).filter(setting => activityAvailabilityKeys.has(setting.key)))}
+          </> : null}
+          {rows((basic ? editable : local).filter(setting => category.id !== 'features' || !activityAvailabilityKeys.has(setting.key)))}
           {basic && infoOnly.length ? <details className="ta-config-delegated" open={needle ? true : undefined}>
             <summary>Host-managed and read-only settings ({infoOnly.length})</summary>{rows(infoOnly)}
           </details> : null}

@@ -357,6 +357,7 @@ router.post(sketchPath + '/join', requireVerified, limit({ max: 20, key: 'voice-
   wrap(sketchSeat), wrap(async (req, res) => {
     const rows = await db.all('SELECT user_id, session_id, joined_at FROM voice_participants WHERE channel_id = ? AND left_at IS NULL', [req.params.channelId]);
     const liveSeats = new Map(rows.map(row => [row.user_id, row.session_id + ':' + row.joined_at]));
+    if (!sketchEnabled()) return fail(res, 'FEATURE_DISABLED', 'Activities are off on this instance.', 403);
     if (liveSeats.get(req.user.id) !== req.sketchSeat) return fail(res, 'PERMISSION_DENIED', 'Your voice seat ended.', 403);
     const board = sketch.join(req.params.channelId, req.user.id, req.sketchSeat, liveSeats);
     if (!board) return fail(res, 'ROOM_FULL', 'There is no room for another sketch participant.', 429);

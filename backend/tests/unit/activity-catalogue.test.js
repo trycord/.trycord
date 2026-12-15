@@ -11,6 +11,10 @@ test('only registered playable modes have unique flag and real configuration key
   const registeredModes = catalogue.flatMap(activity => activity.modes);
   assert.deepEqual(catalogue.map(activity => activity.id), ['sketch', 'relay', 'bridge', 'containment', 'blackout', 'sovereign', 'velocity', 'andromeda']);
   assert.equal(new Set(registeredModes.map(mode => mode.legacyFlag)).size, registeredModes.length);
+  for (const entry of catalogue) {
+    assert.equal(config.SCHEMA.find(setting=>setting.key===entry.enableSetting)?.type,'boolean');
+    assert.ok(entry.modes.every(mode=>mode.enableSetting===entry.enableSetting));
+  }
   for (const mode of registeredModes) {
     assert.equal(config.SCHEMA.find(entry => entry.key === mode.setting)?.type, 'boolean');
   }

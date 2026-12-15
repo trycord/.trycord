@@ -309,6 +309,49 @@ const SCHEMA = [
   },
 
   {
+    key: 'activities.relayEnabled', env: 'TRYCORD_RELAY_ENABLED', type: 'boolean', default: true,
+    category: 'activities', label: 'Allow Relay',
+    description: 'Block Practice, Versus and Quick Play together. Active server matches end; saved settings stay unchanged.',
+    live: true,
+  },
+  {
+    key: 'activities.bridgeEnabled', env: 'TRYCORD_BRIDGE_ENABLED', type: 'boolean', default: true,
+    category: 'activities', label: 'Allow Bridge',
+    description: 'Block new solo launches and multiplayer admissions or starts. A crew already on a mission can finish.',
+    live: true,
+  },
+  {
+    key: 'activities.andromedaEnabled', env: 'TRYCORD_ANDROMEDA_ENABLED', type: 'boolean', default: true,
+    category: 'activities', label: 'Allow Andromeda',
+    description: 'Block new launches without deleting a device-local campaign.',
+    live: true,
+  },
+  {
+    key: 'activities.containmentEnabled', env: 'TRYCORD_CONTAINMENT_ENABLED', type: 'boolean', default: true,
+    category: 'activities', label: 'Allow Containment',
+    description: 'Block new launches without deleting a device-local scenario.',
+    live: true,
+  },
+  {
+    key: 'activities.velocityEnabled', env: 'TRYCORD_VELOCITY_ENABLED', type: 'boolean', default: true,
+    category: 'activities', label: 'Allow Velocity',
+    description: 'Block new races. A race already running on a player’s device can finish.',
+    live: true,
+  },
+  {
+    key: 'activities.sovereignEnabled', env: 'TRYCORD_SOVEREIGN_ENABLED', type: 'boolean', default: true,
+    category: 'activities', label: 'Allow Sovereign',
+    description: 'Block new launches without deleting a device-local scenario.',
+    live: true,
+  },
+  {
+    key: 'activities.blackoutEnabled', env: 'TRYCORD_BLACKOUT_ENABLED', type: 'boolean', default: true,
+    category: 'activities', label: 'Allow Blackout',
+    description: 'Block new launches without deleting a device-local expedition.',
+    live: true,
+  },
+
+  {
     key: 'activities.blackoutSolo', env: 'TRYCORD_BLACKOUT_SOLO_ENABLED', type: 'boolean', default: false,
     category: 'activities', label: 'Blackout solo expedition',
     description: 'Offer the Nightglass Observatory extraction scenario. Disabling blocks new launches and retains local saves.',
