@@ -198,3 +198,44 @@ Two local browser sessions stayed in an Enhanced match past the earlier
 rate-limit window and recovered after one disconnected. The older match used
 shared stats, flat terrain and no new acknowledgement or bot data. This did not
 test the live host or establish physical iOS support.
+
+### Two-client frame and gateway profile
+
+Build the web client. From the repository root, with the same `NODE_PATH` and
+`CHROME_BIN` as the browser checks, run:
+
+```sh
+QA_PORT=10205 RELAY_PROFILE=1 RELAY_PHYSICS=enhanced node frontend/scripts/qa/relay-versus.cjs
+```
+
+The check starts disposable SQLite, joins two authenticated Chromium sessions
+to the same Enhanced Signal Ring match, and samples the visible game from the
+same standing position. It alternates Medium (Balanced) and Low (Performance)
+after warming each tier; the second player keeps the default graphics settings.
+Each window measures the elapsed time between game paints and the synchronous
+callback that drew the canvas, not GPU/compositor time. The gateway counts only
+serialized Relay input and state payloads, excluding WebSocket framing, TLS,
+compression and unrelated application events. These are local two-player
+reference points, not a live-server bandwidth bill or an FPS guarantee on
+phones, different browsers, larger lobbies or dense moving scenes.
+
+Baseline: Chromium 159 headless, Linux x64, 1440 × 900 viewport, two 4.5-second
+samples per preset, about 266–269 draws per sample:
+
+| Preset | Canvas pixels | Median draw callback | p95 draw callback | Median / p95 draw interval |
+| --- | ---: | ---: | ---: | ---: |
+| Medium | 230,500 | 1.6 ms | 2.2–2.3 ms | 16.7 / 16.7–16.8 ms |
+| Low (Performance) | 129,750 | 1.3 ms | 1.8–1.9 ms | 16.7 / 16.8 ms |
+
+Per client, both presets received about 16.2–16.6 snapshots/s (about
+1,142–1,143 bytes each, 18.5–19.0 kB/s) and sent about 11.75 inputs/s
+(198–214 bytes each, 2.3–2.5 kB/s). The two presets did not meaningfully
+change multiplayer traffic. Low reduces the canvas pixel budget by 44%;
+at this vantage point the synchronous draw callback was about 19% shorter,
+but the browser frame interval did not change.
+
+An exact-pose arena projection cache was tried locally. It did not improve
+Medium's repeated median (still 1.6 ms); Low stayed within 1.3–1.4 ms.
+It was discarded rather than retaining complexity for an unmeasurable gain.
+Next performance gate: repeat from active scenes with a larger roster and on
+an actual mobile browser before deciding where to optimise.

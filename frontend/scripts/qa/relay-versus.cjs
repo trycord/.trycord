@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const { performance } = require('node:perf_hooks');
+const { profileRelay } = require('./relay-profile.cjs');
 const { chromium } = require('playwright-core');
 const project = path.resolve(__dirname,'../../..');
 const olderBackend=process.env.RELAY_LEGACY_CHECKOUT;
@@ -11,6 +13,7 @@ const until = async (check, name, timeout=10000) => {
   throw new Error('Timed out: '+name);
 };
 (async()=>{
+  const profiling=process.env.RELAY_PROFILE==='1';
   const electedBot=process.env.RELAY_BOT==='1';
   const reconnect=Boolean(olderBackend)||process.env.RELAY_RECONNECT==='1';
   const elevated=process.env.RELAY_ELEVATED==='1';
@@ -46,11 +49,19 @@ const until = async (check, name, timeout=10000) => {
         };
       });
       const page=await ctx.newPage();page.setDefaultTimeout(7500);
-      const result={page,ctx,account,frame:null,errors:[]};
+      const result={page,ctx,account,frame:null,errors:[],traffic:[]};
       const listen=tab=>{tab.on('pageerror',e=>result.errors.push(e.message));
-      tab.on('websocket',ws=>ws.on('framereceived',({payload})=>{
-        try { const frame=JSON.parse(payload); if(frame.type==='relay:state'){result.frame=frame.snapshot;result.tick=frame.tick;result.ack=frame.inputAck;} } catch {}
-      }));};
+      tab.on('websocket',ws=>{
+        const log=(direction,payload)=>{if(profiling)result.traffic.push({direction,bytes:Buffer.byteLength(payload),at:performance.now()});};
+        ws.on('framereceived',({payload})=>{
+          try { const frame=JSON.parse(payload); if(frame.type==='relay:state'){
+            result.frame=frame.snapshot;result.tick=frame.tick;result.ack=frame.inputAck;log('down',payload);
+          } } catch {}
+        });
+        if(profiling)ws.on('framesent',({payload})=>{
+          try { if(JSON.parse(payload).type==='relay:input')log('up',payload); } catch {}
+        });
+      });};
       listen(page);ctx.on('page',listen);
       return result;
     }
@@ -132,6 +143,10 @@ const until = async (check, name, timeout=10000) => {
     console.log('PASS two real browser sessions enter same match.');
     const pos=(actor,target)=>actor.frame?.players.find(p=>p.id===target.account.user.id);
     assert.equal(a.frame.physics,policy); assert.equal(b.frame.physics,policy);
+    if(profiling){
+      await profileRelay(a,b);
+      return;
+    }
     if(reconnect){
       const game=a.page.getByRole('region',{name:'Relay · Signal Ring'});
       if(olderBackend){
