@@ -85,6 +85,21 @@ body {
 .site-footer .footer-col a:not(.btn):is(:hover,:focus-visible) { color: var(--public-ember); }
 .site-footer .footer-bottom { border-block-start: 1px solid var(--public-line); color: var(--public-dim); }
 
+/* Keep the landing chrome neutral; use the canonical flame orange for the
+   decorative mark and the brighter existing Ember token for readable links. */
+:root:not([data-theme="light"]) body.workbench-page {
+  --public-canvas: #101013;
+  --public-panel: #18181d;
+  --public-panel-raised: #202026;
+  --public-ink: #f5f5f6;
+  --public-secondary: #c3c3ca;
+  --public-dim: #a9a9b3;
+  --public-line: #36363f;
+  --public-wash: #24242b;
+  --public-rule: color-mix(in srgb, var(--public-ember) 28%, var(--public-line));
+}
+.workbench-page :is(.site-header, .site-footer) .brand .mark { color: #ff4d24; }
+
 /* Product: let the real product shot carry the hero rather than hiding it
    below a centered headline. Keep the two entry paths equal weight. */
 .zero-home-grid {
