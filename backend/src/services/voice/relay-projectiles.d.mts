@@ -1,0 +1,11 @@
+type Point={ x:number; y:number; z:number };
+type Wall={ x:number; y:number; w:number; h:number };
+type Relief=Wall & { run:number; rise:number };
+type Arena={ width:number; height:number; walls:readonly Wall[]; relief?:Relief };
+export type RelayBolt=Point & { id:number; team:number; vx:number; vy:number; vz:number; remaining:number; radius:number };
+export type RelayBoltImpact=Point & { id:number; team:number; kind:'cover'|'target' };
+export type RelayBoltTarget=Point & { id:string; radius:number; halfHeight?:number; from?:Point };
+export const RELAY_BOLT_SPEED:number;
+export function relayBoltRadius(coneDegrees?:number):number;
+export function createRelayBolt(config:Point & { id:number; team:number; look:readonly [number,number,number]; range:number; radius?:number }):RelayBolt;
+export function advanceRelayBolt(arena:Arena,bolt:RelayBolt,seconds:number,targets:readonly RelayBoltTarget[]):{ bolt:RelayBolt|null; hitId?:string; impact?:RelayBoltImpact };

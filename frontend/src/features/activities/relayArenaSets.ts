@@ -6,10 +6,11 @@ const p=(x:number,y:number,z:number):Vec=>({x,y,z});
 const themes={
   'ember-yard':{sky:['#303544','#b17964'],floor:['#454344','#51494a'],path:'#e5a667',edge:'#251f26',name:'FREIGHT 01',zone:'01 / FREIGHT',fog:'#41404c'},
   switchback:{sky:['#181f28','#2f454a'],floor:['#34484c','#3d5152'],path:'#72baa9',edge:'#253339',name:'MAINTENANCE',zone:'02 / PUMP WORKS',fog:'#263a40'},
+  'meridian-array':{sky:['#253a4a','#aa9b80'],floor:['#46595c','#4d6162'],path:'#efb46f',edge:'#26373d',name:'MERIDIAN',zone:'04 / ARRAY',fog:'#526773'},
   'signal-ring':{sky:['#131727','#49516d'],floor:['#414962','#4a5269'],path:'#a8a6f1',edge:'#272c46',name:'RELAY LAB',zone:'03 / SIGNAL LAB',fog:'#353b58'},
 } as const;
 export function arenaTheme(id?:string){
-  return id==='switchback'||id==='signal-ring'?themes[id]:themes['ember-yard'];
+  return id==='switchback'||id==='signal-ring'||id==='meridian-array'?themes[id]:themes['ember-yard'];
 }
 
 export function paintBox(b:SetBox,accent:string,surface:string):Face[]{
@@ -23,6 +24,9 @@ export function paintBox(b:SetBox,accent:string,surface:string):Face[]{
     bulkhead:['#52696c','#384e54','#233441'], core:['#5f6282','#424961','#2a324f'],
     console:['#46516d','#344263','#252d43'], beam:['#3b434f','#28323f','#282d3c'],
     freight:['#66646c','#55515a','#292a34'], conduit:['#516768','#33484a','#1c3236'],
+    shield:['#657d80','#40565e','#293a43'], blade:['#6d8584','#465e64','#303e47'],
+    battery:['#556d79','#354955','#273841'], mast:['#6f8387','#435863','#2d414e'],
+    'array-steel':['#557180','#3e5868','#2b4654'],
     crown:['#656c92','#464d71','#232a4a'], boundary:[surface,'#353c46','#29313d'],
   };
   const [light,dark,trim]=facePalette[kit]??facePalette.boundary!;
@@ -40,7 +44,20 @@ export function paintBox(b:SetBox,accent:string,surface:string):Face[]{
       const face=quad(0,1,0,1,i%2?dark:light);
       face.normal=normal;
       const detail:Face[]=[];
-      if(kit==='container'){
+      if(kit==='shield'||kit==='blade'){
+        detail.push(quad(0,1,.05,.13,'#27383f'),quad(.025,.975,.20,.81,dark),
+          quad(.045,.955,.24,.31,trim),quad(.07,.93,.87,.96,light),
+          quad(.055,.105,.36,.78,'#789394'),quad(.89,.94,.36,.78,'#789394'));
+        if(n%2===0)detail.push(quad(.15,.83,.43,.48,kit==='shield'?accent:'#85bac4'),
+          quad(.15,.83,.54,.57,'#344c57'));
+        if(n===0)detail.push(quad(.14,.86,.61,.77,trim,b.name??'COMMS'));
+      }else if(kit==='battery'||kit==='mast'){
+        detail.push(quad(.06,.94,.10,.90,trim),quad(.11,.89,.16,.56,dark),
+          quad(.10,.90,.09,.13,light),quad(.11,.89,.58,.64,'#69838b'));
+        for(let v=0;v<4;v++)detail.push(quad(.23,.77,.24+v*.035,.254+v*.035,'#263944'));
+        detail.push(quad(.16,.84,.47,.51,kit==='mast'?'#96cfce':accent));
+        if(n===0)detail.push(quad(.13,.87,.69,.87,trim,b.name??'POWER'));
+      }else if(kit==='container'){
         for(let r=1;r<=5;r++)detail.push(quad(r/6-.02,r/6+.027,.09,.91,r%2?trim:dark));
         detail.push(quad(0,1,0,.065,trim),quad(0,1,.93,1,'#b48164'));
         if(n===count-1)detail.push(quad(.74,.82,.16,.9,'#b78d70'),quad(.83,.96,.42,.49,trim));
@@ -74,7 +91,7 @@ export function paintBox(b:SetBox,accent:string,surface:string):Face[]{
       }else if(kit==='crown'){
         detail.push(quad(.08,.92,.19,.30,'#a49fd0'),quad(.08,.92,.5,.79,trim),
           quad(.28,.72,.55,.69,accent));
-      }else if(kit==='beam'){
+      }else if(kit==='beam'||kit==='array-steel'){
         detail.push(quad(.02,.98,.14,.23,accent));
       }else{
         detail.push(quad(0,1,0,.11,trim),quad(.03,.97,.18,.78,dark),quad(.08,.92,.72,.76,light),quad(.03,.07,.17,.89,light),quad(0,1,.92,1,light));
@@ -89,22 +106,47 @@ export function paintBox(b:SetBox,accent:string,surface:string):Face[]{
   if(bottom>0)faces.push({color:dark,points:[p(x,bottom,z),p(X,bottom,z),p(X,bottom,Z),p(x,bottom,Z)],normal:p(0,-1,0)});
   return faces;
 }
+function meridianDish(x:number,z:number,side:number):Face[]{
+  const faces:Face[]=[], segments=14;
+  const brackets=(r:number,i:number)=>{
+    const a=2*Math.PI*i/segments,u=Math.cos(a)*r,v=Math.sin(a)*r;
+    return p(x+u,6.12+v*.79,z-side*(v*.57+.45*(1-r*r/5.76)));
+  };
+  const n=p(0,.61*side,.79*side);
+  for(let i=0;i<segments;i++){
+    const a=brackets(2.4,i),b=brackets(2.4,i+1),c=brackets(1.33,i+1),d=brackets(1.33,i);
+    faces.push({points:[a,b,c,d],color:i%2?'#8a9490':'#a2a59c',normal:n},
+      {points:[d,c,brackets(.34,i+1),brackets(.34,i)],color:i%2?'#607786':'#738a94',normal:n},
+      {points:[a,b,brackets(2.28,i+1),brackets(2.28,i)],color:'#c7b591',normal:n});
+  }
+  faces.push({points:Array.from({length:segments},(_,i)=>brackets(.34,i)),color:'#d6c3a2',normal:n});
+  return faces;
+}
 export function arenaPaint(arena:Arena,scale:number):Face[]{
-  const w=arena.width*scale,d=arena.height*scale,theme=arenaTheme(arena.id);
+  const w=arena.width*scale,d=arena.height*scale,theme=arenaTheme(arena.id),meridian=arena.id==='meridian-array';
   const accent=arena.accent??'#fa8b4e',surface=arena.surface??'#535963';
   const walls:SetBox[]=[
     {x:w/2,z:-.2,w,d:.4,h:3.2,name:theme.name},{x:w/2,z:d+.2,w,d:.4,h:3.2,name:theme.name},
     {x:-.2,z:d/2,w:.4,d,h:3.2,name:theme.name},{x:w+.2,z:d/2,w:.4,d,h:3.2,name:theme.name},
     ...arena.walls.map((r,i)=>({x:(r.x+r.w/2)*scale,z:(r.y+r.h/2)*scale,w:r.w*scale,d:r.h*scale,h:2.55,
-      kind:r.kind,name:r.kind==='core'?'SIGNAL CORE':r.kind==='container'?'FRT / 0'+(i+1):r.kind==='bulkhead'?'SERVICE '+(i+1):r.kind==='loading'?'LOAD '+(i+1):undefined})),
+      kind:r.kind,name:meridian?(r.kind==='shield'?(r.x<arena.width/2?'WEST GATE':'EAST GATE'):
+        r.kind==='blade'?(r.y<arena.height/2?'NORTH LINK':'SOUTH LINK'):
+        r.kind==='mast'?'ANTENNA RELAY':'POWER CELL'):r.kind==='core'?'SIGNAL CORE':r.kind==='container'?'FRT / 0'+(i+1):r.kind==='bulkhead'?'SERVICE '+(i+1):r.kind==='loading'?'LOAD '+(i+1):undefined})),
   ];
-  const overhead:SetBox[]=arena.id==='switchback'?
+  const overhead:SetBox[]=meridian?[.27,.73].map(x=>({x:w*x,z:d*.5,w:.26,d:d*.64,h:.28,base:3.47,kind:'array-steel'})):arena.id==='switchback'?
     [1.35,d-.8].map(z=>({x:w/2,z,w,d:.34,h:.3,base:2.88,kind:'beam'})):
     arena.id==='signal-ring'?[{x:w/2,z:d/2,w:3.55,d:2.6,h:.33,base:2.57,kind:'core'}]:
     [1.6,w-1.6].map(x=>({x,z:d/2,w:.28,d,h:.24,base:3.1,kind:'beam'}));
   // The skyline is outside the authoritative play rectangle. Within it,
   // decorative fittings are wall-mounted or above the maximum jump height.
-  const skyline:SetBox[]=arena.id==='ember-yard'?[
+  const skyline:SetBox[]=meridian?[
+    ...[w*.17,w*.38,w*.62,w*.83].flatMap(x=>[-1.45,d+1.45].map(z=>
+      ({x,z,w:.55,d:.62,h:5.25,kind:'array-steel'}))),
+    ...[-1.45,d+1.45].map(z=>({x:w*.50,z,w:w*.67,d:.36,h:.33,base:4.85,kind:'array-steel'})),
+    ...[.28,.72].flatMap(x=>[-2.15,d+2.15].map(z=>(
+      {x:w*x,z,w:.32,d:.36,h:6.5,kind:'array-steel'}))),
+    ...[-3.4,d+3.4].map(z=>({x:w*.50,z,w:2.1,d:1.75,h:5.1,kind:'mast',name:'MERIDIAN ARRAY'})),
+  ]:arena.id==='ember-yard'?[
     {x:-1.6,z:d*.33,w:2.1,d:4.7,h:4,kind:'freight',name:'TRANSFER'},
     {x:-2.3,z:d*.33,w:1.55,d:2.15,h:1.1,base:4,kind:'beam'},
     {x:w+1.5,z:d*.65,w:2,d:4.7,h:4,kind:'freight',name:'EXCHANGE'},
@@ -123,6 +165,7 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
     ...[d*.31,d*.58].map(z=>({x:w/2,z,w:w*.88,d:.14,h:.15,base:3.29,kind:'crown'})),
   ]:[];
   const result=[...walls,...overhead,...skyline].flatMap(box=>paintBox(box,accent,surface));
+  if(meridian)result.push(...meridianDish(w*.50,-3.4,1),...meridianDish(w*.50,d+3.4,-1));
   // Maintenance is enclosed; the lab has a recessed perimeter ceiling.
   // Ceiling lamps sit above the jump apex and never affect movement.
   if(arena.id==='switchback'||arena.id==='signal-ring'){
@@ -140,7 +183,7 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
       result.push({points:points(x,X-.018,z,Z-.018),normal:p(0,-1,0),color:theme.edge,details:detail});
     }
   }
-  const tile=1.2;
+  const tile=meridian?1.52:1.2;
   for(let z=0,j=0;z<d;z+=tile,j++)for(let x=0,i=0;x<w;x+=tile,i++){
     const X=Math.min(w,x+tile),Z=Math.min(d,z+tile);
     const floor:Face={points:[p(x,0,z),p(X-.013,0,z),p(X-.013,0,Z-.013),p(x,0,Z-.013)],normal:p(0,1,0),color:theme.floor[(i+j)%2]!};
@@ -149,14 +192,22 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
       stripe(.09,.08,.89,.105,theme.edge),stripe(.09,.105,.115,.85,theme.edge),
       stripe(.16,.19,.3,.22,theme.path),stripe(.33,.19,.42,.22,theme.path),
     ];
-    const track=arena.id==='signal-ring'?j===1||j===Math.floor(d/tile)-2:arena.id==='switchback'?j===0||j===Math.floor(d/tile)-1:j===Math.floor(d/tile/2);
+    const track=meridian?[2,Math.floor(d/tile/2),Math.floor(d/tile)-3].includes(j):arena.id==='signal-ring'?j===1||j===Math.floor(d/tile)-2:arena.id==='switchback'?j===0||j===Math.floor(d/tile)-1:j===Math.floor(d/tile/2);
     if(track&&Z-z>.68&&X-x>.15){
-      const offset=arena.id==='signal-ring' ? .43 : .18;
+      const offset=meridian ? .53:arena.id==='signal-ring' ? .43 : .18;
+      const laneColor=meridian&&j!==Math.floor(d/tile/2)?'#83b6bd':theme.path;
       floor.details=[...(floor.details??[]),
         {points:[p(x,.001,z+offset),p(x+Math.min(arena.id==='ember-yard' ? .63 : tile,X-x),.001,z+offset),
-          p(x+Math.min(arena.id==='ember-yard' ? .63 : tile,X-x),.001,z+offset+.076),p(x,.001,z+offset+.076)],color:theme.path},
+          p(x+Math.min(arena.id==='ember-yard' ? .63 : tile,X-x),.001,z+offset+.076),p(x,.001,z+offset+.076)],color:laneColor},
         {points:[p(x,.001,z+offset+.13),p(X,.001,z+offset+.13),p(X,.001,z+offset+.18),p(x,.001,z+offset+.18)],color:theme.edge},
       ];
+    }
+    if(meridian&&track&&i%3===0&&X-x>1.3&&Z-z>1.25){
+      const chevron=(center:number)=>({color:'#c4b085',points:[
+        p(x+center-.13,.003,z+.89),p(x+center,.003,z+.73),p(x+center+.13,.003,z+.89),
+        p(x+center+.13,.003,z+.99),p(x+center,.003,z+.84),p(x+center-.13,.003,z+.99),
+      ]});
+      floor.details?.push(chevron(.62),chevron(.95));
     }
     const relief=arena.relief;
     const rx=(relief?.x??0)*scale, rz=(relief?.y??0)*scale,

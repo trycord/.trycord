@@ -15,6 +15,10 @@ const RESPAWN_PROTECTION = 900;
 const INPUT_TTL = 280;
 const DURATION = 90_000;
 const SCORE_LIMIT = 12;
+const MAX_BOLTS = 16;
+const IMPACT_TTL = 180;
+const MAX_RECENT_IMPACTS = 8;
+const TAG_CENTER_HEIGHT = 53;
 
 function validPoint(arena, x, y) {
   return x >= PLAYER_RADIUS && x <= arena.width - PLAYER_RADIUS &&
@@ -41,7 +45,7 @@ function visible(arena, a, b) {
   });
 }
 
-function createMatch(teams, now = Date.now(), mapId = ARENA.id, motion = null, elevated = false, loadoutStats = false) {
+function createMatch(teams, now = Date.now(), mapId = ARENA.id, motion = null, elevated = false, loadoutStats = false, projectiles = null) {
   if (!Number.isFinite(now) || !Array.isArray(teams) || teams.length !== 2 ||
       teams.some(team => !Array.isArray(team) || team.length < 1 || team.length > 5) ||
       teams[0].length !== teams[1].length) throw new TypeError('Expected two equal teams of up to five players.');
@@ -56,7 +60,7 @@ function createMatch(teams, now = Date.now(), mapId = ARENA.id, motion = null, e
     return [id, { id, team: index, ...spawn, body:motion?.makeBody(spawn.x,spawn.y), pitch:0, tagger:'carbine', jump:false, jumpDown:false, spawn, yaw: index ? Math.PI : 0, respawnAt: null, protectedUntil: now,
       nextTagAt: now, seq: -1, appliedSeq: -1, xInput: 0, yInput: 0, tag: false, inputAt: now }];
   })));
-  return { arena, motion, loadoutStats, phase: 'playing', endsAt: now + DURATION, lastAt: now, scores: [0, 0], players, winner: null };
+  return { arena, motion, loadoutStats, projectiles, bolts:[], boltImpacts:[], nextBoltId:0, phase: 'playing', endsAt: now + DURATION, lastAt: now, scores: [0, 0], players, winner: null };
 }
 
 function setInput(match, id, input) {
@@ -88,7 +92,28 @@ function setInput(match, id, input) {
 
 function endMatch(match) {
   match.phase = 'finished';
+  match.bolts.length=0;
   match.winner = match.scores[0] === match.scores[1] ? null : Number(match.scores[1] > match.scores[0]);
+}
+
+function tagCenter(p) {
+  return {x:p.x,y:p.y,z:TAG_CENTER_HEIGHT+(p.body?.lift??0)};
+}
+
+function moveBolts(match, players, origin, now, seconds, tagged) {
+  const active=[];
+  // Team and target eligibility are evaluated at impact, not trusted to the
+  // sending client and not snapshotted from an earlier trigger press.
+  for(const bolt of match.bolts){
+    const targets=players.filter(p=>p.team!==bolt.team&&!tagged.has(p)&&p.respawnAt===null&&p.protectedUntil<=now)
+      .map(p=>({id:p.id,...tagCenter(p),from:origin?.get(p.id),radius:PLAYER_RADIUS,halfHeight:26}));
+    const moved=match.projectiles.advanceRelayBolt(match.arena,bolt,seconds,targets);
+    if(moved.bolt)active.push(moved.bolt);
+    if(moved.impact)match.boltImpacts.push({...moved.impact,expiresAt:now+IMPACT_TTL});
+    if(moved.hitId!==undefined){tagged.add(match.players.get(moved.hitId));match.scores[bolt.team]++;}
+  }
+  match.bolts=active;
+  if(match.boltImpacts.length>MAX_RECENT_IMPACTS)match.boltImpacts=match.boltImpacts.slice(-MAX_RECENT_IMPACTS);
 }
 
 function stepMatch(match, now = Date.now()) {
@@ -96,7 +121,9 @@ function stepMatch(match, now = Date.now()) {
   if (now >= match.endsAt) { endMatch(match); return; }
   const elapsed = Math.min(match.motion ? 150 : 100, now - match.lastAt);
   match.lastAt = now;
+  if(match.boltImpacts.length)match.boltImpacts=match.boltImpacts.filter(event=>event.expiresAt>now);
   const players = [...match.players.values()];
+  const origin=match.bolts.length?new Map(players.map(p=>[p.id,tagCenter(p)])):null;
   for (const p of players) {
     p.appliedSeq=p.seq;
     if (p.respawnAt !== null) {
@@ -115,14 +142,23 @@ function stepMatch(match, now = Date.now()) {
     if (validPoint(match.arena, p.x, ny)) p.y = ny;
   }
   const tagged = new Set();
+  if(match.projectiles&&match.bolts.length)moveBolts(match,players,origin,now,elapsed/1000,tagged);
   for (const p of players) {
     if (!p.tag || p.respawnAt !== null) continue;
     p.tag = false; // a new packet is required for another attempt
     if (p.nextTagAt > now) continue;
     const profile=loadouts[match.loadoutStats?p.tagger:'carbine'];
     p.nextTagAt=now+profile.cycleMs;
+    const look=match.motion?match.motion.sight(p.yaw,p.pitch):[Math.cos(p.yaw),Math.sin(p.yaw),0];
+    if(match.projectiles){
+      if(!tagged.has(p)&&match.bolts.length<MAX_BOLTS)match.bolts.push(match.projectiles.createRelayBolt({
+        id:++match.nextBoltId, team:p.team, x:p.x, y:p.y, z:(match.motion?.eyeHeight??62)+(p.body?.lift??0),
+        look, range:profile.range, radius:match.projectiles.relayBoltRadius(profile.coneDegrees),
+      }));
+      continue;
+    }
+    const [lookX,lookY,lookZ]=look;
     let nearest=null,range=profile.range;
-    const [lookX,lookY,lookZ] = match.motion ? match.motion.sight(p.yaw,p.pitch) : [Math.cos(p.yaw),Math.sin(p.yaw),0];
     for (const target of players) {
       if (p.team === target.team || tagged.has(target) || target.respawnAt !== null || target.protectedUntil > now) continue;
       const dx = target.x - p.x, dy = target.y - p.y;
@@ -143,9 +179,18 @@ function stepMatch(match, now = Date.now()) {
   if (Math.max(...match.scores) >= SCORE_LIMIT) endMatch(match);
 }
 
+const roundBolt = n=>Math.round(n*100)/100;
 function matchSnapshot(match) {
   return { phase: match.phase, endsAt: match.endsAt, scores: [...match.scores], winner: match.winner, arena: match.arena, physics: match.motion ? 'enhanced' : 'lightweight',
     ...(match.loadoutStats?{loadoutStats:true}:{}),
+    ...(match.projectiles?{projectileVersion:1}:{}),
+    ...(match.bolts.length?{bolts:match.bolts.map(({id,team,x,y,z,vx,vy,vz,remaining,radius})=>({
+      id,team,x:roundBolt(x),y:roundBolt(y),z:roundBolt(z),vx:roundBolt(vx),vy:roundBolt(vy),vz:roundBolt(vz),
+      remaining:roundBolt(remaining),radius:roundBolt(radius),
+    }))}:{}),
+    ...(match.boltImpacts.length?{boltImpacts:match.boltImpacts.map(({id,team,kind,x,y,z})=>({
+      id,team,kind,x:roundBolt(x),y:roundBolt(y),z:roundBolt(z),
+    }))}:{}),
     players: [...match.players.values()].map(({ id, team, x, y, yaw, respawnAt, body,tagger }) => ({ id, team, x, y, yaw, respawnAt, ...(body ? { lift:body.lift } : {}),...(match.loadoutStats?{tagger}:{}) })) };
 }
 

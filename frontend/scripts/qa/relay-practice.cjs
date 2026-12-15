@@ -36,6 +36,12 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
       },{local,token:staff.token});
       await ctx.addInitScript(()=>{
         window.__relayOscillators=0;
+        window.__relaySamples=0;
+        const sourceStart=AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start=function(...args){
+          if(this.buffer?.duration<.4)window.__relaySamples++;
+          return sourceStart.apply(this,args);
+        };
         const make=AudioContext.prototype.createOscillator;
         AudioContext.prototype.createOscillator=function(...args){
           window.__relayOscillators++;
@@ -146,13 +152,13 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
     await game.getByRole('button',{name:'Back',exact:true}).click();
     await game.getByRole('button',{name:'Loadout',exact:true}).click();
     const maps=new Set();
-    for(const id of ['signal-ring','switchback','ember-yard']){
+    for(const id of ['signal-ring','switchback','meridian-array','ember-yard']){
       await game.getByRole('combobox',{name:'Map',exact:true}).selectOption(id);
       const image=await canvas.evaluate(node=>node.toDataURL());
       maps.add(image);
       if(process.env.RELAY_ART)fs.writeFileSync(process.env.RELAY_ART.replace('.png','-'+id+'.png'),Buffer.from(image.split(',')[1],'base64'));
     }
-    assert.equal(maps.size,3);
+    assert.equal(maps.size,4);
     const models=new Set();
     const preview=game.getByRole('img',{name:/interactive 3D preview/});
     const frame=()=>preview.evaluate(async node=>{
@@ -185,10 +191,10 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
     assert.equal(await game.getByRole('combobox').count(),0);
     assert.equal(await game.getByRole('button',{name:'Settings'}).count(),0);
     active=true;
-    const soundsBefore=await page.evaluate(()=>window.__relayOscillators);
-    await canvas.press('Space');
+    const soundsBefore=await page.evaluate(()=>window.__relaySamples);
+    await canvas.press('f');
     await game.getByText(/^1\/5 targets/).waitFor();
-    await page.waitForFunction(before=>window.__relayOscillators>before,soundsBefore);
+    await page.waitForFunction(before=>window.__relaySamples>before,soundsBefore);
     console.log('PASS explicit settings test and real tag playback use local Web Audio.');
     await page.keyboard.down('w');await page.waitForTimeout(380);await page.keyboard.up('w');
     assert.notEqual(await canvas.evaluate(node=>node.toDataURL()),before);
@@ -236,7 +242,7 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
         if(i===4)await page.keyboard.down('a');
         if(i===12){await page.keyboard.up('a');await page.keyboard.down('w');}
         if(i===28)await page.keyboard.up('w');
-        if(i===33)await page.keyboard.press('Space');
+        if(i===33)await page.keyboard.press('f');
         const data=await canvas.evaluate(node=>node.toDataURL('image/png').split(',')[1]);
         fs.writeFileSync(path.join(f,String(i).padStart(3,'0')+'.png'),Buffer.from(data,'base64'));
         await page.waitForTimeout(76);

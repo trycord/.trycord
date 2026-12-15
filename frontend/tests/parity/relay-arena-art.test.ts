@@ -17,3 +17,15 @@ it('keeps bounded, distinct arena art without mutating authoritative map geometr
     expect(faces.reduce((sum, face) => sum + (face.details?.length ?? 0), 0)).toBeLessThan(7300);
   }
 });
+
+it('gives Meridian three material bands and perimeter dishes without adding ground obstacles', () => {
+  const map = relayMaps.find(item=>item.id==='meridian-array')!;
+  const scale = 1 / 40;
+  const stage = arenaPaint(map,scale);
+  const surface = stage.filter(face=>face.color==='#738a94'||face.color==='#a2a59c');
+  expect(surface).toHaveLength(28);
+  expect(surface.every(face=>face.points.every(point=>point.y>3.9&&(point.z<0||point.z>map.height*scale)))).toBe(true);
+  const tracks = stage.flatMap(face=>face.details??[]);
+  expect(tracks.filter(track=>track.color==='#83b6bd').length).toBeGreaterThan(20);
+  expect(tracks.filter(track=>track.color==='#efb46f').length).toBeGreaterThan(15);
+});

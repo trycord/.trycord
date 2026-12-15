@@ -72,7 +72,8 @@ test('server uses heading for tags and preserves normalized facing in snapshots'
 
 test('all mapped spawns can reach both lanes, with authoritative collision for each map', () => {
   const maps = require('../../src/services/voice/relay-maps.json');
-  assert.equal(new Set(maps.map(map => map.id)).size, 3);
+  assert.equal(new Set(maps.map(map => map.id)).size, maps.length);
+  assert.ok(maps.some(map=>map.id==='meridian-array'));
   assert.throws(() => createMatch([['a'], ['b']], 0, 'not-a-map'));
   for (const map of maps) {
     const game = createMatch([['a','a2','a3','a4','a5'],['b','b2','b3','b4','b5']], 0, map.id);

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRelayPreference } from './RelayGameViewport';
+import { makeRelayEffect, relayEffectRate, type RelayEffect } from './relaySoundDesign';
 
 type Part = { hz: number; end: number; level: number; duration: number; at?: number; wave: OscillatorType };
 export type RelayAudioBus = 'effects' | 'environment' | 'music' | 'interface';
@@ -7,6 +8,7 @@ export type RelayAudioMix = Record<RelayAudioBus, number>;
 type Position = { x: number; z: number };
 export type RelaySoundPosition = { source: Position; listener: Position & { yaw: number } };
 const cues = {
+  impact: [], flyby: [],
   tag: [{ hz: 510, end: 171, level: .19, duration: .085, wave: 'triangle' }, { hz: 170, end: 83, level: .16, duration: .096, wave: 'sine' }],
   confirm: [{ hz: 622, end: 622, level: .13, duration: .095, wave: 'sine' }, { hz: 831, end: 831, level: .11, duration: .14, at: .06, wave: 'sine' }],
   step: [{ hz: 105, end: 48, level: .14, duration: .078, wave: 'triangle' }],
@@ -20,7 +22,8 @@ const cues = {
   ui: [{ hz: 449, end: 410, level: .095, duration: .065, wave: 'sine' }],
 } satisfies Record<string, Part[]>;
 type Cue = keyof typeof cues;
-const limits: Record<Cue, number> = { tag: 130, confirm: 170, step: 285, jump: 220, landing: 150, tick: 350, finish: 700, relay: 350, pickup: 220, receive: 150, ui: 90 };
+const limits: Record<Cue, number> = { tag: 130, impact: 85, flyby: 210, confirm: 170, step: 285, jump: 220, landing: 150, tick: 350, finish: 700, relay: 350, pickup: 220, receive: 150, ui: 90 };
+const sampleCues=new Set<Cue>(['tag','impact','flyby','step','landing']);
 const busFor: Partial<Record<Cue, RelayAudioBus>> = { step: 'environment', jump: 'environment', landing: 'environment', tick: 'interface', ui: 'interface' };
 const gainKey = 'trycord.relay.audio-volume';
 const mixKey = 'trycord.relay.audio-mix.v1';
@@ -83,6 +86,8 @@ export class RelayAudio {
   private buses: Partial<Record<RelayAudioBus, GainNode>> = {};
   private loops: Partial<Record<'environment' | 'music', AudioBufferSourceNode>> = {};
   private buffers: Partial<Record<'environment' | 'music', AudioBuffer>> = {};
+  private effects = new Map<string,AudioBuffer>();
+  private sampleSeq=0;
   private recent: Partial<Record<Cue, number>> = {};
   private playing = false;
   private enabled: boolean;
@@ -172,6 +177,21 @@ export class RelayAudio {
     try {
       const pan = spatial.pan && typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
       if (pan) { pan.pan.value = spatial.pan; pan.connect(bus); }
+      if(sampleCues.has(cue)){
+        const variant=this.sampleSeq++%3,key=cue+':'+variant;
+        let buffer=this.effects.get(key);
+        if(!buffer){
+          const sample=makeRelayEffect(cue as RelayEffect,variant);
+          buffer=ctx.createBuffer(1,sample.length,relayEffectRate);
+          buffer.getChannelData(0).set(sample);this.effects.set(key,buffer);
+        }
+        const source=ctx.createBufferSource(), level=ctx.createGain();
+        source.buffer=buffer;level.gain.value=spatial.gain*(cue==='flyby'?.54:.92);
+        source.connect(level);level.connect(pan||bus);
+        source.onended=()=>{source.disconnect();level.disconnect();pan?.disconnect();};
+        source.start();
+        return;
+      }
       const parts: readonly Part[] = cues[cue];
       let remaining = parts.length;
       for (const part of parts) {
@@ -203,6 +223,7 @@ export class RelayAudio {
     this.buses = {};
     this.buffers = {};
     this.recent = {};
+    this.effects.clear();
     if (ctx && ctx.state !== 'closed') void ctx.close().catch(() => {});
   }
 }

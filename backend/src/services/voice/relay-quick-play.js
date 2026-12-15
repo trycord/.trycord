@@ -51,14 +51,14 @@ function run(id,action,enabled,physics,loadoutStats=()=>true,botsEnabled=()=>fal
       if(await isBlocked(id,peer)||!await mayPlay(peer))continue;
       eligiblePeer=true;
       const mode=physics();
-      const motion=mode==='enhanced'?await import('./relay-motion.mjs'):null;
+      const [motion,projectiles]=await Promise.all([mode==='enhanced'?import('./relay-motion.mjs'):null,import('./relay-projectiles.mjs')]);
       cleanup();
       if(!enabled()||!waiting.has(id)||!waiting.has(peer)||physics()!==mode)break;
       const room='quick-'+randomUUID();
       const match=live.start(room,{id:room,mapId:maps[randomInt(maps.length)].id,players:[
         {id:peer,team:'ember'},{id,team:'frost'},
       ]},async player=>[id,peer].includes(player)&&await mayPlay(id)&&await mayPlay(peer)&&!await isBlocked(id,peer),
-      enabled,()=>removeRoom(room),motion,{anonymous:true,loadoutStats:loadoutStats()});
+      enabled,()=>removeRoom(room),motion,{anonymous:true,loadoutStats:loadoutStats(),projectiles});
       if(!match)break;
       waiting.delete(id);waiting.delete(peer);
       seats.set(id,room);seats.set(peer,room);
@@ -66,14 +66,14 @@ function run(id,action,enabled,physics,loadoutStats=()=>true,botsEnabled=()=>fal
     }
     if(!eligiblePeer&&options.length===peers.length&&!seats.has(id)&&previous&&now-previous.since>=BOT_WAIT_MS&&enabled()&&botsEnabled()){
       const mode=physics();
-      const motion=mode==='enhanced'?await import('./relay-motion.mjs'):null;
+      const [motion,projectiles]=await Promise.all([mode==='enhanced'?import('./relay-motion.mjs'):null,import('./relay-projectiles.mjs')]);
       cleanup();
       if(waiting.has(id)&&enabled()&&botsEnabled()&&physics()===mode){
         const room='quick-'+randomUUID(),botId='training-'+randomUUID();
         const match=live.start(room,{id:room,mapId:maps[randomInt(maps.length)].id,players:[
           {id,team:'ember'},{id:botId,team:'frost'},
         ]},player=>player===id?mayPlay(id):Promise.resolve(false),()=>enabled()&&botsEnabled(),
-        ()=>removeRoom(room),motion,{anonymous:true,botId,loadoutStats:loadoutStats()});
+        ()=>removeRoom(room),motion,{anonymous:true,botId,loadoutStats:loadoutStats(),projectiles});
         if(match){waiting.delete(id);seats.set(id,room);}
       }
     }

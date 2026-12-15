@@ -4,7 +4,7 @@ import RelaySurface from './RelaySurface';
 import { LandscapePrompt, useRelayTouch } from './RelayTouch';
 import { Button, Notice } from '../../ui/primitives';
 import RelayMapPicker from './RelayMapPicker';
-import { defaultRelayMap } from './relayMaps';
+import { defaultRelayMap, legacyRelayMapIds } from './relayMaps';
 import './relay-versus.css';
 import './relay-practice.css';
 
@@ -13,7 +13,7 @@ type Lobby = {
   id: string; hostId: string; teamSize: number; mapId?: string; locked: boolean; elevated?: boolean;
   players: Array<{ id: string; name: string; team: Team }>;
 };
-type State = { maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null; physics?: 'lightweight' | 'enhanced' };
+type State = { mapIds?: string[]; maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null; physics?: 'lightweight' | 'enhanced' };
 type Action = 'create' | 'join' | 'leave' | 'format' | 'map' | 'lock' | 'unlock' | 'start';
 const RelayMatchView = lazy(()=>import('./RelayMatchView'));
 const teams: Team[] = ['ember', 'frost'];
@@ -42,6 +42,10 @@ export default function RelayVersusLobby({ channelId, onClose, standalone=false 
       setState(result);
       setSize(result.lobby?.teamSize ?? 1);
       if(result.lobby?.mapId) setMapId(result.lobby.mapId);
+      else {
+        const allowedMaps:readonly string[]=result.mapIds??legacyRelayMapIds;
+        setMapId(selected=>allowedMaps.includes(selected) ? selected : defaultRelayMap.id);
+      }
     } catch (failure) {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'The lobby could not be updated.');
     } finally {
@@ -110,7 +114,7 @@ export default function RelayVersusLobby({ channelId, onClose, standalone=false 
       {state ? <section className="tc-relay-lobby-arena" aria-label="Arena preparation">
         <h3>Arena</h3>
         {lobby?.mapId === 'signal-ring' && lobby.elevated === true ? <p className="tb-muted">Elevated terrain enabled</p> : null}
-        <RelayMapPicker value={lobby?.mapId??mapId} disabled={busy}
+        <RelayMapPicker value={lobby?.mapId??mapId} disabled={busy} mapIds={state.mapIds??legacyRelayMapIds}
           onChange={!lobby ? setMapId : host && !lobby.locked ? id=>move('map',id) : undefined}/>
       </section> : null}
       {state && (!lobby || host && !lobby.locked) ? <label className="tp-field">Players per team

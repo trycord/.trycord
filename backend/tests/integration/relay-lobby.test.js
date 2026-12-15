@@ -33,6 +33,7 @@ test('relay lobby enforces administrator cap, current permissions, balanced team
   assert.equal(read.status,200);
   assert.equal(read.headers.get('Cache-Control'),'no-store');
   assert.equal(read.data.maxTeamSize,5);
+  assert.ok(read.data.mapIds.includes('meridian-array'));
   assert.equal((await stranger.get(endpoint)).status,403);
   assert.equal((await admin.post(endpoint,{action:'create',teamSize:1,mapId:'not-real'})).status,400);
   const attempts = await Promise.all([peer,admin].map(user=>user.post(endpoint,{action:'create',teamSize:1})));
@@ -46,6 +47,7 @@ test('relay lobby enforces administrator cap, current permissions, balanced team
   assert.equal(lobby.mapId,'ember-yard');
   assert.equal((await command(joiner,'map',{mapId:'signal-ring'})).status,403);
   assert.equal((await command(host,'map',{mapId:'not-real'})).status,400);
+  assert.equal((await command(host,'map',{mapId:'meridian-array'})).data.lobby.mapId,'meridian-array');
   assert.equal((await command(host,'map',{mapId:'signal-ring'})).data.lobby.mapId,'signal-ring');
   const joined=await command(joiner,'join');
   assert.equal(joined.status,200,JSON.stringify(joined.data));

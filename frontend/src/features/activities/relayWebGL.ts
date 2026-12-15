@@ -15,6 +15,7 @@ out vec3 surfaceToEye;
 flat out vec3 faceNormal;
 flat out float decal;
 out float depth;
+out vec3 world;
 void main(){
   vec3 p=position-eye;
   float x=p.x*heading.x-p.z*heading.y;
@@ -25,12 +26,13 @@ void main(){
   gl_Position=vec4((x*roll.x+y*roll.y)*optics.x+z*optics.z,
                    (y*roll.x-x*roll.y)*optics.y+z*optics.w,
                    z*1.00146-0.28020,z);
-  gl_Position.z-=layer*min(0.000022*max(z,0.0),0.00035);
+  gl_Position.z-=max(layer,0.0)*min(0.000022*max(z,0.0),0.00035);
   ink=paint;
   surfaceToEye=-p;
   faceNormal=normal;
   decal=layer;
   depth=z;
+  world=position;
 }`;
 const fragmentSource = `#version 300 es
 precision highp float;
@@ -39,17 +41,31 @@ in vec3 surfaceToEye;
 flat in vec3 faceNormal;
 flat in float decal;
 in float depth;
+in vec3 world;
 uniform vec3 fog;
 uniform float trimRange;
 uniform float atmosphere;
+uniform float materialDetail;
 uniform float lighting;
 out vec4 outColor;
 void main(){
   if(dot(faceNormal,faceNormal)>0.0 && dot(surfaceToEye,faceNormal)<=0.0) discard;
   if(decal>0.0 && depth>trimRange) discard;
+  if(decal<0.0){outColor=vec4(ink,1.0);return;}
   float direct=max(0.0,dot(faceNormal,vec3(-0.40,0.79,-0.46)));
   vec3 shaded=ink*(1.0-lighting*0.16+direct*lighting*0.29);
-  outColor=vec4(mix(shaded,fog,clamp((depth-2.0)*0.024,0.0,0.39)*atmosphere),1.0);
+  if(atmosphere>0.0 && materialDetail>0.0 && decal==0.0 && depth<28.0){
+    // Restrained world-anchored variation, faded before the pattern aliases.
+    float distanceFade=1.0-smoothstep(7.0,28.0,depth);
+    vec3 surface=world*vec3(19.0,27.0,19.0);
+    float stone=sin(surface.x+sin(surface.z*0.93))*sin(surface.z+surface.y*1.25);
+    float horizontal=max(0.0,faceNormal.y);
+    float grain=0.024*stone*distanceFade;
+    float floorLight=horizontal*(0.5+0.5*sin(world.x*0.83)*cos(world.z*0.60));
+    shaded*=1.0+materialDetail*(grain+floorLight*0.13);
+  }
+  float haze=clamp((depth-2.0)*0.024,0.0,0.39)*atmosphere;
+  outColor=vec4(mix(shaded,fog,haze),1.0);
 }`;
 
 const STRIDE = 10;
@@ -79,10 +95,11 @@ class Mesh {
   }
   face(face:Face,layer=0,parentNormal?:Vec,stamp?:CanvasRenderingContext2D) {
     const n=face.normal??parentNormal;
+    const kind=face.emissive?-1:layer;
     const points=face.points,rgb=color(face.color),a=points[0];
     if(!a)return;
     for(let i=1;i<points.length-1;i++){
-      this.add(a,rgb,n,layer);this.add(points[i]!,rgb,n,layer);this.add(points[i+1]!,rgb,n,layer);
+      this.add(a,rgb,n,kind);this.add(points[i]!,rgb,n,kind);this.add(points[i+1]!,rgb,n,kind);
     }
     if(face.mark && stamp && points.length===4)this.mark(face.mark,points,n,layer+1,stamp);
     for(const detail of face.details??[])this.face(detail,layer+1,n,stamp);
@@ -174,7 +191,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
   const eye=gl.getUniformLocation(program,'eye'),heading=gl.getUniformLocation(program,'heading'),
     optics=gl.getUniformLocation(program,'optics'),roll=gl.getUniformLocation(program,'roll'),fog=gl.getUniformLocation(program,'fog'),
     trimRange=gl.getUniformLocation(program,'trimRange'),lighting=gl.getUniformLocation(program,'lighting'),
-    atmosphere=gl.getUniformLocation(program,'atmosphere');
+    atmosphere=gl.getUniformLocation(program,'atmosphere'),materialDetail=gl.getUniformLocation(program,'materialDetail');
   let held:Face[]|null=null,count=0,lost=false,streamBytes=0;
   const dynamicMesh=new Mesh();
   let lastRig:Mesh|undefined;
@@ -226,6 +243,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
     gl.uniform4f(optics,1.32,1.32*width/height,0,.08);
     gl.uniform2f(roll,1,0);
     gl.uniform1f(atmosphere,1);
+    gl.uniform1f(materialDetail,details<2?0:details*.25);
     gl.uniform3f(fog,...color(air));
     gl.uniform1f(trimRange,drawRange[details]??12);
     gl.uniform1f(lighting,details<2?.36:.74);

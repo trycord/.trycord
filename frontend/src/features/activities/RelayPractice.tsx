@@ -1,3 +1,4 @@
+import { relayKeyAction } from './relayKeys';
 import { disposeRelayWorld } from './relayWebGL';
 import RelayRoundResults from './RelayRoundResults';
 import { relayMap } from './relayMaps';
@@ -10,7 +11,7 @@ import RelayMapPicker from './RelayMapPicker';
 import RelayTaggerPicker from './RelayTaggerPicker';
 import { taggerName, type Tagger } from './relayModels';
 import { defaultRelayMap } from './relayMaps';
-import { arenaScene, fire, newRound, relayTouchAimSpeed, render, step } from './relayEngine';
+import { arenaScale, arenaScene, fire, newRound, relayTouchAimSpeed, render, step } from './relayEngine';
 import { useRelayAudio } from './relayAudio';
 import RelayAudioSettings from './RelayAudioSettings';
 import './relay-practice.css';
@@ -57,10 +58,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
   function tag(){
     if(!active)return;
     canvas.current?.focus({preventScroll:true});
-    const canPlay=model.current.state==='playing'&&!(model.current.cooldown??0);
-    const tagged=fire(model.current);
-    if(canPlay)audio.play('tag');
-    if(tagged)audio.play('confirm');
+    if(fire(model.current))audio.play('tag');
     refresh();
   }
   function start() {
@@ -86,9 +84,14 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
       if(focused) {
         const {x,z,y}=model.current.player;
         const seconds=Math.ceil(model.current.remaining);
+        const hits=model.current.targets.filter(t=>t.hit).length;
         step(model.current,dt,axis('w','s'),axis('d','a'),axis('arrowright','arrowleft')*Math.min(dt,.08)*1.8,
           axis('arrowup','arrowdown')*Math.min(dt,.08)*1.65,dt>0&&jump.current);
         if(dt>0)jump.current=false;
+        if(hits<model.current.targets.filter(t=>t.hit).length)audio.play('confirm');
+        const impact=model.current.boltImpacts?.[0];
+        if(impact)audio.play('impact',{source:{x:impact.x*arenaScale,z:impact.y*arenaScale},
+          listener:{x:model.current.player.x,z:model.current.player.z,yaw:model.current.yaw}});
         const now=model.current.player;
         model.current.taggerMotion={timeMs:performance.now(),
           move:Math.min(1,Math.hypot(now.x-x,now.z-z)/Math.max(.004,dt)/3.2),
@@ -128,7 +131,7 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
       {label:'Accessibility',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={reduced} onChange={event=>setReduced(event.currentTarget.checked)}/> Reduce visual motion</label>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={contrast} onChange={event=>setContrast(event.currentTarget.checked)}/> Stronger HUD contrast</label></>},
     ]}
-    help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or touch arrows</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd><dt>Fire</dt><dd>Space, click, or the Fire button</dd><dt>Jump</dt><dd>J or Jump with Enhanced physics</dd><dt>Menu</dt><dd>Escape or tap Menu</dd></dl>}
+    help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or touch arrows</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd><dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd><dt>Jump</dt><dd>Space or Jump with Enhanced physics</dd><dt>Menu</dt><dd>Escape or tap Menu</dd></dl>}
     controls={ui.touch?<RelayTouch change={(key,down)=>{if(down){canvas.current?.focus({preventScroll:true});keys.current.add(key);}else keys.current.delete(key);}}
       tag={tag} jump={enhanced?()=>{canvas.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
     stage={<canvas width={width} height={height} ref={canvas} tabIndex={active?0:-1} aria-label="Practice field" onBlur={clear}
@@ -139,9 +142,13 @@ export default function RelayPractice({onClose}:{onClose:()=>void}) {
       onKeyDown={event=>{
         if(!active||event.ctrlKey||event.metaKey||event.altKey)return;
         const key=event.key.toLowerCase();
-        if(!['a','d','w','s','arrowleft','arrowright',' '].includes(key)&&!(enhanced&&['j','arrowup','arrowdown'].includes(key)))return;
-        if(key==='j'&&!event.repeat)jump.current=true;
-        event.preventDefault();keys.current.add(key);
-        if(key===' '&&!event.repeat)tag();
+        const action=relayKeyAction(key,enhanced);
+        if(!action)return;
+        event.preventDefault();
+        if(action==='move')keys.current.add(key);
+        else if(!event.repeat){
+          if(action==='jump')jump.current=true;
+          else tag();
+        }
       }} onKeyUp={event=>keys.current.delete(event.key.toLowerCase())}/>}/>
 }

@@ -44,7 +44,7 @@ export default defineConfig({
   plugins: [devClientDocument(), react()],
   server: {
     port: 5173,
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), fileURLToPath(new URL('../backend/src/services/voice/relay-maps.json', import.meta.url)), fileURLToPath(new URL('../backend/src/services/voice/relay-motion.mjs', import.meta.url))] },
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), fileURLToPath(new URL('../backend/src/services/voice/relay-maps.json', import.meta.url)), fileURLToPath(new URL('../backend/src/services/voice/relay-motion.mjs', import.meta.url)), fileURLToPath(new URL('../backend/src/services/voice/relay-projectiles.mjs', import.meta.url))] },
     watch: { usePolling: true, interval: 400 },
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true },

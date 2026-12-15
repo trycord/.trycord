@@ -1,8 +1,9 @@
+import { relayBoltRadius } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import RelayWeaponPreview from './RelayWeaponPreview';
 import { taggerName, type Tagger } from './relayModels';
 import { loadoutProfile } from './relayLoadouts';
 
-export default function RelayTaggerPicker({ value, onChange, useStats=true, frost=false }: { value:Tagger; onChange:(value:Tagger)=>void; useStats?:boolean; frost?:boolean }) {
+export default function RelayTaggerPicker({ value, onChange, useStats=true, frost=false, projectiles=true }: { value:Tagger; onChange:(value:Tagger)=>void; useStats?:boolean; frost?:boolean; projectiles?:boolean }) {
   const profile=loadoutProfile(value);
   return <div className="tc-relay-loadout">
     <label className="tc-relay-tagger">Weapon
@@ -18,7 +19,8 @@ export default function RelayTaggerPicker({ value, onChange, useStats=true, fros
       <strong>{profile.style}</strong>
       <dl aria-label="Weapon stats">
         <div><dt>Range</dt><dd>{(profile.range*.025).toFixed(2)} arena metres</dd></div>
-        <div><dt>Aim tolerance</dt><dd>{profile.coneDegrees}°</dd></div>
+        <div><dt>{projectiles?'Bolt diameter':'Aim tolerance'}</dt>
+          <dd>{projectiles?`${(relayBoltRadius(profile.coneDegrees)*.05).toFixed(2)} arena m`:`${profile.coneDegrees}°`}</dd></div>
         <div><dt>Time between shots</dt><dd>{profile.cycleMs} ms</dd></div>
       </dl>
     </div>:null}

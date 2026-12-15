@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { weaponMesh } from '../../src/features/activities/relayWeaponMeshes';
+import { relayEmitterPoint, weaponMesh } from '../../src/features/activities/relayWeaponMeshes';
 import { taggerName, type Tagger } from '../../src/features/activities/relayModels';
 
 it('builds bounded, original three-dimensional skins with distinct topology and profiles', () => {
@@ -34,4 +34,23 @@ it('adds distinct paired accent panels without moving the first-person envelope'
     expect(Math.max(...asset.flatMap(face => face.points.map(p=>Math.abs(p.z))))).toBeLessThan(.48);
   }
   expect(layouts.size).toBe(5);
+});
+
+it('sets distinct solid optical faces at the tip of each mesh and anchors the emission there', () => {
+  const tips=new Set<string>();
+  for(const id of Object.keys(taggerName) as Tagger[]){
+    const e=relayEmitterPoint(id);
+    const mesh=weaponMesh(id);
+    const tip=mesh.find(face=>face.points.every(point=>point.x===e.x));
+    expect(tip).toBeDefined();
+    expect(tip!.points.length).toBeGreaterThanOrEqual(4);
+    expect(tip!.points.length).toBeLessThanOrEqual(8);
+    const [a,b,c]=tip!.points;
+    const outward=(b!.y-a!.y)*(c!.z-a!.z)-(b!.z-a!.z)*(c!.y-a!.y);
+    expect(outward).toBeGreaterThan(0);
+    expect(e.z).toBe(0);
+    expect(tip!.points.reduce((sum,p)=>sum+p.y,0)/tip!.points.length).toBeCloseTo(e.y);
+    tips.add(tip!.points.map(({y,z})=>[y-e.y,z].map(v=>v.toFixed(3)).join(',')).join('|'));
+  }
+  expect(tips.size).toBe(5);
 });

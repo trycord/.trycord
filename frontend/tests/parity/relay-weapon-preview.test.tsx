@@ -26,6 +26,8 @@ it('draws the selected model, supports keyboard rotation, and resets without cha
   await waitFor(() => expect(draw.mock.lastCall?.[4].pitch).toBeCloseTo(.03));
   fireEvent.click(view.getByRole('button', { name: 'Reset view' }));
   await waitFor(() => expect(draw.mock.lastCall?.[4]).toEqual({ yaw: -.45, pitch: .16 }));
+  expect(view.getByText('Bolt diameter')).toBeTruthy();
+  view.rerender(<RelayTaggerPicker value="carbine" onChange={onChange} projectiles={false} />);
   expect(view.getByText('Aim tolerance')).toBeTruthy();
   expect(onChange).not.toHaveBeenCalled();
   view.rerender(<RelayTaggerPicker value="carbine" onChange={onChange} useStats={false} frost />);

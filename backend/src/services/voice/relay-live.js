@@ -66,13 +66,13 @@ function admitFastInput(ws,userId,data,now){
   recent.push(now);
   return true;
 }
-function start(channel, lobby, canWatch, enabled, onEnd, motion = null, {anonymous=false,elevated=false,loadoutStats=false,botId=null} = {}) {
+function start(channel, lobby, canWatch, enabled, onEnd, motion = null, {anonymous=false,elevated=false,loadoutStats=false,botId=null,projectiles=null} = {}) {
   if (active.has(channel) || active.size>=MAX_MATCHES ||
       (botId && [...active.values()].filter(match=>match.botId).length>=MAX_BOT_MATCHES) ||
       (motion && [...active.values()].filter(match=>match.game.motion).length>=MAX_ENHANCED_MATCHES)) return null;
   const teams=['ember','frost'].map(team=>lobby.players.filter(row=>row.team===team).map(row=>row.id));
   if(botId&&(!anonymous||lobby.players.length!==2||!teams.some(team=>team.includes(botId))))return null;
-  const game=createMatch(teams,Date.now(),lobby.mapId,motion,elevated,loadoutStats);
+  const game=createMatch(teams,Date.now(),lobby.mapId,motion,elevated,loadoutStats,projectiles);
   const controlBot=botId?require('./relay-bot-controller').createRelayBot(botId):null;
   const record={tick:0,anonymous,botId,started:!anonymous,id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now()};
   active.set(channel,record);

@@ -1,4 +1,6 @@
 import { paintRelayWorld } from './relayWebGL';
+import { relayBoltFaces, relayImpactFaces } from './relayBoltFaces';
+import { advanceRelayBolt, createRelayBolt, relayBoltRadius, type RelayBolt, type RelayBoltImpact } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import type { RelayPose } from './relayLocomotion';
 import { loadoutProfile } from './relayLoadouts';
 import { arenaPaint, arenaTheme } from './relayArenaSets';
@@ -10,7 +12,7 @@ export type { Arena } from './relayMaps';
 import { detailedOperative, drawTagger, operative, type Face, type Tagger, type TaggerMotion, type Vec } from './relayModels';
 export type { Vec } from './relayModels';
 type Target = Vec & { hit: boolean; frost?: boolean; modelYaw?: number; pose?:RelayPose };
-export type State = { player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; cooldown?:number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean; confirmTime?:number; preview?:boolean; taggerMotion?:TaggerMotion };
+export type State = { bolts?:RelayBolt[]; boltImpacts?:RelayBoltImpact[]; nextBoltId?:number; player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; cooldown?:number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean; confirmTime?:number; preview?:boolean; taggerMotion?:TaggerMotion };
 export const ROUND_SECONDS = 45;
 export const DRONE_RADIUS = .43;
 export const arenaScale = .025;
@@ -33,7 +35,10 @@ export function step(state: State, seconds: number, forward: number, side: numbe
   state.pulse = Math.max(0,state.pulse-dt);
   state.cooldown=Math.max(0,(state.cooldown??0)-dt);
   state.confirmTime=Math.max(0,(state.confirmTime??0)-dt);
-  if (!state.remaining) { state.state='ended'; return; }
+  state.boltImpacts=[];
+  if (!state.remaining) { state.state='ended'; state.bolts=[];return; }
+  if(dt>0)advancePracticeBolts(state,dt);
+  if(!state.remaining||state.targets.every(t=>t.hit)){state.state='ended';state.bolts=[];return;}
   state.yaw = (state.yaw+turn+Math.PI*2)%(Math.PI*2);
   if(state.body){
     state.pitch=Math.max(-pitchLimit,Math.min(pitchLimit,(state.pitch??0)+tilt));
@@ -71,28 +76,36 @@ export function relayTouchAimSpeed(state:State) {
   return 1;
 }
 
+function advancePracticeBolts(state:State,seconds:number) {
+  if(!state.bolts?.length)return;
+  const targets=state.targets.flatMap((t,id)=>t.hit?[]:[{
+    id:String(id),x:t.x/arenaScale,y:t.z/arenaScale,z:t.y/arenaScale,radius:DRONE_RADIUS/arenaScale,
+  }]);
+  const pending:RelayBolt[]=[];
+  for(const previous of state.bolts){
+    const flight=advanceRelayBolt(state.arena??defaultRelayMap,previous,seconds,targets.filter(t=>!state.targets[Number(t.id)]?.hit));
+    if(flight.impact)state.boltImpacts?.push(flight.impact);
+    if(flight.hitId!==undefined){
+      const target=state.targets[Number(flight.hitId)];
+      if(target){target.hit=true;state.confirmTime=.19;}
+    }
+    if(flight.bolt)pending.push(flight.bolt);
+  }
+  state.bolts=pending;
+}
+
 export function fire(state: State) {
   if (state.state!=='playing'||(state.cooldown??0)>0) return false;
   const profile=loadoutProfile(state.tagger);
   state.cooldown=profile.cycleMs/1000;
   state.pulse=.19;
-  const [sx,cz,up]=sight(Math.PI/2-state.yaw,state.pitch??0);
-  const aligned = state.targets.filter(t=>!t.hit).map(target=>{
-    const dx=target.x-state.player.x,dz=target.z-state.player.z;
-    const dy=target.y-state.player.y;
-    const depth=dx*sx+dz*cz+dy*up;
-    const distance=Math.hypot(dx,dy,dz);
-    return {target,depth,distance,cross:Math.sqrt(Math.max(0,distance**2-depth*depth))};
-  }).filter(c=>c.depth>0&&c.distance<=profile.range*arenaScale&&c.cross<DRONE_RADIUS&&c.depth>=c.distance*Math.cos(profile.coneDegrees*Math.PI/180)).sort((a,b)=>a.depth-b.depth)[0];
-  if (!aligned) return false;
-  const position=(v:Vec)=>({x:v.x/arenaScale,y:v.z/arenaScale,z:v.y/arenaScale});
-  if(terrainOccludes(state.arena?.relief,position(state.player),position(aligned.target)))return false;
-  for(let t=.08;t<aligned.depth-DRONE_RADIUS;t+=.08) {
-    if (state.player.y+up*t<2.55 && solid(state.arena??defaultRelayMap,state.player.x+sx*t,state.player.z+cz*t,0)) return false;
-  }
-  aligned.target.hit=true;
-  state.confirmTime=.19;
-  if (state.targets.every(t=>t.hit)) state.state='ended';
+  const id=(state.nextBoltId??0)+1;
+  state.nextBoltId=id;
+  const from=state.player;
+  const bolt=createRelayBolt({id,team:0,x:from.x/arenaScale,y:from.z/arenaScale,z:from.y/arenaScale,
+    look:sight(Math.PI/2-state.yaw,state.pitch??0),range:profile.range,radius:relayBoltRadius(profile.coneDegrees)});
+  state.bolts??=[];
+  if(state.bolts.length<8&&bolt)state.bolts.push(bolt);
   return true;
 }
 
@@ -230,6 +243,8 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
     if((dx*s+dz*c)*cp+(target.y-player.y)*sp<-.85)return [];
     return drone(target,dx*dx+dz*dz<profile.robotRange**2);
   });
+  if(!state.preview&&state.bolts?.length)meshes.push(...relayBoltFaces(state.bolts,arenaScale,state.suppressFlash));
+  if(!state.preview&&!state.suppressFlash&&state.boltImpacts?.length)meshes.push(...relayImpactFaces(state.boltImpacts,arenaScale));
   const gpu=paintRelayWorld(ctx,state,scene,meshes,theme.fog,profile.details,width,height,state.preview||state.hideTagger?undefined:{
     id:state.tagger??'carbine',frost:!!state.frost,pulse:state.suppressFlash?0:state.pulse,motion:state.taggerMotion,
   });

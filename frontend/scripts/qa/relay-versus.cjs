@@ -17,6 +17,7 @@ const until = async (check, name, timeout=10000) => {
   const teamSize=Number(process.env.RELAY_TEAM_SIZE||1);
   assert.ok(Number.isInteger(teamSize)&&teamSize>=1&&teamSize<=5);
   assert.ok(teamSize===1||(!olderBackend&&profiling),'larger rosters use the current backend profiling mode');
+  const large=process.env.RELAY_LARGE==='1',mapId=large?'meridian-array':'signal-ring',mapName=large?'Meridian Array':'Signal Ring';
   const electedBot=process.env.RELAY_BOT==='1';
   const reconnect=Boolean(olderBackend)||process.env.RELAY_RECONNECT==='1';
   const elevated=process.env.RELAY_ELEVATED==='1';
@@ -52,12 +53,13 @@ const until = async (check, name, timeout=10000) => {
         };
       });
       const page=await ctx.newPage();page.setDefaultTimeout(7500);
-      const result={page,ctx,account,frame:null,errors:[],traffic:[]};
+      const result={page,ctx,account,frame:null,errors:[],traffic:[],bolts:[]};
       const listen=tab=>{tab.on('pageerror',e=>result.errors.push(e.message));
       tab.on('websocket',ws=>{
         const log=(direction,payload)=>{if(profiling)result.traffic.push({direction,bytes:Buffer.byteLength(payload),at:performance.now()});};
         ws.on('framereceived',({payload})=>{
           try { const frame=JSON.parse(payload); if(frame.type==='relay:state'){
+            if(large&&frame.snapshot?.bolts?.length)result.bolts.push(...frame.snapshot.bolts);
             result.frame=frame.snapshot;result.tick=frame.tick;result.ack=frame.inputAck;log('down',payload);
           } } catch {}
         });
@@ -124,11 +126,11 @@ const until = async (check, name, timeout=10000) => {
     await la.getByText(/more modes are coming soon/).waitFor();
     await la.getByRole('combobox',{name:'Players per team'}).getByRole('option',{name:'5 vs 5'}).waitFor({state:'attached'});
     await la.getByRole('combobox',{name:'Players per team'}).selectOption(String(teamSize));
-    await la.getByRole('combobox',{name:'Map',exact:true}).selectOption('signal-ring');
+    await la.getByRole('combobox',{name:'Map',exact:true}).selectOption(mapId);
     await la.getByRole('button',{name:'Create lobby'}).click();
     await la.getByText(new RegExp(`Waiting for players|${teamSize} vs ${teamSize} · Open`)).waitFor();
     const lb=await lobby(b);
-    await lb.getByText('Signal Ring',{exact:true}).waitFor();
+    await lb.getByText(mapName,{exact:true}).waitFor();
     await lb.getByRole('button',{name:'Join lobby'}).click();
     await lb.getByRole('button',{name:'Leave lobby'}).waitFor();
     const seats=[{actor:a,lobby:la},{actor:b,lobby:lb}];
@@ -146,7 +148,7 @@ const until = async (check, name, timeout=10000) => {
     for(const seat of seats){
       if(seat.actor!==a)await seat.lobby.getByRole('button',{name:'Refresh lobby'}).click();
       await seat.lobby.getByRole('button',{name:'Enter match'}).click();
-      const game=seat.actor.page.getByRole('region',{name:'Relay · Signal Ring'});
+      const game=seat.actor.page.getByRole('region',{name:'Relay · '+mapName});
       await game.getByRole('button',{name:'Play',exact:true}).click();
       assert.equal(await game.getByRole('combobox').count(),0);
       if(process.env.RELAY_RENDERER)await seat.actor.page.waitForFunction(mode=>
@@ -160,10 +162,38 @@ const until = async (check, name, timeout=10000) => {
       assert.equal(actor.frame.players.filter(player=>player.team===1).length,teamSize);
       assert.ok(actor.frame.players.some(player=>player.id===actor.account.user.id));
     }
-    assert.equal(a.frame.arena.id,'signal-ring');
+    assert.equal(a.frame.arena.id,mapId);
     console.log(`PASS ${seats.length} real browser sessions enter the same ${teamSize}v${teamSize} match.`);
     const pos=(actor,target)=>actor.frame?.players.find(p=>p.id===target.account.user.id);
     assert.equal(a.frame.physics,policy); assert.equal(b.frame.physics,policy);
+    if(large){
+      assert.equal(a.frame.arena.width,1120);
+      assert.equal(a.frame.arena.height,664);
+      assert.equal(a.frame.projectileVersion,1);
+      const game=a.page.getByRole('region',{name:'Relay · '+mapName});
+      const field=game.locator('canvas').first();
+      await field.press('f');
+      await until(()=>b.bolts.length>0,'remote peer sees the new map’s first in-flight energy bolt');
+      assert.deepEqual(b.frame.scores,[0,0]);
+      const first=b.bolts[0];
+      await until(()=>b.bolts.some(bolt=>bolt.id===first.id&&bolt.x>first.x),'remote bolt position advances before removal');
+      await until(()=>!b.frame.bolts?.some(bolt=>bolt.id===first.id),'authoritative bolt stops or expires');
+      if(process.env.RELAY_ART){
+        const position=()=>a.frame.players.find(p=>p.id===a.account.user.id);
+        await a.page.bringToFront();await field.focus();
+        await a.page.keyboard.down('a');
+        try{await until(()=>position().y<40,'reach the north service lane');}
+        finally{await a.page.keyboard.up('a');}
+        await a.page.keyboard.down('w');
+        try{await until(()=>position().x>529,'pass the west gate along the service lane');}
+        finally{await a.page.keyboard.up('w');}
+        await a.page.keyboard.down('ArrowRight');await a.page.waitForTimeout(500);await a.page.keyboard.up('ArrowRight');
+        await game.screenshot({path:process.env.RELAY_ART});
+      }
+      assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+      console.log('PASS both real browsers load the enlarged arena and observe a finite authoritative projectile.');
+      return;
+    }
     if(profiling){
       const before=seats.map(({actor})=>actor.tick);
       await profileRelay(a,b);
@@ -214,7 +244,7 @@ const until = async (check, name, timeout=10000) => {
         await until(()=>count>0&&a.frame?.phase==='playing','scoped legacy frames resume');
         assert.equal(a.ack,undefined);
         assert.ok(b.frame?.phase==='playing');
-        await a.page.keyboard.press('j');
+        await a.page.keyboard.press('Space');
         await until(()=>(pos(a,a).lift??0)>0 && (pos(b,a).lift??0)>0,'server jump height reaches both browsers');
         assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
         console.log('PASS older backend stays on shared stats and flat terrain; survives 12 seconds and resumes the same authoritative match after disconnect.');
@@ -269,7 +299,7 @@ const until = async (check, name, timeout=10000) => {
     }
     assert.equal(a.frame.arena.relief,undefined);
     if(policy==='enhanced'){
-      await a.page.keyboard.press('j');
+      await a.page.keyboard.press('Space');
       await until(()=>(pos(a,a).lift??0)>0 && (pos(b,a).lift??0)>0,'server jump height reaches both browsers');
       await until(()=>pos(a,a).lift===0 && pos(b,a).lift===0,'both browsers see the player land');
       assert.equal(await a.page.getByRole('region',{name:'Relay · Signal Ring'}).getByRole('combobox').count(),0);
@@ -277,7 +307,7 @@ const until = async (check, name, timeout=10000) => {
       assert.deepEqual(a.errors,[]); assert.deepEqual(b.errors,[]);
       return;
     }
-    await a.page.keyboard.press('j');
+    await a.page.keyboard.press('Space');
     assert.equal(pos(a,a).lift,undefined);
     // Take both first-person players around the middle cover into the north corridor.
     await Promise.all([a.page.keyboard.down('a'),b.page.keyboard.down('d')]);
@@ -319,7 +349,7 @@ const until = async (check, name, timeout=10000) => {
       await a.page.waitForTimeout(250);
     }
     if(process.env.RELAY_ART) await a.page.getByRole('region',{name:'Relay · Signal Ring'}).screenshot({path:process.env.RELAY_ART});
-    await a.page.keyboard.press('Space');
+    await a.page.keyboard.press('f');
     try {await until(()=>a.frame?.scores[0]===1&&b.frame?.scores[0]===1,'one player tags the other and both see authoritative score',5000);}
     catch(e){console.error('Tag positions:',pos(a,a),pos(a,b));throw e;}
     console.log('PASS real controls move both server positions; one directional tag scores on both screens.');

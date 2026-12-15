@@ -1,3 +1,5 @@
+import type { RelayBolt, RelayBoltImpact } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
+import { relayKeyAction } from './relayKeys';
 import { disposeRelayWorld } from './relayWebGL';
 import { advanceRelayGait, initialRelayGait, type RelayGait } from './relayLocomotion';
 import { projectRelayCamera } from './relayPrediction';
@@ -18,7 +20,7 @@ import RelayAudioSettings from './RelayAudioSettings';
 import './relay-practice.css';
 
 type Player = { id:string; team:number; x:number; y:number; yaw:number; lift?:number; bot?:boolean; tagger?:Tagger; respawnAt:number|null };
-type Snapshot = { phase:'staging'|'playing'|'finished'; endsAt:number; winner:number|null; scores:number[]; players:Player[]; arena:Arena; physics?:'enhanced'|'lightweight'; loadoutStats?:boolean };
+type Snapshot = { phase:'staging'|'playing'|'finished'; endsAt:number; winner:number|null; scores:number[]; players:Player[]; arena:Arena; physics?:'enhanced'|'lightweight'; loadoutStats?:boolean; projectileVersion?:number; bolts?:RelayBolt[]; boltImpacts?:RelayBoltImpact[] };
 type Frame = {channelId:string; matchId:string; snapshot:Snapshot; tick?:number; serverTime?:number; inputAck?:number; reason?:string};
 const recapture=()=>Date.now()*32;
 const wrapAngle=(value:number)=>Math.atan2(Math.sin(value),Math.cos(value));
@@ -33,6 +35,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
   const selectedTagger=useRef<Tagger>('carbine');
   const [tagger,setTagger]=useState<Tagger>('carbine');
   const [loadoutStats,setLoadoutStats]=useState(false);
+  const [projectiles,setProjectiles]=useState(false);
   const [frost,setFrost]=useState(false);
   const nextFire=useRef(0);
   const pitch=useRef(0);
@@ -88,6 +91,14 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
     const canvas=node.current, ctx=canvas?.getContext('2d',{alpha:false});
     if(!canvas||!ctx){setDisconnected('This device could not open the game canvas.');return;}
     let raf=0,last=0;
+    let boltAnchor=new Map<RelayBolt['id'],RelayBolt>(),boltInterval=58;
+    const heardFlight=new Set<RelayBolt['id']>(),heardImpact=new Set<RelayBoltImpact['id']>();
+    const remember=(set:Set<RelayBolt['id']>,id:RelayBolt['id'])=>{
+      if(set.has(id))return false;
+      set.add(id);
+      if(set.size>64)set.delete(set.values().next().value!);
+      return true;
+    };
     let lastHidden=false, priorYaw:number|null=null;
     let scene:ReturnType<typeof arenaScene>|undefined;
     const shown=new Map<string,{x:number;y:number;lift:number;gait:RelayGait;yaw:number;respawning:boolean}>();
@@ -133,9 +144,12 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
         const now=performance.now(),response=acknowledgements.receive(frame.inputAck!,now);
         if(response!==null&&now-lastReadout>=950){setInputResponse(response);lastReadout=now;}
       }
-      const state=frame.snapshot, previous=recent.current;
-      lastSnapshotAt=performance.now();recent.current=state;scene??=arenaScene(state.arena);
+      const state=frame.snapshot, previous=recent.current, receivedAt=performance.now();
+      boltInterval=Math.max(24,Math.min(90,receivedAt-lastSnapshotAt));
+      boltAnchor=new Map((previous?.bolts??[]).map(b=>[b.id,b]));
+      lastSnapshotAt=receivedAt;recent.current=state;scene??=arenaScene(state.arena);
       setLoadoutStats(state.loadoutStats===true);
+      setProjectiles(state.projectileVersion===1);
       if(previous&&playingRef.current){
         if(state.scores.some((score,i)=>score>(previous.scores[i]??0)))audio.play('relay');
         if(state.players.find(p=>p.id===viewerId)?.respawnAt!==null&&
@@ -146,6 +160,15 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
       setEnhanced(state.physics==='enhanced');
       const mine=state.players.find(p=>p.id===viewerId);
       setFrost(mine?.team===1);
+      if(mine&&playingRef.current){
+        const listener={x:mine.x*arenaScale,z:mine.y*arenaScale,yaw:Math.PI/2-(angle.current??mine.yaw)};
+        const world=(p:{x:number;y:number})=>({x:p.x*arenaScale,z:p.y*arenaScale});
+        const near=(p:{x:number;y:number},max:number)=>Math.hypot(p.x-mine.x,p.y-mine.y)*arenaScale<=max;
+        for(const impact of state.boltImpacts??[])if(remember(heardImpact,impact.id)&&near(impact,10))
+          audio.play('impact',{source:world(impact),listener});
+        for(const bolt of state.bolts??[])if(bolt.team!==mine.team&&near(bolt,3.8)&&remember(heardFlight,bolt.id))
+          audio.play('flyby',{source:world(bolt),listener});
+      }
       if (mine && angle.current===null) angle.current=mine.yaw;
       setRespawning(!!mine&&mine.respawnAt!==null);
       const nextScore={ember:state.scores[0]??0,frost:state.scores[1]??0,
@@ -242,7 +265,14 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
           Math.min(at-lastSnapshotAt,at-moveSince)/1000):camera;
         const turn=priorYaw===null?0:Math.max(-1,Math.min(1,wrapAngle(angle.current-priorYaw)/Math.max(.008,dt)/5));
         priorYaw=angle.current;
-        render(ctx,{arena:m.arena,player:{x:cameraView.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:cameraView.y*arenaScale},yaw:Math.PI/2-angle.current,
+        // Interpolate only inside authoritative snapshots; never draw a
+        // predicted projectile beyond the cover detonation or hit.
+        const alpha=Math.min(1,Math.max(0,(at-lastSnapshotAt)/boltInterval));
+        const bolts=(m.bolts??[]).map(b=>{
+          const old=boltAnchor.get(b.id);
+          return old?{...b,x:old.x+(b.x-old.x)*alpha,y:old.y+(b.y-old.y)*alpha,z:old.z+(b.z-old.z)*alpha}:b;
+        });
+        render(ctx,{arena:m.arena,bolts,boltImpacts:at-lastSnapshotAt<160?m.boltImpacts:undefined,player:{x:cameraView.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:cameraView.y*arenaScale},yaw:Math.PI/2-angle.current,
           pitch:m.physics==='enhanced'?pitch.current:0,
           taggerMotion:{timeMs:at,move:Math.min(1,speed/9),strafe:Number(input.current.has('d'))-Number(input.current.has('a')),turn,reducedMotion:lessMotion.current},
           tagger:selectedTagger.current,quality:currentQuality.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,preview:!playingRef.current,
@@ -275,7 +305,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
       <span role="status">{disconnected||'Respawning…'}</span>
       {retryAvailable?<button type="button" className="tc-game-menu-action" onClick={()=>retry.current()}>Retry connection</button>:null}
     </div>:null}
-    loadout={<><RelayTaggerPicker value={tagger} useStats={loadoutStats} frost={frost} onChange={value=>{selectedTagger.current=value;setTagger(value);}}/>
+    loadout={<><RelayTaggerPicker value={tagger} useStats={loadoutStats} frost={frost} projectiles={projectiles} onChange={value=>{selectedTagger.current=value;setTagger(value);}}/>
       {!loadoutStats?<p className="tb-muted">This match uses identical weapon stats.</p>:null}</>}
     settings={[
       {label:'Graphics',content:<><RelayGraphics value={quality} onChange={setQuality}/>
@@ -290,7 +320,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={contrast} onChange={event=>setContrast(event.currentTarget.checked)}/> Stronger HUD contrast</label></>},
     ]}
     help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or touch arrows</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd>
-      <dt>Fire</dt><dd>Space, click, or the Fire button</dd>{enhanced?<><dt>Jump</dt><dd>J or Jump</dd></>:null}
+      <dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd>{enhanced?<><dt>Jump</dt><dd>Space or Jump</dd></>:null}
       <dt>Menu</dt><dd>Escape or tap Menu. The match keeps running.</dd></dl>}
     controls={ui.touch&&!result?<RelayTouch change={touchMove} tag={()=>{node.current?.focus({preventScroll:true});tag();}}
       jump={enhanced?()=>{node.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
@@ -306,9 +336,13 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose}:{
       onKeyDown={event=>{
         if(!playing||event.altKey||event.metaKey||event.ctrlKey)return;
         const key=event.key.toLowerCase();
-        if(!['w','a','s','d','arrowleft','arrowright',' '].includes(key)&&!(enhanced&&['j','arrowup','arrowdown'].includes(key)))return;
-        if(key==='j'&&!event.repeat)jump.current=true;
-        event.preventDefault();input.current.add(key);
-        if(key===' '&&!event.repeat)tag();
+        const action=relayKeyAction(key,enhanced);
+        if(!action)return;
+        event.preventDefault();
+        if(action==='move')input.current.add(key);
+        else if(!event.repeat){
+          if(action==='jump')jump.current=true;
+          else tag();
+        }
       }} onKeyUp={event=>input.current.delete(event.key.toLowerCase())}/>}/>;
 }

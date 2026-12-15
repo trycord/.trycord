@@ -184,8 +184,9 @@ router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-
       return fail(res,'RELAY_LOBBY_STATE','Lock eligible full teams before starting.',409);
     }
     const before=relayLobbies.snapshot(channel.id);
-    const [allowed, motion]=await Promise.all([Promise.all(lobby.players.map(p=>mayUseRelay(channel,p.id))),
-      current.physics==='enhanced' ? import('../services/voice/relay-motion.mjs') : null]);
+    const [allowed, motion, projectiles]=await Promise.all([Promise.all(lobby.players.map(p=>mayUseRelay(channel,p.id))),
+      current.physics==='enhanced' ? import('../services/voice/relay-motion.mjs') : null,
+      import('../services/voice/relay-projectiles.mjs')]);
     const after=relayLobbies.snapshot(channel.id);
     if (!after || after.id!==before?.id || after.revision!==before.revision || !allowed.every(Boolean)) {
       return fail(res,'RELAY_ROSTER_CHANGED','One or more players lost access. Unlock and refresh the teams.',409);
@@ -196,7 +197,7 @@ router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-
     if (relayPhysics()!==current.physics) return fail(res,'RELAY_RULES_CHANGED','Movement settings changed. Start the match again.',409);
     const matchId=relayLive.start(channel.id,lobby,id=>mayUseRelay(channel,id),()=>activities().relayVersus,()=>{
       relayLobbies.change(channel.id,{id:lobby.hostId},{action:'unlock',lobbyId:lobby.id},relayTeamCap());
-    },motion,{elevated:lobby.elevated===true&&after.terrainReady&&elevationEnabled()&&input.terrainVersion===1,loadoutStats:relayLoadoutStats()});
+    },motion,{elevated:lobby.elevated===true&&after.terrainReady&&elevationEnabled()&&input.terrainVersion===1,loadoutStats:relayLoadoutStats(),projectiles});
     if (!matchId) return fail(res,'ROOM_FULL','No room for another match right now.',409);
     return res.json(relayView(channel.id,req.user.id));
   }

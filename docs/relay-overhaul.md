@@ -282,3 +282,30 @@ Browser verification on a disposable instance:
 The WebGL fixture uses Chromium's software rasterizer to exercise the GPU
 pipeline deterministically; it is not a GPU performance benchmark. Native
 hardware, Safari and browser variance need separate checks.
+
+## Meridian Array and energy bolts
+
+Meridian Array adds a 1120×664 arena (about 2.4× the original footprint)
+with separate traversal bands, covered spawn wings and eight Practice drones.
+The host's map picker reads the backend's advertised map IDs, so a newer UI
+does not offer the new multiplayer map on an older backend. Practice remains
+local. Walls use the same coordinates on the server and in the renderer.
+
+Enhanced physics now uses Space for jump. F, Enter, click or the touch Fire
+button launches a bolt. Lightweight mode still has no vertical movement.
+Server-owned energy bolts take time to travel, advance against swept cover
+and target bounds, and stop on the earliest hit. Receivers see bounded active
+bolts and newer clients also get short-lived impact events. Practice uses the
+same collision helper; old clients still receive the scores they understand.
+
+WebGL draws emissive projectile meshes with the arena depth buffer and renders
+the new surface materials locally. The five redesigned fictional equipment rigs
+share their geometry with Loadout previews. Launch, impact, passing bolt,
+footsteps and landing have original short sampled effects with the existing
+volume and spatial mixes; no streams or sound files are sent in the game
+protocol. The server still owns scores, mobility and match state.
+
+For an integrated proof, run `RELAY_LARGE=1 RELAY_RENDERER=webgl2 node
+frontend/scripts/qa/relay-versus.cjs` to enter Meridian Array in two separate
+browser sessions and assert a travelling snapshot. Also run the Practice
+browser fixture, including its non-WebGL fallback.

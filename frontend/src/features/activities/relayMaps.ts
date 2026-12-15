@@ -13,6 +13,8 @@ export type Arena = {
 };
 export const relayMaps = maps;
 export const defaultRelayMap = maps[0]!;
+// Backends without an arena catalogue predate the Array.
+export const legacyRelayMapIds = ['ember-yard', 'switchback', 'signal-ring'] as const;
 export function relayMap(id?: string) {
   return maps.find(map => map.id === id) ?? defaultRelayMap;
 }

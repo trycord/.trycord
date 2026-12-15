@@ -1,5 +1,6 @@
 const { ARENA, getArena } = require('./relay-match');
 const { randomUUID } = require('node:crypto');
+const mapIds = require('./relay-maps.json').map(({id})=>id);
 
 const MAX_LOBBIES = 128;
 const IDLE_MS = 15 * 60_000;
@@ -14,7 +15,7 @@ function createRelayLobbyStore({ now = Date.now, capacity = MAX_LOBBIES, idleMs 
   }
   function view(channel, viewerId, maxTeamSize) {
     const lobby = get(channel);
-    return { maxTeamSize, viewerId, lobby: lobby ? {
+    return { maxTeamSize, viewerId, mapIds:[...mapIds], lobby: lobby ? {
       id: lobby.id, hostId: lobby.hostId, teamSize: lobby.teamSize, mapId: lobby.mapId, locked: lobby.locked,
       players: [...lobby.players.values()].map(({id, name, team}) => ({id, name, team})),
     } : null };

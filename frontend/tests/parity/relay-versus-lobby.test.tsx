@@ -70,3 +70,20 @@ it('offers terrain capability only when starting and reads the server arena indi
     body: {action:'start', lobbyId:'fixture', terrainVersion:1},
   }));
 });
+
+it('only offers Meridian on instances that support the shared map catalogue', async () => {
+  const viewState = { maxTeamSize: 5, viewerId: 'alice', lobby: null };
+  request.mockResolvedValueOnce(viewState);
+  request.mockResolvedValueOnce({...viewState,mapIds:['ember-yard','switchback','signal-ring','meridian-array']});
+  request.mockResolvedValue({...viewState,mapIds:['ember-yard','switchback','signal-ring','meridian-array']});
+  const view = render(<RelayVersusLobby channelId="voice-1" onClose={vi.fn()} />);
+  const mapPicker = await view.findByRole('combobox', { name: 'Map' });
+  expect(within(mapPicker).queryByRole('option', {name:'Meridian Array'})).toBeNull();
+  fireEvent.click(view.getByRole('button', { name: 'Refresh lobby' }));
+  expect(await within(mapPicker).findByRole('option', {name:'Meridian Array'})).toBeTruthy();
+  fireEvent.change(mapPicker,{target:{value:'meridian-array'}});
+  fireEvent.click(view.getByRole('button', { name: 'Create lobby' }));
+  expect(request).toHaveBeenLastCalledWith('POST',url,expect.objectContaining({
+    body:{action:'create',teamSize:1,mapId:'meridian-array',terrainVersion:1},
+  }));
+});

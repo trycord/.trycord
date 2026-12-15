@@ -1,8 +1,9 @@
 import { relayMap, relayMaps } from './relayMaps';
 
-export default function RelayMapPicker({ value, onChange, disabled }: {
-  value?: string; onChange?: (id: string) => void; disabled?: boolean;
+export default function RelayMapPicker({ value, onChange, disabled, mapIds }: {
+  value?: string; onChange?: (id: string) => void; disabled?: boolean; mapIds?: readonly string[];
 }) {
+  const options=mapIds ? relayMaps.filter(map=>mapIds.includes(map.id)) : relayMaps;
   const map=relayMap(value);
   return <div className="tc-relay-map">
     <svg viewBox={`0 0 ${map.width} ${map.height}`} aria-hidden="true">
@@ -13,7 +14,7 @@ export default function RelayMapPicker({ value, onChange, disabled }: {
     <div>
       {onChange ? <label className="tp-field">Map
         <select className="ui-input" aria-label="Map" value={map.id} disabled={disabled} onChange={event=>onChange(event.currentTarget.value)}>
-          {relayMaps.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}
+          {options.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}
         </select>
       </label> : <strong>{map.name}</strong>}
       <p className="tb-muted">{map.description}</p>
