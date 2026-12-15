@@ -72,3 +72,25 @@ test('enhanced game mode uses the same canonical simulation and can complete a t
   assert.ok(match.scores[1] > 0);
   assert.ok(match.players.get('virtual').body);
 });
+
+test('after a defeat the bot leaves spawn and cannot preload its reaction during protection', () => {
+  const match=createMatch(teams,0,'ember-yard');
+  const bot=createRelayBot('virtual');
+  const virtual=match.players.get('virtual'), human=match.players.get('human');
+  Object.assign(virtual,{x:103,y:216,yaw:Math.PI});
+  Object.assign(human,{respawnAt:400,integrity:0});
+  for(let t=100;t<=1300;t+=100){
+    bot(match,t);
+    assert.equal(virtual.tag,false);
+    stepMatch(match,t);
+  }
+  assert.ok(virtual.x>120,'the bot moved away instead of aiming at the fixed spawn');
+  Object.assign(virtual,{x:109,y:216,yaw:Math.PI});
+  for(let t=1400;t<=1700;t+=100){
+    bot(match,t);
+    stepMatch(match,t);
+    assert.equal(human.integrity,100,'no instant fire when the respawn shield expires');
+  }
+  for(let t=1800;t<=2200;t+=100){bot(match,t);stepMatch(match,t);}
+  assert.ok(human.integrity<100,'normal combat resumes after reacquisition');
+});

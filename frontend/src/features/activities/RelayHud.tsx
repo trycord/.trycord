@@ -35,14 +35,15 @@ export function rechargeSegments(remainingMs: number, cycleMs: number) {
   return Math.floor(Math.max(0, 1 - remainingMs / cycleMs) * 5);
 }
 
-export function RelayEquipmentHud({name, support, integrity, energy}: {
-  name:string; support?:string; integrity:number|'intact'|'down'|null; energy:number|null;
+export function RelayEquipmentHud({name, support, integrity, energy, range}: {
+  name:string; support?:string; range?:string; integrity:number|'intact'|'down'|null; energy:number|null;
 }) {
   const charge = energy===null ? 'Unavailable' : energy===5 ? 'Ready' : 'Recharging';
   return <section className="tc-relay-loadout-hud" aria-label="Player and equipment status">
     <strong>{name}</strong>{support ? <small>{support}</small> : null}
     <dl>
       {integrity!==null ? <><dt>Integrity</dt><dd className="tc-relay-integrity" data-down={integrity==='down'||integrity===0}>{typeof integrity==='number'?(integrity===0?'Down · 0%':`${integrity}%`):integrity==='down'?'Down':'Intact'}</dd></> : null}
+      {range?<><dt>Range</dt><dd>{range}</dd></>:null}
       <dt>Energy</dt><dd><span>{charge}</span>{energy!==null ?
         <span className="tc-relay-energy" aria-hidden="true">
           {Array.from({length:5},(_,i)=><i key={i} data-filled={i<energy}/>)}

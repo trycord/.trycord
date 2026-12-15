@@ -1,3 +1,4 @@
+import { relayLookDelta, relayWorldMovement } from './relayLook';
 import ActivityDisplayFrame from './ActivityDisplayFrame';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, request } from '../../platform/api';
@@ -86,8 +87,8 @@ export default function RelayDefense({channelId,onClose}: {channelId:string; onC
       const room=latest.current.session, snapshot=room?.match, k=moving.current;
       if(room?.phase==='active'&&snapshot&&snapshot.self.id===latest.current.viewerId&&snapshot.players.some(p=>p.id===snapshot.self.id&&p.hp>0)&&(k.size||queued.current.pulse||queued.current.repair||released.current)){
         const forward=Number(k.has('w'))-Number(k.has('s')), side=Number(k.has('d'))-Number(k.has('a'));
-        const scale=Math.max(1,Math.hypot(forward,side)), angle=aim.current;
-        const x=(Math.cos(angle)*forward-Math.sin(angle)*side)/scale, y=(Math.sin(angle)*forward+Math.cos(angle)*side)/scale;
+        const angle=aim.current;
+        const {x,y}=relayWorldMovement(angle,forward,side);
         seq.current=Math.max(seq.current+1,snapshot.self.nextInputSequence);
         void call({action:'input',lobbyId:room.id,input:{seq:seq.current,x,y,aim:turn(angle),...queued.current}});
         queued.current={pulse:false,repair:false};released.current=false;lastIdle=performance.now();
@@ -122,7 +123,7 @@ export default function RelayDefense({channelId,onClose}: {channelId:string; onC
       const self=current?.players.find(player=>player.id===me);
       const delta=Math.min(.06,last?(now-last)/1000:0);last=now;
       const k=moving.current;
-      aim.current=turn(aim.current+(Number(k.has('arrowright'))-Number(k.has('arrowleft')))*delta*1.85);
+      aim.current=turn(aim.current+(Number(k.has('arrowleft'))-Number(k.has('arrowright')))*delta*1.85);
       if(current&&self){
         const targets:State['targets']=[
           ...current.drones.map(d=>({...at(d.x*arenaScale,1.5,d.y*arenaScale),hit:false,frost:d.kind==='static'})),
@@ -143,8 +144,15 @@ export default function RelayDefense({channelId,onClose}: {channelId:string; onC
     };
   },[playable,me]);
 
-  const tweakLook=(dx:number)=>{aim.current=turn(aim.current+dx*.008);};
+  const tweakLook=(dx:number)=>{aim.current=turn(aim.current+relayLookDelta(dx,0,.008,'server').yaw);};
   const drag=useTouchLook(tweakLook,()=>{queued.current.pulse=true;});
+  const focusControls=()=>{
+    const node=canvas.current;
+    node?.focus({preventScroll:true});
+    if(!node||touch||document.pointerLockElement===node)return;
+    try{void node.requestPointerLock?.()?.catch(()=>{/* Keyboard aim stays available. */});}
+    catch{/* Keyboard aim stays available. */}
+  };
   const keyAction=(key:string,pressed:boolean)=>{
     if(pressed)moving.current.add(key);
     else if(moving.current.delete(key))released.current=true;
@@ -178,15 +186,15 @@ export default function RelayDefense({channelId,onClose}: {channelId:string; onC
           aria-describedby="relay-defense-controls" onBlur={reset}
           onPointerDown={event=>{
             if(drag.onPointerDown(event))return;
-            event.currentTarget.focus();queued.current.pulse=true;
-            void event.currentTarget.requestPointerLock?.()?.catch(()=>{/* arrow keys remain available */});
+            if(document.pointerLockElement===event.currentTarget||!event.currentTarget.requestPointerLock)queued.current.pulse=true;
+            else focusControls();
           }}
           onPointerMove={event=>{if(document.pointerLockElement===event.currentTarget)tweakLook(event.movementX);else drag.onPointerMove(event);}}
           onPointerUp={drag.onPointerUp} onPointerCancel={drag.onPointerCancel} onPointerLeave={drag.onPointerLeave}
           onLostPointerCapture={drag.onLostPointerCapture}
           onKeyDown={event=>{
             const key=event.key.toLowerCase();
-            if(key==='escape'){reset();return;}
+            if(key==='escape'){reset();if(document.pointerLockElement===event.currentTarget)document.exitPointerLock?.();return;}
             if(['w','a','s','d','arrowright','arrowleft',' ','r'].includes(key)){
               event.preventDefault();
               if(key===' '){if(!event.repeat)queued.current.pulse=true;}
@@ -206,6 +214,7 @@ export default function RelayDefense({channelId,onClose}: {channelId:string; onC
         {touch&&self&&self.hp>0?<RelayTouch change={keyAction} tag={()=>{queued.current.pulse=true;}}/>:null}
       </div>
       <p>{objective}</p>
+      {!touch&&self&&self.hp>0?<Button tone="quiet" onClick={focusControls}>Capture mouse</Button>:null}
       <p id="relay-defense-controls" className="tb-muted">{touch?'Drag to turn. Tap or use Fire to pulse.':'Focus the arena. WASD to move, mouse or ←/→ to turn, Space to pulse, R to repair.'}</p>
       <Button tone="quiet" disabled={!self||self.hp<=0} onClick={()=>{queued.current.repair=true;}}>Repair the beacon</Button>
     </div>:null}

@@ -12,7 +12,7 @@ import RelayGraphics, { useRelayResolution, useRelayGraphics } from './RelayGrap
 import { PracticeHud, RelayEquipmentHud, rechargeSegments } from './RelayHud';
 import RelayMapPicker from './RelayMapPicker';
 import RelayTaggerPicker from './RelayTaggerPicker';
-import { loadoutProfile } from './relayLoadouts';
+import { loadoutProfile, relayRangeLabel } from './relayLoadouts';
 import { taggerName } from './relayModels';
 import { defaultRelayMap } from './relayMaps';
 import { arenaScale, arenaScene, fire, newRound, newSignalRound, relayTouchAimSpeed, render, step } from './relayEngine';
@@ -37,7 +37,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   const [tapToTag,setTapToTag]=useRelayPreference('tap.tag',true);
   const [leftHanded,setLeftHanded]=useRelayPreference('touch.leftHanded',false);
   const [aimAssist,setAimAssist]=useRelayPreference('practice.aimAssist',false);
-  const [mouseAim,setMouseAim]=useRelayPreference('pointer',false);
+  const [mouseAim,setMouseAim]=useRelayPreference('pointer',true);
   const [reduced,setReduced]=useRelayPreference('motion',window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [contrast,setContrast]=useRelayPreference('contrast',false);
   const [minimap,setMinimap]=useRelayPreference('minimap',true);
@@ -130,7 +130,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   return <RelayGameViewport title={mission?"Signal Recovery":"Relay"} mode={mission?"Solo mission · Ember Yard":"Main Menu"} menu={menu} canvas={canvas}
     rooms={rooms} playEnabled={practiceEnabled} playLabel={mission?"Start Signal Recovery":"Play Practice"} returnFromPause={mainMenu} landscape={ui.locked} touch={ui.touch}
     retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast} disabled={unsupported}
-    onPlay={start} onResume={()=>audio.unlock()} onExit={onClose} equipment={<RelayEquipmentHud name={taggerName[tagger]} integrity={summary.mission?.integrity??null} energy={summary.energy}/>}
+    onPlay={start} onResume={()=>audio.unlock()} onExit={onClose} equipment={<RelayEquipmentHud name={taggerName[tagger]} range={relayRangeLabel(tagger)} integrity={summary.mission?.integrity??null} energy={summary.energy}/>}
     hud={summary.mission?<RelaySignalHud view={summary.mission} seconds={summary.seconds} arm={arm}/>:<PracticeHud {...summary}/>}
     notice={unsupported?<span role="alert">This device could not open the game canvas.</span>:null}
     results={replay=>summary.mission?<RelaySignalResults view={summary.mission} seconds={summary.seconds} replay={ui.locked?undefined:replay} exit={mainMenu}/>:<RelayRoundResults result={{kind:'practice',hit:summary.hit,total:summary.total,

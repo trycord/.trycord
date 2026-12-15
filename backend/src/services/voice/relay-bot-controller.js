@@ -106,18 +106,33 @@ function createRelayBot(virtualId, slot=0) {
     const arena=match.arena;
     let target,rank=Infinity;
     for(const enemy of match.players.values()){
-      if(enemy.team===bot.team||enemy.respawnAt!==null)continue;
+      if(enemy.team===bot.team||enemy.respawnAt!==null||enemy.protectedUntil>now)continue;
       // Keep attention on the same opponent unless a meaningfully better
       // option comes into view. Different seats plan on different ticks.
       const cost=distance(bot,enemy)+(segmentOpen(arena,bot,enemy,0)?0:160)-(enemy.id===targetId?23:0);
       if(cost<rank){rank=cost;target=enemy;}
     }
-    if(target?.id!==targetId){targetId=target?.id??null;visibleSince=null;targetPoint=null;}
-    if (bot.respawnAt !== null || !target || target.respawnAt !== null) {
+    if((target?.id??null)!==targetId){
+      if(targetId!==null)planAt=now;
+      targetId=target?.id??null;visibleSince=null;targetPoint=null;
+    }
+    if (bot.respawnAt !== null || !target) {
       visibleSince = null;
-      targetPoint = null;
-      // Do not move or fire during a respawn.
-      setInput(match, virtualId, { seq: bot.seq + 1, x: 0, y: 0 });
+      // Break contact instead of waiting beside the re-entry point. Use the
+      // normal waypoint planner and authoritative movement to fall back.
+      let movement={x:0,y:0};
+      if(bot.respawnAt===null){
+        if(now>=planAt){
+          targetPoint=segmentOpen(arena,bot,bot.spawn)?bot.spawn:waypoint(arena,bot,bot.spawn);
+          planAt=now+PLAN_MS;
+        }
+        const gap=targetPoint?distance(bot,targetPoint):0;
+        if(gap>1){
+          const speed=Math.min(.68,gap/26)/gap;
+          movement={x:(targetPoint.x-bot.x)*speed,y:(targetPoint.y-bot.y)*speed};
+        }
+      } else targetPoint=null;
+      setInput(match, virtualId, { seq: bot.seq + 1, ...movement });
       return;
     }
     const gap = distance(bot, target);

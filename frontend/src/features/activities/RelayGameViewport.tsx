@@ -150,9 +150,10 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
     if(!resume){onPlay();played.current=true;}else onResume?.();
     setPage('playing');
     canvas.current?.focus({preventScroll:true});
-    if(mouseAim&&!touch&&document.pointerLockElement!==canvas.current){
+    if(mouseAim&&!touch&&canvas.current&&document.pointerLockElement!==canvas.current){
       try{
-        const result=canvas.current?.requestPointerLock?.();
+        if(typeof canvas.current.requestPointerLock!=='function'){setCaptureIssue(true);return;}
+        const result=canvas.current.requestPointerLock();
         if(result)void result.then(()=>{
           if(document.pointerLockElement===canvas.current)lockedBefore.current=true;
         }).catch(()=>setCaptureIssue(true));

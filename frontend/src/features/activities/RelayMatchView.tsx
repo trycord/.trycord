@@ -1,4 +1,4 @@
-import { relayLookDelta } from './relayLook';
+import { relayLookDelta, relayWorldMovement } from './relayLook';
 import { useRelayTagger } from './useRelayTagger';
 import type { RelayBolt, RelayBoltImpact } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import { relayKeyAction } from './relayKeys';
@@ -8,7 +8,7 @@ import { advanceRelayGait, initialRelayGait, type RelayGait } from './relayLocom
 import { projectRelayCamera } from './relayPrediction';
 import { RelayInputAcks } from './relayInputAcks';
 import RelayRoundResults, { type RelayRoundResult } from './RelayRoundResults';
-import { loadoutProfile } from './relayLoadouts';
+import { loadoutProfile, relayRangeLabel } from './relayLoadouts';
 import { useEffect, useRef, useState } from 'react';
 import { realtime } from '../../platform/legacy';
 import RelayGameViewport, { useRelayMenu, useRelayPreference } from './RelayGameViewport';
@@ -63,7 +63,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   const [retro,setRetro]=useRelayPreference('retro',true);
   const [tapToTag,setTapToTag]=useRelayPreference('tap.tag',true);
   const [leftHanded,setLeftHanded]=useRelayPreference('touch.leftHanded',false);
-  const [mouseAim,setMouseAim]=useRelayPreference('pointer',false);
+  const [mouseAim,setMouseAim]=useRelayPreference('pointer',true);
   const [reduced,setReduced]=useRelayPreference('motion',window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [contrast,setContrast]=useRelayPreference('contrast',false);
   const [minimap,setMinimap]=useRelayPreference('minimap',true);
@@ -208,11 +208,10 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       const active=document.activeElement===canvas && document.visibilityState==='visible' && playingRef.current;
       const axis=(a:string,b:string)=>active ? Number(keys.has(a))-Number(keys.has(b)):0;
       const yaw=angle.current,f=axis('w','s'),s=axis('d','a');
-      const x=Math.cos(yaw)*f-Math.sin(yaw)*s, y=Math.sin(yaw)*f+Math.cos(yaw)*s;
-      const norm=Math.max(1,Math.hypot(x,y));
+      const {x,y}=relayWorldMovement(yaw,f,s);
       const seq=++sequence.current;
       acknowledgements.mark(seq,at);
-      realtime.relayFrame('relay:input',{channelId,matchId,seq,x:x/norm,y:y/norm,yaw,tag:active&&queued.current,
+      realtime.relayFrame('relay:input',{channelId,matchId,seq,x,y,yaw,tag:active&&queued.current,
         ...(m.loadoutStats&&m.players.find(player=>player.id===viewerId)?.tagger!==selectedTagger.current?{tagger:selectedTagger.current}:{}),
         ...(m.physics==='enhanced'?{pitch:pitch.current,jump:active&&jump.current}:{})});
       jump.current=false;
@@ -271,8 +270,9 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
         const key=forward+':'+right;
         if(key!==moveKey){moveKey=key;moveSince=at;}
         const motionYaw=angle.current;
+        const projectedMotion=relayWorldMovement(motionYaw,forward,right);
         const cameraView=forward||right?projectRelayCamera(m.arena,camera.x,camera.y,
-          Math.cos(motionYaw)*forward-Math.sin(motionYaw)*right,Math.sin(motionYaw)*forward+Math.cos(motionYaw)*right,
+          projectedMotion.x,projectedMotion.y,
           Math.min(at-lastSnapshotAt,at-moveSince)/1000):camera;
         const turn=priorYaw===null?0:Math.max(-1,Math.min(1,wrapAngle(priorYaw-angle.current)/Math.max(.008,dt)/5));
         priorYaw=angle.current;
@@ -310,7 +310,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   }
   return <RelayGameViewport title={mapName ? `Relay · ${mapName}` : 'Relay · Team Tag'} mode="Team Tag" menu={menu} canvas={node}
     landscape={ui.locked} touch={ui.touch} retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast}
-    onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={scores&&!scores.waiting&&!disconnected?<RelayEquipmentHud name={taggerName[tagger]}
+    onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={scores&&!scores.waiting&&!disconnected?<RelayEquipmentHud name={taggerName[tagger]} range={relayRangeLabel(recent.current?.loadoutStats?tagger:undefined)}
       support={botCount===1?'Training bot':botCount>1?`${botCount} training bots`:undefined}
       integrity={integrity??(recent.current?.players.some(player=>player.id===viewerId)?(respawning?'down':'intact'):null)}
       energy={energy}/>:null} disabled={!!result}

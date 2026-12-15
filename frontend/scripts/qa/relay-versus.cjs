@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 const { profileRelay } = require('./relay-profile.cjs');
-const { chromium } = require('playwright-core');
+const { chromium } = require(process.env.QA_PLAYWRIGHT||'playwright-core');
 const project = path.resolve(__dirname,'../../..');
 const olderBackend=process.env.RELAY_LEGACY_CHECKOUT;
 const { startInstance, registerUser } = require(path.resolve(olderBackend||project,'backend/tests/helpers/instance'));
@@ -44,7 +44,7 @@ const until = async (check, name, timeout=10000) => {
       await ctx.routeWebSocket(u=>u.origin!==origin.replace('http:','ws:'),s=>s.close());
       await ctx.addInitScript(({origin,token,mouseLook})=>{
         localStorage.setItem('trycord.backendUrl',origin);localStorage.setItem('trycord.token.'+origin,token);
-        if(mouseLook)localStorage.setItem('trycord.relay.pointer','on');
+        if(mouseLook)localStorage.removeItem('trycord.relay.pointer');
       },{origin,token:account.token,mouseLook});
       if(reconnect||teamSize>1)await ctx.addInitScript(()=>{
         const sockets=[];
@@ -228,8 +228,18 @@ const until = async (check, name, timeout=10000) => {
       await move(-30,24);
       await until(()=>Math.abs(wrap(pos(b,a).yaw-old))<.03&&Math.abs(a.input?.pitch-pitch)<.03,
         'left/down mouse input reverses the look without changing the match');
+      const projected=input=>input.x*Math.sin(old)-input.y*Math.cos(old);
+      await a.page.keyboard.down('d');
+      await until(()=>a.input&&projected(a.input)>.8,'D sends motion to camera-right');
+      await a.page.keyboard.up('d');
+      await a.page.keyboard.down('a');
+      await until(()=>a.input&&projected(a.input)<-.8,'A sends motion to camera-left');
+      await a.page.keyboard.up('a');
+      await field.evaluate(()=>document.exitPointerLock());
+      await game.getByRole('button',{name:'Resume',exact:true}).click();
+      await a.page.waitForFunction(()=>document.pointerLockElement?.getAttribute('aria-label')==='Versus field');
       assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
-      console.log('PASS pointer-locked mouse look turns right and up, then back, in a real Enhanced match.');
+      console.log('PASS default mouse capture and Resume, correct mouse look, and A/D screen-relative inputs in a real Enhanced match.');
       return;
     }
     if(large){
