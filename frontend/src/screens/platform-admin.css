@@ -63,16 +63,8 @@
 .ta-main:focus .ta-page-head h1 { text-decoration: underline; text-decoration-thickness: 2px; text-decoration-color: var(--brand); text-underline-offset: .15em; }
 .ta-content, .ta-content .ui-card { min-width: 0; }
 .ta-content { display: grid; gap: 1rem; }
-.ta-tool-disclosure { margin-block: .45rem .8rem; }
-.ta-tool-disclosure summary { display: flex; align-items: center; gap: .5rem; width: fit-content; min-height: 44px; padding-inline: .7rem; background: var(--ta-film) var(--ta-card); border: 1px solid var(--ta-edge); border-radius: var(--radius-md); cursor: pointer; font-size: .83rem; font-weight: 650; }
-.ta-tool-disclosure summary::-webkit-details-marker { display: none; }
-.ta-tool-disclosure[open] summary > svg:last-child { transform: rotate(180deg); }
-.ta-tool-disclosure .ta-tool-index { margin-top: .55rem; }
-@media (min-width: 860px) { .ta-tool-disclosure .ta-tool-index { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ta-tool-disclosure .ta-tool-foot { grid-column: 1 / -1; } }
 .ta-operator-home, .ta-trust-home { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(15rem, 1fr); align-items: start; gap: clamp(1rem, 3vw, 2rem); }
-.ta-tool-panel > h2, .ta-panel-head h2, .ta-trust-records h2 { margin: 0; font-size: 1.05rem; }
-.ta-tool-panel > h2 { margin-block: 0 .85rem; }
+.ta-panel-head h2, .ta-trust-records h2 { margin: 0; font-size: 1.05rem; }
 .ta-tool-index { display: grid; gap: 1.1rem; min-width: 0; }
 .ta-tool-group h2 {
   margin: 0; padding: .6rem .65rem; border-bottom: 1px solid var(--ta-edge);
@@ -90,7 +82,7 @@
 @media (hover: hover) {
   .ta-console :is(.ta-back-app, .ta-status-link, .ta-workspace:not([aria-current]),
     .ta-page-context a, .ta-tool-group a:not([aria-current]), .ta-intake-rows a, .ta-trust-records a,
-    .ta-record, .ta-tool-disclosure summary):hover { background-color: var(--ta-hover); }
+    .ta-record):hover { background-color: var(--ta-hover); }
 }
 .ta-tool-foot { font-size: .82rem; color: var(--text-dim); margin: 0; }
 .ta-console :is(.ta-runtime, .ta-intake, .ta-register, .ta-tool-group, .ta-trust-records > section,
@@ -216,3 +208,40 @@
 .ta-more-tools { grid-column:1 / -1; min-width:0; }
 .ta-more-tools > button { min-height:44px; padding:.65rem; font-weight:650; }
 .ta-more-tools > button span { color:var(--text-dim); margin-inline-start:.35rem; }
+
+/* The same authorized tools become a desktop rail or the phone's landing index. */
+.ta-tool-rail { min-width: 0; }
+.ta-tool-rail > h2 { margin: 0 0 .75rem; font-size: 1.05rem; }
+.ta-operator-home { grid-template-columns: minmax(0, 1fr); }
+.ta-tool-rail .ta-more-tools button, .ta-runtime .ta-panel-head button { min-height: 44px; }
+@media (min-width: 900px) {
+  .ta-frame[data-tool-rail="true"] {
+    display: grid;
+    grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+    gap: clamp(1.15rem, 3vw, 2.5rem);
+    align-items: start;
+  }
+  .ta-frame[data-tool-rail="true"] > .ta-main { grid-column: 2; grid-row: 1; }
+  .ta-tool-rail {
+    grid-column: 1; grid-row: 1;
+    position: sticky; top: .75rem;
+    max-height: calc(100dvh - 1.5rem);
+    overflow: auto;
+    padding: .3rem .6rem .5rem .3rem;
+  }
+  .ta-tool-rail .ta-tool-index { gap: .6rem; }
+  .ta-tool-rail .ta-tool-group a { min-height: 40px; padding-block: .4rem; }
+  .ta-tool-rail .ta-tool-group a small { display: none; }
+  .ta-runtime-readings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; }
+  .ta-trust-home { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+}
+@media (max-width: 899px) {
+  .ta-console[data-focused="true"] :is(.ta-tool-rail, .ta-workspaces) { display: none; }
+  .ta-console[data-focused="true"] .ta-command-inner { grid-template-columns: minmax(0, 1fr) auto; }
+  .ta-console[data-focused="true"] .ta-status-link { grid-column: 2; }
+  .ta-tool-rail { margin-block-start: 1.25rem; }
+  .ta-tool-rail .ta-tool-group a { min-height: 48px; }
+  .ta-runtime-readings > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
+  .ta-runtime-readings dd { margin: 0; }
+  .ta-runtime-readings dd small { display: none; }
+}

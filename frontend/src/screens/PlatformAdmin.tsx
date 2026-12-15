@@ -135,8 +135,8 @@ function ToolIndex({ identity, area, current, basic }: {
     <section className="ta-tool-group" key={group} aria-label={group}>
       <h2>{group==='Trust desk'?'Other intake':group}</h2>
       <ul>{items.flatMap(entry=>{
-        const link=<li key={entry.id}><Link to={consoleRoute(entry.id)} aria-current={entry.id===current?'page':undefined}>
-          <Icon name={entry.icon} size={17} /><span><strong>{entry.name}</strong><small>{entry.summary}</small></span>
+        const link=<li key={entry.id}><Link to={consoleRoute(entry.id)} aria-label={entry.name} aria-describedby={'admin-tool-summary-' + entry.id} aria-current={entry.id===current?'page':undefined}>
+          <Icon name={entry.icon} size={17} /><span><strong>{entry.name}</strong><small id={'admin-tool-summary-' + entry.id}>{entry.summary}</small></span>
           <Icon name="chevron-right" size={14} />
         </Link></li>;
         return shortcut&&entry.id==='settings' ? [<li key="feature-availability">
@@ -190,7 +190,8 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
   else if (storedLists.current?.owner !== access.data.userId) {
     storedLists.current = { owner: access.data.userId, views: {} };
   }
-  return <div className="ta-console" data-workspace={area.id}>
+  const landing = selected?.id === area.home;
+  return <div className="ta-console" data-workspace={area.id} data-landing={landing} data-focused={Boolean(ready && !landing)}>
     <a className="ta-skip" href="#admin-main" onClick={(event) => {
       if (!main.current) return;
       event.preventDefault();
@@ -198,17 +199,13 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
       main.current.scrollIntoView?.({ block: 'start' });
     }}>Skip to administration content</a>
     <WorkspaceBar identity={access.data} area={area} />
-    <div className="ta-frame">
+    <div className="ta-frame" data-tool-rail={Boolean(ready)}>
       <main ref={main} className="ta-main" id="admin-main" tabIndex={-1} aria-labelledby="admin-title" data-section={selected?.id}>
         <div className="ta-page-context">
           {selected?.id === area.home ? <span>{area.id === 'trust' ? 'Moderation desk' : 'Operator console'}</span>
-            : ready ? <Link to={consoleRoute(area.home)}><Icon name="arrow-left" size={15} />{area.id === 'trust' ? 'Moderation desk' : 'Operator index'}</Link> : <span>{area.label}</span>}
+            : ready ? <Link to={consoleRoute(area.home)}><Icon name="arrow-left" size={15} />{area.id === 'trust' ? 'Back to Moderation desk' : 'Back to Instance overview'}</Link> : <span>{area.label}</span>}
           {access.data ? <span className="ta-role-chip"><Icon name="shield" size={14} />{access.data.roleLabel}</span> : null}
         </div>
-        {ready && selected?.id !== area.home && access.data ? <details className="ta-tool-disclosure" key={route}>
-          <summary><Icon name="layers" size={17} />Browse tools <Icon name="chevron-down" size={15} /></summary>
-          <ToolIndex identity={access.data} area={area} current={selected?.id} basic={area.id === 'instance' && presentation === 'basic'} />
-        </details> : null}
         <header className="ta-page-head">
           <h1 id="admin-title">{selected?.name || 'Administration'}</h1>
           <p className="ta-lede">{selected?.summary || 'Manage this Trycord instance.'}</p>
@@ -225,6 +222,11 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
             identity={access.data} section={selected.id} item={item} presentation={presentation} lists={storedLists.current.views} /> : null}
         </div>
       </main>
+      {ready && access.data ? <aside className="ta-tool-rail" aria-labelledby="admin-tools">
+        <h2 id="admin-tools">{area.id === 'trust' ? 'Moderation tools' : 'Operator tools'}</h2>
+        <ToolIndex key={area.id} identity={access.data} area={area} current={selected?.id}
+          basic={area.id === 'instance' && presentation === 'basic'} />
+      </aside> : null}
     </div>
   </div>;
 }
@@ -245,7 +247,7 @@ function AdminBody({ identity, section, item, lists, presentation }: {
   }
   if (section === 'gdpr') return <AdminDataRequests />;
   if (listSections.includes(section as ListSection)) return <AdminList identity={identity} section={section as ListSection} memory={lists} />;
-  if (section === 'overview') return <InstanceOverview identity={identity} presentation={presentation} />;
+  if (section === 'overview') return <InstanceOverview identity={identity} />;
   if (section === 'trust') return <TrustOverview identity={identity} />;
   if (section === 'announcements') return <AdminAnnouncements embedded />;
   if (section === 'settings') return <AdminConfiguration basic={presentation === 'basic'} credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
@@ -296,7 +298,7 @@ const queueCards = [
   ['openCases', 'Open cases', 'cases', 'layers', 'Continue investigations'],
   ['openAppeals', 'Open appeals', 'appeals', 'message', 'Review pending decisions'],
 ] as const;
-function InstanceOverview({ identity, presentation }: { identity: PlatformIdentity; presentation: SettingsPresentation }) {
+function InstanceOverview({ identity }: { identity: PlatformIdentity }) {
   const mayReadStatus = allowed(identity, 'platform.admin');
   const snapshot = useRead(async signal => {
     if (!mayReadStatus) return null;
@@ -323,10 +325,6 @@ function InstanceOverview({ identity, presentation }: { identity: PlatformIdenti
       detail: !mail || mail.current === 'disabled' ? 'Account verification and recovery email' : 'Delivery has not been tested here' },
   ] as const;
   return <div className="ta-operator-home">
-    <section className="ta-tool-panel" aria-labelledby="admin-tools">
-      <h2 id="admin-tools">Operator tools</h2>
-      <ToolIndex identity={identity} area={workspaces[0]} basic={presentation === 'basic'} />
-    </section>
     {mayReadStatus ? <section className="ta-runtime" aria-labelledby="admin-runtime">
       <div className="ta-panel-head">
         <div><h2 id="admin-runtime">Instance status</h2>
@@ -360,7 +358,6 @@ function TrustOverview({ identity }: { identity: PlatformIdentity }) {
   const audit = available.includes('audit') && preference.shown.includes('audit') ? data.data?.recentAudit : undefined;
   const support = sections.find(entry => entry.id === 'support')!;
   const federated = sections.find(entry => entry.id === 'federated-reports')!;
-  const records = sections.filter(entry => entry.group === 'Records' && canOpen(identity, entry));
   return <><OverviewSections available={available} {...preference} /><div className="ta-trust-home">
     <section className="ta-intake" aria-labelledby="admin-queues">
       <div className="ta-panel-head"><div><h2 id="admin-queues">Needs review</h2><small>Moderation queues</small></div></div>
@@ -387,11 +384,6 @@ function TrustOverview({ identity }: { identity: PlatformIdentity }) {
     <div className="ta-trust-records">
       {(['reports', 'appeals'] as const).filter(key => available.includes(key) && preference.shown.includes(key))
         .map(key => <StatusBreakdown key={key} section={key} />)}
-      {records.length ? <section aria-labelledby="admin-records"><h2 id="admin-records">Records</h2>
-        <ul>{records.map(entry => <li key={entry.id}><Link to={consoleRoute(entry.id)}>
-          <Icon name={entry.icon} size={16} />{entry.name}<Icon name="chevron-right" size={14} />
-        </Link></li>)}</ul>
-      </section> : null}
       {audit ? <section aria-labelledby="admin-activity"><h2 id="admin-activity">Recent audit activity</h2>
         {audit.length ? <RecordList rows={audit} section="audit" /> : <LoadState empty="No audit activity yet." />}
       </section> : null}

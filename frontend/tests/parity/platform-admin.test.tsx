@@ -58,6 +58,18 @@ describe('platform administration', () => {
     expect(screen.queryByRole('link', { name: 'Configuration Centre' })).toBeNull();
   });
 
+  it('uses one authorized tool index and a stable section-to-landing Back link', async () => {
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
+    const { container, rerender } = render(<PlatformAdmin section="diagnostics" />);
+    const rail = await screen.findByRole('navigation', { name: 'Administration sections' });
+    expect(screen.getAllByRole('navigation', { name: 'Administration sections' })).toHaveLength(1);
+    expect(rail.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe('/admin/diagnostics');
+    expect(screen.getByRole('link', { name: 'Back to Instance overview' }).getAttribute('href')).toBe('/admin');
+    expect(container.querySelector('.ta-console')?.getAttribute('data-landing')).toBe('false');
+    rerender(<PlatformAdmin />);
+    expect(container.querySelector('.ta-console')?.getAttribute('data-landing')).toBe('true');
+  });
+
   it.each([['voice', '/admin/voice'], ['mail', '/admin/mail']])(
     'replaces a legacy %s area bookmark with its canonical editor before requesting settings',
     async (area, route) => {
