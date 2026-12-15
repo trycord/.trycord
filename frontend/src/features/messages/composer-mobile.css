@@ -44,3 +44,22 @@
   .tb-message-composer .tb-editing { align-items: center; }
   .tb-message-composer .tb-editing .ui-button { min-block-size: 44px; }
 }
+
+@media (min-width: 901px) {
+  .tb-message-composer.tb-message-composer--compact > .tb-composer > .tb-composer-input {
+    background: transparent;
+    border-color: transparent;
+  }
+  .tb-message-composer.tb-message-composer--compact > .tb-composer:focus-within {
+    border-color: var(--focus);
+  }
+  .tb-message-composer.tb-message-composer--compact .tb-composer-attach {
+    min-inline-size: 38px;
+    min-block-size: 38px;
+  }
+  .tb-message-composer.tb-message-composer--compact .tb-composer-attach:focus-visible,
+  .tb-message-composer.tb-message-composer--compact .tb-composer-submit:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+}

@@ -41,12 +41,31 @@ describe('link previews', () => {
     expect(view.getByText(/Image unavailable/)).toBeTruthy();
   });
 
-  it('offers video links with no embedded player or automatic media request', () => {
+  it('loads an inline video on demand and keeps a fallback link', () => {
     const view = render(<MessageEmbeds message={{
       ...base, embeds: [{ ...base.embeds![0]!, videoUrl: 'https://example.com/clip.mp4' }],
     }} />);
     expect(view.getByRole('link', { name: 'Open video on example.com' })).toBeTruthy();
     expect(view.container.querySelector('iframe,video,img')).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Load video from example.com' }));
+    const video = view.container.querySelector('video')!;
+    expect(video.controls).toBe(true);
+    expect(video.autoplay).toBe(false);
+    expect(video.getAttribute('src')).toBe('https://example.com/clip.mp4');
+    fireEvent.error(video);
+    expect(view.getByRole('status').textContent).toMatch(/Video unavailable/);
+    expect(view.getByRole('link', { name: 'Open video on example.com' })).toBeTruthy();
+  });
+
+  it('keeps animated GIFs off until requested and lets viewers stop them', () => {
+    const view = render(<MessageEmbeds message={{
+      ...base, embeds: [{ ...base.embeds![0]!, imageUrl: 'https://example.com/cat.gif?v=2' }],
+    }} />);
+    expect(view.queryByRole('img')).toBeNull();
+    fireEvent.click(view.getByRole('button', { name: 'Load GIF from example.com' }));
+    expect(view.getByRole('img')).toBeTruthy();
+    fireEvent.click(view.getByRole('button', { name: 'Stop GIF' }));
+    expect(view.queryByRole('img')).toBeNull();
   });
 
   it('leaves unsafe schemes and credentials inert and keeps punctuation outside safe links', () => {

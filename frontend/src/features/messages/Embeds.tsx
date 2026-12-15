@@ -74,6 +74,7 @@ function EmbedCard({ card }: { card: MessageEmbed }) {
   // their browser should contact the HTTPS media host.
   const media = video?.protocol === 'https:' ? { kind: 'video', url: video } as const
     : image?.protocol === 'https:' ? { kind: 'image', url: image } as const : null;
+  const animated = media?.kind === 'image' && /\.gif$/i.test(media.url.pathname);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   return (
@@ -91,14 +92,18 @@ function EmbedCard({ card }: { card: MessageEmbed }) {
         ? <img className="tb-embed-media" src={media.url.href} referrerPolicy="no-referrer" alt={title}
           loading="lazy" decoding="async" onError={() => setFailed(true)} />
         : null}
-      {media && media.kind === 'image' && !loaded
-        ? <button className="tb-embed-action" type="button" onClick={() => setLoaded(true)}>
-          Load image from {media.url.hostname}
+      {media?.kind === 'video' && loaded && !failed
+        ? <video className="tb-embed-media" src={media.url.href} controls playsInline preload="metadata"
+          aria-label={title} onError={() => setFailed(true)} />
+        : null}
+      {media && !failed
+        ? <button className="tb-embed-action" type="button" aria-expanded={loaded} onClick={() => setLoaded(!loaded)}>
+          {loaded ? (animated ? 'Stop GIF' : 'Hide ' + media.kind) : 'Load ' + (animated ? 'GIF' : media.kind) + ' from ' + media.url.hostname}
         </button>
         : null}
       {media?.kind === 'video' ? <a className="tb-embed-action" href={media.url.href}
         target="_blank" rel="noopener noreferrer">Open video on {media.url.hostname}</a> : null}
-      {failed ? <span className="tb-muted" role="status">Image unavailable. The original link still opens.</span> : null}
+      {failed ? <span className="tb-muted" role="status">{media?.kind === 'video' ? 'Video' : 'Image'} unavailable. The original link still opens.</span> : null}
     </article>
   );
 }
@@ -106,7 +111,7 @@ function EmbedCard({ card }: { card: MessageEmbed }) {
 export function MessageEmbeds({ message }: { message: DmMessage }) {
   const cards = messageEmbeds(message);
   if (!cards.length) return null;
-  return <div className="tb-embeds">{cards.map((card) => <EmbedCard key={card.url + '|' + card.imageUrl} card={card} />)}</div>;
+  return <div className="tb-embeds">{cards.map((card) => <EmbedCard key={card.url + '|' + card.imageUrl + '|' + card.videoUrl} card={card} />)}</div>;
 }
 
 export function PreviewOption({ disabled, checked, onChange }: {

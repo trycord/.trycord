@@ -32,6 +32,17 @@ const SHARED_PAGE_PREFIXES = new Set(['communities', 'instances', 'status', 'ter
 // Account entry can carry single-use credentials in its URL. These headers
 // apply to the bundled document regardless of its mount or deployment role.
 const AUTH_ENTRY_PREFIXES = new Set(['login', 'register', 'forgot', 'reset-password', 'verify-email', 'two-step', 'bot-install']);
+// Reader-activated previews can load HTTPS image/video without expanding
+// script, frame, connection or public-page permissions.
+function allowChatMedia(res) {
+  const name = 'Content-Security-Policy';
+  const policy = res.getHeader(name);
+  if (typeof policy === 'string') {
+    res.setHeader(name, policy.replace(/(^|;\s*)((?:img|media)-src [^;]+)/g, '$1$2 https:'));
+  }
+  return res;
+}
+
 function setAuthEntryHeaders(res) {
   return res.set({
     'Cache-Control': 'no-store',
@@ -229,7 +240,7 @@ function mountClient(app, opts) {
       fs.readFile(path.join(candidate, 'index.html'), 'utf8', (err, html) => {
         if (err) { if (!res.headersSent) next(err); return; }
         res.setHeader('Cache-Control', 'no-store');
-        res.type('html').send(html.replace(/<base href="[^"]*">/i, `<base href="${mount || ''}/">`));
+        allowChatMedia(res).type('html').send(html.replace(/<base href="[^"]*">/i, `<base href="${mount || ''}/">`));
       });
     };
     app.get(['/', '/index.html'], (req, res, next) => sendIndex(appMount, res, next));
@@ -626,7 +637,7 @@ function mountPublicSite(app, opts) {
     return (req, res) => {
       bundledAuth(html => {
         if (!html) return fallback(req, res);
-        setAuthEntryHeaders(res).status(200).type('html')
+        allowChatMedia(setAuthEntryHeaders(res)).status(200).type('html')
           .send(html.replace(/<base href="[^"]*">/i, `<base href="${appMount || ''}/">`));
       });
     };
@@ -804,7 +815,7 @@ function mountSpaFallback(app, opts) {
         // died on a missing export before the first paint.
         res.set('Cache-Control', 'no-store');
         if (AUTH_ENTRY_PREFIXES.has(seg)) setAuthEntryHeaders(res);
-        res.status(200).type('html')
+        allowChatMedia(res).status(200).type('html')
           .send(html.replace(/<base href="[^"]*">/i, `<base href="${appMount || ''}/">`));
       });
     });
