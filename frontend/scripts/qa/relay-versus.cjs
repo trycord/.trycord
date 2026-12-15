@@ -131,7 +131,7 @@ const until = async (check, name, timeout=10000) => {
       const admin=await owner.put('/api/admin/settings',{'activities.relayLobbyBots':true,'activities.relayPractice':true,'activities.relayQuickPlay':true});
       assert.equal(admin.status,200,JSON.stringify(admin.data));
       await a.page.goto(origin+'/app/admin/settings?area=features');
-      await a.page.getByText('Relay private lobby bots',{exact:true}).waitFor();
+      await a.page.getByText('Relay private lobby bots',{exact:true}).waitFor({state:'attached'});
       const room=await lobby(a);
       const relay=a.page.getByRole('region',{name:'Relay',exact:true});
       await room.getByRole('button',{name:'Back to Relay menu'}).click();
@@ -157,6 +157,9 @@ const until = async (check, name, timeout=10000) => {
         document.querySelector('canvas[aria-label="Versus field"]')?.dataset.renderer===mode,process.env.RELAY_RENDERER);
       await until(()=>a.frame?.phase==='playing'&&a.frame.players.length===10,'one person and nine training bots in a 5v5');
       const bots=a.frame.players.filter(p=>p.bot===true);assert.equal(bots.length,9);
+      const viewer=a.frame.players.find(p=>p.id===owner.user.id);
+      assert.equal(bots.filter(p=>p.team===viewer.team).length,4);
+      await game.getByText('4 ally AI · 5 rival AI',{exact:true}).waitFor();
       await until(()=>a.frame.players.some(p=>p.bot&&bots.some(q=>q.id===p.id&&Math.hypot(p.x-q.x,p.y-q.y)>12)),'server-owned training bots move on Meridian Array');
       await until(()=>a.frame.scores.some(score=>score>0),'bots can score using authoritative gameplay',24000);
       assert.deepEqual(a.errors,[]);

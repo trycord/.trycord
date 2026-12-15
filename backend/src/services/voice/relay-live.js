@@ -91,7 +91,7 @@ function start(channel, lobby, canWatch, enabled, onEnd, motion = null,
   let game,controlBots,record;
   try {
     game=createMatch(teams,Date.now(),lobby.mapId,motion,elevated,loadoutStats,projectiles);
-    controlBots=[...bots].map((id,slot)=>require('./relay-bot-controller').createRelayBot(id,slot));
+    controlBots=[...bots].map((id,slot)=>require('./relay-bot-controller').createRelayBot(id,slot,bots));
     record={tick:0,anonymous,bots,started:!anonymous,id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now(),reservation};
   } catch (error) {
     reservation.release();

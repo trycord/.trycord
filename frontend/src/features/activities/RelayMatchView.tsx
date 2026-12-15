@@ -48,7 +48,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   const pulse=useRef(0);
   const sequence=useRef(recapture());
   const [mapName,setMapName]=useState('');
-  const [botCount,setBotCount]=useState(0);
+  const [botTeams,setBotTeams]=useState({friendly:0,opposing:0});
   const [enhanced,setEnhanced]=useState(false);
   const [energy,setEnergy]=useState<number|null>(null);
   const [integrity,setIntegrity]=useState<number|null>(null);
@@ -164,7 +164,11 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
           previous.players.find(p=>p.id===viewerId)?.respawnAt===null)audio.play('receive');
         if(state.phase==='finished'&&previous.phase!=='finished')audio.play('finish');
       }
-      setMapName(state.arena.name??'');setBotCount(state.players.filter(player=>player.bot===true).length);
+      setMapName(state.arena.name??'');
+      const viewerTeam=state.players.find(player=>player.id===viewerId)?.team;
+      const bots=state.players.filter(player=>player.bot===true);
+      const friendly=bots.filter(player=>player.team===viewerTeam).length;
+      setBotTeams(previous=>previous.friendly===friendly&&previous.opposing===bots.length-friendly?previous:{friendly,opposing:bots.length-friendly});
       setEnhanced(state.physics==='enhanced');
       const mine=state.players.find(p=>p.id===viewerId);
       setFrost(mine?.team===1);
@@ -311,7 +315,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   return <RelayGameViewport title={mapName ? `Relay · ${mapName}` : 'Relay · Team Tag'} mode="Team Tag" menu={menu} canvas={node}
     landscape={ui.locked} touch={ui.touch} retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast}
     onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={scores&&!scores.waiting&&!disconnected?<RelayEquipmentHud name={taggerName[tagger]} range={relayRangeLabel(recent.current?.loadoutStats?tagger:undefined)}
-      support={botCount===1?'Training bot':botCount>1?`${botCount} training bots`:undefined}
+      support={botTeams.friendly||botTeams.opposing?`${botTeams.friendly} ally AI · ${botTeams.opposing} rival AI`:undefined}
       integrity={integrity??(recent.current?.players.some(player=>player.id===viewerId)?(respawning?'down':'intact'):null)}
       energy={energy}/>:null} disabled={!!result}
     results={result?()=> <RelayRoundResults result={result} onExit={onClose} exitLabel={exitLabel}/>:undefined}
