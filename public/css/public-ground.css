@@ -98,6 +98,13 @@ body {
   --public-wash: #24242b;
   --public-rule: color-mix(in srgb, var(--public-ember) 28%, var(--public-line));
 }
+:root:not([data-theme="light"]) .workbench-page .ember-workbench {
+  --landing-floor: #101013;
+  --landing-edge: #18181d;
+  --landing-glass: var(--public-panel);
+  --landing-specular: #ffffff10;
+  --landing-edge-active: #ff4d24;
+}
 .workbench-page :is(.site-header, .site-footer) .brand .mark { color: #ff4d24; }
 
 /* Product: let the real product shot carry the hero rather than hiding it
@@ -362,7 +369,7 @@ body {
 .public-tour-tabs button:focus-visible, .public-tour-panel:focus-visible {
   outline: 2px solid var(--public-ember); outline-offset: 3px;
 }
-.public-tour-tabs button[aria-selected="true"] { border-color: var(--public-ember); color: var(--public-ember); }
+.public-tour-tabs button[aria-selected="true"] { border-color: #ff4d24; color: var(--public-ember); }
 .public-tour-panel {
   /* This is the content row, not one cell of the heading-and-tabs grid. */
   grid-column: 1 / -1;
