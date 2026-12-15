@@ -1163,7 +1163,51 @@ input[type="checkbox"]:not([role="switch"]):disabled, .ui-switch-input:disabled,
 .tb-rail-sep { width: 24px; height: 1px; margin: 0; }
 .tb-bar-places {
   display: flex; flex-direction: column; align-items: center; gap: 6px;
-  width: 100%; min-height: 0; overflow-y: auto; padding: 3px 4px; scrollbar-width: thin;
+  width: 100%; min-height: 0; overflow-y: auto; padding: 3px 4px;
+}
+/* Keep navigation scrollable without drawing the platform's bright track
+   or arrow buttons inside the rounded graphite panels. */
+:is(.tb-bar-places, .tb-column-body, .tb-mobile-column-body) {
+  --tb-nav-scroll-thumb: color-mix(in srgb, var(--text) 42%, var(--surface));
+  scrollbar-width: thin;
+  scrollbar-color: var(--tb-nav-scroll-thumb) transparent;
+}
+:root[data-visual-contrast="high"] :is(.tb-bar-places, .tb-column-body, .tb-mobile-column-body) {
+  --tb-nav-scroll-thumb: var(--text);
+}
+@supports selector(::-webkit-scrollbar) {
+  :is(.tb-bar-places, .tb-column-body, .tb-mobile-column-body) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  :is(.tb-bar-places, .tb-column-body, .tb-mobile-column-body)::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+    background: transparent;
+  }
+  :is(.tb-bar-places, .tb-column-body, .tb-mobile-column-body)::-webkit-scrollbar-thumb {
+    background: var(--tb-nav-scroll-thumb);
+    border-radius: 999px;
+  }
+  :is(.tb-bar-places, .tb-column-body, .tb-mobile-column-body)::-webkit-scrollbar-thumb:hover {
+    background: var(--text-dim);
+  }
+  :is(.tb-bar-places, .tb-column-body, .tb-mobile-column-body)::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}
+@media (forced-colors: active) {
+  :is(.tb-bar-places, .tb-column-body, .tb-mobile-column-body) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  :is(.tb-bar-places, .tb-column-body, .tb-mobile-column-body)::-webkit-scrollbar,
+  :is(.tb-bar-places, .tb-column-body, .tb-mobile-column-body)::-webkit-scrollbar-thumb,
+  :is(.tb-bar-places, .tb-column-body, .tb-mobile-column-body)::-webkit-scrollbar-button {
+    all: revert;
+  }
 }
 .tb-community-mark {
   display: grid; place-items: center; width: 29px; height: 29px; overflow: hidden;
