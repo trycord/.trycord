@@ -251,3 +251,73 @@ body.login-body:has(.auth-workbench) {
 @media (max-width: 760px) {
   body.login-body:has(.auth-workbench) { background: var(--public-canvas); }
 }
+
+/* Continuous displays use their actual viewport, not a device name. Insets
+   keep the edge-to-edge shell clear of cutouts and the home indicator. */
+:root {
+  --public-safe-top: env(safe-area-inset-top, 0px);
+  --public-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --public-menu-room: 100dvh;
+}
+body {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-block-end: var(--public-safe-bottom);
+}
+.site-header { padding-block-start: var(--public-safe-top); }
+.legal-article :is(h2,h3) { scroll-margin-block-start: calc(96px + var(--public-safe-top)); }
+.legal-sidebar { top: calc(86px + var(--public-safe-top)); }
+.legal-sidebar { max-height: calc(100dvh - 120px - var(--public-safe-top) - var(--public-safe-bottom)); }
+
+@media (max-width: 980px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  .site-header .site-nav {
+    inset-inline: clamp(8px, 3vw, 18px); top: calc(100% + 6px);
+    max-height: calc(var(--public-menu-room) - var(--masthead-height) - var(--public-safe-top) - var(--public-safe-bottom) - 16px);
+    background: var(--public-panel); border-color: var(--public-line);
+  }
+  .site-header .nav-menu { box-shadow: none; }
+}
+@media (max-width: 800px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  .legal-sidebar { position: static; max-height: none; }
+}
+@media (max-width: 600px) and (max-height: 640px) {
+  .zero-home-grid { padding-block: 28px 36px; gap: 20px; }
+  .zero-home-grid .workbench-lead h1 { font-size: clamp(2.2rem, 8.5vw, 3.2rem); }
+  .zero-home-grid .workbench-paths { margin-block-start: 16px; }
+}
+@media (min-width: 1600px) {
+  /* Grow the visual surfaces on wide monitors, not the reading measure. */
+  .workbench-page :is(.masthead, .zero-home-grid, .workbench-demos, .workbench-section) {
+    width: min(100% - var(--public-gutter) * 2, clamp(1280px, 75vw, 1600px));
+  }
+  .zero-home-grid { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+  .zero-home-grid .workbench-lead h1 { font-size: clamp(5rem, 4.65vw, 6.4rem); }
+}
+@media (horizontal-viewport-segments: 2) {
+  /* Keep the scrollable public page on one continuous pane instead of
+     putting a heading, field or navigation target under the book hinge. */
+  body { max-width: env(viewport-segment-right 0 0, 100%); margin-right: auto; }
+  .zero-home-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-block: 36px; }
+  .zero-home-grid .workbench-lead h1 { font-size: clamp(2.3rem, 6vw, 3.5rem); margin-inline: 0; }
+  .zero-home-grid .workbench-stage-wrap { max-width: 42rem; }
+  .workbench-page :is(.workbench-demo-list, .workbench-demo:first-child),
+  .legal-page .legal-layout,
+  .auth-workbench .login-grid { grid-template-columns: minmax(0, 1fr); }
+  .legal-page .legal-layout { grid-template-areas: 'contents' 'document'; }
+  .legal-sidebar summary, .legal-sidebar .toc a { min-height: 44px; }
+  .auth-workbench { padding-block: 2rem 3rem; }
+}
+@media (vertical-viewport-segments: 2) {
+  /* In tabletop mode let the document scroll across the fold, but keep
+     the interactive menu within the upper pane. */
+  :root { --public-menu-room: env(viewport-segment-height 0 0, 100dvh); }
+}
+@media print {
+  body { max-width: none; padding: 0; }
+}
+@media (horizontal-viewport-segments: 2) {
+  .ember-docs .ember-doc-head h1, .ember-legal .page-head h1 {
+    font-size: clamp(2.15rem, 5vw, 3.2rem);
+  }
+  .ember-docs .ember-doc-nav { top: auto; overflow-wrap: anywhere; }
+}
