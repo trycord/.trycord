@@ -58,6 +58,8 @@ const sources: Record<string, string> = { default: 'Default', environment: 'Depl
 type FinalConfig = Pick<AdminSettings, 'categories' | 'status'>;
 type Action = { setting: Setting; kind: 'save'; value: SettingValue } | { setting: Setting; kind: 'reset' };
 type Submit = (action: Action) => void;
+type Draft = string | boolean;
+type SaveAction = Extract<Action, { kind: 'save' }>;
 
 function choices(setting: Setting) {
   return setting.allowed || null;
@@ -187,10 +189,12 @@ function ReadOnlySetting({ setting, deploymentOnly }: { setting: Setting; deploy
   </>;
 }
 
-function SettingEditor({ setting, value, submit, busy, compact = false }: { setting: Setting; value: SettingValue; submit: Submit; busy: boolean; compact?: boolean }) {
+function SettingEditor({ setting, value, draft, setDraft, submit, busy, compact = false }: {
+  setting: Setting; value: SettingValue; draft: Draft; setDraft: (draft: Draft) => void;
+  submit: Submit; busy: boolean; compact?: boolean;
+}) {
   const id = useId();
   const initialDraft = controlDraft(value);
-  const [draft, setDraft] = useState(initialDraft);
   const [attempted, setAttempted] = useState(false);
   const result = parse(setting, draft);
   const change = 'value' in result && JSON.stringify(result.value) !== JSON.stringify(value);
@@ -267,6 +271,9 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
   });
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<Action | null>(null);
+  const [pendingBatch, setPendingBatch] = useState<SaveAction[] | null>(null);
+  const [drafts, setDrafts] = useState<Map<string, Draft>>(() => new Map());
+  const [batchFeedback, setBatchFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [working, setWorking] = useState(false);
   const busyRef = useRef(false);
   const [feedback, setFeedback] = useState<{ key: string; ok: boolean; message: string } | null>(null);
@@ -303,15 +310,78 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
         .some(value => value?.toLocaleLowerCase().includes(needle)))),
   })).filter(category => category.settings.length);
 
+  const settingsByKey = new Map(categories.flatMap(category =>
+    category.settings.map(setting => [setting.key, setting] as const)));
+  const editableHere = (setting: Setting) => !(setting.key === 'dashboard.mode' || data?.deploymentOnly?.includes(setting.key))
+    && !setting.locked && !canonicalOwner(setting) && showValue(setting) !== undefined;
+  const changes: SaveAction[] = [];
+  const invalidDrafts: string[] = [];
+  for (const [key, draft] of drafts) {
+    const setting = settingsByKey.get(key);
+    if (!setting || !editableHere(setting) || (setting.showIf && values.get(setting.showIf.key) !== setting.showIf.value)) {
+      invalidDrafts.push(setting?.label ?? key);
+      continue;
+    }
+    const result = parse(setting, draft);
+    if ('error' in result) invalidDrafts.push(setting.label);
+    else if (JSON.stringify(result.value) !== JSON.stringify(showValue(setting))) {
+      changes.push({ kind: 'save', setting, value: result.value });
+    }
+  }
+
+  function clearDrafts(keys: string[]) {
+    setDrafts(previous => {
+      const remaining = new Map(previous);
+      for (const key of keys) remaining.delete(key);
+      return remaining;
+    });
+  }
+
+  function editorDraft(setting: Setting, value: SettingValue) {
+    const initial = controlDraft(value);
+    return {
+      draft: drafts.get(setting.key) ?? initial,
+      setDraft: (draft: Draft) => {
+        setBatchFeedback(null);
+        setDrafts(previous => {
+          const next = new Map(previous);
+          if (draft === initial) next.delete(setting.key);
+          else next.set(setting.key, draft);
+          return next;
+        });
+      },
+    };
+  }
+
+  async function applyBatch(batch: SaveAction[]) {
+    if (busyRef.current || !batch.length) return;
+    busyRef.current = true;
+    setWorking(true); setBatchFeedback(null); setFeedback(null); setPendingBatch(null);
+    const entries = Object.fromEntries(batch.map(({ setting, value }) => [setting.key, value]));
+    try {
+      const answer = await api.saveSettings(entries, true);
+      setUpdated(answer);
+      clearDrafts(Object.keys(entries));
+      const count = answer.changed?.length ?? batch.length;
+      const restart = answer.status.pendingRestart?.some(key => Object.hasOwn(entries, key));
+      setBatchFeedback({ ok: true, message: count === 0 ? 'No settings needed saving.'
+        : count + (count === 1 ? ' setting saved.' : ' settings saved.')
+          + (restart ? ' Restart required for some changes to take effect.' : '') });
+    } catch (failure) {
+      setBatchFeedback({ ok: false, message: readable(failure) + ' Your drafts are still here.' });
+    } finally { busyRef.current = false; setWorking(false); }
+  }
+
   async function apply(action: Action) {
     if (busyRef.current) return;
     busyRef.current = true;
-    setWorking(true); setFeedback(null); setPending(null);
+    setWorking(true); setFeedback(null); setBatchFeedback(null); setPending(null);
     const { setting } = action;
     try {
       const answer = action.kind === 'reset' ? await api.resetSetting(setting.key)
         : await api.saveSetting(setting.key, action.value, !!setting.consequential);
       setUpdated(answer);
+      clearDrafts([setting.key]);
       const active = answer.categories.flatMap(category => category.settings).find(entry => entry.key === setting.key);
       setFeedback({ key: setting.key, ok: true, message: setting.label + (action.kind === 'reset' ? ' reset.' : ' saved.')
         + (active?.pendingRestart ? ' Restart required for this change to take effect.' : '') });
@@ -342,6 +412,15 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
       {feedback && !visible.some(category => category.settings.some(setting => setting.key === feedback.key))
         ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
       <section className="ops-surface" aria-label="Configuration workspace">
+      <div className="ta-config-save-all">
+        <p role="status">{changes.length + invalidDrafts.length} {changes.length + invalidDrafts.length === 1 ? 'unsaved change' : 'unsaved changes'}</p>
+        <Button disabled={working || pending !== null || pendingBatch !== null || !changes.length || invalidDrafts.length > 0}
+          onClick={() => setPendingBatch(changes)}>Save all</Button>
+        {drafts.size ? <Button tone="quiet" disabled={working || pending !== null || pendingBatch !== null}
+          onClick={() => { setDrafts(new Map()); setBatchFeedback(null); }}>Discard edits</Button> : null}
+      </div>
+      {invalidDrafts.length ? <Notice tone="bad">Fix or discard these edits before saving all: {invalidDrafts.join(', ')}.</Notice> : null}
+      {batchFeedback ? <Notice tone={batchFeedback.ok ? 'good' : 'bad'}>{batchFeedback.message}</Notice> : null}
       <div className="ta-config-filter">
         <div className="ui-field">
           <label htmlFor="ta-config-area">Configuration area</label>
@@ -373,8 +452,6 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
       {visible.length === 0 ? <LoadState empty="No settings match this filter." /> : null}
       {visible.map(category => {
         const local = category.settings;
-        const editableHere = (setting: Setting) => !(setting.key === 'dashboard.mode' || data?.deploymentOnly?.includes(setting.key))
-          && !setting.locked && !canonicalOwner(setting) && showValue(setting) !== undefined;
         const games = new Map<string, { name: string; settings: Setting[] }>();
         const global: Setting[] = [];
         const rest = local.filter(setting => {
@@ -400,7 +477,7 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
           const value = showValue(setting);
           return <li key={setting.key} className="ta-config-row">
             {editableHere(setting) && value !== undefined ? <SettingEditor key={JSON.stringify([value, setting.source])} setting={setting}
-              value={value} submit={submit} busy={working || pending !== null} />
+              value={value} {...editorDraft(setting, value)} submit={submit} busy={working || pending !== null || pendingBatch !== null} />
               : <ReadOnlySetting setting={setting} deploymentOnly={locked} />}
             {feedback?.key === setting.key ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
           </li>;
@@ -425,7 +502,7 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
                 <div className="ta-config-game-switch">
                   {editableHere(master) && typeof enabled === 'boolean'
                     ? <SettingEditor key={JSON.stringify([enabled, master.source])} setting={master} value={enabled}
-                        submit={submit} busy={working || pending !== null} compact />
+                        {...editorDraft(master, enabled)} submit={submit} busy={working || pending !== null || pendingBatch !== null} compact />
                     : <span aria-label={master.label} title={master.lockedReason || 'Managed by deployment'}>
                         {enabled === true ? 'On' : enabled === false ? 'Off' : 'Unavailable'} · Read only
                       </span>}
@@ -440,6 +517,31 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
         </section>;
       })}
       </section>
+      <Dialog open={pendingBatch !== null} title="Save all changes?"
+        description="Review the settings to be saved across all Configuration Centre sections."
+        onClose={() => setPendingBatch(null)} actions={<>
+          <Button tone="quiet" onClick={() => setPendingBatch(null)}>Cancel</Button>
+          <Button tone="primary" onClick={() => { if (pendingBatch) void applyBatch(pendingBatch); }}>Confirm save all</Button>
+        </>}>
+        {pendingBatch ? <>
+          <ul className="ta-config-batch-review">
+            {pendingBatch.map(({setting, value}) => <li key={setting.key}>
+              <strong>{setting.label}:</strong>{' '}
+              {typeof value === 'boolean' ? value ? 'On' : 'Off' : Array.isArray(value) ? value.join(', ') || 'No entries' : String(value) || 'Not set'}
+              {setting.description && (setting.consequential || sensitiveAction.has(setting.key))
+                ? <p className="ta-config-copy">{setting.description}</p> : null}
+            </li>)}
+          </ul>
+          {pendingBatch.some(({setting}) => setting.writesOnSave === 'deployment environment')
+            ? <p className="ta-config-warn">Some changes write to the deployment environment.</p> : null}
+          {pendingBatch.some(({setting}) => setting.key.startsWith('retention.'))
+            ? <p className="ta-config-warn">Shorter retention can permanently remove older records.</p> : null}
+          {pendingBatch.some(({setting}) => setting.key === 'storage.provider')
+            ? <p className="ta-config-warn">Changing storage providers does not copy files you already uploaded.</p> : null}
+          {pendingBatch.some(({setting}) => setting.restartRequired)
+            ? <p className="ta-config-warn">Some changes need a restart before they take effect.</p> : null}
+        </> : null}
+      </Dialog>
       <Dialog open={pending !== null} title={pending?.kind === 'reset' ? 'Reset setting?' : 'Save this change?'}
         description={pending?.kind === 'reset'
           ? 'Remove the saved override for ' + pending.setting.label + '. The instance will fall back to its configured default.'

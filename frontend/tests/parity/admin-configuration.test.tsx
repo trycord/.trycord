@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 
-const backend = vi.hoisted(() => ({ settings: vi.fn(), saveSetting: vi.fn(), resetSetting: vi.fn() }));
+const backend = vi.hoisted(() => ({ settings: vi.fn(), saveSetting: vi.fn(), saveSettings: vi.fn(), resetSetting: vi.fn() }));
 vi.mock('../../src/platform/platformAdminApi', () => ({ platformAdminApi: backend }));
 
 import { AdminConfiguration } from '../../src/screens/AdminConfiguration';
@@ -225,4 +225,62 @@ it('keeps older game controls in their own submenus and finds nested settings by
   await waitFor(()=>expect(backend.saveSetting).toHaveBeenCalledWith('activities.relayEnabled',false,false));
   expect((view.getByRole('switch',{name:'Allow Relay'}) as HTMLInputElement).checked).toBe(false);
   expect(view.getByRole('spinbutton',{name:'Team size'})).toBeTruthy();
+});
+
+it('reviews and saves drafts in collapsed games and other areas in one request', async () => {
+  history.replaceState(null, '', '/admin/settings?area=activities');
+  const initial = fixture();
+  initial.categories.push({ id: 'activities', label: 'Activities', settings: [
+    { key: 'activities.relayEnabled', label: 'Allow Relay', type: 'boolean', value: true },
+    { key: 'activities.relayMaxTeamSize', label: 'Team size', type: 'integer', value: 2, min: 1, max: 5 },
+  ] });
+  backend.settings.mockResolvedValue(initial);
+  backend.saveSettings.mockResolvedValue({ ...initial, changed: ['activities.relayMaxTeamSize', 'registration.enabled'] });
+  const view = render(<AdminConfiguration />);
+  const relay = await view.findByRole('button', { name: 'Relay' });
+  fireEvent.click(relay);
+  fireEvent.change(view.getByRole('spinbutton', { name: 'Team size' }), { target: { value: '4' } });
+  fireEvent.click(relay);
+  expect(view.queryByRole('spinbutton', { name: 'Team size' })).toBeNull();
+  const area = view.getByRole('combobox', { name: 'Configuration area' });
+  fireEvent.change(area, { target: { value: 'registration' } });
+  fireEvent.click(view.getByRole('switch', { name: 'Open registration' }));
+  fireEvent.click(view.getByRole('button', { name: 'Save all', exact: true }));
+  let modal = await view.findByRole('dialog');
+  expect(within(modal).getByText(/Team size:/)).toBeTruthy();
+  expect(within(modal).getByText(/Open registration:/)).toBeTruthy();
+  expect(backend.saveSettings).not.toHaveBeenCalled();
+  fireEvent.click(within(modal).getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(view.getByRole('button', { name: 'Save all', exact: true }));
+  modal = await view.findByRole('dialog');
+  fireEvent.click(within(modal).getByRole('button', { name: 'Confirm save all' }));
+  await view.findByText('2 settings saved.');
+  expect(backend.saveSettings).toHaveBeenCalledExactlyOnceWith({
+    'activities.relayMaxTeamSize': 4,
+    'registration.enabled': false,
+  }, true);
+  expect(backend.saveSetting).not.toHaveBeenCalled();
+  expect((view.getByRole('button', { name: 'Save all', exact: true }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('blocks invalid edits even when hidden and keeps drafts when the batch fails', async () => {
+  backend.settings.mockResolvedValue(fixture());
+  const ready = render(<AdminConfiguration />);
+  const area = await ready.findByRole('combobox', { name: 'Configuration area' });
+  fireEvent.change(await ready.findByLabelText('Instance name'), { target: { value: 'Trycord Local' } });
+  fireEvent.change(area, { target: { value: 'messaging' } });
+  fireEvent.change(ready.getByRole('spinbutton', { name: 'Heartbeat' }), { target: { value: '3' } });
+  fireEvent.change(area, { target: { value: 'general' } });
+  const save = ready.getByRole('button', { name: 'Save all', exact: true }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  expect(ready.getByText('Fix or discard these edits before saving all: Heartbeat.')).toBeTruthy();
+  fireEvent.change(area, { target: { value: 'messaging' } });
+  fireEvent.change(ready.getByRole('spinbutton', { name: 'Heartbeat' }), { target: { value: '60000' } });
+  backend.saveSettings.mockRejectedValueOnce(new Error('Rejected by instance'));
+  fireEvent.click(save);
+  fireEvent.click(within(await ready.findByRole('dialog')).getByRole('button', { name: 'Confirm save all' }));
+  await ready.findByText('Rejected by instance Your drafts are still here.');
+  expect((ready.getByRole('spinbutton', { name: 'Heartbeat' }) as HTMLInputElement).value).toBe('60000');
+  fireEvent.change(area, { target: { value: 'general' } });
+  expect((ready.getByLabelText('Instance name') as HTMLInputElement).value).toBe('Trycord Local');
 });

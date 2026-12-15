@@ -81,6 +81,8 @@ export const platformAdminApi = {
   settings: (signal?: AbortSignal) => request<AdminSettings>('GET', root + '/settings', { signal }),
   saveSetting: (key: string, value: SettingValue, confirmed = false) =>
     request<AppliedSettings>('PUT', root + '/settings', { body: { [key]: value, ...(confirmed ? { __confirm: true } : {}) } }),
+  saveSettings: (entries: Record<string, SettingValue>, confirmed = false) =>
+    request<AppliedSettings>('PUT', root + '/settings', { body: { ...entries, ...(confirmed ? { __confirm: true } : {}) } }),
   resetSetting: (key: string) => request<AppliedSettings>('DELETE', root + '/settings/' + encodeURIComponent(key)),
   saveIdentity: (key: 'instance.name' | 'instance.description', value: string) =>
     request<{ changed: string[]; status: ConfigStatus }>('PUT', root + '/settings', { body: { [key]: value } }),

@@ -83,3 +83,11 @@
   .ta-config-game-row { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
   .ta-config-game-switch { max-width: 10rem; }
 }
+
+.ta-config-save-all {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem;
+  padding-bottom: .75rem; border-bottom: 1px solid var(--edge);
+}
+.ta-config-save-all > p { margin: 0 auto 0 0; color: var(--text-dim); }
+.ta-config-save-all > button { min-height: 44px; }
+.ta-config-batch-review { display: grid; gap: .65rem; padding-inline-start: 1.3rem; overflow-wrap: anywhere; }
