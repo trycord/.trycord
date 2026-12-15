@@ -37,6 +37,40 @@ const show = (name) => execFileSync('git', ['show', baseline + ':frontend/src/fe
       const {arenaTheme} = await import(source+'relayArenaSets.ts');
       document.body.replaceChildren();
       Object.assign(document.body.style,{background:'#111722',color:'#f5f4ed',font:'600 16px system-ui',margin:0});
+      // Opposite triangulations on the same wall plane, as happens where one
+      // rectangle trims another. Inspect the interior during a smooth pan.
+      const box = (x,y,z,halfX,halfY) => [
+        {x:x-halfX,y:y-halfY,z}, {x:x+halfX,y:y-halfY,z},
+        {x:x+halfX,y:y+halfY,z}, {x:x-halfX,y:y+halfY,z},
+      ];
+      const wall = {
+        points:box(0,1.55,9,3,2),normal:{x:0,y:0,z:-1},color:'#161b22',
+        details:[{points:box(0,1.55,9,1.3,1),color:'#e04a23'},
+          {points:box(0,1.55,9,.9,.57).reverse(),color:'#29c975'}],
+      };
+      const camera = {player:{x:0,y:1.55,z:0},yaw:0,pitch:0};
+      const canvas = document.createElement('canvas');
+      const width=340,height=200;
+      canvas.width=width; canvas.height=height;
+      const ctx = canvas.getContext('2d',{willReadFrequently:true});
+      const rates = [];
+      for(const renderer of [before,after]){
+        let correct=0,total=0;
+        for(let i=0;i<36;i++){
+          camera.player.x=-(i-17.5)*.032;
+          camera.yaw=Math.atan2(-camera.player.x,9);
+          camera.pitch=Math.sin(i/11)*.016;
+          ctx.clearRect(0,0,width,height);
+          if(!renderer.paintRelayWorld(ctx,camera,[wall],[],'#080c16',4,width,height))throw Error('Missing WebGL');
+          const pixels=ctx.getImageData(163,94,14,12).data;
+          for(let j=0;j<pixels.length;j+=4){
+            if(pixels[j+1]>pixels[j]+40)correct++;
+            total++;
+          }
+        }
+        rates.push(correct/total);
+        renderer.disposeRelayWorld(canvas);
+      }
       const metrics = [];
       for (const id of ['ember-yard','switchback','signal-ring','meridian-array']) {
         const map = relayMaps.find(item=>item.id===id);
@@ -48,7 +82,7 @@ const show = (name) => execFileSync('git', ['show', baseline + ':frontend/src/fe
         document.body.append(panel);
         for (const level of [0,2,4]) {
           const frames = [];
-          for (const [renderer,title] of [[before,'Before'],[after,'New textures']]) {
+          for (const [renderer,title] of [[before,'Before'],[after,'New textures + trim fix']]) {
             const canvas = document.createElement('canvas');
             canvas.width = 620; canvas.height = 370;
             const ctx = canvas.getContext('2d',{willReadFrequently:true});
@@ -74,11 +108,14 @@ const show = (name) => execFileSync('git', ['show', baseline + ':frontend/src/fe
           metrics.push({id,level,percent:100*count/(620*370),absolute});
         }
       }
-      return metrics;
+      return {metrics, rates};
     });
-    console.table(results);
-    for(const result of results) {
-      if(result.level===0)assert.equal(result.absolute,0);
+    console.table(results.metrics);
+    console.log('Coplanar trim correct pixels during pan:', results.rates);
+    assert.equal(results.rates[1],1);
+    assert.ok(results.rates[0]<1,'Old equal-priority overlays must reproduce the artifact');
+    for(const result of results.metrics) {
+      if(result.level===0)assert.ok(result.percent<15,"Only overlapping trim may change on Potato");
       else assert.ok(result.percent>4,`Texture difference too small: ${JSON.stringify(result)}`);
     }
     if(output) {

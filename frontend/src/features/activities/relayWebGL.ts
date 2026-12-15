@@ -112,6 +112,9 @@ class Mesh {
     this.length+=STRIDE;
   }
   face(face:Face,layer=0,parentNormal?:Vec,stamp?:CanvasRenderingContext2D) {
+    this.faceInPaintOrder(face,layer,parentNormal,stamp,{next:layer+1});
+  }
+  private faceInPaintOrder(face:Face,layer:number,parentNormal:Vec|undefined,stamp:CanvasRenderingContext2D|undefined,order:{next:number}) {
     const n=face.normal??parentNormal;
     const kind=face.emissive?-1:layer;
     const points=face.points,rgb=color(face.color),a=points[0];
@@ -119,8 +122,17 @@ class Mesh {
     for(let i=1;i<points.length-1;i++){
       this.add(a,rgb,n,kind,face.material);this.add(points[i]!,rgb,n,kind,face.material);this.add(points[i+1]!,rgb,n,kind,face.material);
     }
-    if(face.mark && stamp && points.length===4)this.mark(face.mark,points,n,layer+1,stamp);
-    for(const detail of face.details??[])this.face(detail,layer+1,n,stamp);
+    // Respect the painter's order of overlapping decals and lettering. Giving
+    // siblings the same bias makes coplanar triangles disagree under motion.
+    if(face.mark && stamp && points.length===4){
+      this.mark(face.mark,points,n,order.next,stamp);
+      order.next+=.25;
+    }
+    for(const detail of face.details??[]){
+      const subLayer=order.next;
+      order.next+=.25;
+      this.faceInPaintOrder(detail,subLayer,n,stamp,order);
+    }
   }
   mark(label:string,points:Vec[],normal:Vec|undefined,layer:number,stamp:CanvasRenderingContext2D){
     const w=88,h=18;
@@ -213,6 +225,13 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
   gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RGBA8,relayTileSize,relayTileSize,relayTileLayers,0,gl.RGBA,gl.UNSIGNED_BYTE,makeRelayTiles());
   gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.NEAREST_MIPMAP_LINEAR);
+  // Preserve close pixel edges, but sample more efficiently along oblique
+  // floor surfaces to avoid bands of harsh repeating pixels in motion.
+  const anisotropy=gl.getExtension('EXT_texture_filter_anisotropic');
+  if(anisotropy){
+    gl.texParameterf(gl.TEXTURE_2D_ARRAY,anisotropy.TEXTURE_MAX_ANISOTROPY_EXT,
+      Math.min(4,gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  }
   gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
   const tiles=gl.getUniformLocation(program,'tiles');
   const eye=gl.getUniformLocation(program,'eye'),heading=gl.getUniformLocation(program,'heading'),

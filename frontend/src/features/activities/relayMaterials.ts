@@ -61,7 +61,7 @@ export function makeRelayTiles() {
       const lug=Math.abs((row%2?u:-u)+v*.83)*.6+Math.abs(v);
       shade-=18;
       shade+=(grain(x,y,32,32,23)-.5)*47+(grit-.5)*24;
-      if(lug<5.2)shade+=v<=0?81:53;
+      if(lug<4.8)shade+=v<=0?66:44;
       else if(lug<7.3&&v>0)shade-=34;
       if(x<2||y%64<2||x>=126)shade-=37;
     }else if(layer===relayMaterial.alloy){
