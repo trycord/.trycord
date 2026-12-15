@@ -1,0 +1,22 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { PUBLIC_DIR, read } = require('./helpers');
+
+test('tour chapters pair with local captures and remain readable without JavaScript', () => {
+  const html = read(path.join(PUBLIC_DIR, 'home.html'));
+  const markup = html.slice(html.indexOf('data-public-tour>'), html.indexOf('id="demos"'));
+  for (const [id, file] of [['chat', 'group-chat'], ['voice', 'voice'], ['host', 'self-host']]) {
+    assert.match(markup, new RegExp('id="tour-' + id + '-tab" data-tour-tab aria-controls="tour-' + id + '"'));
+    assert.match(markup, new RegExp('<section id="tour-' + id + '" class="public-tour-panel" data-tour-panel aria-labelledby="tour-' + id + '-title">'));
+    assert.match(markup, new RegExp('/media/tour/' + file + '\\.webp" width="\\d+" height="\\d+" loading="lazy" decoding="async" alt="[^"]+"'));
+    assert.ok(fs.statSync(path.join(PUBLIC_DIR, 'media/tour', file + '.webp')).size > 1000);
+  }
+  assert.match(markup, /<div class="public-tour-tabs" hidden aria-label="Tour chapters">/);
+  assert.match(html, /<script defer src="\/js\/public-tour\.js"><\/script>/);
+  assert.equal((markup.match(/<h3 /g) || []).length, 3);
+  assert.doesNotMatch(markup, /autoplay|<video/);
+});

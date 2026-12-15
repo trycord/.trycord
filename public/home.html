@@ -144,6 +144,45 @@
 
     </div>
 
+    <section class="wrap public-tour workbench-section" id="tour" aria-labelledby="tour-title" data-public-tour>
+      <header><h2 id="tour-title">The 30-second tour.</h2></header>
+      <div class="public-tour-tabs" hidden aria-label="Tour chapters">
+        <button type="button" id="tour-chat-tab" data-tour-tab aria-controls="tour-chat">Group Chats</button>
+        <button type="button" id="tour-voice-tab" data-tour-tab aria-controls="tour-voice">Voice</button>
+        <button type="button" id="tour-host-tab" data-tour-tab aria-controls="tour-host">Self-hosting</button>
+      </div>
+      <section id="tour-chat" class="public-tour-panel" data-tour-panel aria-labelledby="tour-chat-title">
+        <div class="public-tour-copy">
+          <h3 id="tour-chat-title">The group chat, all in one place.</h3>
+          <p>Keep a conversation with friends separate from the rest of the community.</p>
+          <a href="/docs#getting-started">Get started <span aria-hidden="true">→</span></a>
+        </div>
+        <figure class="public-tour-visual" data-tour-visual="phone">
+          <img src="/media/tour/group-chat.webp" width="468" height="916" loading="lazy" decoding="async" alt="A six-person Trycord group chat on mobile">
+        </figure>
+      </section>
+      <section id="tour-voice" class="public-tour-panel" data-tour-panel aria-labelledby="tour-voice-title">
+        <div class="public-tour-copy">
+          <h3 id="tour-voice-title">A room to talk in.</h3>
+          <p>Join a voice channel when you’re ready to talk, and keep using Trycord while you’re in it.</p>
+          <a href="/features">Explore Trycord features <span aria-hidden="true">→</span></a>
+        </div>
+        <figure class="public-tour-visual">
+          <img src="/media/tour/voice.webp" width="1120" height="384" loading="lazy" decoding="async" alt="The Trycord voice channel with its join controls">
+        </figure>
+      </section>
+      <section id="tour-host" class="public-tour-panel" data-tour-panel aria-labelledby="tour-host-title">
+        <div class="public-tour-copy">
+          <h3 id="tour-host-title">Your own instance.</h3>
+          <p>Run Trycord on your own hardware or server and choose who can join.</p>
+          <a href="/install">Open the install guide <span aria-hidden="true">→</span></a>
+        </div>
+        <figure class="public-tour-visual">
+          <img src="/media/tour/self-host.webp" width="1120" height="672" loading="lazy" decoding="async" alt="The Trycord self-hosting guide with its setup steps">
+        </figure>
+      </section>
+    </section>
+
     <section class="wrap workbench-demos" id="demos" aria-labelledby="demos-title">
       <header><h2 id="demos-title">Trycord in action.</h2></header>
       <div class="workbench-demo-list">
@@ -266,5 +305,6 @@
   <script src="/js/public-api.js"></script>
   <script src="/js/site.js"></script>
   <script defer src="/js/live-demos.js"></script>
+  <script defer src="/js/public-tour.js"></script>
 </body>
 </html>

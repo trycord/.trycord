@@ -321,3 +321,43 @@ body {
   }
   .ember-docs .ember-doc-nav { top: auto; overflow-wrap: anywhere; }
 }
+
+/* Product tour: show the real interface, with all chapters accessible without JS. */
+.workbench-page .public-tour {
+  margin-block-end: clamp(36px, 6vw, 88px);
+  scroll-margin-block-start: calc(80px + var(--public-safe-top));
+}
+.public-tour h2 { font-size: clamp(2rem, 5vw, 4.1rem); }
+.public-tour-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block-end: 1px solid var(--public-rule);
+  margin-block: 20px 10px;
+}
+.public-tour-tabs[hidden], .public-tour-panel[hidden] { display: none; }
+.public-tour-tabs button {
+  min-width: 0; min-height: 48px; padding: 8px 4px; overflow-wrap: anywhere;
+  border: 0; border-block-end: 2px solid transparent;
+  background: transparent; color: var(--public-secondary); font: inherit; font-weight: 720;
+}
+.public-tour-tabs button:is(:hover, :focus-visible) { background: var(--public-wash); }
+.public-tour-tabs button[aria-selected="true"] { border-color: var(--public-ember); color: var(--public-ember); }
+.public-tour-panel {
+  display: grid; align-items: center;
+  grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr);
+  gap: clamp(18px, 4vw, 60px); padding: clamp(14px, 3vw, 40px);
+  border-block-end: 1px solid var(--public-line);
+}
+.public-tour-copy h3 { font-size: clamp(1.45rem, 3.2vw, 2.85rem); line-height: 1.12; }
+.public-tour-copy p { margin-block: .65rem .5rem; color: var(--public-secondary); max-width: 36ch; }
+.public-tour-copy a { display: inline-flex; gap: .5rem; align-items: center; min-height: 44px; }
+.public-tour-visual {
+  margin: 0; display: grid; place-items: center; min-width: 0;
+  background: var(--public-panel); border: 1px solid var(--public-line); border-radius: 12px;
+  padding: clamp(8px, 1vw, 14px);
+}
+.public-tour-visual img { display: block; width: min(100%, 700px); height: auto; border-radius: 6px; }
+.public-tour-visual[data-tour-visual="phone"] img { width: min(100%, 228px); }
+@media (max-width: 700px), (horizontal-viewport-segments: 2) {
+  .public-tour-panel { grid-template-columns: minmax(0, 1fr); padding-inline: 0; }
+}
