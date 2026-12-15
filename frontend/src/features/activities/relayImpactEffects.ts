@@ -53,7 +53,7 @@ function scorch(entry:Seen,age:number,scale:number,reduced:boolean):Face[] {
     ?p(wall.position*scale,impact.z*scale,impact.y*scale)
     :p(impact.x*scale,impact.z*scale,wall.position*scale);
   const normal=wall.axis==='x'?p(wall.normal,0,0):p(0,0,wall.normal);
-  const radial=Math.min(wall.margin*scale*.86,.115+seed(impact.id,3)*.035);
+  const radial=Math.min(wall.margin*scale*.86,.041+seed(impact.id,3)*.016);
   const shrink=reduced?1:Math.min(1,(SCORCH_MS-age)/420);
   const at=(theta:number,r:number,offset:number)=>{
     const u=Math.cos(theta)*r*radial*shrink;
