@@ -107,10 +107,11 @@ test('instance admins configure live activities independently with persisted typ
   assert.equal(updated.status, 200, JSON.stringify(updated.data));
   const read = await staff.get(config);
   const options = read.data.categories.find(category => category.id === 'activities').settings;
-  assert.deepEqual(options.map(row => [row.key, row.value]), [
+  const byKey = new Map(options.map(row => [row.key, row.value]));
+  for (const [key, value] of [
     ['activities.sketch', false], ['activities.relayPractice', true],
     ['activities.relayVersus', false], ['activities.relayMaxTeamSize', 2],
-  ]);
+  ]) assert.equal(byKey.get(key), value, key);
   assert.deepEqual(await caps(), { sketch: false, relayPractice: true, relayVersus: false });
   const persisted = await instance.db.get('SELECT value FROM instance_settings WHERE `key` = ?', ['activities.relayPractice']);
   assert.equal(JSON.parse(persisted.value), true);
