@@ -56,7 +56,7 @@ export function Dialog({ open, title, description, children, actions, onClose, w
       if (panel.current?.parentElement !== overlays[overlays.length - 1]) return;
       if (event.key === 'Escape') {
         if (event.target instanceof Element && panel.current?.contains(event.target)
-          && event.target.closest('[data-game-viewport]')) return;
+          && event.target.closest('[data-game-viewport], .tc-activity-display[data-display="expanded"], .tc-activity-display[data-display="native"]')) return;
         event.stopPropagation();
         event.preventDefault();
         closeRef.current();

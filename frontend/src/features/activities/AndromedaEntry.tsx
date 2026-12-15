@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import ActivityDisplayFrame from './ActivityDisplayFrame';
 import { ApiError, request } from '../../platform/api';
 import { backendUrl } from '../../platform/config';
 import { navigate } from '../../platform/router';
@@ -29,7 +30,7 @@ function ScopedEntry({ saveKey }: { saveKey?: string }) {
     }
   }, [saveKey]);
   if (entry.data === true && saveKey) return <Suspense fallback={<LoadState waiting="Opening Andromeda…" />}>
-    <Campaign key={saveKey} saveKey={saveKey} onExit={open} />
+    <ActivityDisplayFrame title="Andromeda"><Campaign key={saveKey} saveKey={saveKey} onExit={open} /></ActivityDisplayFrame>
   </Suspense>;
   return <Page group="Activities" title="Andromeda" summary="Solo campaign">
     <LoadState waiting={entry.waiting && 'Checking Andromeda availability…'} error={entry.error} retry={entry.retry}

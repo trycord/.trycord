@@ -1,3 +1,4 @@
+import ActivityDisplayFrame from './ActivityDisplayFrame';
 import { Suspense, type LazyExoticComponent, type ComponentType } from 'react';
 import { ApiError, request } from '../../platform/api';
 import { backendUrl } from '../../platform/config';
@@ -31,9 +32,11 @@ function ScopedEntry({ saveKey, config }: { saveKey?: string; config:Config }) {
       throw error;
     }
   }, [id,mode,saveKey]);
-  if (entry.data === true && saveKey) return <Suspense fallback={<LoadState waiting={`Opening ${title}…`} />}>
-    <Game key={saveKey} saveKey={saveKey} onExit={open} />
-  </Suspense>;
+  if (entry.data === true && saveKey) return <ActivityDisplayFrame title={title}>
+    <Suspense fallback={<LoadState waiting={`Opening ${title}…`} />}>
+      <Game key={saveKey} saveKey={saveKey} onExit={open} />
+    </Suspense>
+  </ActivityDisplayFrame>;
   return <Page group="Activities" title={title} summary={summary}>
     <LoadState waiting={entry.waiting && `Checking ${title} availability…`} error={entry.error} retry={entry.retry}
       empty={entry.data === false ? `${title} is not available to this account on this instance.` : undefined} />

@@ -1,3 +1,4 @@
+import ActivityDisplayFrame from '../activities/ActivityDisplayFrame';
 import RelayLoading from '../activities/RelayLoading';
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -255,7 +256,7 @@ function SketchDialog({ api, onClose }: { api: string; onClose: () => void }) {
   const visible = [...committed, ...changes.flatMap(change => 'stroke' in change &&
     !committed.some(stroke => stroke.id === change.stroke.id) ? [change.stroke] : []), ...(drawing ? [drawing] : [])];
   return <Dialog open wide title="Sketch Together" description="A shared board for this voice channel. It isn’t saved after everyone leaves." onClose={onClose}>
-    <div className="tc-sketch">
+    <ActivityDisplayFrame title="Sketch Together"><div className="tc-sketch">
       {notice ? <Notice tone="bad">{notice}</Notice> : null}
       {!board ? <><p className="tb-muted">Only people who join the activity can open the board. This instance relays the strokes; they aren’t end-to-end encrypted.</p>
         <Button type="button" disabled={joining} onClick={() => void join()}>{joining ? 'Joining…' : 'Join sketch'}</Button></> :
@@ -300,6 +301,6 @@ function SketchDialog({ api, onClose }: { api: string; onClose: () => void }) {
           <div className="tc-sketch-foot"><span role="status">{board.count} drawing {board.count === 1 ? 'participant' : 'participants'}</span>
             <Button type="button" tone="quiet" onClick={onClose}>Leave sketch</Button></div>
         </>}
-    </div>
+    </div></ActivityDisplayFrame>
   </Dialog>;
 }

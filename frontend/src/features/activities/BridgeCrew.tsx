@@ -1,3 +1,4 @@
+import ActivityDisplayFrame from './ActivityDisplayFrame';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, request } from '../../platform/api';
 import { routeHref } from '../../platform/router';
@@ -123,7 +124,7 @@ export default function BridgeCrew({channelId,sessionId,onClose}:Props) {
     if(userId===crew?.viewerId)return 'You';
     return 'Crew member '+String((crew?.memberIds.indexOf(userId)??0)+1);
   }
-  return <section className="tc-bridge" aria-label="Bridge multiplayer crew">
+  return <ActivityDisplayFrame title="Bridge crew"><section className="tc-bridge" aria-label="Bridge multiplayer crew">
     <BridgeViewport ship={crew?.ship??bridgeMission()} assignments={seats} active={crew?.status==='playing'} focus={focus} select={setStation} quality={quality}/>
     <div className="tc-bridge-console">
       <header><div><span className="tc-bridge-eyebrow">TSV Wayfarer · Shared crew</span><strong>
@@ -170,5 +171,5 @@ export default function BridgeCrew({channelId,sessionId,onClose}:Props) {
         </select></label>
       </>}
     </div>
-  </section>;
+  </section></ActivityDisplayFrame>;
 }
