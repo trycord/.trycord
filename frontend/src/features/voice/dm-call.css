@@ -1,0 +1,26 @@
+/* The call is an auto-height row above history; history, not video, flexes. */
+.tb-stage .tb-dm-chat:has(> .tc-dm-call) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.tb-stage .tb-dm-chat:not(:has(> .tb-convo-head)):has(> .tc-dm-call) {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.tb-dm-chat > .tc-dm-call { grid-column: 1; }
+.tc-dm-call {
+  min-width: 0;
+  display: grid;
+  gap: .55rem;
+  padding: .6rem max(.7rem, var(--tb-stream-gutter, .7rem));
+  border-bottom: 1px solid var(--edge);
+  background: var(--surface);
+}
+.tc-dm-call-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.tc-dm-call-status { flex: 1 1 10rem; font-size: .84rem; font-weight: 650; color: var(--text); }
+.tc-dm-call .ui-button { min-height: 36px; }
+.tc-dm-call-stage { display: flex; align-items: end; gap: .5rem; min-width: 0; }
+.tc-dm-call-stage[hidden], .tc-dm-call-stage video[hidden] { display: none; }
+.tc-dm-call-stage video { max-height: min(28dvh, 15rem); width: min(100%, 22rem); border-radius: 8px; background: #101013; }
+.tc-dm-call-stage video[aria-label="Local camera preview"] { width: min(25%, 7.5rem); height: auto; }
+.tc-dm-call-note { color: var(--text-dim); }
+@media (pointer: coarse) { .tc-dm-call .ui-button { min-height: 44px; } }
+@media (max-width: 520px) { .tc-dm-call-status { flex-basis: 100%; } .tc-dm-call-stage video { min-width: 0; } }

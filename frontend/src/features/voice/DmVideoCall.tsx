@@ -1,5 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {request} from '../../platform/api';
+import {Button} from '../../ui/primitives';
+import './dm-call.css';
 
 type Call={id:string;role:'caller'|'recipient';phase:'ringing'|'active';offer?:string;answer?:string;candidates?:RTCIceCandidateInit[]};
 type Kind='video'|'audio';
@@ -7,6 +9,7 @@ type Kind='video'|'audio';
 export default function DmVideoCall({conversationId}:{conversationId:string}){
   const [available,setAvailable]=useState(false),[call,setCall]=useState<Call|null>(null);
   const [busy,setBusy]=useState(false),[note,setNote]=useState(''),[connected,setConnected]=useState(false),[mediaReady,setMediaReady]=useState(false);
+  const [remoteVideo,setRemoteVideo]=useState(false);
   const [sending,setSending]=useState({video:false,audio:false});
   const session=useRef<Call|null>(null),peer=useRef<RTCPeerConnection|null>(null),generation=useRef(0);
   const tracks=useRef<Partial<Record<Kind,MediaStreamTrack>>>({});
@@ -21,7 +24,7 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
     tracks.current={};remoteStream.current=null;
     if(localRef.current)localRef.current.srcObject=null;
     if(remoteRef.current)remoteRef.current.srcObject=null;
-    setConnected(false);setMediaReady(false);setSending({video:false,audio:false});
+    setConnected(false);setMediaReady(false);setRemoteVideo(false);setSending({video:false,audio:false});
   }
   useEffect(()=>{
     let running=true,timer:ReturnType<typeof setTimeout>;
@@ -60,6 +63,11 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
               pc.ontrack=({track})=>{
                 if(peer.current!==pc)return;
                 (remoteStream.current??=new MediaStream()).addTrack(track);
+                if(track.kind==='video'){
+                  track.onmute=()=>setRemoteVideo(false);
+                  track.onended=()=>setRemoteVideo(false);
+                  track.onunmute=()=>setRemoteVideo(true);
+                }
                 if(remoteRef.current)remoteRef.current.srcObject=remoteStream.current;
               };
               if(info.role==='caller'){
@@ -149,20 +157,25 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
     finally{setBusy(false);}
   }
   if(!available||typeof RTCPeerConnection!=='function')return null;
-  return <section aria-label="Private video call" style={{padding:'.5rem',display:'flex',flexWrap:'wrap',alignItems:'center',gap:'.5rem'}}>
-    {!call?<button type="button" className="ui-btn" disabled={busy} onClick={()=>void run('start')}>Start video call</button>:null}
-    {call?.phase==='ringing'?call.role==='recipient'?<>
-      <span role="status">Incoming video call</span>
-      <button type="button" className="ui-btn" disabled={busy} onClick={()=>void run('accept')}>Accept</button>
-    </>:<span role="status">Waiting for the other person…</span>:null}
-    {call?.phase==='active'?<>
-      <span role="status">{connected?'Video call connected':'Connecting video call…'}</span>
-      <button type="button" className="ui-btn" aria-pressed={sending.video} disabled={!mediaReady||busy} onClick={()=>void toggle('video')}>{sending.video?'Turn camera off':'Turn camera on'}</button>
-      <button type="button" className="ui-btn" aria-pressed={sending.audio} disabled={!mediaReady||busy} onClick={()=>void toggle('audio')}>{sending.audio?'Mute microphone':'Turn microphone on'}</button>
-      <video ref={remoteRef} aria-label="Remote participant" autoPlay playsInline controls style={{background:'#101013',width:'min(100%, 24rem)',maxHeight:'32vh'}} />
-      <video hidden={!sending.video} ref={localRef} aria-label="Local camera preview" autoPlay playsInline muted style={{width:'min(30%, 6rem)'}} />
-    </>:null}
-    {call?<button type="button" className="ui-btn" disabled={busy} onClick={()=>void run('end')}>{call.phase==='ringing'&&call.role==='recipient'?'Decline':'End call'}</button>:null}
-    {note?<small role="status">{note}</small>:null}
+  return <section aria-label="Private video call" className="tc-dm-call" data-phase={call?.phase??'idle'}>
+    <div className="tc-dm-call-toolbar">
+      {!call?<Button tone="quiet" disabled={busy} onClick={()=>void run('start')}>Start video call</Button>:null}
+      {call?.phase==='ringing'?call.role==='recipient'?<>
+        <span className="tc-dm-call-status" role="status">Incoming video call</span>
+        <Button disabled={busy} onClick={()=>void run('accept')}>Accept</Button>
+      </>:<span className="tc-dm-call-status" role="status">Waiting for the other person…</span>:null}
+      {call?.phase==='active'?<>
+        <span className="tc-dm-call-status" role="status">{connected?'Video call connected':'Connecting video call…'}</span>
+        <Button tone="quiet" aria-pressed={sending.video} disabled={!mediaReady||busy} onClick={()=>void toggle('video')}>{sending.video?'Turn camera off':'Turn camera on'}</Button>
+        <Button tone="quiet" aria-pressed={sending.audio} disabled={!mediaReady||busy} onClick={()=>void toggle('audio')}>{sending.audio?'Mute microphone':'Turn microphone on'}</Button>
+      </>:null}
+      {call?<Button tone="danger" disabled={busy} onClick={()=>void run('end')}>{call.phase==='ringing'&&call.role==='recipient'?'Decline':'End call'}</Button>:null}
+    </div>
+    {call?.phase==='active'?<div className="tc-dm-call-stage" hidden={!remoteVideo&&!sending.video}>
+      <video hidden={!remoteVideo} ref={remoteRef} aria-label="Remote participant" autoPlay playsInline controls
+        onLoadedData={event=>{if(event.currentTarget.videoWidth>0)setRemoteVideo(true);}} />
+      <video hidden={!sending.video} ref={localRef} aria-label="Local camera preview" autoPlay playsInline muted />
+    </div>:null}
+    {note?<small className="tc-dm-call-note" role="status">{note}</small>:null}
   </section>;
 }
