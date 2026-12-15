@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PlatformAdmin } from '../../src/screens/PlatformAdmin';
 import { setSettingsPresentation, SETTINGS_PRESENTATION_KEY } from '../../src/features/settings/presentation';
@@ -7,7 +7,7 @@ import { platformAdminApi as api } from '../../src/platform/platformAdminApi';
 
 const identity = (permissions: string[]) => ({ userId: 'staff', role: 'TEST', roleLabel: 'Staff role', permissions });
 
-afterEach(() => { cleanup(); localStorage.removeItem(SETTINGS_PRESENTATION_KEY); history.replaceState(null, '', '/admin'); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); localStorage.removeItem(SETTINGS_PRESENTATION_KEY); history.replaceState(null, '', '/admin'); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe('platform administration', () => {
   it('does not request protected data without a platform identity', async () => {
     vi.spyOn(api, 'identity').mockRejectedValue(new Error('Forbidden'));
@@ -29,7 +29,7 @@ describe('platform administration', () => {
     expect(screen.queryByRole('link', { name: 'Configuration Centre' })).toBeNull();
   });
 
-  it('separates Instance Admin shortcuts and moderation queues without changing canonical routes', async () => {
+  it('searches all authorized tools without changing canonical routes or losing workspace boundaries', async () => {
     vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
     const overview = vi.spyOn(api, 'overview').mockResolvedValue({
       users: 12, servers: 2, openReports: 5, openCases: 2, openAppeals: 0, enforcedUsers: 1, activeRestrictions: 1,
@@ -37,25 +37,66 @@ describe('platform administration', () => {
     const { rerender } = render(<PlatformAdmin />);
     expect(await screen.findByRole('heading', { name: 'Instance status' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Operator tools' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Publishing' })).toBeNull();
-    expect(screen.getByRole('link',{name:/Features and availability/}).getAttribute('href')).toBe('/admin/settings?area=features');
-    fireEvent.click(screen.getByRole('button',{name:/More tools/}));
-    expect(screen.getByRole('heading',{name:'Publishing'})).toBeTruthy();
-    expect(screen.getAllByRole('heading',{name:'Infrastructure'})).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button',{name:/Fewer tools/}));
-    expect(screen.queryByRole('heading',{name:'Publishing'})).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Settings view' })).toBeNull();
+    expect(screen.getByRole('link',{name:'Features and availability'}).getAttribute('href')).toBe('/admin/settings?area=features');
+    expect(screen.getByRole('heading',{name:'Communications'})).toBeTruthy();
+    expect(screen.getByRole('heading',{name:'Infrastructure'})).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Change settings view in Appearance' }).getAttribute('href')).toContain('/settings/appearance');
-    act(() => setSettingsPresentation('advanced'));
-    expect(await screen.findByRole('heading', { name: 'Publishing' })).toBeTruthy();
-    expect(localStorage.getItem(SETTINGS_PRESENTATION_KEY)).toBe('advanced');
+    const filter=screen.getByRole('searchbox',{name:'Find an admin tool'});
+    fireEvent.change(filter,{target:{value:'publishing notices'}});
+    expect(screen.getByText('No tools match your search.')).toBeTruthy();
+    fireEvent.keyDown(filter,{key:'Escape'});
+    expect(screen.getByRole('link',{name:'Operational notices'}).getAttribute('href')).toBe('/admin/incidents');
+    fireEvent.change(filter,{target:{value:'database backups'}});
+    expect(screen.getByRole('link',{name:'Database'})).toBeTruthy();
+    expect(screen.queryByRole('link',{name:'Operational notices'})).toBeNull();
+    fireEvent.keyDown(filter,{key:'Escape'});
     expect(screen.queryByRole('link', { name: 'Reports' })).toBeNull();
     expect(overview).not.toHaveBeenCalled();
+    act(() => setSettingsPresentation('advanced'));
+    expect(screen.getByRole('link',{name:'Operational notices'})).toBeTruthy();
+    expect(localStorage.getItem(SETTINGS_PRESENTATION_KEY)).toBe('advanced');
     rerender(<PlatformAdmin section="trust" />);
     expect(await screen.findByRole('heading', { name: 'Trust & Safety overview' })).toBeTruthy();
     expect((await screen.findByRole('link', { name: /Open reports/ })).getAttribute('href')).toBe('/admin/reports');
     expect(screen.getByRole('link', { name: 'Audit log' }).getAttribute('href')).toBe('/admin/audit');
     expect(screen.queryByRole('link', { name: 'Configuration Centre' })).toBeNull();
+  });
+
+  it('opens a mobile category without mounting overview and gives canonical links and a real back target', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
+    const status = vi.spyOn(api, 'configurationStatus');
+    const { rerender } = render(<PlatformAdmin />);
+    expect(await screen.findByRole('heading',{name:'Instance Admin'})).toBeTruthy();
+    expect(screen.queryByRole('link',{name:'Configuration Centre'})).toBeNull();
+    const features=screen.getByRole('link',{name:'Features'});
+    expect(features.getAttribute('href')).toBe('/admin?tools=features');
+    fireEvent.click(features);
+    expect(await screen.findByRole('heading',{name:'Features'})).toBeTruthy();
+    expect(screen.getByRole('link',{name:'All admin tools'}).getAttribute('href')).toBe('/admin');
+    expect(screen.getByRole('link',{name:'Features and availability'}).getAttribute('href')).toBe('/admin/settings?area=features');
+    expect(status).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('link',{name:'Features and availability'}));
+    rerender(<PlatformAdmin section="settings" />);
+    expect(screen.queryByRole('navigation',{name:'Administration sections'})).toBeNull();
+    expect(screen.getByRole('link',{name:'Back to Features'}).getAttribute('href')).toBe('/admin?tools=features');
+  });
+
+  it('keeps every current tool reachable in exactly one authorized workspace group', async () => {
+    vi.spyOn(api, 'identity').mockResolvedValue({ ...identity(['*']), capabilities: { serviceCredentials: true } });
+    vi.spyOn(api, 'overview').mockResolvedValue({
+      users: 0, servers: 0, openReports: 0, openCases: 0, openAppeals: 0, enforcedUsers: 0, activeRestrictions: 0,
+    });
+    const { rerender } = render(<PlatformAdmin />);
+    const nav = () => within(screen.getByRole('navigation', { name: 'Administration sections' }));
+    const routes = () => nav().getAllByRole('link').map(link => link.getAttribute('href')).filter(route => route?.startsWith('/admin')).sort();
+    await screen.findByRole('navigation', { name: 'Administration sections' });
+    expect(routes()).toEqual(['/admin', '/admin/settings?area=features', '/admin/settings', '/admin/approvals', '/admin/roles',
+      '/admin/voice', '/admin/mail', '/admin/announcements', '/admin/pages', '/admin/diagnostics', '/admin/database', '/admin/credentials',
+      '/admin/federation', '/admin/incidents'].sort());
+    rerender(<PlatformAdmin section="trust" />);
+    expect(routes()).toEqual(['/admin/trust', '/admin/users', '/admin/communities', '/admin/reports', '/admin/federated-reports',
+      '/admin/cases', '/admin/appeals', '/admin/support', '/admin/gdpr', '/admin/audit'].sort());
   });
 
   it('uses one authorized tool index and a stable section-to-landing Back link', async () => {
@@ -95,7 +136,7 @@ describe('platform administration', () => {
 
   it('shows real service readings on the default overview without mutating configuration', async () => {
     vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
-    const configuration = vi.spyOn(api, 'settings').mockResolvedValue({ categories: [], status: { pendingRestart: ['one'] } });
+    const configuration = vi.spyOn(api, 'configurationStatus').mockResolvedValue({ pendingRestart: ['one'] });
     vi.spyOn(api, 'database').mockResolvedValue({ dialect: 'sqlite', runtime: { connected: true } });
     vi.spyOn(api, 'mail').mockResolvedValue({ current: 'disabled', status: { ready: false } });
     const mutation = vi.spyOn(api, 'saveSetting');

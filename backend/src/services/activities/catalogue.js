@@ -77,13 +77,37 @@ function dashboardSwitches(schema, entries = catalogue) {
   return keys;
 }
 
-function modeAvailable(mode, read, voiceEnabled) {
-  if (!registeredModes.has(mode)) return false;
-  if (read('activities.enabled', true) !== true) return false;
+function modeBlockReason(mode, read, voiceEnabled) {
+  if (!registeredModes.has(mode)) return 'unregistered';
+  if (read('activities.enabled', true) !== true) return 'activities-off';
+  if (mode.enableSetting !== mode.setting && read(mode.enableSetting, true) !== true) return 'game-off';
+  if (read(mode.setting, false) !== true) return 'mode-off';
   const category = mode.kind === 'solo' ? 'activities.soloEnabled' : 'activities.multiplayerEnabled';
-  if (read(category, true) !== true) return false;
-  if (mode.enableSetting !== mode.setting && read(mode.enableSetting, true) !== true) return false;
-  return (mode.surface !== 'voice' || Boolean(voiceEnabled)) && read(mode.setting, false) === true;
+  if (read(category, true) !== true) return mode.kind === 'solo' ? 'solo-off' : 'multiplayer-off';
+  if (mode.surface === 'voice' && !voiceEnabled) return 'voice-off';
+  return null;
+}
+
+function modeAvailable(mode, read, voiceEnabled) {
+  return modeBlockReason(mode, read, voiceEnabled) === null;
+}
+
+// Explain instance policy, not whether an account is eligible or a lobby has room.
+function dashboardAvailability(read, voiceEnabled) {
+  const policies = new Map();
+  for (const entry of catalogue) {
+    const reasons = entry.modes.map(mode => modeBlockReason(mode, read, voiceEnabled));
+    const active = reasons.filter(reason => reason === null).length;
+    policies.set(entry.enableSetting, {
+      active, total: reasons.length, reasons: [...new Set(reasons.filter(Boolean))],
+    });
+    for (const [index, mode] of entry.modes.entries()) {
+      if (mode.setting === entry.enableSetting) continue;
+      const reason = reasons[index];
+      policies.set(mode.setting, { active: reason === null ? 1 : 0, total: 1, reasons: reason ? [reason] : [] });
+    }
+  }
+  return policies;
 }
 
 function availability(read, voiceEnabled) {
@@ -107,4 +131,4 @@ const dashboardGroups = new Map(catalogue.flatMap(({ id, name, enableSetting, mo
   return [...new Set([enableSetting, ...modes.map(mode => mode.setting), ...options])]
     .map(key => [key, group]);
 }));
-module.exports = { catalogue, dashboardSwitches, dashboardGroups, availability, modeAvailable, quickPlayMode, standaloneMode };
+module.exports = { catalogue, dashboardSwitches, dashboardGroups, dashboardAvailability, availability, modeAvailable, quickPlayMode, standaloneMode };

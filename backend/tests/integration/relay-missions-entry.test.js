@@ -16,6 +16,7 @@ test('Relay standalone missions require authentication, opt-in and both master s
   assert.equal(toggle.activitySwitch,'mode');
   assert.deepEqual(toggle.activityGroup, { id: 'relay', name: 'Relay' });
   assert.equal(toggle.value,false);
+  assert.deepEqual(toggle.activityAvailability,{active:0,total:1,reasons:['mode-off']});
   assert.equal((await admin.put(config,{'activities.relayMissions':true})).status,200);
   const entry=await player.get(path);
   assert.deepEqual(entry.data,{activity:'relay',mode:'signal-recovery'});
@@ -23,6 +24,10 @@ test('Relay standalone missions require authentication, opt-in and both master s
   assert.equal((await player.get('/api/voice/activities')).data.relayMissions,true);
   assert.equal((await admin.put(config,{'activities.relayEnabled':false})).status,200);
   assert.equal((await player.get(path)).status,403);
-  assert.equal((await admin.put(config,{'activities.relayEnabled':true,'activities.soloEnabled':false})).status,200);
+  const blocked=await admin.put(config,{'activities.relayEnabled':true,'activities.soloEnabled':false});
+  assert.equal(blocked.status,200);
+  const updated=blocked.data.categories.find(category=>category.id==='activities').settings.find(setting=>setting.key==='activities.relayMissions');
+  assert.equal(updated.value,true);
+  assert.deepEqual(updated.activityAvailability,{active:0,total:1,reasons:['solo-off']});
   assert.equal((await player.get(path)).status,403);
 });

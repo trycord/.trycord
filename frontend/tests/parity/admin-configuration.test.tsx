@@ -245,13 +245,13 @@ it('reviews and saves drafts in collapsed games and other areas in one request',
   const area = view.getByRole('combobox', { name: 'Configuration area' });
   fireEvent.change(area, { target: { value: 'registration' } });
   fireEvent.click(view.getByRole('switch', { name: 'Open registration' }));
-  fireEvent.click(view.getByRole('button', { name: 'Save all', exact: true }));
+  fireEvent.click(view.getByRole('button', { name: 'Save all' }));
   let modal = await view.findByRole('dialog');
   expect(within(modal).getByText(/Team size:/)).toBeTruthy();
   expect(within(modal).getByText(/Open registration:/)).toBeTruthy();
   expect(backend.saveSettings).not.toHaveBeenCalled();
   fireEvent.click(within(modal).getByRole('button', { name: 'Cancel' }));
-  fireEvent.click(view.getByRole('button', { name: 'Save all', exact: true }));
+  fireEvent.click(view.getByRole('button', { name: 'Save all' }));
   modal = await view.findByRole('dialog');
   fireEvent.click(within(modal).getByRole('button', { name: 'Confirm save all' }));
   await view.findByText('2 settings saved.');
@@ -260,7 +260,7 @@ it('reviews and saves drafts in collapsed games and other areas in one request',
     'registration.enabled': false,
   }, true);
   expect(backend.saveSetting).not.toHaveBeenCalled();
-  expect((view.getByRole('button', { name: 'Save all', exact: true }) as HTMLButtonElement).disabled).toBe(true);
+  expect((view.getByRole('button', { name: 'Save all' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it('blocks invalid edits even when hidden and keeps drafts when the batch fails', async () => {
@@ -271,7 +271,7 @@ it('blocks invalid edits even when hidden and keeps drafts when the batch fails'
   fireEvent.change(area, { target: { value: 'messaging' } });
   fireEvent.change(ready.getByRole('spinbutton', { name: 'Heartbeat' }), { target: { value: '3' } });
   fireEvent.change(area, { target: { value: 'general' } });
-  const save = ready.getByRole('button', { name: 'Save all', exact: true }) as HTMLButtonElement;
+  const save = ready.getByRole('button', { name: 'Save all' }) as HTMLButtonElement;
   expect(save.disabled).toBe(true);
   expect(ready.getByText('Fix or discard these edits before saving all: Heartbeat.')).toBeTruthy();
   fireEvent.change(area, { target: { value: 'messaging' } });
@@ -283,4 +283,29 @@ it('blocks invalid edits even when hidden and keeps drafts when the batch fails'
   expect((ready.getByRole('spinbutton', { name: 'Heartbeat' }) as HTMLInputElement).value).toBe('60000');
   fireEvent.change(area, { target: { value: 'general' } });
   expect((ready.getByLabelText('Instance name') as HTMLInputElement).value).toBe('Trycord Local');
+});
+
+it('explains why an enabled game is unavailable and keeps drafts across dashboard area links', async () => {
+  const data = fixture();
+  data.categories.push({ id: 'activities', label: 'Activities', settings: [
+    { key: 'activities.relayEnabled', label: 'Allow Relay', type: 'boolean', value: true,
+      activityAvailability: { active: 0, total: 2, reasons: ['voice-off', 'mode-off'] } },
+    { key: 'activities.relayPractice', label: 'Relay Practice', type: 'boolean', value: true, activitySwitch: 'mode',
+      activityAvailability: { active: 0, total: 1, reasons: ['voice-off'] } },
+  ] });
+  backend.settings.mockResolvedValue(data);
+  const view = render(<AdminConfiguration routeArea="features" />);
+  const relay = await view.findByRole('button', { name: 'Relay' });
+  expect(view.getByText('Voice is off on this instance')).toBeTruthy();
+  expect((view.getByRole('switch', { name: 'Allow Relay' }) as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(relay);
+  expect(view.getByText('Unavailable: Voice is off on this instance')).toBeTruthy();
+  fireEvent.click(view.getByRole('switch', { name: 'Relay Practice' }));
+  view.rerender(<AdminConfiguration routeArea="general" />);
+  expect(await view.findByLabelText('Instance name')).toBeTruthy();
+  expect(view.getByText('1 unsaved change')).toBeTruthy();
+  view.rerender(<AdminConfiguration routeArea="activities" />);
+  const reopened = await view.findByRole('button', { name: 'Relay' });
+  fireEvent.click(reopened);
+  expect((view.getByRole('switch', { name: 'Relay Practice' }) as HTMLInputElement).checked).toBe(false);
 });

@@ -1825,11 +1825,16 @@ function describeSetting(s, state) {
 // in order.
 function catalogue(secretState) {
   const state = secretState || secretValues;
+  const policies = activityCatalogue.dashboardAvailability(read, require('../features').current.voiceVideo.enabled);
   return CATEGORIES.map((cat) => ({
     id: cat.id,
     label: cat.label,
     settings: SCHEMA.filter((s) => s.category === cat.id && !RETIRED_MESH_SETTINGS.has(s.key))
-      .map((s) => describeSetting(s, state)),
+      .map((s) => {
+        const description = describeSetting(s, state);
+        const activityAvailability = policies.get(s.key);
+        return activityAvailability ? { ...description, activityAvailability } : description;
+      }),
   })).filter((c) => c.settings.length);
 }
 

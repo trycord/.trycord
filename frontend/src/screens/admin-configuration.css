@@ -91,3 +91,27 @@
 .ta-config-save-all > p { margin: 0 auto 0 0; color: var(--text-dim); }
 .ta-config-save-all > button { min-height: 44px; }
 .ta-config-batch-review { display: grid; gap: .65rem; padding-inline-start: 1.3rem; overflow-wrap: anywhere; }
+
+.ta-config-game-title { display: grid; align-content: center; min-width: 0; align-self: stretch; }
+.ta-config-game-title:has(.ta-config-game-status) { padding-block: .35rem; }
+.ta-config-game-title:has(.ta-config-game-status) .ta-config-game-label { min-height: 44px; padding-block: .15rem; }
+.ta-config-game-status { padding: .05rem .3rem .2rem; color: var(--text-dim); font-size: .79rem; overflow-wrap: anywhere; }
+.ta-config-game-title:has(.ta-config-game-trigger) .ta-config-game-status { padding-inline-start: 1.4rem; }
+.ta-config-save-all[data-unsaved="true"] {
+  position: sticky; inset-block-start: 0; z-index: 3;
+  background: var(--surface); padding-block: .4rem;
+}
+
+.ta-config > .ops-band {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .55rem 1rem; margin: 0;
+  padding: .8rem 0; border-bottom: 1px solid var(--edge);
+}
+.ta-config > .ops-band dt { color: var(--text-dim); font-size: .75rem; }
+.ta-config > .ops-band dd { margin: .15rem 0 0; overflow-wrap: anywhere; }
+.ta-config-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: .55rem; }
+@media (max-width: 520px) {
+  .ta-config-filter { grid-template-columns: minmax(0, 1fr); }
+  .ta-config > .ops-band { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}

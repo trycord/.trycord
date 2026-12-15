@@ -504,8 +504,15 @@ direct-entry gating, and mobile-width controls for both.
 
 ### Activity admission switches
 
-Admin → Configuration → Features and availability has a global Activities
-switch and independent Solo and Multiplayer switches. Each defaults on to
+Open Instance Admin → Features → Features and availability. On phones,
+choose Features from the category list first. Each game has a top-level
+switch and an expandable row for its individual modes and limits.
+The availability label describes instance policy, not a particular player's
+permissions or lobby capacity. Settings edited in different sections can be
+reviewed and saved together with **Save all**.
+
+Under **Shared availability**, the global Activities switch and independent
+Solo and Multiplayer switches control all games. Each defaults on to
 preserve existing installations. A registered mode still needs its own
 enabled setting and any required voice/channel permissions. The server
 enforces the effective policy on direct entry and matchmaking, not just
@@ -522,8 +529,8 @@ is deleted. These switches do not claim remote revocation of downloaded
 assets or implement configurable suspension and termination policies.
 
 Each registered game has an independent master switch in the Activities
-availability subsection. Relay's switch covers Practice, Versus and Quick
-Play; Bridge's covers both Rescue and Crew. Single-mode games and Sketch
+availability subsection. Relay's switch covers its solo missions, Practice,
+Versus, Quick Play, and Beacon Hold; Bridge's covers both Rescue and Crew. Single-mode games and Sketch
 Together can also be disabled individually. Switching a game back on
 restores the prior mode choices. Global and solo/multiplayer restrictions
 still apply; enabling a game is never sufficient to bypass them or channel

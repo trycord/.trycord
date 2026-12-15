@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from '../ui/Link';
 import { Dialog } from '../ui/overlays';
 import { Button, Notice } from '../ui/primitives';
@@ -246,30 +246,61 @@ function SettingEditor({ setting, value, draft, setDraft, submit, busy, compact 
   </form>;
 }
 
-function GameSettings({ name, search, controls, children }: {
-  name: string; search: string; controls: ReactNode; children?: ReactNode;
+const activityOffReasons: Record<string, string> = {
+  'activities-off': 'Activities are off instance-wide',
+  'game-off': 'Game is off',
+  'mode-off': 'Mode is off',
+  'solo-off': 'Solo modes are off instance-wide',
+  'multiplayer-off': 'Multiplayer is off instance-wide',
+  'voice-off': 'Voice is off on this instance',
+};
+
+function availabilityLabel(setting?: Setting, summary = false) {
+  const availability = setting?.activityAvailability;
+  if (!availability || !Number.isSafeInteger(availability.active)
+    || !Number.isSafeInteger(availability.total) || !Array.isArray(availability.reasons)
+    || availability.total < 1 || availability.active < 0 || availability.active > availability.total) return '';
+  const { active, total, reasons } = availability;
+  if (active) return summary ? (active === total ? 'Available' : active + ' of ' + total + ' modes available') : 'Available';
+  const labels = reasons.filter(reason => reason !== 'mode-off').map(reason => activityOffReasons[reason]).filter(Boolean);
+  return labels.length ? labels.join(' · ') : summary && total > 1 ? 'No modes enabled' : 'Off';
+}
+
+function GameSettings({ name, search, status, controls, children }: {
+  name: string; search: string; status: string; controls: ReactNode; children?: ReactNode;
 }) {
   const panel = useId();
   const [toggle, setToggle] = useState<{ search: string; open: boolean } | null>(null);
   const expanded = toggle?.search === search ? toggle.open : !!search;
+  const statusId = panel + '-status';
   return <div className="ta-config-game-row">
-    {children ? <button type="button" className="ta-config-game-label ta-config-game-trigger"
-      aria-expanded={expanded} aria-controls={panel} onClick={() => setToggle({ search, open: !expanded })}>
+    <div className="ta-config-game-title">
+      {children ? <button type="button" className="ta-config-game-label ta-config-game-trigger"
+      aria-expanded={expanded} aria-controls={panel} aria-describedby={status ? statusId : undefined} onClick={() => setToggle({ search, open: !expanded })}>
       <span className="ta-config-game-chevron" aria-hidden="true">›</span>{name}
-    </button> : <strong className="ta-config-game-label">{name}</strong>}
+      </button> : <strong className="ta-config-game-label">{name}</strong>}
+      {status ? <span id={statusId} className="ta-config-game-status">{status}</span> : null}
+    </div>
     {controls}
     {children ? <div id={panel} className="ta-config-game-panel" hidden={!expanded}>{children}</div> : null}
   </div>;
 }
 
-export function AdminConfiguration({ basic = false, credentialsAvailable = false }: { basic?: boolean; credentialsAvailable?: boolean } = {}) {
+export function AdminConfiguration({ basic = false, credentialsAvailable = false, routeArea }: {
+  basic?: boolean; credentialsAvailable?: boolean; routeArea?: string;
+} = {}) {
   const resource = useRead(api.settings, []);
   const [updated, setUpdated] = useState<FinalConfig | null>(null);
   const [selected, setSelected] = useState(() => {
-    const area = new URLSearchParams(globalThis.location?.search || '').get('area');
+    const area = routeArea ?? new URLSearchParams(globalThis.location?.search || '').get('area');
     return area === 'activities' ? 'features' : area || '';
   });
   const [query, setQuery] = useState('');
+  useEffect(() => {
+    if (routeArea === undefined) return;
+    setSelected(routeArea === 'activities' ? 'features' : routeArea);
+    setQuery('');
+  }, [routeArea]);
   const [pending, setPending] = useState<Action | null>(null);
   const [pendingBatch, setPendingBatch] = useState<SaveAction[] | null>(null);
   const [drafts, setDrafts] = useState<Map<string, Draft>>(() => new Map());
@@ -412,7 +443,7 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
       {feedback && !visible.some(category => category.settings.some(setting => setting.key === feedback.key))
         ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
       <section className="ops-surface" aria-label="Configuration workspace">
-      <div className="ta-config-save-all">
+      <div className="ta-config-save-all" data-unsaved={!!drafts.size}>
         <p role="status">{changes.length + invalidDrafts.length} {changes.length + invalidDrafts.length === 1 ? 'unsaved change' : 'unsaved changes'}</p>
         <Button disabled={working || pending !== null || pendingBatch !== null || !changes.length || invalidDrafts.length > 0}
           onClick={() => setPendingBatch(changes)}>Save all</Button>
@@ -475,16 +506,20 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
         const rows = (items: Setting[]) => items.length ? <ul className="ta-config-list">{items.map(setting => {
           const locked = setting.key === 'dashboard.mode' || !!data?.deploymentOnly?.includes(setting.key);
           const value = showValue(setting);
+          const modeStatus = setting.activitySwitch === 'mode' ? availabilityLabel(setting) : '';
           return <li key={setting.key} className="ta-config-row">
             {editableHere(setting) && value !== undefined ? <SettingEditor key={JSON.stringify([value, setting.source])} setting={setting}
               value={value} {...editorDraft(setting, value)} submit={submit} busy={working || pending !== null || pendingBatch !== null} />
               : <ReadOnlySetting setting={setting} deploymentOnly={locked} />}
+            {modeStatus && modeStatus !== 'Off' && modeStatus !== 'Available' ?
+              <p className="ta-config-copy">Unavailable: {modeStatus}</p> : null}
             {feedback?.key === setting.key ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
           </li>;
         })}</ul> : null;
         return <section className="ops-section ta-config-section" key={category.id} aria-label={category.label}>
           <div className="ta-config-section-head">
-            <h2 className="ops-section-title">{category.label}</h2>
+            <h2 className="ops-section-title">{category.id === 'features' && ['features', 'activities'].includes(routeArea ?? '')
+              ? 'Feature switches' : category.label}</h2>
             <span>{local.length} {local.length === 1 ? 'setting' : 'settings'}</span>
           </div>
           {category.id === 'storage' && credentialsAvailable ? <p className="ta-config-copy"><Link to="/admin/credentials/storage">Manage storage credentials</Link></p> : null}
@@ -498,7 +533,7 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
                 isGameSwitch(setting) && activityGroup(setting)?.id === id);
               const options = game.settings.filter(setting => setting !== master);
               const enabled = master ? showValue(master) : undefined;
-              return <GameSettings key={id} name={game.name} search={needle} controls={master ?
+              return <GameSettings key={id} name={game.name} search={needle} status={availabilityLabel(master, true)} controls={master ?
                 <div className="ta-config-game-switch">
                   {editableHere(master) && typeof enabled === 'boolean'
                     ? <SettingEditor key={JSON.stringify([enabled, master.source])} setting={master} value={enabled}

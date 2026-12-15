@@ -66,7 +66,7 @@
 .ta-operator-home, .ta-trust-home { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(15rem, 1fr); align-items: start; gap: clamp(1rem, 3vw, 2rem); }
 .ta-panel-head h2, .ta-trust-records h2 { margin: 0; font-size: 1.05rem; }
 .ta-tool-index { display: grid; gap: 1.1rem; min-width: 0; }
-.ta-tool-group h2 {
+.ta-tool-group h3 {
   margin: 0; padding: .6rem .65rem; border-bottom: 1px solid var(--ta-edge);
   color: var(--text-dim); font-size: .79rem; font-weight: 740;
 }
@@ -205,15 +205,11 @@
 
 .ta-intake-secondary a > .ui-icon:first-child { color: var(--text-dim); }
 
-.ta-more-tools { grid-column:1 / -1; min-width:0; }
-.ta-more-tools > button { min-height:44px; padding:.65rem; font-weight:650; }
-.ta-more-tools > button span { color:var(--text-dim); margin-inline-start:.35rem; }
-
 /* The same authorized tools become a desktop rail or the phone's landing index. */
 .ta-tool-rail { min-width: 0; }
 .ta-tool-rail > h2 { margin: 0 0 .75rem; font-size: 1.05rem; }
 .ta-operator-home { grid-template-columns: minmax(0, 1fr); }
-.ta-tool-rail .ta-more-tools button, .ta-runtime .ta-panel-head button { min-height: 44px; }
+.ta-runtime .ta-panel-head button { min-height: 44px; }
 @media (min-width: 900px) {
   .ta-frame[data-tool-rail="true"] {
     display: grid;
@@ -229,19 +225,48 @@
     overflow: auto;
     padding: .3rem .6rem .5rem .3rem;
   }
-  .ta-tool-rail .ta-tool-index { gap: .6rem; }
   .ta-tool-rail .ta-tool-group a { min-height: 40px; padding-block: .4rem; }
-  .ta-tool-rail .ta-tool-group a small { display: none; }
   .ta-runtime-readings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; }
   .ta-trust-home { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
 }
 @media (max-width: 899px) {
-  .ta-console[data-focused="true"] :is(.ta-tool-rail, .ta-workspaces) { display: none; }
+  .ta-console[data-focused="true"] .ta-workspaces { display: none; }
   .ta-console[data-focused="true"] .ta-command-inner { grid-template-columns: minmax(0, 1fr) auto; }
   .ta-console[data-focused="true"] .ta-status-link { grid-column: 2; }
-  .ta-tool-rail { margin-block-start: 1.25rem; }
+  .ta-tool-rail { margin-block-end: 1.6rem; }
   .ta-tool-rail .ta-tool-group a { min-height: 48px; }
   .ta-runtime-readings > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
   .ta-runtime-readings dd { margin: 0; }
   .ta-runtime-readings dd small { display: none; }
 }
+
+/* The authorized navigation catalogue backs both presentations. */
+.ta-tools-search { display: grid; min-width: 0; gap: .4rem; }
+.ta-tools-search label { color: var(--text-dim); font-size: .79rem; font-weight: 680; }
+.ta-tools-search input { width: 100%; min-width: 0; }
+.ta-tools-desktop, .ta-tools-mobile { display: grid; gap: .65rem; min-width: 0; }
+.ta-tools-empty { margin: 0; font-size: .85rem; color: var(--text-dim); }
+.ta-tool-group a { overflow-wrap: anywhere; }
+.ta-category-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ta-edge); }
+.ta-category-list > li { border-bottom: 1px solid var(--ta-edge); }
+.ta-category-list a, .ta-mobile-section-head a {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .7rem;
+  align-items: center; min-height: 50px; padding: .5rem; border-radius: var(--radius-sm);
+  color: var(--text); text-decoration: none; overflow-wrap: anywhere;
+}
+.ta-category-list a > .ui-icon:first-child { color: var(--brand); }
+.ta-mobile-section-head { margin: 0 0 1.2rem; }
+.ta-mobile-section-head a { width: fit-content; min-height: 44px; margin-inline-start: -.5rem; grid-template-columns: auto 1fr; color: var(--text-dim); font-size: .82rem; }
+.ta-mobile-section-head h1 { margin: .2rem 0 0; font-size: clamp(1.7rem, 5vw, 2.45rem); letter-spacing: -.035em; }
+.ta-mobile-section-head h1:focus-visible, #admin-tools:focus-visible { outline: none; text-decoration: underline; text-decoration-color: var(--brand); text-underline-offset: .2em; }
+@media (min-width: 900px) {
+  .ta-tool-rail { scrollbar-width: thin; scrollbar-color: var(--ta-edge) transparent; }
+  .ta-tool-index { gap: .8rem; }
+  .ta-tool-group a strong { font-size: .85rem; }
+}
+@media (max-width: 899px) {
+  .ta-console[data-landing="true"] .ta-main .ta-page-context > span:first-child { display: none; }
+  .ta-console[data-mobile-category="true"] .ta-frame { min-height: 80dvh; }
+  .ta-tool-index { gap: .9rem; }
+}
+.ta-tool-rail > h1 { margin: 0 0 1.05rem; font-size: clamp(1.7rem, 5vw, 2.45rem); letter-spacing: -.035em; }

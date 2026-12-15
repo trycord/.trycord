@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { adminRoute, allowed, platformAdminApi as api, type AdminRecord, type AdminSection, type DetailSection,
   type ListSection, type PlatformAssignment, type PlatformIdentity } from '../platform/platformAdminApi';
 import { Icon } from '../ui/Icon';
@@ -105,7 +105,64 @@ function list(row: unknown, key: string): AdminRecord[] {
 function words(value: string) { return value.replaceAll('_', ' ').toLowerCase().replace(/^./, c => c.toUpperCase()); }
 function itemTitle(section: ListSection, row: AdminRecord) { return str(row, ...titles[section]) || row.id; }
 
-const basicDestinations = new Set<ConsoleSection>(['overview', 'settings', 'mail', 'voice', 'database', 'credentials', 'diagnostics']);
+const MOBILE_ADMIN_QUERY = '(max-width: 899px)';
+function subscribeAdminViewport(callback: () => void) {
+  const viewport = globalThis.matchMedia?.(MOBILE_ADMIN_QUERY);
+  viewport?.addEventListener?.('change', callback);
+  return () => viewport?.removeEventListener?.('change', callback);
+}
+const isMobileAdmin = () => globalThis.matchMedia?.(MOBILE_ADMIN_QUERY).matches ?? false;
+const serverAdminViewport = () => false;
+
+const FEATURES_ROUTE = '/admin/settings?area=features';
+type ToolItem = { id: string; name: string; icon: string; summary: string; to: string };
+const toolCategories = [
+  { id: 'overview', name: 'Overview', icon: 'home', workspace: 'instance', tools: ['overview'] },
+  { id: 'features', name: 'Features', icon: 'settings', workspace: 'instance', tools: ['feature-availability', 'settings'] },
+  { id: 'access', name: 'People & access', icon: 'users', workspace: 'instance', tools: ['approvals', 'roles'] },
+  { id: 'communications', name: 'Communications', icon: 'message', workspace: 'instance', tools: ['voice', 'mail', 'announcements', 'pages'] },
+  { id: 'infrastructure', name: 'Infrastructure', icon: 'database', workspace: 'instance', tools: ['diagnostics', 'database', 'credentials', 'federation', 'incidents'] },
+  { id: 'overview', name: 'Overview', icon: 'home', workspace: 'trust', tools: ['trust'] },
+  { id: 'safety', name: 'People & safety', icon: 'shield', workspace: 'trust', tools: ['users', 'communities', 'reports', 'federated-reports', 'cases', 'appeals'] },
+  { id: 'records', name: 'Support & records', icon: 'book', workspace: 'trust', tools: ['support', 'gdpr', 'audit'] },
+] as const;
+type ToolCategory = { id: string; name: string; icon: string; items: ToolItem[] };
+
+function availableToolCategories(identity: PlatformIdentity, area: AdminWorkspace): ToolCategory[] {
+  return toolCategories.filter(category => category.workspace === area.id).flatMap(category => {
+    const items = category.tools.flatMap((id): ToolItem[] => {
+      if (id === 'feature-availability') return allowed(identity, 'platform.admin') ? [{
+        id, name: 'Features and availability', icon: 'settings',
+        summary: 'Activities and instance feature switches', to: FEATURES_ROUTE,
+      }] : [];
+      const section = sections.find(entry => entry.id === id);
+      return section && canOpen(identity, section) ? [{ ...section, to: consoleRoute(section.id) }] : [];
+    });
+    return items.length ? [{ ...category, items }] : [];
+  });
+}
+
+function toolsRoute(area: AdminWorkspace, category: string) {
+  return consoleRoute(area.home) + '?tools=' + category;
+}
+
+function readAdminSearch() {
+  return globalThis.location?.search || '';
+}
+
+function useAdminSearch() {
+  const [value, setValue] = useState(readAdminSearch);
+  useEffect(() => {
+    const sync = () => setValue(readAdminSearch());
+    window.addEventListener('trycord:navigate', sync);
+    window.addEventListener('popstate', sync);
+    return () => {
+      window.removeEventListener('trycord:navigate', sync);
+      window.removeEventListener('popstate', sync);
+    };
+  }, []);
+  return value;
+}
 
 function WorkspaceBar({ identity, area }: { identity: PlatformIdentity | null; area: AdminWorkspace }) {
   return <header className="ta-command-bar"><div className="ta-command-inner">
@@ -123,62 +180,67 @@ function WorkspaceBar({ identity, area }: { identity: PlatformIdentity | null; a
   </div></header>;
 }
 
-function ToolIndex({ identity, area, current, basic }: {
-  identity: PlatformIdentity; area: AdminWorkspace; current?: ConsoleSection; basic: boolean;
+function ToolIndex({ area, current, categories, mobile, mobileCategory, basic }: {
+  area: AdminWorkspace; current: string; categories: ToolCategory[]; mobile: boolean; mobileCategory?: ToolCategory; basic: boolean;
 }) {
-  const [more,setMore]=useState(false);
-  const groups=area.groups.filter(group=>group!=='Workspace');
-  const simple=basic&&allowed(identity,'platform.admin');
-  const entries=(group:string)=>sections.filter(entry=>entry.group===group&&entry.id!==area.home&&canOpen(identity,entry));
-  const later=(entry:AdminDestination)=>simple&&!basicDestinations.has(entry.id)&&current!==entry.id;
-  const renderGroup=(group:string,items:AdminDestination[],shortcut=false)=>items.length ? (
-    <section className="ta-tool-group" key={group} aria-label={group}>
-      <h2>{group==='Trust desk'?'Other intake':group}</h2>
-      <ul>{items.flatMap(entry=>{
-        const link=<li key={entry.id}><Link to={consoleRoute(entry.id)} aria-label={entry.name} aria-describedby={'admin-tool-summary-' + entry.id} aria-current={entry.id===current?'page':undefined}>
-          <Icon name={entry.icon} size={17} /><span><strong>{entry.name}</strong><small id={'admin-tool-summary-' + entry.id}>{entry.summary}</small></span>
-          <Icon name="chevron-right" size={14} />
-        </Link></li>;
-        return shortcut&&entry.id==='settings' ? [<li key="feature-availability">
-          <Link to="/admin/settings?area=features"><Icon name="settings" size={17}/>
-            <span><strong>Features and availability</strong><small>Relay, activities, and instance feature switches</small></span>
-            <Icon name="chevron-right" size={14}/>
-          </Link>
-        </li>,link]:[link];
-      })}</ul>
-    </section>
-  ):null;
-  const extraCount=groups.reduce((count,group)=>count+entries(group).filter(later).length,0);
-  return <nav className="ta-tool-index" aria-label="Administration sections">
-    {extraCount ? <div className="ta-more-tools">
-      <Button tone="quiet" type="button" aria-expanded={more} onClick={()=>setMore(open=>!open)}>
-        {more?'Fewer tools':'More tools'} <span>{extraCount}</span>
-      </Button>
-    </div> : null}
-    {groups.map(group=>renderGroup(group,entries(group).filter(entry=>more||!later(entry)),current!=='settings'))}
-    {simple ? <p className="ta-tool-foot">Choose which tools open by default in{' '}
-      <PageLink to="/settings/appearance#setting-settings-view">Change settings view in Appearance</PageLink>.</p> : null}
-  </nav>;
+  const [query, setQuery] = useState('');
+  const tokens = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const filtered = categories.flatMap(category => {
+    const items = category.items.filter(item => {
+      const haystack = [category.name, item.name, item.summary].join(' ').toLocaleLowerCase();
+      return tokens.every(token => haystack.includes(token));
+    });
+    return items.length ? [{ ...category, items }] : [];
+  });
+  const renderLinks = (items: ToolItem[], detail = false) => <ul>{items.map(entry =>
+    <li key={entry.id}><Link to={entry.to} aria-label={entry.name} aria-current={entry.id === current ? 'page' : undefined}>
+      <Icon name={entry.icon} size={17} />
+      <span><strong>{entry.name}</strong>{detail ? <small>{entry.summary}</small> : null}</span>
+      <Icon name="chevron-right" size={14} />
+    </Link></li>)}</ul>;
 
+  return <nav className="ta-tool-index" aria-label="Administration sections">
+    <div className="ta-tools-search">
+      <label htmlFor="ta-tools-search">Find an admin tool</label>
+      <input id="ta-tools-search" className="ui-input" type="search" value={query} placeholder="Search tools"
+        onChange={event => setQuery(event.currentTarget.value)}
+        onKeyDown={event => { if (event.key === 'Escape' && query) { event.preventDefault(); setQuery(''); } }} />
+    </div>
+    {!filtered.length ? <p role="status" className="ta-tools-empty">No tools match your search.</p> : null}
+    {!mobile ? <div className="ta-tools-desktop">
+      {filtered.map(group => <section key={group.id} className="ta-tool-group" aria-label={group.name}>
+        <h3>{group.name}</h3>{renderLinks(group.items)}
+      </section>)}
+    </div> : <div className="ta-tools-mobile">
+      {tokens.length ? <section className="ta-tool-group" aria-label="Matching tools">{renderLinks(filtered.flatMap(category => category.items), true)}</section>
+        : mobileCategory ? <section className="ta-tool-group" aria-label={mobileCategory.name}>{renderLinks(mobileCategory.items, true)}</section>
+          : <ul className="ta-category-list">
+            {categories.map(group => <li key={group.id}><Link to={toolsRoute(area, group.id)}>
+              <Icon name={group.icon} size={19} /><strong>{group.name}</strong>
+              <Icon name="chevron-right" size={16} />
+            </Link></li>)}
+          </ul>}
+    </div>}
+    {basic && !mobileCategory && !tokens.length ? <p className="ta-tool-foot"><PageLink to="/settings/appearance#setting-settings-view">Change settings view in Appearance</PageLink></p> : null}
+  </nav>;
 }
 
 export function PlatformAdmin({ section, item }: { section?: string; item?: string }) {
   const access = useRead(api.identity, []);
   const presentation = useSettingsPresentation();
   const storedLists = useRef<{ owner: string; views: AdminListMemory } | null>(null);
-  const route = (section || 'overview') + '/' + (item || '');
+  const search = useAdminSearch();
+  const params = new URLSearchParams(search);
+  const tools = params.get('tools');
+  const settingsArea = params.get('area');
+  const mobile = useSyncExternalStore(subscribeAdminViewport, isMobileAdmin, serverAdminViewport);
+  const route = (section || 'overview') + '/' + (item || '') + '/' + search;
   const previous = useRef(route);
   const main = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (previous.current === route) return;
-    previous.current = route;
-    main.current?.focus({ preventScroll: true });
-    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [route]);
   const defaultSection = access.data && !hasWorkspace(access.data, workspaces[0]) &&
     hasWorkspace(access.data, workspaces[1]) ? 'trust' : 'overview';
   const canonicalEditor = section === 'settings' && !item && access.data && allowed(access.data, 'platform.admin')
-    ? configurationAreaDestination(new URLSearchParams(globalThis.location?.search || '').get('area'))
+    ? configurationAreaDestination(settingsArea)
     : null;
   useEffect(() => {
     if (canonicalEditor) navigate(canonicalEditor, { replace: true });
@@ -191,24 +253,60 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
     storedLists.current = { owner: access.data.userId, views: {} };
   }
   const landing = selected?.id === area.home;
-  return <div className="ta-console" data-workspace={area.id} data-landing={landing} data-focused={Boolean(ready && !landing)}>
-    <a className="ta-skip" href="#admin-main" onClick={(event) => {
-      if (!main.current) return;
+  const categories = access.data ? availableToolCategories(access.data, area) : [];
+  const mobileOverview = mobile && landing && tools === 'overview';
+  const mobileDirectory = Boolean(ready && mobile && landing && !mobileOverview);
+  const mobileCategory = mobileDirectory && tools && tools !== 'overview' ? categories.find(category => category.id === tools) : undefined;
+  const currentTool = selected?.id === 'settings' && ['features', 'activities'].includes(settingsArea ?? '')
+    ? 'feature-availability' : selected?.id || '';
+  const currentCategory = categories.find(category => category.id !== 'overview' && category.items.some(entry => entry.id === currentTool));
+  useEffect(() => {
+    if (previous.current === route) return;
+    previous.current = route;
+    const mobileHeading = mobileDirectory ? document.getElementById(mobileCategory ? 'admin-mobile-category' : 'admin-tools') : null;
+    (mobileHeading || main.current)?.focus({ preventScroll: true });
+    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [route, mobileDirectory, mobileCategory]);
+  const showTools = Boolean(ready && (!mobile || mobileDirectory));
+  const mobileMainId = mobileCategory ? 'admin-mobile-category' : 'admin-tools';
+  return <div className="ta-console" data-workspace={area.id} data-landing={landing} data-focused={Boolean(ready && !landing)} data-mobile-category={Boolean(mobileCategory)}>
+    <a className="ta-skip" href={mobileDirectory ? '#' + mobileMainId : '#admin-main'} onClick={(event) => {
+      const target = mobileDirectory ? document.getElementById(mobileMainId) : main.current;
+      if (!target) return;
       event.preventDefault();
-      main.current.focus({ preventScroll: true });
-      main.current.scrollIntoView?.({ block: 'start' });
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: 'start' });
     }}>Skip to administration content</a>
     <WorkspaceBar identity={access.data} area={area} />
-    <div className="ta-frame" data-tool-rail={Boolean(ready)}>
-      <main ref={main} className="ta-main" id="admin-main" tabIndex={-1} aria-labelledby="admin-title" data-section={selected?.id}>
+    <div className="ta-frame" data-tool-rail={showTools}>
+      {showTools && access.data ? <aside className="ta-tool-rail" role={mobileDirectory ? 'main' : undefined}
+        aria-labelledby={mobileCategory ? 'admin-mobile-category' : 'admin-tools'}>
+        {mobileCategory ? <header className="ta-mobile-section-head">
+          <Link to={consoleRoute(area.home)}><Icon name="arrow-left" size={16} />All admin tools</Link>
+          <h1 id="admin-mobile-category" tabIndex={-1}>{mobileCategory.name}</h1>
+        </header> : null}
+        {mobileCategory ? null : mobileDirectory
+          ? <h1 id="admin-tools" tabIndex={-1}>{area.label}</h1>
+          : <h2 id="admin-tools" tabIndex={-1}>{area.id === 'trust' ? 'Moderation tools' : 'Operator tools'}</h2>}
+        <ToolIndex key={area.id + '/' + (mobileCategory?.id || '')} area={area} current={currentTool} categories={categories}
+          mobile={mobile} mobileCategory={mobileCategory} basic={area.id === 'instance' && presentation === 'basic'} />
+      </aside> : null}
+      {!mobileDirectory ? <main ref={main} className="ta-main" id="admin-main" tabIndex={-1} aria-labelledby="admin-title" data-section={selected?.id}>
         <div className="ta-page-context">
-          {selected?.id === area.home ? <span>{area.id === 'trust' ? 'Moderation desk' : 'Operator console'}</span>
-            : ready ? <Link to={consoleRoute(area.home)}><Icon name="arrow-left" size={15} />{area.id === 'trust' ? 'Back to Moderation desk' : 'Back to Instance overview'}</Link> : <span>{area.label}</span>}
+          {selected?.id === area.home ? (mobileOverview
+            ? <Link to={consoleRoute(area.home)}><Icon name="arrow-left" size={15} />All admin tools</Link>
+            : <span>{area.id === 'trust' ? 'Moderation desk' : 'Operator console'}</span>)
+            : ready ? (mobile ? <Link to={currentCategory ? toolsRoute(area, currentCategory.id) : consoleRoute(area.home)}>
+              <Icon name="arrow-left" size={15} />{currentCategory ? 'Back to ' + currentCategory.name : 'All admin tools'}
+            </Link> : <Link to={consoleRoute(area.home)}><Icon name="arrow-left" size={15} />
+              {area.id === 'trust' ? 'Back to Moderation desk' : 'Back to Instance overview'}</Link>) : <span>{area.label}</span>}
           {access.data ? <span className="ta-role-chip"><Icon name="shield" size={14} />{access.data.roleLabel}</span> : null}
         </div>
         <header className="ta-page-head">
-          <h1 id="admin-title">{selected?.name || 'Administration'}</h1>
-          <p className="ta-lede">{selected?.summary || 'Manage this Trycord instance.'}</p>
+          <h1 id="admin-title">{currentTool === 'feature-availability' ? 'Features and availability' : selected?.name || 'Administration'}</h1>
+          <p className="ta-lede">{currentTool === 'feature-availability'
+            ? 'Control which features and game modes this instance offers.'
+            : selected?.summary || 'Manage this Trycord instance.'}</p>
         </header>
         <div className="ta-content">
           <LoadState waiting={access.waiting ? 'Checking platform access…' : false} error={access.error} retry={access.retry} />
@@ -219,20 +317,15 @@ export function PlatformAdmin({ section, item }: { section?: string; item?: stri
           {ready && canonicalEditor ? <LoadState waiting="Opening the dedicated editor…" /> : null}
           {ready && !canonicalEditor && access.data && selected && storedLists.current ? <AdminBody
             key={access.data.userId + '/' + selected.id + '/' + (item || '')}
-            identity={access.data} section={selected.id} item={item} presentation={presentation} lists={storedLists.current.views} /> : null}
+            identity={access.data} section={selected.id} item={item} presentation={presentation} routeArea={settingsArea || ''} lists={storedLists.current.views} /> : null}
         </div>
-      </main>
-      {ready && access.data ? <aside className="ta-tool-rail" aria-labelledby="admin-tools">
-        <h2 id="admin-tools">{area.id === 'trust' ? 'Moderation tools' : 'Operator tools'}</h2>
-        <ToolIndex key={area.id} identity={access.data} area={area} current={selected?.id}
-          basic={area.id === 'instance' && presentation === 'basic'} />
-      </aside> : null}
+      </main> : null}
     </div>
   </div>;
 }
 
-function AdminBody({ identity, section, item, lists, presentation }: {
-  identity: PlatformIdentity; section: ConsoleSection; item?: string; lists: AdminListMemory; presentation: SettingsPresentation;
+function AdminBody({ identity, section, item, lists, presentation, routeArea }: {
+  identity: PlatformIdentity; section: ConsoleSection; item?: string; lists: AdminListMemory; presentation: SettingsPresentation; routeArea: string;
 }) {
   if (section === 'federated-reports') return <AdminFederatedReports />;
   if (section === 'diagnostics') return <AdminDiagnostics />;
@@ -250,7 +343,7 @@ function AdminBody({ identity, section, item, lists, presentation }: {
   if (section === 'overview') return <InstanceOverview identity={identity} />;
   if (section === 'trust') return <TrustOverview identity={identity} />;
   if (section === 'announcements') return <AdminAnnouncements embedded />;
-  if (section === 'settings') return <AdminConfiguration basic={presentation === 'basic'} credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
+  if (section === 'settings') return <AdminConfiguration routeArea={routeArea} basic={presentation === 'basic'} credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
   if (section === 'database') return <DatabaseView />;
   if (section === 'mail') return <AdminMailSettings credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
   if (section === 'voice') return <AdminVoiceSettings basic={presentation === 'basic'} credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
@@ -302,7 +395,7 @@ function InstanceOverview({ identity }: { identity: PlatformIdentity }) {
   const mayReadStatus = allowed(identity, 'platform.admin');
   const snapshot = useRead(async signal => {
     if (!mayReadStatus) return null;
-    const [config, database, mail] = await Promise.allSettled([api.settings(signal), api.database(signal), api.mail(signal)]);
+    const [config, database, mail] = await Promise.allSettled([api.configurationStatus(signal), api.database(signal), api.mail(signal)]);
     return {
       config: config.status === 'fulfilled' ? config.value : null,
       database: database.status === 'fulfilled' ? database.value : null,
@@ -311,13 +404,13 @@ function InstanceOverview({ identity }: { identity: PlatformIdentity }) {
     };
   }, [mayReadStatus]);
   const data = snapshot.data;
-  const pending = data?.config?.status.pendingRestart?.length;
+  const pending = data?.config?.pendingRestart?.length;
   const connected = data?.database?.runtime?.connected;
   const mail = data?.mail;
   const operations = [
     { section: 'settings', title: 'Configuration', value: pending == null ? 'Not reported' : pending > 0
       ? pending + (pending === 1 ? ' change needs a restart' : ' changes need a restart') : 'No restart pending',
-    detail: data?.config?.status.lastSavedAt ? <>Last saved <DateLabel value={data.config.status.lastSavedAt} /></> : 'Live settings and deployment overrides' },
+    detail: data?.config?.lastSavedAt ? <>Last saved <DateLabel value={data.config.lastSavedAt} /></> : 'Live settings and deployment overrides' },
     { section: 'database', title: 'Database', value: connected == null ? 'Not reported' : connected ? 'Connected' : 'Not connected',
       detail: data?.database?.dialect || 'Runtime and host backups' },
     { section: 'mail', title: 'Mail', value: !mail ? 'Not reported' : mail.current === 'disabled' ? 'Delivery off'

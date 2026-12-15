@@ -15,6 +15,7 @@ export type Setting = {
   key: string; label: string; description?: string; type: string; value?: unknown; set?: boolean;
   activitySwitch?: 'global' | 'activity' | 'mode';
   activityGroup?: { id: string; name: string };
+  activityAvailability?: { active: number; total: number; reasons: string[] };
   locked?: boolean; consequential?: boolean; canonical?: string; canonicalLabel?: string; source?: string;
   writesOnSave?: string; pendingRestart?: boolean; restartRequired?: boolean;
   env?: string | null; seededFrom?: string | null; lockedReason?: string | null; canonicalRoute?: string | null;
@@ -79,6 +80,7 @@ export const platformAdminApi = {
     request<PlatformAssignment>('POST', root + '/roles', { body: { userId, role } }),
   removeRole: (userId: string) => request('DELETE', root + '/roles/' + encodeURIComponent(userId)),
   settings: (signal?: AbortSignal) => request<AdminSettings>('GET', root + '/settings', { signal }),
+  configurationStatus: (signal?: AbortSignal) => request<ConfigStatus>('GET', root + '/settings/status', { signal }),
   saveSetting: (key: string, value: SettingValue, confirmed = false) =>
     request<AppliedSettings>('PUT', root + '/settings', { body: { [key]: value, ...(confirmed ? { __confirm: true } : {}) } }),
   saveSettings: (entries: Record<string, SettingValue>, confirmed = false) =>
