@@ -290,6 +290,12 @@ const SCHEMA = [
   },
 
   {
+    key: 'activities.bridgeSolo', env: 'TRYCORD_BRIDGE_SOLO_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Bridge solo rescue',
+    description: 'Offer Bridge’s solo rescue mission from Activities. New launches require this switch; a mission already open runs locally.',
+    live: true,
+  },
+  {
     key: 'activities.sketch', env: 'TRYCORD_SKETCH_ENABLED', type: 'boolean', default: false,
     category: 'activities', label: 'Sketch Together',
     description: 'Enable a shared canvas for joined voice participants. The board stays in memory; use it only on a single API process, not replicas.',

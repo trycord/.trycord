@@ -6,7 +6,7 @@ import { useStore } from '../platform/useStore';
 import { Card } from '../ui/primitives';
 import { LoadState, Page, PageLink, useRead } from './PageDirectory';
 
-type Flags = { sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
+type Flags = { bridgeSolo?: boolean; sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
 const launchers = [
   { key: 'relayPractice', mode: 'practice' },
   { key: 'relayVersus', mode: 'versus' },
@@ -29,7 +29,11 @@ export function ActivitiesDirectory() {
   const roomActivities = !!(data?.sketch || data?.relayPractice || data?.relayVersus);
   return <Page group="Workspace" title="Activities" summary="Find an activity to play solo or with others.">
     <LoadState waiting={flags.waiting && 'Checking available activities…'} error={flags.error} retry={flags.retry}
-      empty={data && !data.relayQuickPlay && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
+      empty={data && !data.relayQuickPlay && !data.bridgeSolo && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
+    {data?.bridgeSolo ? <Card title="Bridge">
+      <p className="tp-description">Pilot a rescue ship or take over engineering in a solo mission.</p>
+      <PageLink to="/home/bridge">Open Bridge</PageLink>
+    </Card> : null}
     {data?.relayQuickPlay ? <Card title="Relay Quick Play">
       <p className="tp-description">Anonymous one-on-one Team Tag. No voice call or shared chat.</p>
       <PageLink to="/home/relay">Open Quick Play</PageLink>

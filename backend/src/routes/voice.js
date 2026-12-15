@@ -114,6 +114,18 @@ router.get('/activities', limit({ windowMs: 60000, max: 60, key: 'voice-activiti
   res.set('Cache-Control', 'no-store').json(activities());
 });
 
+router.get('/activities/:activityId/:mode/entry', requireVerified,
+  limit({ windowMs: 60000, max: 30, key: 'standalone-activity-entry' }), wrap(async (req,res) => {
+    res.set('Cache-Control', 'no-store');
+    const mode=activityCatalogue.standaloneMode(req.params.activityId,req.params.mode);
+    if(!mode)return fail(res,'NOT_FOUND','That activity mode is not available here.',404);
+    if(!activityCatalogue.modeAvailable(mode,settings.read,false))
+      return fail(res,'FEATURE_DISABLED','That activity mode is off on this instance.',403);
+    if(await enforcement.isRestricted(req.user.id,'VOICE'))
+      return fail(res,'PERMISSION_DENIED','You do not have access to activities.',403);
+    res.json({activity:req.params.activityId,mode:mode.id});
+  }));
+
 const relayPath = '/channels/:channelId/relay';
 function relayTeamCap() {
   const n = Number(settings.read('activities.relayMaxTeamSize', 2));

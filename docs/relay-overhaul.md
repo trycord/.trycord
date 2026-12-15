@@ -391,3 +391,24 @@ shared lifecycle can prove equivalent permission and reconnect behavior.
 Validate that lifecycle with a small but complete Bridge mission before adding
 new activity entries. No new activity, settings switch, or capacity target is
 released by this audit.
+
+### Expansion checkpoint: Bridge and Andromeda
+
+| Activity | Implemented and tested locally | Not implemented |
+| --- | --- | --- |
+| Bridge | The Hollow Passage solo rescue mission. Pilot and engineering stations with optional local crew automation, recovery and return-to-dock objectives, a real win/loss loop, and internal pause/menu. It launches through the authenticated Activities directory only when the instance enables Bridge solo rescue. | Shared crew multiplayer, more ships/stations/missions, persistence, native device verification. |
+| Andromeda | Original deterministic galaxy generator with four shapes, 16–384 systems, and connected sparse hyperlanes. Reproducible across Node and Chromium workers. | Campaign rules, strategic AI, map UI, persistence, ship design and multiplayer. No launcher entry yet. |
+| Relay | Existing match caps use a synchronous process-local reservation that is released on close or failed setup. The configured logic and wire formats are unchanged. | Cross-activity reservation integration, capacity benchmarks and configurable draining. |
+| Other activities | No public entries or controls. | Containment, Velocity, Sovereign and Blackout remain queued. |
+
+Bridge's default-off setting uses the existing configuration catalogue and
+`TRYCORD_BRIDGE_SOLO_ENABLED`. It gates the authenticated launch endpoint and
+official client. Disabling blocks new launches; a local mission already open
+can finish. Bridge does not claim that delivered solo assets can be remotely
+revoked. Local rendering and simulation don't create server sessions.
+
+Validation: 17 focused backend tests, four Bridge engine/UI tests, production
+web build, and a mounted Chromium smoke covering direct-link denial,
+Activities launch, pause/resume, mobile-width touch controls and disabling.
+The simulated crew completed the entire rescue in automated tests. No
+hardware performance numbers or production playability are claimed.

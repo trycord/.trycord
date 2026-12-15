@@ -1,13 +1,12 @@
 const { createMatch, setInput, stepMatch, matchSnapshot } = require('./relay-match');
 const { randomUUID } = require('node:crypto');
+const { createSessionBudget } = require('../activities/session-budget');
 
 const active = new Map();
-const MAX_MATCHES = 16;
+const budget = createSessionBudget({ activities: { relay: { sessions: 16,
+  expensiveSessions: 8, botSessions: 4, bots: 18 } } });
 const TICK_MS = 125;
 const ENHANCED_TICK_MS = 60;
-const MAX_ENHANCED_MATCHES = 8;
-const MAX_BOT_MATCHES = 4;
-const MAX_ACTIVE_BOTS = 18;
 const WATCH_RECHECK_MS = 10000;
 const BUFFER_LIMIT = 65536;
 const open = ws => ws.readyState === 1;
@@ -38,6 +37,7 @@ function stop(channel, reason) {
   const match=active.get(channel);
   if (!match) return;
   active.delete(channel);
+  match.reservation.release();
   clearInterval(match.interval);
   for (const ws of match.watchers.keys()) {
     send(ws,{type:'relay:closed',channelId:channel,matchId:match.id,reason});
@@ -81,18 +81,22 @@ function admitFastInput(ws,userId,data,now){
 function start(channel, lobby, canWatch, enabled, onEnd, motion = null,
   {anonymous=false,elevated=false,loadoutStats=false,botId=null,botIds=[],projectiles=null} = {}) {
   const bots=new Set(botId?[botId]:botIds);
-  const matches=[...active.values()];
-  if(active.has(channel)||matches.length>=MAX_MATCHES||
-      (bots.size&&(matches.filter(match=>match.bots.size).length>=MAX_BOT_MATCHES||
-        matches.reduce((count,match)=>count+match.bots.size,0)+bots.size>MAX_ACTIVE_BOTS))||
-      (motion&&matches.filter(match=>match.game.motion).length>=MAX_ENHANCED_MATCHES))return null;
+  if(active.has(channel))return null;
   const teams=['ember','frost'].map(team=>lobby.players.filter(row=>row.team===team).map(row=>row.id));
   const roster=teams.flat();
   if(bots.size>=roster.length||[...bots].some(id=>!roster.includes(id))||
       (anonymous&&(roster.length!==2||bots.size>1)))return null;
-  const game=createMatch(teams,Date.now(),lobby.mapId,motion,elevated,loadoutStats,projectiles);
-  const controlBots=[...bots].map((id,slot)=>require('./relay-bot-controller').createRelayBot(id,slot));
-  const record={tick:0,anonymous,bots,started:!anonymous,id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now()};
+  const reservation=budget.reserve('relay',{humans:roster.length-bots.size,bots:bots.size,expensive:Boolean(motion)});
+  if(!reservation)return null;
+  let game,controlBots,record;
+  try {
+    game=createMatch(teams,Date.now(),lobby.mapId,motion,elevated,loadoutStats,projectiles);
+    controlBots=[...bots].map((id,slot)=>require('./relay-bot-controller').createRelayBot(id,slot));
+    record={tick:0,anonymous,bots,started:!anonymous,id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now(),reservation};
+  } catch (error) {
+    reservation.release();
+    throw error;
+  }
   active.set(channel,record);
   record.interval=setInterval(()=>{
     if (!enabled()) { stop(channel,'Relay Versus is disabled.'); onEnd(); return; }

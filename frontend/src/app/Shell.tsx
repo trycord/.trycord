@@ -60,7 +60,7 @@ function CommunityMark({ server }: { server: ServerSummary }) {
 
 const activitiesPath = '/home/activities';
 function activitiesCurrent(pathname: string) {
-  return pathname === activitiesPath ? 'page' : pathname === '/home/relay' ? 'location' : undefined;
+  return pathname === activitiesPath ? 'page' : (pathname === '/home/relay' || pathname === '/home/bridge') ? 'location' : undefined;
 }
 
 function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggleColumn, stageTarget }: {

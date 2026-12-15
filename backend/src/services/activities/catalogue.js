@@ -15,6 +15,9 @@ const catalogue = Object.freeze([
     { id: 'versus', legacyFlag: 'relayVersus', setting: 'activities.relayVersus', surface: 'voice', kind: 'multiplayer' },
     { id: 'quick-play', legacyFlag: 'relayQuickPlay', setting: 'activities.relayQuickPlay', surface: 'directory', kind: 'multiplayer', omitWhenDisabled: true },
   ]),
+  activity('bridge', 'Bridge', [
+    { id: 'rescue', legacyFlag: 'bridgeSolo', setting: 'activities.bridgeSolo', surface: 'directory', kind: 'solo', omitWhenDisabled: true },
+  ]),
 ]);
 
 function modeAvailable(mode, read, voiceEnabled) {
@@ -33,4 +36,8 @@ function availability(read, voiceEnabled) {
 }
 
 const quickPlayMode = catalogue[1].modes.find(mode => mode.id === 'quick-play');
-module.exports = { catalogue, availability, modeAvailable, quickPlayMode };
+function standaloneMode(activityId, modeId) {
+  return catalogue.find(entry => entry.id === activityId)?.modes
+    .find(mode => mode.id === modeId && mode.surface === 'directory' && mode.kind === 'solo');
+}
+module.exports = { catalogue, availability, modeAvailable, quickPlayMode, standaloneMode };

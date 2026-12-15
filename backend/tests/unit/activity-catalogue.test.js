@@ -9,7 +9,7 @@ const reader = (values = {}) => (key, fallback) => values[key] ?? fallback;
 
 test('only registered playable modes have unique flag and real configuration keys', () => {
   const registeredModes = catalogue.flatMap(activity => activity.modes);
-  assert.deepEqual(catalogue.map(activity => activity.id), ['sketch', 'relay']);
+  assert.deepEqual(catalogue.map(activity => activity.id), ['sketch', 'relay', 'bridge']);
   assert.equal(new Set(registeredModes.map(mode => mode.legacyFlag)).size, registeredModes.length);
   for (const mode of registeredModes) {
     assert.equal(config.SCHEMA.find(entry => entry.key === mode.setting)?.type, 'boolean');
