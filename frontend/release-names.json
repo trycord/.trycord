@@ -4,5 +4,6 @@
   { "version": "1.0.0-rc10", "name": "Copper Switch" },
   { "version": "1.0.0-rc11", "name": "Burnished Ember" },
   { "version": "1.0.0-rc12", "name": "Signal Bloom" },
-  { "version": "1.0.0-rc13", "name": "Ember Foundry" }
+  { "version": "1.0.0-rc13", "name": "Ember Foundry" },
+  { "version": "1.0.0-rc14", "name": "Tempered Signal" }
 ]
