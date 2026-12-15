@@ -27,6 +27,8 @@ test('the homepage glow is decorative and animates only for visitors who allow m
   const css = read(path.join(PUBLIC_DIR, 'css/public-ground.css'));
   assert.match(html, /<div class="home-ember-glow" aria-hidden="true"><\/div>/);
   assert.match(css, /--home-ember: #FF4D24/);
+  assert.match(css, /--home-ember-edge: #E87359/);
+  assert.match(css, /--home-ember-soft: #E3907D/);
   const animation = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'), css.indexOf('@keyframes home-ember-breathe'));
   assert.match(animation, /home-ember-glow::before[^}]*animation: home-ember-breathe/);
   assert.match(animation, /home-ember-glow::after[^}]*animation: home-ember-lick/);

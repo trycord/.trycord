@@ -89,6 +89,8 @@ body {
    the exact color on dark surfaces; light body links keep a darker ink. */
 body.workbench-page {
   --home-ember: #FF4D24;
+  --home-ember-edge: #E87359;
+  --home-ember-soft: #E3907D;
   --public-fill: var(--home-ember);
   --public-fill-ink: #201008;
   --home-flame-strength: .38;
@@ -114,6 +116,16 @@ body.workbench-page {
   --landing-edge-active: var(--home-ember);
 }
 .workbench-page :is(.site-header, .site-footer) .brand .mark { color: var(--home-ember); }
+
+.workbench-page .zero-home-grid .workbench-stage {
+  border-color: color-mix(in srgb, var(--home-ember-edge) 36%, var(--public-line));
+}
+.workbench-page .public-tour-tabs {
+  border-block-end-color: color-mix(in srgb, var(--home-ember-edge) 32%, var(--public-line));
+}
+:root:not([data-theme="light"]) .workbench-page .zero-home-grid .workbench-label {
+  color: var(--home-ember-soft);
+}
 
 /* Two soft, tapered tongues behind the hero. The charcoal/paper base is
    untouched outside this clipped layer, and the original mark stays intact. */
