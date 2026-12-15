@@ -324,6 +324,9 @@ body {
 
 /* Product tour: show the real interface, with all chapters accessible without JS. */
 .workbench-page .public-tour {
+  align-items: end;
+  column-gap: clamp(24px, 5vw, 72px);
+  row-gap: clamp(16px, 2.4vw, 30px);
   margin-block-end: clamp(36px, 6vw, 88px);
   scroll-margin-block-start: calc(80px + var(--public-safe-top));
 }
@@ -332,7 +335,7 @@ body {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   border-block-end: 1px solid var(--public-rule);
-  margin-block: 20px 10px;
+  margin: 0;
 }
 .public-tour-tabs[hidden], .public-tour-panel[hidden] { display: none; }
 .public-tour-tabs button {
@@ -341,8 +344,13 @@ body {
   background: transparent; color: var(--public-secondary); font: inherit; font-weight: 720;
 }
 .public-tour-tabs button:is(:hover, :focus-visible) { background: var(--public-wash); }
+.public-tour-tabs button:focus-visible, .public-tour-panel:focus-visible {
+  outline: 2px solid var(--public-ember); outline-offset: 3px;
+}
 .public-tour-tabs button[aria-selected="true"] { border-color: var(--public-ember); color: var(--public-ember); }
 .public-tour-panel {
+  /* This is the content row, not one cell of the heading-and-tabs grid. */
+  grid-column: 1 / -1;
   display: grid; align-items: center;
   grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr);
   gap: clamp(18px, 4vw, 60px); padding: clamp(14px, 3vw, 40px);
@@ -358,6 +366,7 @@ body {
 }
 .public-tour-visual img { display: block; width: min(100%, 700px); height: auto; border-radius: 6px; }
 .public-tour-visual[data-tour-visual="phone"] img { width: min(100%, 228px); }
-@media (max-width: 700px), (horizontal-viewport-segments: 2) {
+@media (max-width: 710px), (horizontal-viewport-segments: 2) {
+  .workbench-page .public-tour { grid-template-columns: minmax(0, 1fr); }
   .public-tour-panel { grid-template-columns: minmax(0, 1fr); padding-inline: 0; }
 }
