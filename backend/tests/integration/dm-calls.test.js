@@ -29,6 +29,12 @@ test('DM video is opt-in, one-to-one, member-only, and tied to the accepted call
   assert.equal((await a.post(path,{action:'accept',id})).status,400);
   assert.equal((await b.post(path,{action:'accept',id})).status,200);
   assert.ok((await a.get(path+'?ice=1&id='+id)).data.iceServers.length);
+  const candidate={candidate:'candidate:12 1 udp 10 127.0.0.1 5555 typ host',sdpMid:'0',sdpMLineIndex:0};
+  assert.equal((await c.post(path,{action:'ice',id,candidate})).status,404);
+  assert.equal((await a.post(path,{action:'ice',id,candidate})).status,200);
+  assert.equal((await a.post(path,{action:'ice',id,candidate})).status,200);
+  assert.deepEqual((await b.get(path)).data.call.candidates,[candidate]);
+  assert.deepEqual((await a.get(path)).data.call.candidates,[]);
   assert.equal((await a.post(path,{action:'offer',id,sdp:offer})).status,200);
   assert.equal((await b.get(path)).data.call.offer,offer);
   assert.equal((await a.get(path)).data.call.offer,undefined);

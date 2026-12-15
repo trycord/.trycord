@@ -21,7 +21,7 @@ function makeDmCalls(clock=Date.now) {
     if(!call||!belongs(call,viewer))return null;
     call.seen[viewer]=now;
     return {id:call.id,role:viewer===call.caller?'caller':'recipient',phase:call.active?'active':'ringing',
-      ...(call.active?(viewer===call.caller?{answer:call.answer}:{offer:call.offer}):{})};
+      ...(call.active?(viewer===call.caller?{answer:call.answer,candidates:call.recipientIce}:{offer:call.offer,candidates:call.callerIce}):{})};
   }
   function belongs(call,id){return id===call.caller||id===call.peer;}
   function action(conversation,viewer,peer,body){
@@ -29,13 +29,25 @@ function makeDmCalls(clock=Date.now) {
     let call=calls.get(conversation);
     if(body?.action==='start'){
       if(call||viewer===peer||seats.has(viewer)||seats.has(peer)||calls.size>=MAX_CALLS)return false;
-      call={id:randomUUID(),conversation,caller:viewer,peer,active:false,expires:now+RING_MS,seen:Object.assign(Object.create(null),{[viewer]:now,[peer]:now})};
+      call={id:randomUUID(),conversation,caller:viewer,peer,active:false,callerIce:[],recipientIce:[],expires:now+RING_MS,seen:Object.assign(Object.create(null),{[viewer]:now,[peer]:now})};
       calls.set(conversation,call);seats.set(viewer,call);seats.set(peer,call);return true;
     }
     if(!call||!belongs(call,viewer)||body?.id!==call.id)return false;
     if(body.action==='end'){remove(call);return true;}
     if(body.action==='accept'&&!call.active&&viewer===call.peer){
       call.active=true;call.seen[call.caller]=call.seen[call.peer]=now;call.expires=now+MAX_ACTIVE_MS;return true;
+    }
+    if(body.action==='ice'){
+      if(!call.active)return false;
+      const list=viewer===call.caller?call.callerIce:call.recipientIce;
+      const item=body.candidate;
+      if(!item||typeof item.candidate!=='string'||!item.candidate.startsWith('candidate:')||item.candidate.length>1000
+        ||typeof item.sdpMid!=='string'||item.sdpMid.length>20
+        ||!Number.isInteger(item.sdpMLineIndex)||item.sdpMLineIndex<0||item.sdpMLineIndex>1)return false;
+      if(list.some(x=>x.candidate===item.candidate&&x.sdpMid===item.sdpMid))return true;
+      if(list.length>=24)return false;
+      list.push({candidate:item.candidate,sdpMid:item.sdpMid,sdpMLineIndex:item.sdpMLineIndex});
+      return true;
     }
     const field=body.action;
     if(!call.active||!(field==='offer'&&viewer===call.caller&&!call.offer||field==='answer'&&viewer===call.peer&&call.offer&&!call.answer))return false;

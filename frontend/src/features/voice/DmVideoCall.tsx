@@ -1,18 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
 import {request} from '../../platform/api';
 
-type Call={id:string;role:'caller'|'recipient';phase:'ringing'|'active';offer?:string;answer?:string};
+type Call={id:string;role:'caller'|'recipient';phase:'ringing'|'active';offer?:string;answer?:string;candidates?:RTCIceCandidateInit[]};
 type Kind='video'|'audio';
-
-function waitForIce(pc:RTCPeerConnection){
-  if(pc.iceGatheringState==='complete')return Promise.resolve();
-  return new Promise<void>(resolve=>{
-    function done(){clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',check);resolve();}
-    function check(){if(pc.iceGatheringState==='complete')done();}
-    const timer=setTimeout(done,5000);
-    pc.addEventListener('icegatheringstatechange',check);
-  });
-}
 
 export default function DmVideoCall({conversationId}:{conversationId:string}){
   const [available,setAvailable]=useState(false),[call,setCall]=useState<Call|null>(null);
@@ -35,7 +25,8 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
   }
   useEffect(()=>{
     let running=true,timer:ReturnType<typeof setTimeout>;
-    let negotiating=false;
+    let negotiating=false,applied=0;
+    let sendIce=Promise.resolve();
     const controller=new AbortController();
     async function poll(){
       try{
@@ -43,7 +34,7 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
         if(!running)return;
         setAvailable(true);
         const info=result.call;
-        if(session.current?.id!==info?.id)reset();
+        if(session.current?.id!==info?.id){reset();applied=0;}
         session.current=info;setCall(info);
         if(info?.phase==='active'&&!negotiating){
           if(!peer.current&&(info.role==='caller'||info.offer)){
@@ -53,7 +44,14 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
               const ice=await request<{iceServers:RTCIceServer[]}>('GET',endpoint+'?ice=1&id='+encodeURIComponent(info.id),{signal:controller.signal});
               if(!running||epoch!==generation.current)return;
               const pc=new RTCPeerConnection({iceServers:ice.iceServers});
-              peer.current=pc;
+              peer.current=pc;applied=0;
+              pc.onicecandidate=({candidate})=>{
+                if(!candidate||peer.current!==pc)return;
+                sendIce=sendIce.then(async()=>{
+                  if(peer.current!==pc)return;
+                  await request('POST',endpoint,{signal:controller.signal,body:{action:'ice',id:info.id,candidate:candidate.toJSON()}});
+                }).catch(()=>{});
+              };
               pc.onconnectionstatechange=()=>{
                 if(peer.current!==pc)return;
                 setConnected(pc.connectionState==='connected');
@@ -78,12 +76,19 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
                 }
                 await pc.setLocalDescription(await pc.createAnswer());
               }
-              await waitForIce(pc);
               if(running&&epoch===generation.current&&pc.localDescription?.sdp)
                 await action(info.role==='caller'?'offer':'answer',info.id,pc.localDescription.sdp);
             }finally{negotiating=false;}
           }else if(info.role==='caller'&&info.answer&&peer.current&&!peer.current.remoteDescription){
             await peer.current.setRemoteDescription({type:'answer',sdp:info.answer});
+          }
+        }
+        const pc=peer.current;
+        if(pc?.remoteDescription&&info?.candidates){
+          while(applied<info.candidates.length){
+            try{await pc.addIceCandidate(info.candidates[applied]);}
+            catch{ /* Other candidates still have a chance to connect. */ }
+            applied++;
           }
         }
         if(running)timer=setTimeout(poll,info?1500:5000);
