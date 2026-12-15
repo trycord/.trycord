@@ -239,3 +239,20 @@ Medium's repeated median (still 1.6 ms); Low stayed within 1.3–1.4 ms.
 It was discarded rather than retaining complexity for an unmeasurable gain.
 Next performance gate: repeat from active scenes with a larger roster and on
 an actual mobile browser before deciding where to optimise.
+
+### Full-lobby check
+
+Use the same profiling command with `RELAY_TEAM_SIZE=5`. The test opens ten
+separately authenticated Chromium contexts, joins and locks two full teams
+through the game UI, confirms the shared arena and roster on every client,
+and samples two perspectives. It then moves a second player, verifies the
+first received that authoritative position, drops the first browser's
+socket and waits for all ten clients to receive newer in-match snapshots.
+The reconnected browser must also receive a fresh input acknowledgement.
+
+In two local Enhanced Signal Ring runs, every seat entered and the interrupted
+client recovered without ending the match. Serialized state payloads measured
+about 2.2 kB per update and ~36 kB/s per client; the two graphics presets used
+the same payload format. All ten canvases and the server were on one host, so
+draw timing in this fixture is a contention result, not a single-device FPS
+measurement or a production load test.

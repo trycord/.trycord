@@ -14,6 +14,9 @@ const until = async (check, name, timeout=10000) => {
 };
 (async()=>{
   const profiling=process.env.RELAY_PROFILE==='1';
+  const teamSize=Number(process.env.RELAY_TEAM_SIZE||1);
+  assert.ok(Number.isInteger(teamSize)&&teamSize>=1&&teamSize<=5);
+  assert.ok(teamSize===1||(!olderBackend&&profiling),'larger rosters use the current backend profiling mode');
   const electedBot=process.env.RELAY_BOT==='1';
   const reconnect=Boolean(olderBackend)||process.env.RELAY_RECONNECT==='1';
   const elevated=process.env.RELAY_ELEVATED==='1';
@@ -40,7 +43,7 @@ const until = async (check, name, timeout=10000) => {
       await ctx.addInitScript(({origin,token})=>{
         localStorage.setItem('trycord.backendUrl',origin);localStorage.setItem('trycord.token.'+origin,token);
       },{origin,token:account.token});
-      if(reconnect)await ctx.addInitScript(()=>{
+      if(reconnect||teamSize>1)await ctx.addInitScript(()=>{
         const sockets=[];
         window.WebSocket=class extends WebSocket{constructor(...args){super(...args);sockets.push(this);}};
         window.__relayDropSocket=()=>{
@@ -120,31 +123,69 @@ const until = async (check, name, timeout=10000) => {
     const la=await lobby(a);
     await la.getByText(/more modes are coming soon/).waitFor();
     await la.getByRole('combobox',{name:'Players per team'}).getByRole('option',{name:'5 vs 5'}).waitFor({state:'attached'});
+    await la.getByRole('combobox',{name:'Players per team'}).selectOption(String(teamSize));
     await la.getByRole('combobox',{name:'Map',exact:true}).selectOption('signal-ring');
     await la.getByRole('button',{name:'Create lobby'}).click();
-    await la.getByText(/Waiting for players|1 vs 1 · Open/).waitFor();
+    await la.getByText(new RegExp(`Waiting for players|${teamSize} vs ${teamSize} · Open`)).waitFor();
     const lb=await lobby(b);
     await lb.getByText('Signal Ring',{exact:true}).waitFor();
     await lb.getByRole('button',{name:'Join lobby'}).click();
     await lb.getByRole('button',{name:'Leave lobby'}).waitFor();
+    const seats=[{actor:a,lobby:la},{actor:b,lobby:lb}];
+    for(let i=2;i<teamSize*2;i++){
+      const account=await registerUser(instance,'fixture_relay_'+i);
+      assert.ok((await account.post('/api/servers/join/'+server.data.joinCode,{})).status<300);
+      const actor=await open(account), view=await lobby(actor);
+      await view.getByRole('button',{name:'Join lobby'}).click();
+      await view.getByRole('button',{name:'Leave lobby'}).waitFor();
+      seats.push({actor,lobby:view});
+    }
     await la.getByRole('button',{name:'Refresh lobby'}).click();
     await la.getByRole('button',{name:'Lock teams'}).click();
     await la.getByRole('button',{name:'Start match'}).click();
-    await la.getByRole('button',{name:'Enter match'}).click();
-    await lb.getByRole('button',{name:'Refresh lobby'}).click();
-    await lb.getByRole('button',{name:'Enter match'}).click();
-    for(const actor of [a,b]){
-      const game=actor.page.getByRole('region',{name:'Relay · Signal Ring'});
+    for(const seat of seats){
+      if(seat.actor!==a)await seat.lobby.getByRole('button',{name:'Refresh lobby'}).click();
+      await seat.lobby.getByRole('button',{name:'Enter match'}).click();
+      const game=seat.actor.page.getByRole('region',{name:'Relay · Signal Ring'});
       await game.getByRole('button',{name:'Play',exact:true}).click();
       assert.equal(await game.getByRole('combobox').count(),0);
     }
-    await until(()=>a.frame?.players.length===2&&b.frame?.players.length===2,'two authenticated clients receive match frames');
-    assert.equal(a.frame.arena.id,'signal-ring'); assert.deepEqual(a.frame.arena,b.frame.arena);
-    console.log('PASS two real browser sessions enter same match.');
+    await until(()=>seats.every(({actor})=>actor.frame?.phase==='playing'&&actor.frame.players.length===seats.length),
+      'all authenticated clients receive the full playing roster');
+    for(const {actor} of seats){
+      assert.deepEqual(actor.frame.arena,a.frame.arena);
+      assert.equal(actor.frame.players.filter(player=>player.team===0).length,teamSize);
+      assert.equal(actor.frame.players.filter(player=>player.team===1).length,teamSize);
+      assert.ok(actor.frame.players.some(player=>player.id===actor.account.user.id));
+    }
+    assert.equal(a.frame.arena.id,'signal-ring');
+    console.log(`PASS ${seats.length} real browser sessions enter the same ${teamSize}v${teamSize} match.`);
     const pos=(actor,target)=>actor.frame?.players.find(p=>p.id===target.account.user.id);
     assert.equal(a.frame.physics,policy); assert.equal(b.frame.physics,policy);
     if(profiling){
+      const before=seats.map(({actor})=>actor.tick);
       await profileRelay(a,b);
+      await until(()=>seats.every(({actor},i)=>actor.frame?.phase==='playing'&&actor.tick>before[i]),
+        'all registered clients continue receiving authoritative updates');
+      assert.ok(seats.every(({actor})=>actor.errors.length===0));
+      if(teamSize>1){
+        const game=a.page.getByRole('region',{name:'Relay · Signal Ring'});
+        const peerPosition=pos(a,b);
+        await b.page.bringToFront();
+        await b.page.keyboard.down('w');
+        try {
+          await until(()=>Math.hypot(pos(a,b).x-peerPosition.x,pos(a,b).y-peerPosition.y)>8,
+            'authoritative peer movement reaches the observed screen');
+        } finally { await b.page.keyboard.up('w'); }
+        await a.page.bringToFront();
+        const ack=a.ack, ticks=seats.map(({actor})=>actor.tick);
+        await a.page.evaluate(()=>window.__relayDropSocket());
+        await game.getByText('Reconnecting to the match…',{exact:true}).waitFor();
+        await until(()=>a.ack>ack&&seats.every(({actor},i)=>actor.tick>ticks[i]&&
+          actor.frame?.phase==='playing'&&actor.frame.players.length===seats.length),
+        'full match recovers a dropped browser');
+        console.log('PASS one browser reconnects to the full match while all other seats stay in it.');
+      }
       return;
     }
     if(reconnect){
