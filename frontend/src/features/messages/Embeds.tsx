@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { DmMessage, MessageEmbed } from '../../platform/api';
 import { Icon } from '../../ui/Icon';
 
@@ -62,6 +62,35 @@ function copy(value: unknown, limit: number) {
   return typeof value === 'string' ? value.trim().slice(0, limit) : '';
 }
 
+function reducedMotion() {
+  const preference = document.documentElement.dataset.visualMotion;
+  return preference === 'reduced' ||
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+}
+
+function watchMotion(update: () => void) {
+  const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const observer = new MutationObserver(update);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-visual-motion'] });
+  media?.addEventListener?.('change', update);
+  return () => { observer.disconnect(); media?.removeEventListener?.('change', update); };
+}
+
+function InlineGif({ url, title }: { url: URL; title: string }) {
+  const reduce = useSyncExternalStore(watchMotion, reducedMotion, () => true);
+  const [override, setOverride] = useState<{ reduced: boolean; playing: boolean } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const playing = override?.reduced === reduce ? override.playing : !reduce;
+  return <div className="tb-inline-gif" aria-label="Animated GIF">
+    {playing && !failed ? <img className="tb-embed-media" src={url.href} referrerPolicy="no-referrer"
+      alt={title} loading="lazy" decoding="async" onError={() => setFailed(true)} /> : null}
+    {!failed ? <button className={playing ? 'tb-gif-stop' : 'tb-embed-action'} type="button"
+      onClick={() => setOverride({ reduced: reduce, playing: !playing })}>
+      {playing ? 'Stop GIF' : 'Play GIF'}
+    </button> : <span className="tb-muted" role="status">GIF unavailable. The original link still opens.</span>}
+  </div>;
+}
+
 function EmbedCard({ card }: { card: MessageEmbed }) {
   const url = externalUrl(card.url)!;
   const title = copy(card.title, 220) || url.hostname;
@@ -69,14 +98,16 @@ function EmbedCard({ card }: { card: MessageEmbed }) {
   const description = copy(card.description, 300);
   const video = externalUrl(card.videoUrl);
   const image = externalUrl(card.imageUrl);
-  // No favicon or remote asset loads merely because a channel was opened.
-  // The backend already vets these URLs; the reader still decides whether
-  // their browser should contact the HTTPS media host.
+  // Metadata-selected media still requires a reader click. Only a verified
+  // direct GIF from the message itself may render inline by default.
   const media = video?.protocol === 'https:' ? { kind: 'video', url: video } as const
     : image?.protocol === 'https:' ? { kind: 'image', url: image } as const : null;
   const animated = media?.kind === 'image' && /\.gif$/i.test(media.url.pathname);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  if (animated && media && normalized(url) === normalized(media.url)) {
+    return <InlineGif url={media.url} title={copy(card.title, 220) || 'Animated GIF'} />;
+  }
   return (
     <article className="tb-embed" aria-label="Link preview">
       <div className="tb-embed-top">

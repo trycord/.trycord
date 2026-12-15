@@ -1381,3 +1381,14 @@ input[type="checkbox"]:not([role="switch"]):disabled, .ui-switch-input:disabled,
 .tb-reaction .tb-community-emoji { width: 17px; height: 17px; vertical-align: -.12em; }
 
 .tb-onboarding-question { min-width: 0; border: 1px solid var(--edge); border-radius: var(--radius-md); padding: .8rem; }
+
+.tb-inline-gif { display: inline-block; position: relative; max-width: 100%; }
+.tb-inline-gif .tb-embed-media { width: auto; height: auto; max-height: min(57vh, 23rem); }
+.tb-gif-stop {
+  position: absolute; inset: auto .35rem .35rem auto; min-height: 36px;
+  padding: .3rem .6rem; border-radius: .4rem; border: 1px solid #fff9;
+  background: #101013e8; color: #fff; opacity: 0;
+}
+.tb-inline-gif:hover .tb-gif-stop, .tb-gif-stop:focus-visible { opacity: 1; }
+.tb-gif-stop:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (hover: none) { .tb-gif-stop { opacity: 1; min-height: 44px; } }

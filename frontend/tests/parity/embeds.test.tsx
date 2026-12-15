@@ -68,6 +68,24 @@ describe('link previews', () => {
     expect(view.queryByRole('img')).toBeNull();
   });
 
+  it('embeds a verified direct GIF directly and respects reduced motion', () => {
+    const url = 'https://example.com/portrait.gif';
+    const message = { ...base, content: url, embeds: [{ status: 'ok', url, imageUrl: url }] };
+    const normal = render(<MessageEmbeds message={message} />);
+    expect(normal.getByRole('img').getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(normal.queryByRole('article')).toBeNull();
+    fireEvent.click(normal.getByRole('button', { name: 'Stop GIF' }));
+    expect(normal.queryByRole('img')).toBeNull();
+    normal.unmount();
+    document.documentElement.dataset.visualMotion = 'reduced';
+    try {
+      const reduced = render(<MessageEmbeds message={message} />);
+      expect(reduced.queryByRole('img')).toBeNull();
+      fireEvent.click(reduced.getByRole('button', { name: 'Play GIF' }));
+      expect(reduced.getByRole('img')).toBeTruthy();
+    } finally { delete document.documentElement.dataset.visualMotion; }
+  });
+
   it('leaves unsafe schemes and credentials inert and keeps punctuation outside safe links', () => {
     const view = render(<LinkedText text={'https://example.com/link. javascript:console.log https://user@example.com/secret'} />);
     expect(view.getAllByRole('link')).toHaveLength(1);
