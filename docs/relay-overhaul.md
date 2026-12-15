@@ -501,3 +501,22 @@ delete its device-local save. No server tick loop is allocated.
 Mounted Chromium verified Sovereign’s charter victory through construction
 and diplomacy, Blackout’s full extraction sequence, and save recovery,
 direct-entry gating, and mobile-width controls for both.
+
+### Activity admission switches
+
+Admin → Configuration → Features and availability has a global Activities
+switch and independent Solo and Multiplayer switches. Each defaults on to
+preserve existing installations. A registered mode still needs its own
+enabled setting and any required voice/channel permissions. The server
+enforces the effective policy on direct entry and matchmaking, not just
+discovery. The deployment seeds `TRYCORD_ACTIVITIES_ENABLED`,
+`TRYCORD_ACTIVITIES_SOLO_ENABLED`, and `TRYCORD_ACTIVITIES_MULTIPLAYER_ENABLED`
+using normal instance settings precedence: saved admin values override
+seeds unless deployment authority is configured to give the environment
+precedence. See the deployment settings reference for that authority mode.
+
+Existing Bridge crews can finish while new crew admissions and match starts
+are denied. Relay matches stop when the mode becomes disabled; Sketch access
+is denied. Already-open solo games remain local and can finish. No save data
+is deleted. These switches do not claim remote revocation of downloaded
+assets or implement configurable suspension and termination policies.

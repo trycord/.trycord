@@ -44,7 +44,7 @@ test('two verified accounts operate different stations of one authoritative ship
   assert.equal(together.data.session.ship.throttle,.63);
   assert.equal(together.data.session.seats.captain,hostId);
   assert.equal((await helmsman.get(url)).data.session.nextSequence,2);
-  assert.equal((await host.put(config,{'activities.bridgeMultiplayer':false})).status,200);
+  assert.equal((await host.put(config,{'activities.enabled':false})).status,200);
   assert.equal((await helmsman.get(entry)).status,403);
   assert.equal((await host.post(entry,{action:'create'})).status,403);
   assert.equal((await helmsman.get(url)).status,200);

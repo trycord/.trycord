@@ -36,7 +36,7 @@ function run(id,action,enabled,physics,loadoutStats=()=>true,botsEnabled=()=>fal
       if(room){live.stop(room,'A player left Quick Play.');removeRoom(room);}
       return state(id,botsEnabled);
     }
-    if(!enabled() || !await mayPlay(id))return {error:'Quick Play is unavailable.'};
+    if(!enabled() || !await mayPlay(id) || !enabled())return {error:'Quick Play is unavailable.'};
     if(seats.has(id))return state(id,botsEnabled);
     const previous=waiting.get(id);
     if(!previous&&action!=='join')return state(id,botsEnabled);

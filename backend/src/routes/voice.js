@@ -123,6 +123,8 @@ router.get('/activities/:activityId/:mode/entry', requireVerified,
       return fail(res,'FEATURE_DISABLED','That activity mode is off on this instance.',403);
     if(await enforcement.isRestricted(req.user.id,'VOICE'))
       return fail(res,'PERMISSION_DENIED','You do not have access to activities.',403);
+    if(!activityCatalogue.modeAvailable(mode,settings.read,false))
+      return fail(res,'FEATURE_DISABLED','That activity mode is off on this instance.',403);
     res.json({activity:req.params.activityId,mode:mode.id});
   }));
 
@@ -232,6 +234,9 @@ router.get(relayPath+'/entry', requireVerified, limit({windowMs:60000,max:30,key
   const channel=await db.get('SELECT id, server_id, type FROM channels WHERE id = ?', [req.params.channelId]);
   if(channel?.type!=='voice'||!await mayUseRelay(channel,req.user.id))
     return fail(res,'PERMISSION_DENIED','You cannot access Relay in this voice channel.',403);
+  const current=activities();
+  if (!((mode==='practice'&&current.relayPractice)||(mode==='versus'&&current.relayVersus)))
+    return fail(res,'FEATURE_DISABLED','That Relay mode is off on this instance.',403);
   res.json({serverId:channel.server_id});
 }));
 
@@ -339,6 +344,7 @@ async function sketchSeat(req, res, next) {
     return fail(res, 'SKETCH_DRAW_RESTRICTED', 'You don’t have permission to draw in this channel.', 403);
   }
   res.set('Cache-Control', 'no-store');
+  if (!sketchEnabled()) return fail(res, 'FEATURE_DISABLED', 'Activities are off on this instance.', 403);
   req.sketchSeat = seat.session_id + ':' + seat.joined_at;
   next();
 }

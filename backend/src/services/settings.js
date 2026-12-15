@@ -290,6 +290,25 @@ const SCHEMA = [
   },
 
   {
+    key: 'activities.enabled', env: 'TRYCORD_ACTIVITIES_ENABLED', type: 'boolean', default: true,
+    category: 'activities', label: 'Allow Activities',
+    description: 'Block all new launches and matchmaking when off. Existing Bridge missions may finish; Relay and Sketch access stops. Device-local saves are kept.',
+    live: true,
+  },
+  {
+    key: 'activities.soloEnabled', env: 'TRYCORD_ACTIVITIES_SOLO_ENABLED', type: 'boolean', default: true,
+    category: 'activities', label: 'Allow solo modes',
+    description: 'Permit individually enabled solo modes. A game already running on a player’s device can finish.',
+    live: true,
+  },
+  {
+    key: 'activities.multiplayerEnabled', env: 'TRYCORD_ACTIVITIES_MULTIPLAYER_ENABLED', type: 'boolean', default: true,
+    category: 'activities', label: 'Allow multiplayer modes',
+    description: 'Permit individually enabled multiplayer modes. Existing Bridge crews may finish; Relay and Sketch access stops when off.',
+    live: true,
+  },
+
+  {
     key: 'activities.blackoutSolo', env: 'TRYCORD_BLACKOUT_SOLO_ENABLED', type: 'boolean', default: false,
     category: 'activities', label: 'Blackout solo expedition',
     description: 'Offer the Nightglass Observatory extraction scenario. Disabling blocks new launches and retains local saves.',

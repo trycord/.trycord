@@ -37,6 +37,9 @@ const catalogue = Object.freeze([
 ]);
 
 function modeAvailable(mode, read, voiceEnabled) {
+  if (read('activities.enabled', true) !== true) return false;
+  const category = mode.kind === 'solo' ? 'activities.soloEnabled' : 'activities.multiplayerEnabled';
+  if (read(category, true) !== true) return false;
   return (mode.surface !== 'voice' || Boolean(voiceEnabled)) && read(mode.setting, false) === true;
 }
 

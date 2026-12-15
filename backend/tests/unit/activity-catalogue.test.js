@@ -36,3 +36,16 @@ test('Sovereign and Blackout are independent and do not require voice', () => {
   assert.deepEqual(availability(reader({'activities.sovereignSolo':true}),false), {...off,sovereignSolo:true});
   assert.deepEqual(availability(reader({'activities.blackoutSolo':true}),false), {...off,blackoutSolo:true});
 });
+
+test('global and mode-class switches never grant an otherwise disabled activity', () => {
+  const values = {
+    'activities.relayQuickPlay':true,'activities.bridgeMultiplayer':true,
+    'activities.relayPractice':true,'activities.sovereignSolo':true,
+  };
+  const off = { sketch:false,relayPractice:false,relayVersus:false };
+  assert.deepEqual(availability(reader({...values,'activities.enabled':false}),true),off);
+  assert.deepEqual(availability(reader({...values,'activities.soloEnabled':false}),true),
+    {...off,relayQuickPlay:true,bridgeMultiplayer:true});
+  assert.deepEqual(availability(reader({...values,'activities.multiplayerEnabled':false}),true),
+    {...off,relayPractice:true,sovereignSolo:true});
+});
