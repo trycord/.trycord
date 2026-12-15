@@ -397,7 +397,7 @@ released by this audit.
 | Activity | Implemented and tested locally | Not implemented |
 | --- | --- | --- |
 | Bridge | The Hollow Passage solo rescue mission. Pilot and engineering stations with optional local crew automation, recovery and return-to-dock objectives, a real win/loss loop, and internal pause/menu. It launches through the authenticated Activities directory only when the instance enables Bridge solo rescue. | Shared crew multiplayer, more ships/stations/missions, persistence, native device verification. |
-| Andromeda | Original deterministic galaxy generator with four shapes, 16–384 systems, and connected sparse hyperlanes. Reproducible across Node and Chromium workers. | Campaign rules, strategic AI, map UI, persistence, ship design and multiplayer. No launcher entry yet. |
+| Andromeda | Early solo campaign: four deterministic galaxy shapes, 16–384 systems, scout missions and fog of war, colonization, resource production, two research unlocks and up to four deterministic rivals. A local save can resume the same simulation by replaying validated orders. The internal menu and map are available only when the instance enables the solo campaign. | Ship design and fleets, diplomacy, advanced economies, strategic victory paths, authoritative multiplayer, cross-device saves and production load testing. |
 | Relay | Existing match caps use a synchronous process-local reservation that is released on close or failed setup. The configured logic and wire formats are unchanged. | Cross-activity reservation integration, capacity benchmarks and configurable draining. |
 | Other activities | No public entries or controls. | Containment, Velocity, Sovereign and Blackout remain queued. |
 
@@ -412,3 +412,17 @@ web build, and a mounted Chromium smoke covering direct-link denial,
 Activities launch, pause/resume, mobile-width touch controls and disabling.
 The simulated crew completed the entire rescue in automated tests. No
 hardware performance numbers or production playability are claimed.
+
+Andromeda's `TRYCORD_ANDROMEDA_SOLO_ENABLED` switch is off by default. It
+controls the authenticated, no-store launch check and discovery. Current
+campaigns allocate no backend simulation state; the gameplay code loads only
+after authorisation and operates on the player's device. Saves are partitioned
+by instance and account in browser storage, with one manually saved slot.
+Disabling blocks future launches without deleting saves or revoking already
+delivered client assets. There is no multiplayer admission or ranking yet.
+
+Andromeda's local checkpoint passed 15 focused backend tests and the web
+build. A mounted Chromium run verified the disabled direct link and deferred
+code loading, surveyed and colonized a system through the actual UI, saved
+and reloaded, checked iPhone-width layout, and confirmed the live toggle
+blocked new launches. No production deployment or hardware benchmarking.

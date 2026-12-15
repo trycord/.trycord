@@ -6,7 +6,7 @@ import { useStore } from '../platform/useStore';
 import { Card } from '../ui/primitives';
 import { LoadState, Page, PageLink, useRead } from './PageDirectory';
 
-type Flags = { bridgeSolo?: boolean; sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
+type Flags = { andromedaSolo?: boolean; bridgeSolo?: boolean; sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
 const launchers = [
   { key: 'relayPractice', mode: 'practice' },
   { key: 'relayVersus', mode: 'versus' },
@@ -29,7 +29,11 @@ export function ActivitiesDirectory() {
   const roomActivities = !!(data?.sketch || data?.relayPractice || data?.relayVersus);
   return <Page group="Workspace" title="Activities" summary="Find an activity to play solo or with others.">
     <LoadState waiting={flags.waiting && 'Checking available activities…'} error={flags.error} retry={flags.retry}
-      empty={data && !data.relayQuickPlay && !data.bridgeSolo && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
+      empty={data && !data.relayQuickPlay && !data.bridgeSolo && !data.andromedaSolo && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
+    {data?.andromedaSolo ? <Card title="Andromeda">
+      <p className="tp-description">Survey and colonize a seeded galaxy in the early solo campaign.</p>
+      <PageLink to="/home/andromeda">Open Andromeda</PageLink>
+    </Card> : null}
     {data?.bridgeSolo ? <Card title="Bridge">
       <p className="tp-description">Pilot a rescue ship or take over engineering in a solo mission.</p>
       <PageLink to="/home/bridge">Open Bridge</PageLink>

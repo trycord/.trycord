@@ -290,6 +290,12 @@ const SCHEMA = [
   },
 
   {
+    key: 'activities.andromedaSolo', env: 'TRYCORD_ANDROMEDA_SOLO_ENABLED', type: 'boolean', default: false,
+    category: 'activities', label: 'Andromeda solo campaign',
+    description: 'Offer the early Andromeda solo campaign. Saves stay on the player’s device; disabling blocks new launches.',
+    live: true,
+  },
+  {
     key: 'activities.bridgeSolo', env: 'TRYCORD_BRIDGE_SOLO_ENABLED', type: 'boolean', default: false,
     category: 'activities', label: 'Bridge solo rescue',
     description: 'Offer Bridge’s solo rescue mission from Activities. New launches require this switch; a mission already open runs locally.',
