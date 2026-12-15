@@ -20,3 +20,15 @@ test('tour chapters pair with local captures and remain readable without JavaScr
   assert.equal((markup.match(/<h3 /g) || []).length, 3);
   assert.doesNotMatch(markup, /autoplay|<video/);
 });
+
+
+test('the homepage glow is decorative and animates only for visitors who allow motion', () => {
+  const html = read(path.join(PUBLIC_DIR, 'home.html'));
+  const css = read(path.join(PUBLIC_DIR, 'css/public-ground.css'));
+  assert.match(html, /<div class="home-ember-glow" aria-hidden="true"><\/div>/);
+  assert.match(css, /--home-ember: #FF4D24/);
+  const animation = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'), css.indexOf('@keyframes home-ember-breathe'));
+  assert.match(animation, /home-ember-glow::before[^}]*animation: home-ember-breathe/);
+  assert.match(animation, /home-ember-glow::after[^}]*animation: home-ember-lick/);
+  assert.match(css, /\.public-tour-tabs button\[aria-selected="true"\][^}]*border-color: var\(--home-ember\)/);
+});
