@@ -1,0 +1,161 @@
+import {useEffect,useRef,useState} from 'react';
+import {request} from '../../platform/api';
+
+type Call={id:string;role:'caller'|'recipient';phase:'ringing'|'active';offer?:string;answer?:string};
+type Kind='video'|'audio';
+
+function waitForIce(pc:RTCPeerConnection){
+  if(pc.iceGatheringState==='complete')return Promise.resolve();
+  return new Promise<void>(resolve=>{
+    function done(){clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',check);resolve();}
+    function check(){if(pc.iceGatheringState==='complete')done();}
+    const timer=setTimeout(done,5000);
+    pc.addEventListener('icegatheringstatechange',check);
+  });
+}
+
+export default function DmVideoCall({conversationId}:{conversationId:string}){
+  const [available,setAvailable]=useState(false),[call,setCall]=useState<Call|null>(null);
+  const [busy,setBusy]=useState(false),[note,setNote]=useState(''),[connected,setConnected]=useState(false);
+  const [sending,setSending]=useState({video:false,audio:false});
+  const session=useRef<Call|null>(null),peer=useRef<RTCPeerConnection|null>(null),generation=useRef(0);
+  const tracks=useRef<Partial<Record<Kind,MediaStreamTrack>>>({});
+  const senders=useRef<Partial<Record<Kind,RTCRtpSender>>>({});
+  const remoteRef=useRef<HTMLVideoElement>(null),localRef=useRef<HTMLVideoElement>(null);
+  const remoteStream=useRef<MediaStream|null>(null);
+  const endpoint='/api/dms/'+encodeURIComponent(conversationId)+'/call';
+  const action=(act:string,id?:string,sdp?:string)=>request<{call:Call|null}>('POST',endpoint,{body:{action:act,id,sdp}});
+  function reset(){
+    generation.current++;peer.current?.close();peer.current=null;senders.current={};
+    for(const track of Object.values(tracks.current))track.stop();
+    tracks.current={};remoteStream.current=null;
+    if(localRef.current)localRef.current.srcObject=null;
+    if(remoteRef.current)remoteRef.current.srcObject=null;
+    setConnected(false);setSending({video:false,audio:false});
+  }
+  useEffect(()=>{
+    let running=true,timer:ReturnType<typeof setTimeout>;
+    let negotiating=false;
+    const controller=new AbortController();
+    async function poll(){
+      try{
+        const result=await request<{call:Call|null}>('GET',endpoint,{signal:controller.signal,cache:'no-store'});
+        if(!running)return;
+        setAvailable(true);
+        const info=result.call;
+        if(session.current?.id!==info?.id)reset();
+        session.current=info;setCall(info);
+        if(info?.phase==='active'&&!negotiating){
+          if(!peer.current&&(info.role==='caller'||info.offer)){
+            negotiating=true;
+            const epoch=generation.current;
+            try{
+              const ice=await request<{iceServers:RTCIceServer[]}>('GET',endpoint+'?ice=1&id='+encodeURIComponent(info.id),{signal:controller.signal});
+              if(!running||epoch!==generation.current)return;
+              const pc=new RTCPeerConnection({iceServers:ice.iceServers});
+              peer.current=pc;
+              pc.onconnectionstatechange=()=>{
+                if(peer.current!==pc)return;
+                setConnected(pc.connectionState==='connected');
+                if(pc.connectionState==='failed')setNote('The connection failed. End the call and try again.');
+              };
+              pc.ontrack=({track})=>{
+                if(peer.current!==pc)return;
+                (remoteStream.current??=new MediaStream()).addTrack(track);
+                if(remoteRef.current)remoteRef.current.srcObject=remoteStream.current;
+              };
+              if(info.role==='caller'){
+                senders.current.audio=pc.addTransceiver('audio',{direction:'sendrecv'}).sender;
+                senders.current.video=pc.addTransceiver('video',{direction:'sendrecv'}).sender;
+                await pc.setLocalDescription(await pc.createOffer());
+              }else{
+                await pc.setRemoteDescription({type:'offer',sdp:info.offer});
+                for(const transceiver of pc.getTransceivers()){
+                  const kind=transceiver.receiver.track.kind;
+                  if(kind==='audio'||kind==='video'){
+                    transceiver.direction='sendrecv';senders.current[kind]=transceiver.sender;
+                  }
+                }
+                await pc.setLocalDescription(await pc.createAnswer());
+              }
+              await waitForIce(pc);
+              if(running&&epoch===generation.current&&pc.localDescription?.sdp)
+                await action(info.role==='caller'?'offer':'answer',info.id,pc.localDescription.sdp);
+            }finally{negotiating=false;}
+          }else if(info.role==='caller'&&info.answer&&peer.current&&!peer.current.remoteDescription){
+            await peer.current.setRemoteDescription({type:'answer',sdp:info.answer});
+          }
+        }
+        if(running)timer=setTimeout(poll,info?1500:5000);
+      }catch(error){
+        if(!running)return;
+        if(typeof error==='object'&&error&&'status' in error&&error.status===404){setAvailable(false);session.current=null;setCall(null);reset();return;}
+        setNote('Could not connect to the call service. Retrying…');
+        timer=setTimeout(poll,5000);
+      }
+    }
+    void poll();
+    return ()=>{
+      running=false;controller.abort();clearTimeout(timer);
+      const old=session.current;session.current=null;
+      reset();
+      if(old)void action('end',old.id).catch(()=>{});
+    };
+  // The component is keyed by conversationId; scopes and refs stay local.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[endpoint]);
+  useEffect(()=>{
+    if(remoteRef.current&&remoteStream.current)remoteRef.current.srcObject=remoteStream.current;
+  },[call?.phase]);
+  async function run(act:string){
+    setBusy(true);setNote('');
+    try{
+      const data=await action(act,call?.id);
+      if(session.current?.id!==data.call?.id)reset();
+      session.current=data.call;setCall(data.call);
+    }catch{setNote('That call is unavailable. Try again.');}
+    finally{setBusy(false);}
+  }
+  async function toggle(kind:Kind){
+    if(tracks.current[kind]){
+      const old=tracks.current[kind];
+      delete tracks.current[kind];
+      old.stop();
+      void senders.current[kind]?.replaceTrack(null).catch(()=>{});
+      setSending(flags=>({...flags,[kind]:false}));
+      if(kind==='video'&&localRef.current)localRef.current.srcObject=null;
+      return;
+    }
+    const epoch=generation.current,sender=senders.current[kind];
+    if(!sender||!connected||busy)return;
+    setBusy(true);setNote('');
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({video:kind==='video',audio:kind==='audio'});
+      const track=stream.getTracks()[0];
+      if(!track||generation.current!==epoch){stream.getTracks().forEach(t=>t.stop());return;}
+      try{await sender.replaceTrack(track);}catch(error){track.stop();throw error;}
+      if(generation.current!==epoch){track.stop();return;}
+      tracks.current[kind]=track;
+      if(kind==='video'&&localRef.current)localRef.current.srcObject=stream;
+      setSending(flags=>({...flags,[kind]:true}));
+    }catch{setNote(kind==='video'?'Camera access was unavailable.':'Microphone access was unavailable.');}
+    finally{setBusy(false);}
+  }
+  if(!available||typeof RTCPeerConnection!=='function')return null;
+  return <section aria-label="Private video call" style={{padding:'.5rem',display:'flex',flexWrap:'wrap',alignItems:'center',gap:'.5rem'}}>
+    {!call?<button type="button" className="ui-btn" disabled={busy} onClick={()=>void run('start')}>Start video call</button>:null}
+    {call?.phase==='ringing'?call.role==='recipient'?<>
+      <span role="status">Incoming video call</span>
+      <button type="button" className="ui-btn" disabled={busy} onClick={()=>void run('accept')}>Accept</button>
+    </>:<span role="status">Waiting for the other person…</span>:null}
+    {call?.phase==='active'?<>
+      <span role="status">{connected?'Video call connected':'Connecting video call…'}</span>
+      <button type="button" className="ui-btn" aria-pressed={sending.video} disabled={!connected||busy} onClick={()=>void toggle('video')}>{sending.video?'Turn camera off':'Turn camera on'}</button>
+      <button type="button" className="ui-btn" aria-pressed={sending.audio} disabled={!connected||busy} onClick={()=>void toggle('audio')}>{sending.audio?'Mute microphone':'Turn microphone on'}</button>
+      <video ref={remoteRef} aria-label="Remote participant" autoPlay playsInline controls style={{background:'#101013',width:'min(100%, 24rem)',maxHeight:'32vh'}} />
+      <video hidden={!sending.video} ref={localRef} aria-label="Local camera preview" autoPlay playsInline muted style={{width:'min(30%, 6rem)'}} />
+    </>:null}
+    {call?<button type="button" className="ui-btn" disabled={busy} onClick={()=>void run('end')}>{call.phase==='ringing'&&call.role==='recipient'?'Decline':'End call'}</button>:null}
+    {note?<small role="status">{note}</small>:null}
+  </section>;
+}

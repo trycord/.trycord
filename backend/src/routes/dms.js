@@ -43,6 +43,41 @@ const router = express.Router();
 router.use(auth);
 router.use(rateLimit({ windowMs: 60000, max: 180 }));
 
+// Temporary call signaling is neither stored as a message nor sent to
+// a public voice room. Only members of the original 1:1 DM can reach it.
+const dmCalls = require('../services/dm-calls').makeDmCalls();
+const dmCallRate = rateLimit({ windowMs: 60000, max: 75, key: 'dm-call' });
+async function dmCall(req,res,next) {
+  try {
+    res.set('Cache-Control','no-store');
+    const config=require('../services/voice/config');
+    const enabled=require('../services/settings').read('voice.dmVideo',false)
+      &&require('../features').current.voiceVideo.enabled&&config.selected()==='mesh';
+    if(!enabled)return fail(res,'NOT_FOUND','DM calls are unavailable',404);
+    const id=req.params.id,viewer=String(req.user.id);
+    const visible=await dms.visibleConversation(id,viewer);
+    if(!visible||!visible.conv.pair_key||visible.conv.owner_id)return fail(res,'NOT_FOUND','DM calls are unavailable',404);
+    const members=(await dms.memberIds(id)).map(String),peer=members.find(member=>member!==viewer);
+    if(members.length!==2||!peer||await privacy.isBlocked(viewer,peer)
+      ||await require('../services/enforcement').isRestricted(viewer,'DIRECT_MESSAGES')
+      ||await require('../services/enforcement').isRestricted(peer,'DIRECT_MESSAGES')
+      ||await require('../services/enforcement').isRestricted(viewer,'VOICE')
+      ||await require('../services/enforcement').isRestricted(peer,'VOICE'))
+      return fail(res,'NOT_FOUND','DM calls are unavailable',404);
+    if(req.method==='POST'&&!dmCalls.action(id,viewer,peer,req.body))
+      return fail(res,'VALIDATION_ERROR','That call action is unavailable',400);
+    const call=dmCalls.read(id,viewer);
+    if(req.query.ice==='1'){
+      if(req.method!=='GET'||!call||call.phase!=='active'||call.id!==req.query.id)
+        return fail(res,'NOT_FOUND','DM calls are unavailable',404);
+      return res.json({iceServers:config.iceServers('mesh',{credentials:true,userId:viewer})});
+    }
+    res.json({call});
+  }catch(e){next(e);}
+}
+router.get('/:id/call',auth.requireVerified,dmCallRate,dmCall);
+router.post('/:id/call',auth.requireVerified,dmCallRate,dmCall);
+
 // Presence on the peer of a one-to-one conversation, and on the faces in a
 // group. The rule is the same one the friends list uses: a hidden presence is
 // null, not 'offline'. A group's members come from the detail payload, so the

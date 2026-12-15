@@ -1,4 +1,5 @@
 import { useDirectionalSwipe } from '../ui/useDirectionalSwipe';
+import DmVideoCall from '../features/voice/DmVideoCall';
 import { MobileChatAvatar } from '../features/dms/MobileChatAvatar';
 import { backToDmInbox } from '../features/dms/mobileInbox';
 import '../features/dms/mobile-inbox.css';
@@ -486,6 +487,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
           </>}
         </div>
       </header></StageToolbar>
+      {dm?.peer&&!dm.isGroup?<DmVideoCall key={conversationId} conversationId={conversationId}/>:null}
       <span className="tb-dm-chat-edge" aria-hidden="true" {...inboxSwipe.handlers} />
 
       <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore} onFollowingChange={onFollowingChange}

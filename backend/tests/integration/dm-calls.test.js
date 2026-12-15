@@ -1,0 +1,54 @@
+'use strict';
+const assert=require('node:assert/strict');
+const test=require('node:test');
+const {startInstance,registerUser}=require('../helpers/instance');
+
+test('DM video is opt-in, one-to-one, member-only, and tied to the accepted call',async t=>{
+  const instance=await startInstance({env:{ADMIN_USERNAMES:'fixture_dm_call_admin',VOICE_VIDEO_ENABLED:'on',VOICE_VIDEO_PROVIDER:'mesh',TRYCORD_TURN_PORT:'14158'}});
+  t.after(()=>instance.stop());
+  const a=await registerUser(instance,'fixture_dm_call_admin');
+  const b=await registerUser(instance,'fixture_dm_call_peer');
+  const c=await registerUser(instance,'fixture_dm_call_other');
+  const created=await a.post('/api/dms',{userId:b.user.id});
+  assert.equal(created.status,200,JSON.stringify(created.data));
+  const path='/api/dms/'+created.data.id+'/call';
+  assert.equal((await a.get(path)).status,404);
+  assert.equal((await b.put('/api/admin/settings',{'voice.dmVideo':true})).status,403);
+  const enable=await a.put('/api/admin/settings',{'voice.dmVideo':true});
+  assert.equal(enable.status,200,JSON.stringify(enable.data));
+  assert.equal((await c.get(path)).status,404);
+  const start=await a.post(path,{action:'start'});
+  assert.equal(start.status,200,JSON.stringify(start.data));
+  const {id}=start.data.call;
+  assert.equal(start.headers.get('Cache-Control'),'no-store');
+  assert.equal((await b.get(path)).data.call.role,'recipient');
+  const offer='v=0\r\no=- accepted test';
+  assert.equal((await a.post(path,{action:'offer',id,sdp:offer})).status,400);
+  assert.equal((await a.get(path+'?ice=1&id='+id)).status,404);
+  assert.equal((await c.post(path,{action:'accept',id})).status,404);
+  assert.equal((await a.post(path,{action:'accept',id})).status,400);
+  assert.equal((await b.post(path,{action:'accept',id})).status,200);
+  assert.ok((await a.get(path+'?ice=1&id='+id)).data.iceServers.length);
+  assert.equal((await a.post(path,{action:'offer',id,sdp:offer})).status,200);
+  assert.equal((await b.get(path)).data.call.offer,offer);
+  assert.equal((await a.get(path)).data.call.offer,undefined);
+  assert.equal((await b.post(path,{action:'answer',id,sdp:offer})).status,200);
+  assert.equal((await a.get(path)).data.call.answer,offer);
+  assert.equal((await b.post(path,{action:'end',id})).status,200);
+  assert.equal((await a.get(path)).data.call,null);
+  assert.equal((await b.post(path,{action:'accept',id})).status,400);
+  assert.equal((await a.put('/api/admin/settings',{'voice.dmVideo':false})).status,200);
+  assert.equal((await b.get(path)).status,404);
+});
+
+test('expired call seats cannot be reused by an old session token',()=>{
+  let t=0;
+  const calls=require('../../src/services/dm-calls').makeDmCalls(()=>t);
+  assert.equal(calls.action('dm','a','b',{action:'start'}),true);
+  const first=calls.read('dm','a');
+  t=36000;
+  assert.equal(calls.read('dm','a'),null);
+  assert.equal(calls.action('dm','a','b',{action:'start'}),true);
+  assert.notEqual(calls.read('dm','a').id,first.id);
+  assert.equal(calls.action('dm','b','a',{action:'accept',id:first.id}),false);
+});

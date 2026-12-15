@@ -220,6 +220,12 @@ const SCHEMA = [
     live: true, consequential: true,
   },
   {
+    key: 'voice.dmVideo', env: 'TRYCORD_DM_VIDEO_ENABLED', type: 'boolean', default: false,
+    category: 'voice', label: 'One-to-one DM video calls',
+    description: 'Allow private two-person video calls when Mesh voice is enabled. Both people must opt in.',
+    live: true,
+  },
+  {
     key: 'voice.provider', env: 'VOICE_VIDEO_PROVIDER', type: 'string', default: 'mesh',
     category: 'voice', label: 'Media server provider',
     description: 'The path a call takes. Mesh: this instance\'s own peer-to-peer path - the media travels between the participants and the server carries the signalling, so a call does not leave the host. Cloudflare Realtime: the media is carried by Cloudflare\'s SFU. Third-party SFU: a media server the operator runs. Each provider keeps its own settings, so switching between them does not erase what was saved for the other one.',
