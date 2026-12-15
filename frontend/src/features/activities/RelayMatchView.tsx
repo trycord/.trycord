@@ -2,6 +2,7 @@ import { useRelayTagger } from './useRelayTagger';
 import type { RelayBolt, RelayBoltImpact } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import { relayKeyAction } from './relayKeys';
 import { disposeRelayWorld } from './relayWebGL';
+import { RelayImpactEffects } from './relayImpactEffects';
 import { advanceRelayGait, initialRelayGait, type RelayGait } from './relayLocomotion';
 import { projectRelayCamera } from './relayPrediction';
 import { RelayInputAcks } from './relayInputAcks';
@@ -11,7 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { realtime } from '../../platform/legacy';
 import RelayGameViewport, { useRelayMenu, useRelayPreference } from './RelayGameViewport';
 import RelayGraphics, { useRelayResolution, useRelayGraphics } from './RelayGraphics';
-import { VersusHud, type MatchHud } from './RelayHud';
+import { VersusHud, RelayEquipmentHud, rechargeSegments, type MatchHud } from './RelayHud';
 import RelayTouch, { useRelayTouch, useTouchLook } from './RelayTouch';
 import { arenaScale, arenaScene, eyeHeight, pitchLimit, render, terrainHeight, type Arena } from './relayEngine';
 import RelayTaggerPicker from './RelayTaggerPicker';
@@ -22,7 +23,7 @@ import './relay-practice.css';
 
 type Player = { id:string; team:number; x:number; y:number; yaw:number; lift?:number; bot?:boolean; tagger?:Tagger; respawnAt:number|null };
 type Snapshot = { phase:'staging'|'playing'|'finished'; endsAt:number; winner:number|null; scores:number[]; players:Player[]; arena:Arena; physics?:'enhanced'|'lightweight'; loadoutStats?:boolean; projectileVersion?:number; bolts?:RelayBolt[]; boltImpacts?:RelayBoltImpact[] };
-type Frame = {channelId:string; matchId:string; snapshot:Snapshot; tick?:number; serverTime?:number; inputAck?:number; reason?:string};
+type Frame = {channelId:string; matchId:string; snapshot:Snapshot; tick?:number; serverTime?:number; inputAck?:number; recharge?:{remainingMs:number;cycleMs:number}; reason?:string};
 const recapture=()=>Date.now()*32;
 const wrapAngle=(value:number)=>Math.atan2(Math.sin(value),Math.cos(value));
 
@@ -48,6 +49,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   const [mapName,setMapName]=useState('');
   const [botCount,setBotCount]=useState(0);
   const [enhanced,setEnhanced]=useState(false);
+  const [energy,setEnergy]=useState<number|null>(null);
   const [scores,setScores]=useState<MatchHud|null>(null);
   const [result,setResult]=useState<RelayRoundResult|null>(null);
   const [respawning,setRespawning]=useState(false);
@@ -93,6 +95,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
     if(!canvas||!ctx){setDisconnected('This device could not open the game canvas.');return;}
     let raf=0,last=0;
     let boltAnchor=new Map<RelayBolt['id'],RelayBolt>(),boltInterval=58;
+    const impactEffects=new RelayImpactEffects();
     const heardFlight=new Set<RelayBolt['id']>(),heardImpact=new Set<RelayBoltImpact['id']>();
     const remember=(set:Set<RelayBolt['id']>,id:RelayBolt['id'])=>{
       if(set.has(id))return false;
@@ -172,6 +175,8 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       }
       if (mine && angle.current===null) angle.current=mine.yaw;
       setRespawning(!!mine&&mine.respawnAt!==null);
+      setEnergy(mine&&state.phase==='playing'&&frame.recharge
+        ? rechargeSegments(frame.recharge.remainingMs,frame.recharge.cycleMs) : null);
       const nextScore={ember:state.scores[0]??0,frost:state.scores[1]??0,
         seconds:Math.max(0,Math.ceil((state.endsAt-(Number.isFinite(frame.serverTime)?frame.serverTime!:Date.now()))/1000)),waiting:state.phase==='staging'};
       setScores(prev=>prev&&prev.ember===nextScore.ember&&prev.frost===nextScore.frost&&
@@ -273,7 +278,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
           const old=boltAnchor.get(b.id);
           return old?{...b,x:old.x+(b.x-old.x)*alpha,y:old.y+(b.y-old.y)*alpha,z:old.z+(b.z-old.z)*alpha}:b;
         });
-        render(ctx,{arena:m.arena,bolts,boltImpacts:at-lastSnapshotAt<160?m.boltImpacts:undefined,player:{x:cameraView.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:cameraView.y*arenaScale},yaw:Math.PI/2-angle.current,
+        render(ctx,{arena:m.arena,bolts,impactEffects,boltImpacts:at-lastSnapshotAt<160?m.boltImpacts:undefined,player:{x:cameraView.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:cameraView.y*arenaScale},yaw:Math.PI/2-angle.current,
           pitch:m.physics==='enhanced'?pitch.current:0,
           taggerMotion:{timeMs:at,move:Math.min(1,speed/9),strafe:Number(input.current.has('d'))-Number(input.current.has('a')),turn,reducedMotion:lessMotion.current},
           tagger:selectedTagger.current,quality:currentQuality.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,preview:!playingRef.current,
@@ -300,7 +305,10 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   }
   return <RelayGameViewport title={mapName ? `Relay · ${mapName}` : 'Relay · Team Tag'} mode="Team Tag" menu={menu} canvas={node}
     landscape={ui.locked} touch={ui.touch} retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast}
-    onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={taggerName[tagger]+(botCount===1?' · Training bot':botCount>1?` · ${botCount} training bots`:'')} disabled={!!result}
+    onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={scores&&!scores.waiting&&!disconnected?<RelayEquipmentHud name={taggerName[tagger]}
+      support={botCount===1?'Training bot':botCount>1?`${botCount} training bots`:undefined}
+      integrity={recent.current?.players.some(player=>player.id===viewerId)?(respawning?'down':'intact'):null}
+      energy={energy}/>:null} disabled={!!result}
     results={result?()=> <RelayRoundResults result={result} onExit={onClose} exitLabel={exitLabel}/>:undefined}
     notice={disconnected||respawning?<div className="tc-relay-connection">
       <span role="status">{disconnected||'Respawning…'}</span>

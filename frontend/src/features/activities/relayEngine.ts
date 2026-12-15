@@ -1,5 +1,6 @@
 import { paintRelayWorld } from './relayWebGL';
 import { relayBoltFaces, relayImpactFaces } from './relayBoltFaces';
+import { RelayImpactEffects } from './relayImpactEffects';
 import { advanceRelayBolt, createRelayBolt, relayBoltRadius, type RelayBolt, type RelayBoltImpact } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import type { RelayPose } from './relayLocomotion';
 import { loadoutProfile } from './relayLoadouts';
@@ -12,14 +13,14 @@ export type { Arena } from './relayMaps';
 import { detailedOperative, drawTagger, operative, type Face, type Tagger, type TaggerMotion, type Vec } from './relayModels';
 export type { Vec } from './relayModels';
 type Target = Vec & { hit: boolean; frost?: boolean; modelYaw?: number; pose?:RelayPose };
-export type State = { bolts?:RelayBolt[]; boltImpacts?:RelayBoltImpact[]; nextBoltId?:number; player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; cooldown?:number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean; confirmTime?:number; preview?:boolean; taggerMotion?:TaggerMotion };
+export type State = { bolts?:RelayBolt[]; boltImpacts?:RelayBoltImpact[]; impactEffects?:RelayImpactEffects; nextBoltId?:number; player: Vec; yaw: number; targets: Target[]; remaining: number; state: 'ready' | 'playing' | 'ended'; pulse: number; cooldown?:number; arena?: Arena; pitch?: number; body?: Body; tagger?:Tagger; frost?:boolean; hideTagger?:boolean; quality?:RelayQuality; hideMinimap?:boolean; suppressFlash?:boolean; confirmTime?:number; preview?:boolean; taggerMotion?:TaggerMotion };
 export const ROUND_SECONDS = 45;
 export const DRONE_RADIUS = .43;
 export const arenaScale = .025;
 export function newRound(mapId?: string, enhanced=false): State {
   const map=relayMap(mapId);
   const arena=enhanced?map:{...map,relief:undefined};
-  return { arena, pitch:0, body:enhanced?makeBody(54,arena.height/2):undefined, player:{x:54*arenaScale,y:1.55,z:arena.height*arenaScale/2}, yaw:Math.PI/2,
+  return { arena, impactEffects:new RelayImpactEffects(), pitch:0, body:enhanced?makeBody(54,arena.height/2):undefined, player:{x:54*arenaScale,y:1.55,z:arena.height*arenaScale/2}, yaw:Math.PI/2,
     targets:arena.drones.map(([x,z])=>({x:x!*arenaScale,y:(eyeHeight+terrainHeight(arena.relief,x!,z!))*arenaScale,z:z!*arenaScale,hit:false})),
     remaining:ROUND_SECONDS,state:'ready',pulse:0 };
 }
@@ -244,7 +245,15 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
     return drone(target,dx*dx+dz*dz<profile.robotRange**2);
   });
   if(!state.preview&&state.bolts?.length)meshes.push(...relayBoltFaces(state.bolts,arenaScale,state.suppressFlash));
-  if(!state.preview&&!state.suppressFlash&&state.boltImpacts?.length)meshes.push(...relayImpactFaces(state.boltImpacts,arenaScale));
+  if(!state.preview){
+    if(!state.suppressFlash&&state.boltImpacts?.length)
+      meshes.push(...relayImpactFaces(state.boltImpacts.filter(impact=>impact.kind==='target'),arenaScale));
+    if(state.impactEffects){
+      const now=performance.now();
+      if(state.boltImpacts?.length)state.impactEffects.observe(state.boltImpacts,state.arena??defaultRelayMap,now);
+      meshes.push(...state.impactEffects.faces(player,now,arenaScale,profile.details,!!state.suppressFlash));
+    }
+  }
   const gpu=paintRelayWorld(ctx,state,scene,meshes,theme.fog,profile.details,width,height,state.preview||state.hideTagger?undefined:{
     id:state.tagger??'carbine',frost:!!state.frost,pulse:state.suppressFlash?0:state.pulse,motion:state.taggerMotion,
   });

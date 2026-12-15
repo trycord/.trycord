@@ -17,12 +17,19 @@ function send(ws, payload) {
   }
 }
 function frame(record, channel, userId, snapshot=matchSnapshot(record.game)) {
-  const ack=record.game.players.get(userId)?.appliedSeq;
+  const ownPlayer=record.game.players.get(userId);
+  const ack=ownPlayer?.appliedSeq;
+  const serverTime=Date.now();
+  // This is private to the receiving seat; do not add timing to public player rows.
+  const recharge=ownPlayer&&ownPlayer.tagCycleMs&&ownPlayer.nextTagAt>serverTime
+    ? {remainingMs:ownPlayer.nextTagAt-serverTime,cycleMs:ownPlayer.tagCycleMs}
+    : {remainingMs:0,cycleMs:0};
   const players=record.anonymous||record.bots.size?snapshot.players.map(p=>{
     const bot=record.bots.has(p.id);
     return {...p,...(record.anonymous&&p.id!==userId?{id:'opponent-'+p.team}:{}),...(bot?{bot:true}:{})};
   }):snapshot.players;
-  return {type:'relay:state',channelId:channel,matchId:record.id,tick:record.tick,serverTime:Date.now(),
+  return {type:'relay:state',channelId:channel,matchId:record.id,tick:record.tick,serverTime,
+    ...(ownPlayer?{recharge}:{}),
     ...(ack>=0?{inputAck:ack}:{}),
     snapshot:{...snapshot, ...(record.started ? {} : {phase:'staging'}), players}};
 }

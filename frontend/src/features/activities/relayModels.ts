@@ -1,8 +1,9 @@
+import type { RelayMaterial } from './relayMaterials';
 import { neutralRelayPose, type RelayPose } from './relayLocomotion';
 import { drawRelayWeaponFirstPerson } from './relayWeaponPreviewRenderer';
 
 export type Vec = { x: number; y: number; z: number };
-export type Face = { points: Vec[]; color: string; normal?: Vec; details?: Face[]; mark?: string; emissive?:boolean };
+export type Face = { points: Vec[]; color: string; normal?: Vec; details?: Face[]; mark?: string; emissive?:boolean; material?:RelayMaterial };
 export const taggerName = {
   carbine:'Cinder relay', sidearm:'Flint puck', compact:'Drift loop',
   bullpup:'Arc cradle', scout:'Beacon prism',

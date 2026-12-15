@@ -149,6 +149,7 @@ function stepMatch(match, now = Date.now()) {
     if (p.nextTagAt > now) continue;
     const profile=loadouts[match.loadoutStats?p.tagger:'carbine'];
     p.nextTagAt=now+profile.cycleMs;
+    p.tagCycleMs=profile.cycleMs;
     const look=match.motion?match.motion.sight(p.yaw,p.pitch):[Math.cos(p.yaw),Math.sin(p.yaw),0];
     if(match.projectiles){
       if(!tagged.has(p)&&match.bolts.length<MAX_BOLTS)match.bolts.push(match.projectiles.createRelayBolt({

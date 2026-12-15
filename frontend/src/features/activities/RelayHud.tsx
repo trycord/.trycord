@@ -25,3 +25,26 @@ export function VersusHud({score}:{score:MatchHud|null}){
     <div className="tc-relay-score-team" data-team="frost"><span className="tc-relay-score-label">Frost</span><strong>{score.frost}</strong></div>
   </div>;
 }
+
+export function rechargeSegments(remainingMs: number, cycleMs: number) {
+  if (!Number.isFinite(remainingMs) || !Number.isFinite(cycleMs) || remainingMs < 0 || cycleMs < 0) return null;
+  if (remainingMs === 0) return 5;
+  if (cycleMs === 0) return null;
+  return Math.floor(Math.max(0, 1 - remainingMs / cycleMs) * 5);
+}
+
+export function RelayEquipmentHud({name, support, integrity, energy}: {
+  name:string; support?:string; integrity:'intact'|'down'|null; energy:number|null;
+}) {
+  const charge = energy===null ? 'Unavailable' : energy===5 ? 'Ready' : 'Recharging';
+  return <section className="tc-relay-loadout-hud" aria-label="Player and equipment status">
+    <strong>{name}</strong>{support ? <small>{support}</small> : null}
+    <dl>
+      {integrity!==null ? <><dt>Integrity</dt><dd className="tc-relay-integrity" data-down={integrity==='down'}>{integrity==='down'?'Down':'Intact'}</dd></> : null}
+      <dt>Energy</dt><dd><span>{charge}</span>{energy!==null ?
+        <span className="tc-relay-energy" aria-hidden="true">
+          {Array.from({length:5},(_,i)=><i key={i} data-filled={i<energy}/>)}
+        </span> : null}</dd>
+    </dl>
+  </section>;
+}

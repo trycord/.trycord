@@ -60,7 +60,7 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
   title:string;mode:string;menu:ReturnType<typeof useRelayMenu>;canvas:RefObject<HTMLCanvasElement|null>;
   stage:ReactNode;settings:SettingGroup[];rooms?:RelayRoomScreens;playEnabled?:boolean;playLabel?:string;exitLabel?:string;returnFromPause?:()=>void;loadout?:ReactNode;help:ReactNode;hud:ReactNode;notice?:ReactNode;
   landscape:boolean;touch:boolean;retro:boolean;mouseAim:boolean;reducedMotion:boolean;highContrast:boolean;
-  onPlay:()=>void;onResume?:()=>void;onExit:()=>void;controls?:ReactNode;equipment?:string;results?:(replay:()=>void)=>ReactNode;disabled?:boolean;
+  onPlay:()=>void;onResume?:()=>void;onExit:()=>void;controls?:ReactNode;equipment?:ReactNode;results?:(replay:()=>void)=>ReactNode;disabled?:boolean;
 }){
   const {page,setPage,played}=menu;
   const [group,setGroup]=useState(0);
@@ -190,7 +190,7 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
     {playing ? <>
       <div className="tc-game-hud" style={hudStyle}>{hud}</div>
       <span className="tc-game-crosshair" data-shape={hudPreferences.crosshair} data-color={hudPreferences.color} aria-hidden="true" />
-      {equipment?<p className="tc-game-equipment">{equipment}</p>:null}
+      {equipment?<div className="tc-game-equipment" style={hudStyle}>{equipment}</div>:null}
       <button type="button" className="tc-game-pause" aria-keyshortcuts="Escape" onClick={()=>{setPage('paused');release();}}>Menu</button>
       {controls}
       {captureIssue?<p className="tc-game-notice" role="status">Mouse capture unavailable. Arrow keys still work.</p>:null}

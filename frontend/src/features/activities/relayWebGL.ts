@@ -1,3 +1,4 @@
+import { makeRelayTiles, relayMaterial, relayTileLayers, relayTileSize } from './relayMaterials';
 import { taggerSway, type Face, type Tagger, type TaggerMotion, type Vec } from './relayModels';
 import { relayViewModelRig } from './relayViewModelRigs';
 
@@ -5,7 +6,7 @@ const vertexSource = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 paint;
 layout(location=2) in vec3 normal;
-layout(location=3) in float layer;
+layout(location=3) in vec2 layer;
 uniform vec3 eye;
 uniform vec4 heading;
 uniform vec4 optics;
@@ -13,7 +14,7 @@ uniform vec2 roll;
 out vec3 ink;
 out vec3 surfaceToEye;
 flat out vec3 faceNormal;
-flat out float decal;
+flat out vec2 surfaceInfo;
 out float depth;
 out vec3 world;
 void main(){
@@ -26,11 +27,11 @@ void main(){
   gl_Position=vec4((x*roll.x+y*roll.y)*optics.x+z*optics.z,
                    (y*roll.x-x*roll.y)*optics.y+z*optics.w,
                    z*1.00146-0.28020,z);
-  gl_Position.z-=max(layer,0.0)*min(0.000022*max(z,0.0),0.00035);
+  gl_Position.z-=max(layer.x,0.0)*min(0.000022*max(z,0.0),0.00035);
   ink=paint;
   surfaceToEye=-p;
   faceNormal=normal;
-  decal=layer;
+  surfaceInfo=layer;
   depth=z;
   world=position;
 }`;
@@ -39,36 +40,40 @@ precision highp float;
 in vec3 ink;
 in vec3 surfaceToEye;
 flat in vec3 faceNormal;
-flat in float decal;
+flat in vec2 surfaceInfo;
 in float depth;
 in vec3 world;
 uniform vec3 fog;
 uniform float trimRange;
 uniform float atmosphere;
 uniform float materialDetail;
+uniform mediump sampler2DArray tiles;
 uniform float lighting;
 out vec4 outColor;
 void main(){
+  float decal=surfaceInfo.x, material=surfaceInfo.y;
   if(dot(faceNormal,faceNormal)>0.0 && dot(surfaceToEye,faceNormal)<=0.0) discard;
   if(decal>0.0 && depth>trimRange) discard;
   if(decal<0.0){outColor=vec4(ink,1.0);return;}
   float direct=max(0.0,dot(faceNormal,vec3(-0.40,0.79,-0.46)));
   vec3 shaded=ink*(1.0-lighting*0.16+direct*lighting*0.29);
-  if(atmosphere>0.0 && materialDetail>0.0 && decal==0.0 && depth<28.0){
-    // Restrained world-anchored variation, faded before the pattern aliases.
-    float distanceFade=1.0-smoothstep(7.0,28.0,depth);
-    vec3 surface=world*vec3(19.0,27.0,19.0);
-    float stone=sin(surface.x+sin(surface.z*0.93))*sin(surface.z+surface.y*1.25);
-    float horizontal=max(0.0,faceNormal.y);
-    float grain=0.024*stone*distanceFade;
-    float floorLight=horizontal*(0.5+0.5*sin(world.x*0.83)*cos(world.z*0.60));
-    shaded*=1.0+materialDetail*(grain+floorLight*0.13);
+  if(material>0.0 && materialDetail>0.0){
+    vec3 n=abs(faceNormal);
+    vec2 plane=n.y>=max(n.x,n.z)?world.xz:(n.x>n.z?world.zy:world.xy);
+    // Stable world-space UVs, native pixel edges close up and mip filtering
+    // under steep perspective. Colourways still come from each arena.
+    float spacing=material==3.0?1.8:material==4.0?2.45:3.1;
+    vec2 sampleUV=plane/spacing;
+    vec2 pat=texture(tiles,vec3(sampleUV,material)).rg;
+    float amount=materialDetail*mix(1.0,0.52,smoothstep(9.0,27.0,depth));
+    shaded*=1.0+(pat.r-0.502)*amount*1.35;
+    shaded+=vec3(.11,.012,-.032)*pat.g*amount;
   }
   float haze=clamp((depth-2.0)*0.024,0.0,0.39)*atmosphere;
   outColor=vec4(mix(shaded,fog,haze),1.0);
 }`;
 
-const STRIDE = 10;
+const STRIDE = 11;
 const drawRange = [4,7,12,17,90];
 const colorCache = new Map<string, readonly [number, number, number]>();
 function color(hex:string) {
@@ -83,14 +88,14 @@ function color(hex:string) {
 class Mesh {
   data=new Float32Array(4096);
   length=0;
-  add(at:Vec,rgb:readonly [number,number,number],normal:Vec|undefined,layer:number) {
+  add(at:Vec,rgb:readonly [number,number,number],normal:Vec|undefined,layer:number,material=0) {
     if(this.length+STRIDE>this.data.length){
       const larger=new Float32Array(this.data.length*2);
       larger.set(this.data);this.data=larger;
     }
     const a=this.data,i=this.length;
     a[i]=at.x;a[i+1]=at.y;a[i+2]=at.z;a[i+3]=rgb[0];a[i+4]=rgb[1];a[i+5]=rgb[2];
-    a[i+6]=normal?.x??0;a[i+7]=normal?.y??0;a[i+8]=normal?.z??0;a[i+9]=layer;
+    a[i+6]=normal?.x??0;a[i+7]=normal?.y??0;a[i+8]=normal?.z??0;a[i+9]=layer;a[i+10]=material;
     this.length+=STRIDE;
   }
   face(face:Face,layer=0,parentNormal?:Vec,stamp?:CanvasRenderingContext2D) {
@@ -99,7 +104,7 @@ class Mesh {
     const points=face.points,rgb=color(face.color),a=points[0];
     if(!a)return;
     for(let i=1;i<points.length-1;i++){
-      this.add(a,rgb,n,kind);this.add(points[i]!,rgb,n,kind);this.add(points[i+1]!,rgb,n,kind);
+      this.add(a,rgb,n,kind,face.material);this.add(points[i]!,rgb,n,kind,face.material);this.add(points[i+1]!,rgb,n,kind,face.material);
     }
     if(face.mark && stamp && points.length===4)this.mark(face.mark,points,n,layer+1,stamp);
     for(const detail of face.details??[])this.face(detail,layer+1,n,stamp);
@@ -158,7 +163,7 @@ function mountedRig(id:Tagger,frost:boolean){
     const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
     const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
     const l=Math.max(.00001,Math.hypot(x,y,z));
-    mesh.face({points,color:f.color,normal:{x:x/l,y:y/l,z:z/l}});
+    mesh.face({points,color:f.color,normal:{x:x/l,y:y/l,z:z/l},material:relayMaterial.alloy});
   }
   const made={rig,mesh,emitter:rotate(rig.emitter)};
   rigs.set(key,made);
@@ -181,13 +186,22 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
     return null;
   }
   const stat=gl.createBuffer(),dynamic=gl.createBuffer(),heldRig=gl.createBuffer();
-  if(!stat||!dynamic||!heldRig){
+  const texture=gl.createTexture();
+  if(!stat||!dynamic||!heldRig||!texture){
+    if(texture)gl.deleteTexture(texture);
     if(stat)gl.deleteBuffer(stat);
     if(dynamic)gl.deleteBuffer(dynamic);
     if(heldRig)gl.deleteBuffer(heldRig);
     gl.deleteProgram(program);
     return null;
   }
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,texture);
+  gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RGBA8,relayTileSize,relayTileSize,relayTileLayers,0,gl.RGBA,gl.UNSIGNED_BYTE,makeRelayTiles());
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.NEAREST_MIPMAP_LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+  const tiles=gl.getUniformLocation(program,'tiles');
   const eye=gl.getUniformLocation(program,'eye'),heading=gl.getUniformLocation(program,'heading'),
     optics=gl.getUniformLocation(program,'optics'),roll=gl.getUniformLocation(program,'roll'),fog=gl.getUniformLocation(program,'fog'),
     trimRange=gl.getUniformLocation(program,'trimRange'),lighting=gl.getUniformLocation(program,'lighting'),
@@ -206,7 +220,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
     gl!.bindBuffer(gl!.ARRAY_BUFFER,buf);
     for(let i=0;i<4;i++){
       gl!.enableVertexAttribArray(i);
-      gl!.vertexAttribPointer(i,i===3?1:3,gl!.FLOAT,false,STRIDE*4,i*12);
+      gl!.vertexAttribPointer(i,i===3?2:3,gl!.FLOAT,false,STRIDE*4,i*12);
     }
     gl!.drawArrays(gl!.TRIANGLES,0,total);
   }
@@ -233,6 +247,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
     }
     gl.viewport(0,0,width,height);
     gl.useProgram(program);
+    gl.uniform1i(tiles,0);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.clearColor(0,0,0,0);
@@ -243,7 +258,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
     gl.uniform4f(optics,1.32,1.32*width/height,0,.08);
     gl.uniform2f(roll,1,0);
     gl.uniform1f(atmosphere,1);
-    gl.uniform1f(materialDetail,details<2?0:details*.25);
+    gl.uniform1f(materialDetail,[0,.62,.94,1.08,1.17][details]??.94);
     gl.uniform3f(fog,...color(air));
     gl.uniform1f(trimRange,drawRange[details]??12);
     gl.uniform1f(lighting,details<2?.36:.74);
@@ -271,7 +286,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
       y:y-(emitter.y*c-emitter.x*s)*scale/emitter.z}};
   },dispose(){
     surface.removeEventListener('webglcontextlost',onLost);
-    gl.deleteBuffer(stat);gl.deleteBuffer(dynamic);gl.deleteBuffer(heldRig);gl.deleteProgram(program);
+    gl.deleteBuffer(stat);gl.deleteBuffer(dynamic);gl.deleteBuffer(heldRig);gl.deleteTexture(texture);gl.deleteProgram(program);
     if(!gl.isContextLost())gl.getExtension('WEBGL_lose_context')?.loseContext();
   }};
 }

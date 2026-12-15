@@ -36,7 +36,6 @@
   .tc-game-viewport .tc-game-menu-content { padding:12px 18px; }
   .tc-game-viewport .tc-game-menu h2 { font-size:1.4rem; }
   .tc-game-viewport .tc-game-hud .tc-relay-score { width:min(58%,360px); }
-  .tc-game-equipment { inset:auto 12px 103px auto; }
 }
 .tc-game-event { z-index:5; pointer-events:none; }
 
@@ -130,4 +129,37 @@ body:has(.tc-game-viewport[data-display="expanded"]) { overflow:hidden; overscro
 @media (max-width:540px) {
   .tc-game-room-content { padding-inline:12px; }
   .tc-game-room-content .tc-relay-lobby-actions > * { min-height:44px; }
+}
+
+.tc-game-equipment {
+  padding:0; background:none; opacity:var(--relay-hud-opacity, 1);
+  transform:scale(var(--relay-hud-scale, 1)); transform-origin:bottom right;
+}
+.tc-relay-loadout-hud {
+  min-width:8.5rem; padding:.38rem .55rem;
+  color:#f1f3f5; background:#141820ef; border:1px solid #495268;
+  border-inline-end:3px solid #ff9664; border-radius:.35rem;
+  font-variant-numeric:tabular-nums;
+}
+.tc-relay-loadout-hud > strong { display:block; font-size:.8rem; }
+.tc-relay-loadout-hud > small { color:#b6c0cc; }
+.tc-relay-loadout-hud dl {
+  margin:.16rem 0 0; display:grid; grid-template-columns:auto auto;
+  align-items:center; gap:.12rem .45rem;
+}
+.tc-relay-loadout-hud dt { color:#c6cfdb; font-size:.63rem; }
+.tc-relay-loadout-hud dd { margin:0; text-align:end; }
+.tc-relay-integrity { color:#d5ecff; }
+.tc-relay-integrity[data-down="true"] { color:#ffc08f; }
+.tc-relay-energy { display:grid; grid-template-columns:repeat(5,1fr); gap:2px; margin-block-start:2px; }
+.tc-relay-energy > i { height:3px; border-radius:1px; background:#495268; }
+.tc-relay-energy > i[data-filled="true"] { background:#ff9664; }
+.tc-game-viewport[data-contrast="high"] .tc-relay-loadout-hud { border-color:#fff; }
+.tc-game-viewport:has(> .tc-relay-touch) .tc-game-equipment { inset-block-end:108px; }
+.tc-game-viewport:is([data-display="expanded"],:fullscreen) .tc-game-equipment {
+  inset-inline-end:max(12px,env(safe-area-inset-right));
+  inset-block-end:max(10px,env(safe-area-inset-bottom));
+}
+.tc-game-viewport:is([data-display="expanded"],:fullscreen):has(> .tc-relay-touch) .tc-game-equipment {
+  inset-block-end:calc(102px + max(10px,env(safe-area-inset-bottom)));
 }

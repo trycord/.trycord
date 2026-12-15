@@ -1,3 +1,4 @@
+import { relayMaterial as material } from './relayMaterials';
 import type { Arena } from './relayMaps';
 import type { Face, Vec } from './relayModels';
 
@@ -43,6 +44,8 @@ export function paintBox(b:SetBox,accent:string,surface:string):Face[]{
       });
       const face=quad(0,1,0,1,i%2?dark:light);
       face.normal=normal;
+      face.material=kit==='boundary'?material.concrete:
+        kit==='container'||kit==='freight'||kit==='loading'?material.steel:material.alloy;
       const detail:Face[]=[];
       if(kit==='shield'||kit==='blade'){
         detail.push(quad(0,1,.05,.13,'#27383f'),quad(.025,.975,.20,.81,dark),
@@ -97,11 +100,13 @@ export function paintBox(b:SetBox,accent:string,surface:string):Face[]{
         detail.push(quad(0,1,0,.11,trim),quad(.03,.97,.18,.78,dark),quad(.08,.92,.72,.76,light),quad(.03,.07,.17,.89,light),quad(0,1,.92,1,light));
         if(n%4===0)detail.push(quad(.22,.78,.44,.60,trim,b.name??''));
       }
+      // Paint and metal inserts get texture, but lights and lettering stay crisp.
+      for(const inset of detail)if(inset.color===dark||inset.color===light||inset.color===trim)inset.material=face.material;
       face.details=detail;
       faces.push(face);
     }
   });
-  const ends={color:light,points:[p(x,top,z),p(X,top,z),p(X,top,Z),p(x,top,Z)],normal:p(0,1,0)};
+  const ends={color:light,material:material.alloy,points:[p(x,top,z),p(X,top,z),p(X,top,Z),p(x,top,Z)],normal:p(0,1,0)};
   faces.push(ends);
   if(bottom>0)faces.push({color:dark,points:[p(x,bottom,z),p(X,bottom,z),p(X,bottom,Z),p(x,bottom,Z)],normal:p(0,-1,0)});
   return faces;
@@ -180,13 +185,13 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
         {points:points(x+.26,X-.25,z+.28,z+.39),color:theme.path},
         {points:points(x+.26,X-.25,z+.45,z+.51),color:'#8898a4'});
 
-      result.push({points:points(x,X-.018,z,Z-.018),normal:p(0,-1,0),color:theme.edge,details:detail});
+      result.push({points:points(x,X-.018,z,Z-.018),normal:p(0,-1,0),color:theme.edge,material:material.alloy,details:detail});
     }
   }
   const tile=meridian?1.52:1.2;
   for(let z=0,j=0;z<d;z+=tile,j++)for(let x=0,i=0;x<w;x+=tile,i++){
     const X=Math.min(w,x+tile),Z=Math.min(d,z+tile);
-    const floor:Face={points:[p(x,0,z),p(X-.013,0,z),p(X-.013,0,Z-.013),p(x,0,Z-.013)],normal:p(0,1,0),color:theme.floor[(i+j)%2]!};
+    const floor:Face={points:[p(x,0,z),p(X-.013,0,z),p(X-.013,0,Z-.013),p(x,0,Z-.013)],normal:p(0,1,0),color:theme.floor[(i+j)%2]!,material:arena.id==='ember-yard'?material.concrete:material.tread};
     const stripe=(u:number,v:number,U:number,V:number,color:string):Face=>({points:[p(x+u,.002,z+v),p(x+U,.002,z+v),p(x+U,.002,z+V),p(x+u,.002,z+V)],color});
     if(i%3===0&&j%3===0&&X-x>.9&&Z-z>.9)floor.details=[
       stripe(.09,.08,.89,.105,theme.edge),stripe(.09,.105,.115,.85,theme.edge),
@@ -214,7 +219,7 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
       RX=rx+(relief?.w??0)*scale, RZ=rz+(relief?.h??0)*scale;
     if(relief&&x<RX&&X>rx&&z<RZ&&Z>rz){
       const section=(a:number,b:number,A:number,B:number)=>{
-        if(A-a>.008&&B-b>.008)result.push({normal:floor.normal,color:floor.color,
+        if(A-a>.008&&B-b>.008)result.push({normal:floor.normal,color:floor.color,material:floor.material,
           points:[p(a,0,b),p(A,0,b),p(A,0,B),p(a,0,B)]});
       };
       section(x,z,Math.min(rx,X),Z);
@@ -247,7 +252,7 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
         }
       }
       result.push({points:[surface(a.x,z),surface(b.x,z),surface(b.x,end),surface(a.x,end)],
-        normal:p(a.h-b.h,b.x-a.x,0),color:i===1?'#575e71':'#6c757e',details});
+        normal:p(a.h-b.h,b.x-a.x,0),color:i===1?'#575e71':'#6c757e',material:material.tread,details});
       for(const [side,n] of [[z,-1],[end,1]] as const)result.push({color:'#393e53',
         points:[p(a.x,0,side),p(b.x,0,side),p(b.x,b.h,side),p(a.x,a.h,side)],normal:p(0,0,n)});
     }

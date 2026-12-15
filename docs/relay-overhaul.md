@@ -343,3 +343,26 @@ Versus and Quick Play URLs open the corresponding screen in the same viewport.
 Home is for conversations; it does not fetch activity availability or launch
 Relay. The dedicated Activities destination is available in the desktop rail
 and mobile Atlas. Voice permissions and instance feature flags still apply.
+
+### Ember Foundry texture and feedback pass (RC13)
+
+Relay draws original pixel materials for chipped steel, aggregate concrete,
+alloy and floor tread using one 64-pixel WebGL texture array. World-anchored
+mapping and mipmaps retain crisp texels close up without imposing screen noise
+at range. Potato and Canvas fallback keep the same map geometry with simpler
+surfaces. Marks and sparks are bounded local effects of existing authoritative
+cover impacts; they do not add server render work or gameplay packets.
+
+The HUD shows the actual one-hit integrity state and recharge, not a fictional
+health bar or magazine. Versus and Quick Play send the viewer only their own
+recharge; older instances display no guessed charge. Practice reads its local
+cooldown. No balance or spawning changes.
+
+### Art and interaction references
+
+| Reference | What Relay should borrow | What stays out |
+| --- | --- | --- |
+| [Poxel.io official gameplay](https://www.youtube.com/watch?v=gnHtAXm_ssk) | Put detail into the first-person silhouette and team targets, but keep the arena legible while turning. | Copying voxel characters, maps, or the progression system. |
+| [Shell Shockers: reticle controls](https://bluewizard.com/shell-shockers-update-eggstreme-sports/) and [pointer lock guidance](https://bluewizard.com/shell-shockers-bug-fix/) | Make the reticle and active controls obvious. Keep explicit mouse capture and keyboard/touch alternatives. | Requiring pointer lock just to open a mode. |
+| [War Brokers performance FAQ](https://www.warbrokers.io/FAQ.html) | Let each player choose rendering quality, and keep the game window separate from chat. | Shipping more geometry, shadows, or effects to every device. |
+| [Mini Royale: common issues](https://faraway.gitbook.io/faq/game-issues-and-bugs/common-bugs) | Test graphics and connectivity separately. They produce different symptoms and need different settings. | Treating a better graphics preset as a networking improvement. |

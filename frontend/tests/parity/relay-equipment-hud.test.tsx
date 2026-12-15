@@ -1,0 +1,25 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it } from 'vitest';
+import { RelayEquipmentHud, rechargeSegments } from '../../src/features/activities/RelayHud';
+
+it('quantizes actual recharge without showing ready early or trusting missing values', () => {
+  expect([280,220,110,1,0].map(ms=>rechargeSegments(ms,280))).toEqual([0,1,3,4,5]);
+  expect(rechargeSegments(200,100)).toBe(0);
+  expect(rechargeSegments(0,0)).toBe(5);
+  expect(rechargeSegments(100,0)).toBeNull();
+  expect(rechargeSegments(NaN,100)).toBeNull();
+});
+
+it('represents no-damage practice, one-hit versus and unknown legacy energy honestly', () => {
+  const practice=renderToStaticMarkup(<RelayEquipmentHud name="Scout" integrity={null} energy={5}/>);
+  const down=renderToStaticMarkup(<RelayEquipmentHud name="Scout" integrity="down" energy={2}/>);
+  const legacy=renderToStaticMarkup(<RelayEquipmentHud name="Scout" integrity="intact" energy={null}/>);
+  expect(practice).toContain('Ready');
+  expect(practice).not.toContain('Integrity');
+  expect(down).toContain('Down');
+  expect(down).toContain('Recharging');
+  expect(down.match(/data-filled="true"/g)).toHaveLength(2);
+  expect(legacy).toContain('Intact');
+  expect(legacy).toContain('Unavailable');
+  expect(legacy).not.toContain('class="tc-relay-energy"');
+});

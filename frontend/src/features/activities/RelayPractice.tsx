@@ -8,9 +8,10 @@ import { useEffect, useRef, useState } from 'react';
 import RelayGameViewport, { useRelayMenu, useRelayPreference } from './RelayGameViewport';
 import RelayTouch, { useRelayTouch, useTouchLook } from './RelayTouch';
 import RelayGraphics, { useRelayResolution, useRelayGraphics } from './RelayGraphics';
-import { PracticeHud } from './RelayHud';
+import { PracticeHud, RelayEquipmentHud, rechargeSegments } from './RelayHud';
 import RelayMapPicker from './RelayMapPicker';
 import RelayTaggerPicker from './RelayTaggerPicker';
+import { loadoutProfile } from './relayLoadouts';
 import { taggerName } from './relayModels';
 import { defaultRelayMap } from './relayMaps';
 import { arenaScale, arenaScene, fire, newRound, relayTouchAimSpeed, render, step } from './relayEngine';
@@ -37,7 +38,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   const [minimap,setMinimap]=useRelayPreference('minimap',true);
   const [mapId,setMapId]=useState(defaultRelayMap.id);
   const [unsupported,setUnsupported]=useState(false);
-  const lastSummary=useRef({hit:0,total:5,seconds:45,finished:false});
+  const lastSummary=useRef({hit:0,total:5,seconds:45,finished:false,energy:5 as number|null});
   const [summary,setSummary]=useState(lastSummary.current);
   const menu=useRelayMenu(initialPage);
   function mainMenu(){clear();menu.played.current=false;menu.setPage('main');}
@@ -56,9 +57,10 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   useEffect(()=>{audio.setPlaying(active);return ()=>audio.setPlaying(false);},[audio,active]);
   function refresh() {
     const m=model.current;
-    const next={hit:m.targets.filter(t=>t.hit).length,total:m.targets.length,seconds:Math.ceil(m.remaining),finished:m.state==='ended'};
+    const next={hit:m.targets.filter(t=>t.hit).length,total:m.targets.length,seconds:Math.ceil(m.remaining),finished:m.state==='ended',
+      energy:rechargeSegments((m.cooldown??0)*1000,loadoutProfile(m.tagger).cycleMs)};
     const last=lastSummary.current;
-    if(last.hit!==next.hit||last.seconds!==next.seconds||last.finished!==next.finished){lastSummary.current=next;setSummary(next);}
+    if(last.hit!==next.hit||last.seconds!==next.seconds||last.finished!==next.finished||last.energy!==next.energy){lastSummary.current=next;setSummary(next);}
   }
   function tag(){
     if(!active)return;
@@ -117,7 +119,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   return <RelayGameViewport title="Relay" mode="Main Menu" menu={menu} canvas={canvas}
     rooms={rooms} playEnabled={practiceEnabled} playLabel="Play Practice" returnFromPause={mainMenu} landscape={ui.locked} touch={ui.touch}
     retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast} disabled={unsupported}
-    onPlay={start} onResume={()=>audio.unlock()} onExit={onClose} equipment={taggerName[tagger]} hud={<PracticeHud {...summary}/>}
+    onPlay={start} onResume={()=>audio.unlock()} onExit={onClose} equipment={<RelayEquipmentHud name={taggerName[tagger]} integrity={null} energy={summary.energy}/>} hud={<PracticeHud {...summary}/>}
     notice={unsupported?<span role="alert">This device could not open the game canvas.</span>:null}
     results={replay=><RelayRoundResults result={{kind:'practice',hit:summary.hit,total:summary.total,
       secondsLeft:summary.seconds,mapName:relayMap(mapId).name}} onReplay={ui.locked?undefined:replay} onExit={mainMenu} exitLabel="Back to main menu"/>}

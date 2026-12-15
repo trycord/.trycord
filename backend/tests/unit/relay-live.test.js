@@ -66,3 +66,25 @@ test('virtual seats cannot be watched and per-instance bot limits are bounded', 
   await live.watch(human,'owner',{channelId:'bot-1',matchId});
   assert.equal(human.frames[0].snapshot.players.filter(p=>p.bot).length,9);
 });
+
+test('only the firing seat receives its actual authoritative recharge', async t=>{
+  const channel='recharge-room';
+  t.after(()=>live.stopAll());
+  const lobby={id:'lobby',players:[{id:'a',team:'ember'},{id:'b',team:'frost'}]};
+  const matchId=live.start(channel,lobby,async()=>true,()=>true,()=>{},null,{loadoutStats:true});
+  const data={channelId:channel,matchId},a=socket(),b=socket();
+  await live.watch(a,'a',data);await live.watch(b,'b',data);
+  assert.deepEqual(a.frames[0].recharge,{remainingMs:0,cycleMs:0});
+  assert.equal(live.input(a,'a',{...data,seq:1,x:0,y:0,yaw:0,tag:true,tagger:'scout'}),true);
+  for(let i=0;i<80&&(!a.frames.some(f=>f.recharge?.remainingMs>0) || a.frames.at(-1)?.recharge?.remainingMs!==0);i++){
+    await new Promise(resolve=>setTimeout(resolve,25));
+  }
+  const fired=a.frames.find(f=>f.recharge?.remainingMs>0);
+  assert.ok(fired);
+  const {cycleMs}=require('../../src/services/voice/relay-loadouts.json').scout;
+  assert.equal(fired.recharge.cycleMs,cycleMs);
+  assert.ok(fired.recharge.remainingMs<=cycleMs);
+  assert.equal(a.frames.at(-1).recharge.remainingMs,0);
+  assert.ok(b.frames.every(f=>f.recharge.remainingMs===0));
+  assert.ok(b.frames.every(f=>f.snapshot.players.every(p=>!('recharge' in p)&&!('nextTagAt' in p))));
+});

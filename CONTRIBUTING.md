@@ -7,7 +7,8 @@ Thanks for stopping by. Trycord is open source, and contributions are welcome. A
 - **Keep changes small and focused.** One concern per pull request. Don't bundle unrelated changes.
 - **Don't break what works.** If you're unsure whether a refactor is safe, discuss it in an issue first or keep the change minimal.
 - **No fabricated content.** Don't add fake contributors, metrics, testimonials, history, or other misleading project information. Commit messages should describe real changes.
-- **Match the existing style.** The client is plain ES modules with no build step and no framework — it is served to the browser as written. The server is straightforward Express with CommonJS. Don't introduce a new framework, build system, or abstraction layer without discussing it first.
+- **Match the existing style.** The current web app is React and TypeScript, built with Vite. Extend its existing components and keep compatibility changes in the retained plain-module clients scoped.
+- **Keep the tree tidy.** Update the canonical document rather than adding a second copy. Remove superseded notes after moving anything still useful; leave scratch logs, screenshots and one-off local scripts out of commits.
 - **Don't add unnecessary dependencies.** If something can be implemented cleanly using the existing stack, prefer that over introducing another package.
 - **A control that does nothing is worse than no control.** If a button, a setting or an endpoint is offered, it has to do the thing it says. A feature that is not implemented should be absent or plainly marked as not implemented — not a placeholder that reports success.
 - **Write the test that would have caught the defect.** A fix without one will be broken again, and the next person will not know what it was.
@@ -19,7 +20,7 @@ Three trees, and the boundaries between them are the first thing to learn.
 | Tree | What it is | The rule |
 |---|---|---|
 | `backend/` | The API, the realtime gateway, the WebSocket server, the public site server | CommonJS, Express, one database module (`src/db/index.js`) that is the only place that speaks SQL dialect |
-| `frontend/` | The web client, in three modules | `frontend/packages/` is the shared platform and imports nothing from the other two. `frontend/js/` is the desktop module and `frontend/mobile/` is the mobile module; neither imports the other. The test asserts all of it |
+| `frontend/` | Current web app and legacy clients | `frontend/src/` is the current React app. `packages/` contains shared browser modules; `js/` and `mobile/` hold legacy clients. |
 | `public/` | The public website and the legal documents | Plain HTML and CSS with no build step, apart from the generated stylesheet |
 
 The backend's subsystems are one directory each under `backend/src/services/`, and
@@ -97,10 +98,18 @@ http://localhost:9971
 
 ### The client
 
-The client has no build step. It is plain ES modules served to the browser as
-written, and the server serves it. Change a file and reload the page.
+Build the current web app with:
 
-The stylesheets are **generated**. Edit the source layer under `frontend/css/`
+```sh
+cd frontend
+npm ci
+npm run build
+```
+
+The build stages the app in `frontend/dist/`. Start the backend to verify
+the bundled application against the API and gateway.
+
+The legacy stylesheets are **generated**. Edit the source layer under `frontend/css/`
 or `frontend/mobile/css/` and run:
 
 ```bat
@@ -130,20 +139,9 @@ tests and the protocol tests. It takes about half a minute and it never
 touches the instance you are serving — the database is a temporary file, the
 port is free, and the signing secret is the run's own.
 
-The other two suites:
-
-```bat
-cd .. && node --test frontend/tests/    # the client
-cd .. && node --test public/tests/      # the public website
-```
-
-Two things to know about the runner. It is Node's own, so there is no
-dependency to install and no configuration file to learn. And on Node 22 a
-**directory** given to it is treated as a file to run, not as a directory to
-search — which is why `node --test tests/` fails and
-`node --test "tests/**/*.test.js"` is the form that works. The directories
-that have an `index.js` beside them (the client's, the public site's) also
-work as `node --test <dir>`.
+Run the current frontend and legacy browser tests together with
+`cd frontend && npm test`. Run the public site checks from the repository
+root with `node --test "public/tests/**/*.test.js"`.
 
 **A test has to assert behaviour, not the presence of code.** "The route
 exists" is not a test; "the route refuses somebody who is not a member" is.
