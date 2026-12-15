@@ -14,6 +14,7 @@ const until = async (check, name, timeout=10000) => {
 };
 (async()=>{
   const profiling=process.env.RELAY_PROFILE==='1';
+  const mouseLook=process.env.RELAY_LOOK==='1';
   const teamSize=Number(process.env.RELAY_TEAM_SIZE||1);
   assert.ok(Number.isInteger(teamSize)&&teamSize>=1&&teamSize<=5);
   assert.ok(teamSize===1||(!olderBackend&&profiling),'larger rosters use the current backend profiling mode');
@@ -21,7 +22,7 @@ const until = async (check, name, timeout=10000) => {
   const electedBot=process.env.RELAY_BOT==='1';
   const reconnect=Boolean(olderBackend)||process.env.RELAY_RECONNECT==='1';
   const elevated=process.env.RELAY_ELEVATED==='1';
-  const policy=reconnect||elevated||process.env.RELAY_PHYSICS==='enhanced'?'enhanced':'lightweight';
+  const policy=reconnect||elevated||mouseLook||process.env.RELAY_PHYSICS==='enhanced'?'enhanced':'lightweight';
   const port=Number(process.env.QA_PORT||10074), origin='http://127.0.0.1:'+port;
   const instance=await startInstance({port,env:{TRYCORD_APP_MOUNT:'/app',TRYCORD_CLIENT_DIR:path.join(project,'frontend/dist'),
     TRYCORD_PUBLIC_URL:origin,TRYCORD_API_URL:origin,VOICE_VIDEO_ENABLED:'on',VOICE_VIDEO_PROVIDER:'mesh',
@@ -41,9 +42,10 @@ const until = async (check, name, timeout=10000) => {
       const ctx=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
       await ctx.route(u=>u.origin!==origin,r=>r.abort('blockedbyclient'));
       await ctx.routeWebSocket(u=>u.origin!==origin.replace('http:','ws:'),s=>s.close());
-      await ctx.addInitScript(({origin,token})=>{
+      await ctx.addInitScript(({origin,token,mouseLook})=>{
         localStorage.setItem('trycord.backendUrl',origin);localStorage.setItem('trycord.token.'+origin,token);
-      },{origin,token:account.token});
+        if(mouseLook)localStorage.setItem('trycord.relay.pointer','on');
+      },{origin,token:account.token,mouseLook});
       if(reconnect||teamSize>1)await ctx.addInitScript(()=>{
         const sockets=[];
         window.WebSocket=class extends WebSocket{constructor(...args){super(...args);sockets.push(this);}};
@@ -63,8 +65,8 @@ const until = async (check, name, timeout=10000) => {
             result.frame=frame.snapshot;result.tick=frame.tick;result.ack=frame.inputAck;log('down',payload);
           } } catch {}
         });
-        if(profiling)ws.on('framesent',({payload})=>{
-          try { if(JSON.parse(payload).type==='relay:input')log('up',payload); } catch {}
+        if(profiling||mouseLook)ws.on('framesent',({payload})=>{
+          try { const message=JSON.parse(payload); if(message.type==='relay:input'){result.input=message.data??message;log('up',payload);} } catch {}
         });
       });};
       listen(page);ctx.on('page',listen);
@@ -206,6 +208,30 @@ const until = async (check, name, timeout=10000) => {
     console.log(`PASS ${seats.length} real browser sessions enter the same ${teamSize}v${teamSize} match.`);
     const pos=(actor,target)=>actor.frame?.players.find(p=>p.id===target.account.user.id);
     assert.equal(a.frame.physics,policy); assert.equal(b.frame.physics,policy);
+    if(mouseLook){
+      const game=a.page.getByRole('region',{name:'Relay · '+mapName});
+      const field=game.getByLabel('Versus field');
+      await a.page.bringToFront();
+      if(!await field.evaluate(canvas=>document.pointerLockElement===canvas)){
+        await game.getByRole('button',{name:'Menu',exact:true}).click();
+        await game.getByRole('button',{name:'Resume',exact:true}).click();
+      }
+      await a.page.waitForFunction(()=>document.pointerLockElement?.getAttribute('aria-label')==='Versus field');
+      const old=pos(b,a).yaw, pitch=a.input.pitch;
+      const wrap=value=>Math.atan2(Math.sin(value),Math.cos(value));
+      const move=(dx,dy)=>field.evaluate((node,[x,y])=>{
+        node.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,movementX:x,movementY:y}));
+      },[dx,dy]);
+      await move(30,-24);
+      await until(()=>wrap(pos(b,a).yaw-old)<-.12&&a.input?.pitch>pitch+.1,
+        'right/up mouse input travels through the actual Versus canvas and authoritative match');
+      await move(-30,24);
+      await until(()=>Math.abs(wrap(pos(b,a).yaw-old))<.03&&Math.abs(a.input?.pitch-pitch)<.03,
+        'left/down mouse input reverses the look without changing the match');
+      assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+      console.log('PASS pointer-locked mouse look turns right and up, then back, in a real Enhanced match.');
+      return;
+    }
     if(large){
       assert.equal(a.frame.arena.width,1120);
       assert.equal(a.frame.arena.height,664);
@@ -227,7 +253,7 @@ const until = async (check, name, timeout=10000) => {
         await a.page.keyboard.down('w');
         try{await until(()=>position().x>529,'pass the west gate along the service lane');}
         finally{await a.page.keyboard.up('w');}
-        await a.page.keyboard.down('ArrowRight');await a.page.waitForTimeout(500);await a.page.keyboard.up('ArrowRight');
+        await a.page.keyboard.down('ArrowLeft');await a.page.waitForTimeout(500);await a.page.keyboard.up('ArrowLeft');
         await game.screenshot({path:process.env.RELAY_ART});
       }
       assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
@@ -382,7 +408,7 @@ const until = async (check, name, timeout=10000) => {
     await a.page.waitForTimeout(380);
     const delta=Math.atan2(pos(a,b).y-pos(a,a).y,pos(a,b).x-pos(a,a).x);
     if(Math.abs(delta)>.14){
-      const key=delta>0?'ArrowRight':'ArrowLeft';
+      const key=delta>0?'ArrowLeft':'ArrowRight';
       await a.page.keyboard.down(key);
       await a.page.waitForTimeout(Math.abs(delta)*1000/1.65);
       await a.page.keyboard.up(key);

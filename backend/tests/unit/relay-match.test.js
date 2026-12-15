@@ -33,9 +33,19 @@ test('walls prevent movement and tagging through a corner; real tags score and r
   stepMatch(game, 650);
   setInput(game, 'a', { seq: 2, x: 0, y: 0, yaw: Math.PI, tag: true });
   stepMatch(game, 700);
-  assert.deepEqual(game.scores, [1, 0]);
-  assert.equal(b.respawnAt, 2100);
-  stepMatch(game, 2100);
+  assert.deepEqual(game.scores,[0,0]);
+  assert.equal(b.integrity,66);
+  assert.equal(b.respawnAt,null);
+  for(const [seq,time] of [[3,1250],[4,1800]]){
+    stepMatch(game,time-20);
+    setInput(game,'a',{seq,x:0,y:0,yaw:Math.PI,tag:true,damage:10000});
+    stepMatch(game,time);
+  }
+  assert.deepEqual(game.scores,[1,0]);
+  assert.equal(b.integrity,0);
+  assert.equal(b.respawnAt,3200);
+  stepMatch(game,3200);
+  assert.equal(b.integrity,100);
   assert.equal(b.respawnAt, null);
   assert.equal(b.x, b.spawn.x);
 });
@@ -43,7 +53,7 @@ test('walls prevent movement and tagging through a corner; real tags score and r
 test('score limit and elapsed server time finish without further input', () => {
   const game = createMatch([['a'], ['b']], 0);
   Object.assign(game.players.get('a'), { x: 54,y: 200 });
-  Object.assign(game.players.get('b'), { x: 70,y: 200 });
+  Object.assign(game.players.get('b'), { x: 70,y: 200,integrity:1 });
   game.scores[0] = 11;
   setInput(game, 'a', { seq: 1, x: 0, y: 0, tag: true });
   stepMatch(game, 50);
@@ -58,7 +68,7 @@ test('score limit and elapsed server time finish without further input', () => {
 
 test('server uses heading for tags and preserves normalized facing in snapshots', () => {
   const match = createMatch([['a'], ['b']], 0);
-  Object.assign(match.players.get('b'), { x: 28, y: 216 });
+  Object.assign(match.players.get('b'), { x: 28, y: 216,integrity:1 });
   assert.equal(setInput(match, 'a', { seq: 0, x: 0, y: 0, yaw: 17 }), false);
   setInput(match, 'a', { seq: 1, x: 0, y: 0, yaw: 0, tag: true });
   stepMatch(match, 20);
@@ -141,7 +151,7 @@ test('enhanced aim tests elevation as well as bearing', async () => {
   const motion=await import('../../src/services/voice/relay-motion.mjs');
   const game=createMatch([['a'],['b']],0,'ember-yard',motion);
   const b=game.players.get('b');
-  Object.assign(b,{x:72,y:216,body:motion.makeBody(72,216)});
+  Object.assign(b,{x:72,y:216,body:motion.makeBody(72,216),integrity:1});
   b.body.lift=27;
   setInput(game,'a',{seq:0,x:0,y:0,pitch:-.8,tag:true});
   stepMatch(game,15);
@@ -168,8 +178,14 @@ test('server chooses range and cooldown from the equipped weapon, never from inp
   assert.deepEqual(game.scores,[0,0],'swapping does not bypass cycle time');
   setInput(game,'a',{seq:3,x:0,y:0,yaw:0,tag:true});
   stepMatch(game,420);
-  assert.deepEqual(game.scores,[1,0]);
+  assert.deepEqual(game.scores,[0,0]);
+  assert.equal(b.integrity,48);
   assert.equal(a.nextTagAt,1300);
+  stepMatch(game,1280);
+  setInput(game,'a',{seq:4,x:0,y:0,yaw:0,tag:true});
+  stepMatch(game,1300);
+  assert.equal(b.integrity,0);
+  assert.deepEqual(game.scores,[1,0]);
   assert.equal(matchSnapshot(game).players[0].tagger,'scout');
   assert.equal(matchSnapshot(game).loadoutStats,true);
 
@@ -179,4 +195,31 @@ test('server chooses range and cooldown from the equipped weapon, never from inp
   stepMatch(legacy,20);
   assert.deepEqual(legacy.scores,[0,0]);
   assert.equal(matchSnapshot(legacy).players[0].tagger,undefined);
+});
+
+test('a projectile uses launch-time profile damage, ignores client damage and can finish only on a later hit',async()=>{
+  const projectiles=await import('../../src/services/voice/relay-projectiles.mjs');
+  const match=createMatch([['a'],['b']],0,'ember-yard',null,false,true,projectiles);
+  const a=match.players.get('a'),b=match.players.get('b');
+  Object.assign(a,{x:54,y:216});
+  Object.assign(b,{x:123,y:216});
+  assert.equal(setInput(match,'a',{seq:0,x:0,y:0,yaw:0,tag:true,tagger:'scout',damage:10000}),true);
+  stepMatch(match,20);
+  assert.equal(b.integrity,100);
+  assert.equal('damage' in matchSnapshot(match).bolts[0],false);
+  setInput(match,'a',{seq:1,x:0,y:0,yaw:0,tagger:'sidearm'});
+  stepMatch(match,120);
+  assert.equal(b.integrity,48);
+  assert.equal(b.respawnAt,null);
+  assert.deepEqual(match.scores,[0,0]);
+  assert.ok(matchSnapshot(match).players.every(player=>!('integrity' in player)));
+  stepMatch(match,880);
+  setInput(match,'a',{seq:2,x:0,y:0,yaw:0,tag:true,tagger:'scout'});
+  stepMatch(match,900);
+  stepMatch(match,1000);
+  assert.equal(b.integrity,0);
+  assert.equal(b.respawnAt,2400);
+  assert.deepEqual(match.scores,[1,0]);
+  stepMatch(match,2400);
+  assert.equal(b.integrity,100);
 });

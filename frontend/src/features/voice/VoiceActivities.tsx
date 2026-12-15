@@ -1,3 +1,4 @@
+import RelayLoading from '../activities/RelayLoading';
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ApiError, request } from '../../platform/api';
@@ -62,7 +63,7 @@ export function VoiceActivities({ serverId, channelId, joined = true, activityHo
   }
   if(open==='relay') {
     const activity=<div className="tc-embedded-activity">
-    <Suspense fallback={<p role="status">Loading Relay…</p>}>
+    <Suspense fallback={<RelayLoading stage="launch" />}>
       <RelayWindow mode="main" server={serverId} channel={channelId} onClose={()=>setOpen('list')}/>
     </Suspense>
     </div>;

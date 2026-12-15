@@ -47,7 +47,7 @@ test('visible in-range targets get reaction time, no score before step, and no s
   const virtual = match.players.get('virtual');
   const human = match.players.get('human');
   Object.assign(virtual, { x: 100, y: 210, yaw: 0 });
-  Object.assign(human, { x: 153, y: 210 });
+  Object.assign(human, { x: 153, y: 210, integrity:34 });
   const bot = createRelayBot('virtual');
   for (const at of [125, 250, 375, 500]) {
     bot(match, at); stepMatch(match, at);

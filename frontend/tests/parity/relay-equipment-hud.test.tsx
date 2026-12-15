@@ -23,3 +23,12 @@ it('represents no-damage practice, one-hit versus and unknown legacy energy hone
   expect(legacy).toContain('Unavailable');
   expect(legacy).not.toContain('class="tc-relay-energy"');
 });
+
+it('renders confirmed integrity without turning partial damage into a downed state', () => {
+  const damaged=renderToStaticMarkup(<RelayEquipmentHud name="Scout" integrity={48} energy={5}/>);
+  const down=renderToStaticMarkup(<RelayEquipmentHud name="Scout" integrity={0} energy={5}/>);
+  expect(damaged).toContain('48%');
+  expect(damaged).toContain('data-down="false"');
+  expect(down).toContain('Down · 0%');
+  expect(down).toContain('data-down="true"');
+});

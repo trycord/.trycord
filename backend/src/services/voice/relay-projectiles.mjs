@@ -1,4 +1,4 @@
-import { terrainHeight } from './relay-motion.mjs';
+import { sight, terrainHeight } from './relay-motion.mjs';
 
 export const RELAY_BOLT_SPEED = 480;
 const WALL_HEIGHT = 102; // 2.55 world units at the shared 0.025 display scale.
@@ -8,10 +8,10 @@ export function relayBoltRadius(coneDegrees=36) {
   return Math.max(1, Math.min(6, 1.5 + (coneDegrees - 20) * .13));
 }
 
-export function createRelayBolt({ id, team, x, y, z, look, range, radius }) {
+export function createRelayBolt({ id, team, x, y, z, look, range, radius, damage }) {
   const scale=RELAY_BOLT_SPEED/Math.hypot(...look);
   return { id, team, x, y, z, vx:look[0]*scale, vy:look[1]*scale, vz:look[2]*scale,
-    remaining:range, radius:radius??relayBoltRadius() };
+    remaining:range, radius:radius??relayBoltRadius(), ...(Number.isFinite(damage)?{damage}:{}) };
 }
 
 // The intervals use the same normalized time for all collision candidates.
@@ -74,14 +74,23 @@ function targetContact(a,dx,dy,dz,stepFraction,target,radius) {
   return sphereInterval(px,py,pz,rx,ry,rz,combined,interval)?interval[0]:Infinity;
 }
 
-export function advanceRelayBolt(arena, bolt, seconds, targets) {
-  if(!Number.isFinite(seconds)||seconds<=0)return {bolt};
-  if(bolt.remaining<=0)return {bolt:null};
-  const travel=Math.min(bolt.remaining,RELAY_BOLT_SPEED*seconds);
-  const span=travel/RELAY_BOLT_SPEED, stepFraction=span/seconds;
-  const dx=bolt.vx*span,dy=bolt.vy*span,dz=bolt.vz*span,r=bolt.radius;
+// Camera-space lens position in Relay world units. The same transform is used
+// in Practice, in the match simulation, and by the held/remote model artwork.
+const LENS = Object.freeze({right:9,up:-9,forward:32});
+export function relayBoltMuzzle(eye,yaw,pitch=0) {
+  const [fx,fy,fz]=sight(yaw,pitch),[ux,uy,uz]=sight(yaw,pitch+Math.PI/2);
+  return {x:eye.x+Math.sin(yaw)*LENS.right+fx*LENS.forward+ux*LENS.up,
+    y:eye.y-Math.cos(yaw)*LENS.right+fy*LENS.forward+uy*LENS.up,
+    z:eye.z+fz*LENS.forward+uz*LENS.up};
+}
+export function relayBoltScreenAnchor(width,height) {
+  const focal=width*.66;
+  return {x:width*.5+LENS.right/LENS.forward*focal,y:height*.46-LENS.up/LENS.forward*focal};
+}
+
+function coverContact(arena,bolt,dx,dy,dz,r){
   const bounds=[0,1];
-  if(!slab(bolt.x,dx,r,arena.width-r,bounds)||!slab(bolt.y,dy,r,arena.height-r,bounds)||bounds[0]>0)return {bolt:null};
+  if(!slab(bolt.x,dx,r,arena.width-r,bounds)||!slab(bolt.y,dy,r,arena.height-r,bounds)||bounds[0]>0)return 0;
   let cover=bounds[1]<1?bounds[1]:Infinity;
   cover=Math.min(cover,floorContact(bolt,dx,dy,dz,arena.relief,r));
   for(const wall of arena.walls){
@@ -90,6 +99,30 @@ export function advanceRelayBolt(arena, bolt, seconds, targets) {
       &&slab(bolt.y,dy,wall.y-r,wall.y+wall.h+r,interval)
       &&slab(bolt.z,dz,-r,WALL_HEIGHT+r,interval))cover=Math.min(cover,interval[0]);
   }
+  return cover;
+}
+
+// Establish that there is actually room to bring the virtual lens forward.
+// Do not skip solid geometry just because the camera can still see over it.
+export function launchRelayBolt(arena,{id,team,eye,yaw,pitch=0,range,radius=relayBoltRadius(),damage}) {
+  const point=relayBoltMuzzle(eye,yaw,pitch);
+  const x=point.x-eye.x,y=point.y-eye.y,z=point.z-eye.z;
+  const contact=coverContact(arena,eye,x,y,z,radius);
+  if(contact<=1)return {bolt:null,impact:{id,team,kind:'cover',x:eye.x+x*contact,y:eye.y+y*contact,z:eye.z+z*contact}};
+  const [fx,fy,fz]=sight(yaw,pitch);
+  // Converge smoothly with the reticle at the tool's modeled maximum range.
+  const bolt=createRelayBolt({id,team,...point,look:[fx*range-x,fy*range-y,fz*range-z],range,radius,damage});
+  bolt.origin=point;
+  return {bolt};
+}
+
+export function advanceRelayBolt(arena, bolt, seconds, targets) {
+  if(!Number.isFinite(seconds)||seconds<=0)return {bolt};
+  if(bolt.remaining<=0)return {bolt:null};
+  const travel=Math.min(bolt.remaining,RELAY_BOLT_SPEED*seconds);
+  const span=travel/RELAY_BOLT_SPEED, stepFraction=span/seconds;
+  const dx=bolt.vx*span,dy=bolt.vy*span,dz=bolt.vz*span,r=bolt.radius;
+  const cover=coverContact(arena,bolt,dx,dy,dz,r);
   let victim,first=Math.min(cover,1+EPSILON);
   for(const target of targets){
     const at=targetContact(bolt,dx,dy,dz,stepFraction,target,r);

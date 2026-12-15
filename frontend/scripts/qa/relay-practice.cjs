@@ -71,6 +71,35 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
       if (/RelayPractice-.*\.js/.test(req.url())) modules.push(req.url());
       if(active && /\/api\//.test(req.url()) && req.method()!=='GET') gameTraffic.push(req.url());
     });
+    if(process.env.RELAY_LOOK==='1'){
+      await ctx.addInitScript(()=>{
+        localStorage.setItem('trycord.relay.pointer','on');
+        const rotate=CanvasRenderingContext2D.prototype.rotate;
+        CanvasRenderingContext2D.prototype.rotate=function(angle){
+          if(this.canvas.getAttribute('aria-label')==='Practice field')window.__relayMapHeading=angle;
+          return rotate.call(this,angle);
+        };
+      });
+      const save=await staff.put('/api/admin/settings', {'activities.relayPractice':true});
+      assert.equal(save.status,200,JSON.stringify(save.data));
+      await channelPage.goto(url);
+      await channelPage.getByRole('button',{name:'Activities',exact:true}).click();
+      await channelPage.getByRole('button',{name:'Open Relay',exact:true}).click();
+      const game=channelPage.getByRole('region',{name:'Relay',exact:true});
+      await game.getByRole('button',{name:'Play Practice',exact:true}).click();
+      const field=game.getByLabel('Practice field');
+      await channelPage.waitForFunction(()=>document.pointerLockElement?.getAttribute('aria-label')==='Practice field'&&Number.isFinite(window.__relayMapHeading));
+      // The Canvas minimap rotates by the negative of the actual camera yaw.
+      const before=await channelPage.evaluate(()=>window.__relayMapHeading);
+      const move=dx=>field.evaluate((node,x)=>node.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,movementX:x})),dx);
+      await move(30);
+      await channelPage.waitForFunction(old=>window.__relayMapHeading<old-.12,before);
+      await move(-30);
+      await channelPage.waitForFunction(old=>Math.abs(window.__relayMapHeading-old)<.02,before);
+      assert.deepEqual(errors,[]);
+      console.log('PASS mouse right and left rotate the actual Practice camera in the expected directions.');
+      return;
+    }
     const flags=channelPage.waitForResponse(r=>new URL(r.url()).pathname==='/api/voice/activities');
     await channelPage.goto(url);
     assert.deepEqual(await (await flags).json(),{sketch:false,relayPractice:false,relayVersus:false});

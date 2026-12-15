@@ -15,6 +15,11 @@ describe('browser-only Relay Practice', () => {
     expect(round.bolts).toHaveLength(1);
     expect(round.targets.every(t=>!t.hit)).toBe(true);
     tick(round);
+    expect(round.targets.find(t=>t.integrity===66)).toBeDefined();
+    expect(round.targets.every(t=>!t.hit)).toBe(true);
+    for(let i=0;i<2;i++){
+      tick(round,10); expect(fire(round)).toBe(true);tick(round);
+    }
     expect(round.targets.filter(t=>t.hit)).toHaveLength(1);
     expect(newRound().targets.every(t=>!t.hit)).toBe(true);
   });
@@ -36,7 +41,7 @@ describe('browser-only Relay Practice', () => {
     for(let i=0;i<100;i++) step(round,.06,-1,0,0);
     expect(round.player.x).toBeGreaterThanOrEqual(.29);
     round.player.x=54*.025;
-    round.targets=round.targets.slice(0,1);
+    round.targets=round.targets.slice(0,1).map(target=>({...target,integrity:1}));
     expect(fire(round)).toBe(true);
     expect(round.state).toBe('playing');
     tick(round);
@@ -55,7 +60,7 @@ it.each(['ember-yard','switchback','signal-ring','meridian-array'])('loads and p
   round.state='playing';
   expect(fire(round)).toBe(true);
   tick(round);
-  expect(round.targets.some(t=>t.hit)).toBe(true);
+  expect(round.targets.some(t=>t.integrity===66&&!t.hit)).toBe(true);
   for(let i=0;i<100;i++) step(round,.06,-1,0,0);
   expect(round.player.x).toBeGreaterThanOrEqual(.29);
 });
@@ -72,7 +77,7 @@ it('raises and lands the camera only in enhanced mode; pitch changes where tags 
   expect(round.targets.every(t=>!t.hit)).toBe(true);
   expect(fire(round)).toBe(true);
   tick(round);
-  expect(round.targets.some(t=>t.hit)).toBe(true);
+  expect(round.targets.some(t=>t.integrity===66&&!t.hit)).toBe(true);
   const flat=newRound();
   flat.state='playing';
   step(flat,.06,0,0,0,-.8,true);
@@ -82,15 +87,15 @@ it('raises and lands the camera only in enhanced mode; pitch changes where tags 
 it('different loadouts have real practice range and cooldown, without a switch reset',()=>{
   const round=newRound();
   round.state='playing';
-  round.targets=[{x:3.42,y:1.55,z:round.player.z,hit:false}];
+  round.targets=[{x:3.75,y:1.55,z:round.player.z,hit:false}];
   round.tagger='sidearm';
   expect(fire(round)).toBe(true);
   round.tagger='scout';
   expect(fire(round)).toBe(false);
   tick(round,8);
-  expect(round.targets.every(t=>!t.hit)).toBe(true);
+  expect(round.targets.every(t=>!t.hit&&t.integrity===undefined)).toBe(true);
   expect(fire(round)).toBe(true);
   expect(round.cooldown).toBe(.88);
   tick(round);
-  expect(round.targets.some(t=>t.hit)).toBe(true);
+  expect(round.targets.some(t=>t.integrity===48&&!t.hit)).toBe(true);
 });

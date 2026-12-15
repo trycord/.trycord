@@ -53,9 +53,10 @@ test('the actual lobby and gateway send an in-flight bolt before the authoritati
     const launch=await awaitFrame(frames,f=>f.snapshot.bolts?.length);
     assert.deepEqual(launch.snapshot.scores,[0,0]);
     const pellet=launch.snapshot.bolts[0];
-    assert.equal(pellet.x,54);
+    assert.equal(pellet.x,22);
+    assert.deepEqual(pellet.origin,{x:22,y:225,z:53});
     assert.equal(pellet.remaining,75);
-    assert.equal(pellet.vx,-480);
+    assert.ok(pellet.vx < -450);
     const landed=await awaitFrame(frames,f=>f.snapshot.boltImpacts?.some(event=>event.id===pellet.id));
     assert.ok(landed.tick>launch.tick);
     assert.ok(!landed.snapshot.bolts);

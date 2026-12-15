@@ -20,7 +20,7 @@ it('keeps the same human-first queue and only discloses an available fallback fr
   expect(view.queryByText(/training bot may/i)).toBeNull();
   fireEvent.click(view.getByRole('button', { name: 'Find opponent' }));
   const status = await view.findByText('Looking for a human opponent…');
-  expect(status.getAttribute('role')).toBe('status');
+  expect(status.closest('[role="status"]')).toBe(view.getByRole('status'));
   expect(view.getByText(/training bot may/i)).toBeTruthy();
   expect(request).toHaveBeenLastCalledWith('POST', url, expect.objectContaining({ body: { action: 'join' } }));
   expect(view.queryByRole('button', { name: 'Enter training match' })).toBeNull();

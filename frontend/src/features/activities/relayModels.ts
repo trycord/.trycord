@@ -1,3 +1,4 @@
+import { relayBoltMuzzle } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import type { RelayMaterial } from './relayMaterials';
 import { neutralRelayPose, type RelayPose } from './relayLocomotion';
 import { drawRelayWeaponFirstPerson } from './relayWeaponPreviewRenderer';
@@ -34,7 +35,31 @@ function faceplate(position:(x:number,y:number,z:number)=>Vec, normal:Vec, frost
   return result;
 }
 
-export function operative(x:number, ground:number, z:number, yaw:number, frost:boolean, pose:RelayPose=neutralRelayPose):Face[] {
+// The held robot emitter ends at exactly the same point as the simulated
+// bolt. Limb gait may animate independently without changing this lens.
+function remoteEmitter(x:number,ground:number,z:number,yaw:number,frost:boolean,pitch:number):Face[] {
+  const scale=.025,gameYaw=Math.PI/2-yaw;
+  const tip=relayBoltMuzzle({x:x/scale,y:z/scale,z:ground/scale+62},gameYaw,pitch);
+  const lens=point(tip.x*scale,tip.z*scale,tip.y*scale);
+  const c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const forward=point(s*cp,sp,c*cp),right=point(c,0,-s),up=point(-s*sp,cp,-c*sp);
+  const center=point(x+.24*c+.29*s,ground+.91,z+.29*c-.24*s);
+  const ring=(p:Vec,setback:number,rad:number)=>Array.from({length:6},(_,i)=>{
+    const angle=Math.PI*i/3,r=Math.cos(angle)*rad,u=Math.sin(angle)*rad;
+    return point(p.x-forward.x*setback+right.x*r+up.x*u,p.y-forward.y*setback+up.y*u,
+      p.z-forward.z*setback+right.z*r+up.z*u);
+  });
+  const a=ring(center,0,.097),b=ring(lens,.09,.093),d=ring(lens,0,.043),mesh:Face[]=[];
+  for(let i=0;i<6;i++){
+    const j=(i+1)%6;
+    mesh.push({points:[a[i]!,a[j]!,b[j]!,b[i]!],color:i%2?'#354652':'#697784'},
+      {points:[b[i]!,b[j]!,d[j]!,d[i]!],color:'#90a0aa'});
+  }
+  mesh.push({points:d,color:frost?'#8be2ff':'#ffe6ad',emissive:true});
+  return mesh;
+}
+
+export function operative(x:number, ground:number, z:number, yaw:number, frost:boolean, pose:RelayPose=neutralRelayPose,emitterPitch?:number):Face[] {
   const palette=teams[frost?'frost':'ember'], c=Math.cos(yaw),s=Math.sin(yaw);
   const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b-Math.min(1,b/.68)*pose.crouch,z+d*c-a*s);
   const direction=(a:number,b:number,d:number)=>point(a*c+d*s,b,d*c-a*s);
@@ -74,14 +99,16 @@ export function operative(x:number, ground:number, z:number, yaw:number, frost:b
   part(0,1.443,.137,.24,.055,.092,'#323431','#292d2b',.017);
   mesh.push(...faceplate(position,direction(0,0,1),frost));
   if(frost)part(-.154,1.522,-.028,.051,.080,.13,palette.base,'#303945',.01);
-  part(.24,.88,.36,.19,.16,.50,'#8997a8','#222b36',.018);
-  part(.24,.91,.60,.155,.05,.024,palette.visor,palette.bright);
+  if(emitterPitch===undefined){
+    part(.24,.88,.36,.19,.16,.50,'#8997a8','#222b36',.018);
+    part(.24,.91,.60,.155,.05,.024,palette.visor,palette.bright);
+  }else mesh.push(...remoteEmitter(x,ground,z,yaw,frost,emitterPitch));
   return mesh;
 }
 
 // Rendering-only shell. The coarse version and the detailed version use the
 // same height, aim point and team markings; neither changes the server hitbox.
-export function detailedOperative(x:number, ground:number, z:number, yaw:number, frost:boolean, pose:RelayPose=neutralRelayPose):Face[] {
+export function detailedOperative(x:number, ground:number, z:number, yaw:number, frost:boolean, pose:RelayPose=neutralRelayPose,emitterPitch?:number):Face[] {
   const palette=teams[frost?'frost':'ember'], c=Math.cos(yaw),s=Math.sin(yaw);
   const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b-Math.min(1,b/.68)*pose.crouch,z+d*c-a*s);
   const rotate=(a:number,b:number,d:number)=>point(a*c+d*s,b,d*c-a*s);
@@ -134,8 +161,10 @@ export function detailedOperative(x:number, ground:number, z:number, yaw:number,
     plate(-.158,1.495,-.056,.054,.107,.120,palette.base,shadow,.016);
     plate(.159,1.526,-.071,.041,.046,.084,palette.bright,shadow,.012);
   }
-  plate(.207,.89,.394,.153,.136,.395,mid,shadow,.028);
-  plate(.207,.922,.586,.117,.044,.023,palette.visor,palette.bright,.009);
+  if(emitterPitch===undefined){
+    plate(.207,.89,.394,.153,.136,.395,mid,shadow,.028);
+    plate(.207,.922,.586,.117,.044,.023,palette.visor,palette.bright,.009);
+  }else mesh.push(...remoteEmitter(x,ground,z,yaw,frost,emitterPitch));
   return mesh;
 }
 
@@ -168,8 +197,8 @@ export function taggerSway(motion?: TaggerMotion): { x: number; y: number; roll:
   };
 }
 
-export function drawTagger(ctx:CanvasRenderingContext2D,width:number,height:number,model:Tagger,pulse:number,frost:boolean,motion?:TaggerMotion) {
+export function drawTagger(ctx:CanvasRenderingContext2D,width:number,height:number,model:Tagger,pulse:number,frost:boolean,motion?:TaggerMotion,anchoredLens=false) {
   const sway=taggerSway(motion);
   const recoil=motion?.reducedMotion?0:bounded((pulse-.05)*7,0,1);
-  return drawRelayWeaponFirstPerson(ctx,model,width,height,sway,frost,recoil);
+  return drawRelayWeaponFirstPerson(ctx,model,width,height,sway,frost,recoil,anchoredLens);
 }

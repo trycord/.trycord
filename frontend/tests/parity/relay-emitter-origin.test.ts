@@ -1,0 +1,45 @@
+import { expect, it } from 'vitest';
+import { relayBoltMuzzle, relayBoltScreenAnchor } from '../../../backend/src/services/voice/relay-projectiles.mjs';
+import { detailedOperative, drawTagger, operative, type Tagger } from '../../src/features/activities/relayModels';
+import { fire, newRound, step } from '../../src/features/activities/relayEngine';
+import { relayBoltFaces } from '../../src/features/activities/relayBoltFaces';
+
+it('keeps the first-person model’s projected lens on the physical anchor across layouts and sway',()=>{
+  const canvas={beginPath(){},closePath(){},moveTo(){},lineTo(){},fill(){}} as unknown as CanvasRenderingContext2D;
+  for(const id of ['carbine','sidearm','compact','bullpup','scout'] as Tagger[]){
+    for(const [w,h] of [[640,360],[844,390],[720,480]] as const){
+      const anchor=relayBoltScreenAnchor(w,h);
+      const lens=drawTagger(canvas,w,h,id,.15,false,{timeMs:130,move:.7,strafe:1,turn:-1},true);
+      expect(lens.x).toBeCloseTo(anchor.x);
+      expect(lens.y).toBeCloseTo(anchor.y);
+    }
+  }
+});
+
+it('centers both remote robot detail levels’ emitter faces on the authoritative world point',()=>{
+  const x=1.5,y=.7,z=3.5,yaw=2.3,pitch=.39,scale=.025;
+  const tip=relayBoltMuzzle({x:x/scale,y:z/scale,z:y/scale+62},Math.PI/2-yaw,pitch);
+  for(const robot of [operative,detailedOperative]){
+    const face=robot(x,y,z,yaw,false,undefined,pitch).at(-1)!;
+    expect(face.emissive).toBe(true);
+    expect(face.points.reduce((sum,v)=>sum+v.x,0)/face.points.length).toBeCloseTo(tip.x*scale);
+    expect(face.points.reduce((sum,v)=>sum+v.y,0)/face.points.length).toBeCloseTo(tip.z*scale);
+    expect(face.points.reduce((sum,v)=>sum+v.z,0)/face.points.length).toBeCloseTo(tip.y*scale);
+  }
+});
+
+it('starts from the mounted Practice lens and never stretches the newborn trail behind it',()=>{
+  const round=newRound();
+  round.state='playing';
+  fire(round);
+  const original=round.bolts![0]!;
+  expect(original.origin).toEqual({x:86,y:round.player.z/.025-9,z:53});
+  expect(relayBoltFaces([original],.025)).toEqual([]);
+  step(round,.003,0,0,0);
+  const active=round.bolts![0]!;
+  const speed=Math.hypot(active.vx,active.vy,active.vz);
+  const minAlong=Math.min(...relayBoltFaces([active],.025).flatMap(f=>f.points.map(v=>
+    ((v.x/.025-original.origin!.x)*active.vx+(v.z/.025-original.origin!.y)*active.vy+
+      (v.y/.025-original.origin!.z)*active.vz)/speed)));
+  expect(minAlong).toBeGreaterThanOrEqual(-1e-8);
+});

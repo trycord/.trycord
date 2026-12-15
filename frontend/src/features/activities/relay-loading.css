@@ -1,0 +1,22 @@
+.tc-relay-loading {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: clamp(8rem, 27vh, 15rem);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(.65rem, 3vw, 1.3rem);
+  padding: clamp(.75rem, 4vw, 2rem);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  background: radial-gradient(ellipse at 30% 45%, color-mix(in srgb, var(--brand) 13%, transparent), transparent 70%), var(--surface);
+}
+.tc-relay-loading[data-frame] { min-height: 100dvh; border: 0; border-radius: 0; }
+.tc-relay-loading[data-compact] { min-height: 0; padding: .5rem .7rem; font-size: .85rem; }
+.tc-relay-loading strong { display: block; overflow-wrap: anywhere; }
+.tc-relay-loading p { color: var(--text-dim); font-size: .84rem; margin: .3rem 0 0; }
+.tc-relay-loading-glyph { display: grid; grid-auto-flow: column; align-items: center; gap: .22rem; flex: none; }
+.tc-relay-loading-glyph i { height: .85rem; width: .3rem; border-radius: .2rem; background: var(--brand); }
+.tc-relay-loading-glyph i:nth-child(2) { height: 1.55rem; }
+.tc-relay-loading-glyph i:last-child { height: 1.12rem; }

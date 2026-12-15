@@ -1,6 +1,8 @@
+import RelayLoading from '../features/activities/RelayLoading';
 import { usePathname } from '../platform/router';
 
 const labels = {
+  relay: 'Opening Relay',
   home: 'Loading your workspace',
   auth: 'Loading account access',
   chat: 'Loading conversation',
@@ -15,6 +17,7 @@ const labels = {
 export type LoadingView = keyof typeof labels;
 
 export function loadingView(pathname: string): LoadingView {
+  if (/^\/(?:home\/relay|server\/[^/]+\/channel\/[^/]+\/relay\/[^/]+)\/?$/.test(pathname)) return 'relay';
   if (/^\/(?:login|register|forgot|reset-password|verify-email)(?:\/|$)/.test(pathname)) return 'auth';
   if (/^\/dms\/[^/]+\/?$|^\/server\/[^/]+\/channel\/[^/]+\/?$/.test(pathname)) return 'chat';
   if (/^\/(?:dms|friends)\/?$/.test(pathname)) return 'inbox';
@@ -61,6 +64,7 @@ export function DmHistoryLoading() {
 
 export function RouteLoading({ pathname, view, frame = false }: { pathname: string; view?: LoadingView; frame?: boolean }) {
   const shape = view ?? loadingView(pathname);
+  if (shape === 'relay') return <RelayLoading stage="launch" frame={frame} />;
   const direct = shape === 'chat' && /^\/dms\//.test(pathname);
   return <section className={'tc-route-loading' + (frame ? ' tc-route-loading--frame' : '')}
     data-loading-view={shape} data-loading-direct={direct ? 'true' : undefined}>

@@ -556,3 +556,28 @@ community voice or modify local save files.
 
 These changes do not add co-op to solo-only activities, persistent Bridge
 campaigns, or cross-device saves.
+
+### Tempered Signal: Relay game-feel pass
+
+Relay projects a shared virtual emitter anchor through the first-person model
+and reuses it for the initial position of each travelling bolt. Swept checks
+from the player to the emitter and along the bolt's path stop hits through
+cover. Practice uses the same trajectory rules; the multiplayer server owns
+movement, contact and scoring. Visual trails never extend behind the origin.
+[Epic’s projectile implementation](https://dev.epicgames.com/documentation/en-us/unreal-engine/implementing-projectiles-in-unreal-engine)
+and [Unity’s sweep-based collision guidance](https://docs.unity3d.com/2023.2/Documentation/Manual/sweep-based-ccd.html)
+inform these choices; no engine assets or code were imported.
+
+Full integrity is 100. The carbine deals 34 (three hits), sidearm 26 (four),
+compact 28 (four), bullpup 40 (three), and scout 52 (two). Range, cycle time
+and aiming tolerance still differ. The scoring server snapshots damage at
+launch; an equipment change does not modify the bolt already in flight.
+These starting values prioritize avoiding one-hit downs, not a claim of
+competitive balance. [Blizzard's published notes on health and burst damage](https://overwatch.blizzard.com/en-gb/news/24064843/)
+are a design reference, not a balance target. Older servers without integrity
+metadata retain their existing binary display; the multi-hit match rules
+require the updated backend.
+
+Multiplayer yaw conversion matches Practice on mouse, touch and keyboard.
+Loading screens show which stage is pending instead of guessing an asset
+percentage.

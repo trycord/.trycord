@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { request } from '../../platform/api';
 import { Button, Notice } from '../../ui/primitives';
 import type { RelaySeat } from './relayMenuTypes';
+import RelayLoading from './RelayLoading';
 import { LandscapePrompt, useRelayTouch } from './RelayTouch';
 
 type Seat={
@@ -12,11 +13,12 @@ export default function RelayQuickPlay({onClose,onEnter}:{onClose:()=>void;onEnt
   const ui=useRelayTouch();
   const [seat,setSeat]=useState<Seat|null>(null);
   const [error,setError]=useState('');
-  const [busy,setBusy]=useState(false);
+  const [pendingAction,setPendingAction]=useState<'join'|'status'|'leave'|null>(null);
+  const busy=pendingAction!==null;
   const pending=useRef<AbortController|null>(null);
   const send=useCallback(async(action:'join'|'status'|'leave')=>{
     if(pending.current)return false;
-    const controller=new AbortController();pending.current=controller;setBusy(true);
+    const controller=new AbortController();pending.current=controller;setPendingAction(action);
     try{
       const answer=await request<Seat>('POST','/api/voice/relay/quick-play',{
         body:{action},signal:controller.signal,timeoutMs:5000,cache:'no-store',
@@ -26,7 +28,7 @@ export default function RelayQuickPlay({onClose,onEnter}:{onClose:()=>void;onEnt
     } catch (e) {
       if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Could not update Quick Play.');
       return false;
-    } finally { if(pending.current===controller){pending.current=null;setBusy(false);} }
+    } finally { if(pending.current===controller){pending.current=null;setPendingAction(null);} }
   },[]);
   useEffect(()=>()=>{pending.current?.abort();pending.current=null;},[]);
   useEffect(()=>{
@@ -44,9 +46,10 @@ export default function RelayQuickPlay({onClose,onEnter}:{onClose:()=>void;onEnt
       <p className="tb-muted">Anonymous 1v1 on this instance. Quick Play never joins voice or opens a chat.</p>
       {ui.locked?<LandscapePrompt/>:null}
       {error?<Notice tone="bad">{error}</Notice>:null}
-      <p role="status">{pairedWithBot ? <><strong>Training bot</strong> matched. This opponent is not a person.</>
+      <>{pendingAction==='join' || pendingAction==='leave' ? <RelayLoading stage={pendingAction==='join'?'joining':'leaving'} />
+        : seat?.queued && !seat.matchId ? <RelayLoading stage="queued" /> : <p role="status">{pairedWithBot ? <><strong>Training bot</strong> matched. This opponent is not a person.</>
         : seat?.matchId ? 'Opponent found. Enter the arena now.'
-        : seat?.queued ? 'Looking for a human opponent…' : 'Join the queue when you’re ready.'}</p>
+        : 'Join the queue when you’re ready.'}</p>}</>
       {!seat?.matchId && seat?.botFallback === true
         ? <p className="tb-muted">A training bot may be offered if no human opponent is available.</p> : null}
       <div className="tc-relay-lobby-actions">

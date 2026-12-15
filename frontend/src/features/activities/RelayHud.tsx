@@ -1,3 +1,5 @@
+import RelayLoading from './RelayLoading';
+
 export type MatchHud = {ember:number;frost:number;seconds:number;waiting?:boolean};
 
 function RoundTime({ seconds }: { seconds: number }) {
@@ -18,7 +20,7 @@ export function PracticeHud({hit,total,seconds}:{hit:number;total:number;seconds
 }
 
 export function VersusHud({score}:{score:MatchHud|null}){
-  if(!score||score.waiting)return <p className="tc-relay-score" role="status">{score?'Waiting for the other player…':'Connecting to the arena…'}</p>;
+  if(!score||score.waiting)return <RelayLoading compact stage={score ? "staging" : "sync"} />;
   return <div className="tc-relay-score is-versus" aria-label="Match score and time">
     <div className="tc-relay-score-team" data-team="ember"><span className="tc-relay-score-label">Ember</span><strong>{score.ember}</strong></div>
     <RoundTime seconds={score.seconds} />
@@ -34,13 +36,13 @@ export function rechargeSegments(remainingMs: number, cycleMs: number) {
 }
 
 export function RelayEquipmentHud({name, support, integrity, energy}: {
-  name:string; support?:string; integrity:'intact'|'down'|null; energy:number|null;
+  name:string; support?:string; integrity:number|'intact'|'down'|null; energy:number|null;
 }) {
   const charge = energy===null ? 'Unavailable' : energy===5 ? 'Ready' : 'Recharging';
   return <section className="tc-relay-loadout-hud" aria-label="Player and equipment status">
     <strong>{name}</strong>{support ? <small>{support}</small> : null}
     <dl>
-      {integrity!==null ? <><dt>Integrity</dt><dd className="tc-relay-integrity" data-down={integrity==='down'}>{integrity==='down'?'Down':'Intact'}</dd></> : null}
+      {integrity!==null ? <><dt>Integrity</dt><dd className="tc-relay-integrity" data-down={integrity==='down'||integrity===0}>{typeof integrity==='number'?(integrity===0?'Down · 0%':`${integrity}%`):integrity==='down'?'Down':'Intact'}</dd></> : null}
       <dt>Energy</dt><dd><span>{charge}</span>{energy!==null ?
         <span className="tc-relay-energy" aria-hidden="true">
           {Array.from({length:5},(_,i)=><i key={i} data-filled={i<energy}/>)}

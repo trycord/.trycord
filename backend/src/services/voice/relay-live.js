@@ -28,7 +28,7 @@ function frame(record, channel, userId, snapshot=matchSnapshot(record.game)) {
     return {...p,...(record.anonymous&&p.id!==userId?{id:'opponent-'+p.team}:{}),...(bot?{bot:true}:{})};
   }):snapshot.players;
   return {type:'relay:state',channelId:channel,matchId:record.id,tick:record.tick,serverTime,
-    ...(ownPlayer?{recharge}:{}),
+    ...(ownPlayer?{recharge,integrity:ownPlayer.integrity}:{}),
     ...(ack>=0?{inputAck:ack}:{}),
     snapshot:{...snapshot, ...(record.started ? {} : {phase:'staging'}), players}};
 }

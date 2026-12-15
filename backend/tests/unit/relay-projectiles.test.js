@@ -50,25 +50,60 @@ test('the trace can intercept moving targets, and raised terrain blocks shots in
   assert.ok(module.advanceRelayBolt(arena,high,.1,[]).bolt);
 });
 
+test('a rotated and pitched lens projects to the same point as the first-person model',async()=>{
+  const module=await shared;
+  const eye={x:142,y:155,z:67};
+  for(const yaw of [0,.45,Math.PI,4.7])for(const pitch of [-.7,0,.91]){
+    const tip=module.relayBoltMuzzle(eye,yaw,pitch);
+    const launch=module.launchRelayBolt(flat,{id:5,team:1,eye,yaw,pitch,range:95,radius:2});
+    assert.deepEqual(launch.bolt.origin,tip);
+    assert.deepEqual([launch.bolt.x,launch.bolt.y,launch.bolt.z],[tip.x,tip.y,tip.z]);
+    const depth=(tip.x-eye.x)*Math.cos(yaw)+(tip.y-eye.y)*Math.sin(yaw);
+    const right=(tip.x-eye.x)*Math.sin(yaw)-(tip.y-eye.y)*Math.cos(yaw);
+    const up=(tip.z-eye.z)*Math.cos(pitch)-depth*Math.sin(pitch);
+    const forward=depth*Math.cos(pitch)+(tip.z-eye.z)*Math.sin(pitch);
+    const screen=module.relayBoltScreenAnchor(960,540);
+    assert.ok(Math.abs(480+right/forward*960*.66-screen.x)<1e-8);
+    assert.ok(Math.abs(540*.46-up/forward*960*.66-screen.y)<1e-8);
+  }
+});
+
+test('the body-to-lens sweep blocks around-corner wall, arena boundary and low aimed floor launches',async()=>{
+  const module=await shared;
+  const aim={id:1,team:0,eye:{x:40,y:80,z:62},yaw:0,range:75,radius:2};
+  for(const [arena,options] of [
+    [{...flat,walls:[{x:63,y:70,w:1,h:20}]},aim],
+    [flat,{...aim,eye:{x:486,y:80,z:62}}],
+    [flat,{...aim,eye:{x:40,y:80,z:20},pitch:-1.1}],
+    [{...flat,relief:{x:61,y:65,w:70,h:35,run:5,rise:57}},aim],
+  ]){
+    const shot=module.launchRelayBolt(arena,options);
+    assert.equal(shot.bolt,null);
+    assert.equal(shot.impact.kind,'cover');
+    assert.ok(Math.hypot(shot.impact.x-options.eye.x,shot.impact.y-options.eye.y,shot.impact.z-options.eye.z)<32);
+  }
+});
+
 test('production policy awards score and respawn only when an authoritative bolt arrives',async()=>{
   const module=await shared;
   const game=createMatch([['ember'],['frost']],0,'ember-yard',null,false,true,module);
   const victim=game.players.get('frost');
-  Object.assign(victim,{x:109,y:216});
+  Object.assign(victim,{x:135,y:216,integrity:1});
   assert.equal(setInput(game,'outside',{seq:0,x:0,y:0,yaw:0,tag:true}),false);
   assert.equal(setInput(game,'ember',{seq:0,x:0,y:0,yaw:0,tag:true,range:99_999}),true);
   stepMatch(game,20);
   let snapshot=matchSnapshot(game);
   assert.equal(snapshot.projectileVersion,1);
   assert.deepEqual(snapshot.scores,[0,0]);
-  assert.equal(snapshot.bolts[0].x,54);
+  assert.deepEqual(snapshot.bolts[0].origin,{x:86,y:207,z:53});
+  assert.equal(snapshot.bolts[0].x,86);
   assert.equal(snapshot.bolts[0].remaining,75);
   assert.equal(snapshot.bolts[0].id,1);
   assert.ok(!JSON.stringify(snapshot.bolts[0]).includes('ember'));
   stepMatch(game,60);
   snapshot=matchSnapshot(game);
   assert.deepEqual(snapshot.scores,[0,0]);
-  assert.equal(snapshot.bolts[0].x,73.2);
+  assert.ok(snapshot.bolts[0].x>104 && snapshot.bolts[0].x<105);
   stepMatch(game,120);
   assert.deepEqual(game.scores,[1,0]);
   assert.equal(victim.respawnAt,1520);
@@ -88,7 +123,7 @@ test('friendly players and respawn-protected players cannot take a tag in flight
   Object.assign(match.players.get('a'),{x:54,y:216});
   Object.assign(match.players.get('friendly'),{x:66,y:216});
   Object.assign(match.players.get('protected'),{x:88,y:216,protectedUntil:400});
-  Object.assign(match.players.get('b'),{x:109,y:216});
+  Object.assign(match.players.get('b'),{x:135,y:216,integrity:1});
   setInput(match,'a',{seq:0,x:0,y:0,yaw:0,tag:true});
   stepMatch(match,20);
   stepMatch(match,120);

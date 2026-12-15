@@ -1,3 +1,4 @@
+import { relayBoltScreenAnchor } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import type { Tagger } from './relayModels';
 import { relayViewModelRig } from './relayViewModelRigs';
 import { weaponMesh, type MeshFace } from './relayWeaponMeshes';
@@ -71,16 +72,20 @@ export function drawRelayWeaponPreview(ctx:CanvasRenderingContext2D,id:Tagger,wi
 // translates/rolls its projected polygons for recoil and movement each frame.
 const seenInGame=new Map<string,ReturnType<typeof project>>();
 export function drawRelayWeaponFirstPerson(ctx:CanvasRenderingContext2D,id:Tagger,width:number,height:number,
-  look:{x:number;y:number;roll:number},frost=false,recoil=0) {
+  look:{x:number;y:number;roll:number},frost=false,recoil=0,anchoredLens=false) {
   const key=id+':'+frost;
   const rig=relayViewModelRig(id,frost);
   let pose=seenInGame.get(key);
   if(!pose){pose=project(rig.mesh,rig.aim,rig.emitter);seenInGame.set(key,pose);}
   const unit=Math.min(height/300,width/245);
-  const x=width*rig.centerX+(look.x+recoil*5)*unit,y=height*rig.centerY+(look.y+recoil*6)*unit;
+  let x=width*rig.centerX+(look.x+recoil*5)*unit,y=height*rig.centerY+(look.y+recoil*6)*unit;
   const size=Math.min(width*.28,height*rig.scale);
+  const {x:ex,y:ey}=pose.emitter??{x:0,y:0},c=Math.cos(look.roll),s=Math.sin(look.roll);
+  const lensX=(ex*c-ey*s)*size,lensY=(ex*s+ey*c)*size;
+  if(anchoredLens){
+    const anchor=relayBoltScreenAnchor(width,height);
+    x=anchor.x-lensX;y=anchor.y-lensY;
+  }
   paint(ctx,pose.faces,x,y,size,look.roll);
-  if(!pose.emitter)return {x,y};
-  const {x:ex,y:ey}=pose.emitter,c=Math.cos(look.roll),s=Math.sin(look.roll);
-  return {x:x+(ex*c-ey*s)*size,y:y+(ex*s+ey*c)*size};
+  return {x:x+lensX,y:y+lensY};
 }

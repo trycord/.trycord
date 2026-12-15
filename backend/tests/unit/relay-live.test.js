@@ -75,6 +75,8 @@ test('only the firing seat receives its actual authoritative recharge', async t=
   const data={channelId:channel,matchId},a=socket(),b=socket();
   await live.watch(a,'a',data);await live.watch(b,'b',data);
   assert.deepEqual(a.frames[0].recharge,{remainingMs:0,cycleMs:0});
+  assert.equal(a.frames[0].integrity,100);
+  assert.ok(a.frames[0].snapshot.players.every(player=>!('integrity' in player)));
   assert.equal(live.input(a,'a',{...data,seq:1,x:0,y:0,yaw:0,tag:true,tagger:'scout'}),true);
   for(let i=0;i<80&&(!a.frames.some(f=>f.recharge?.remainingMs>0) || a.frames.at(-1)?.recharge?.remainingMs!==0);i++){
     await new Promise(resolve=>setTimeout(resolve,25));

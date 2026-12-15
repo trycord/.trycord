@@ -16,8 +16,10 @@ export function relayBoltFaces(bolts:readonly RelayBolt[],scale:number,reduced=f
     const dir=unit(cross(forward,Math.abs(forward.y)>.92?p(1,0,0):p(0,1,0)));
     const vert=cross(forward,dir);
     const warm=bolt.team===0;
-    const center=sum(head,mul(forward,-.055));
-    const trail=sum(head,mul(forward,reduced?-.16:-.51));
+    const distance=bolt.origin?scale*Math.hypot(bolt.x-bolt.origin.x,bolt.y-bolt.origin.y,bolt.z-bolt.origin.z):Infinity;
+    if(distance<.002)continue;
+    const center=sum(head,mul(forward,-Math.min(distance,.055)));
+    const trail=sum(head,mul(forward,-Math.min(distance,reduced?.16:.51)));
     const sides=[dir,vert,mul(dir,-1),mul(vert,-1)].map(v=>sum(center,mul(v,.074)));
     for(let i=0;i<4;i++){
       const a=sides[i]!,b=sides[(i+1)%4]!;

@@ -1,3 +1,4 @@
+import { relayBoltScreenAnchor } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import { makeRelayTiles, relayMaterial, relayTileLayers, relayTileSize } from './relayMaterials';
 import { taggerSway, type Face, type Tagger, type TaggerMotion, type Vec } from './relayModels';
 import { relayViewModelRig } from './relayViewModelRigs';
@@ -143,7 +144,7 @@ function compile(gl:WebGL2RenderingContext,type:number,source:string) {
 }
 
 type Camera = { player:Vec; yaw:number; pitch?:number };
-type ViewModel = { id:Tagger; frost:boolean; pulse:number; motion?:TaggerMotion };
+type ViewModel = { id:Tagger; frost:boolean; pulse:number; motion?:TaggerMotion; anchoredLens?:boolean };
 const rigs=new Map<string,{ mesh:Mesh; emitter:Vec; rig:ReturnType<typeof relayViewModelRig> }>();
 function mountedRig(id:Tagger,frost:boolean){
   const key=id+':'+frost;
@@ -276,14 +277,18 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
     }
     const sway=taggerSway(model.motion),unit=Math.min(height/300,width/245);
     const recoil=model.motion?.reducedMotion?0:Math.min(1,Math.max(0,(model.pulse-.05)*7));
-    const x=width*rig.centerX+(sway.x+recoil*5)*unit,y=height*rig.centerY+(sway.y+recoil*6)*unit;
+    let x=width*rig.centerX+(sway.x+recoil*5)*unit,y=height*rig.centerY+(sway.y+recoil*6)*unit;
     const scale=Math.min(width*.28,height*rig.scale)*3.4,c=Math.cos(sway.roll),s=Math.sin(sway.roll);
+    const lensX=(emitter.x*c+emitter.y*s)*scale/emitter.z,lensY=-(emitter.y*c-emitter.x*s)*scale/emitter.z;
+    if(model.anchoredLens){
+      const anchor=relayBoltScreenAnchor(width,height);
+      x=anchor.x-lensX;y=anchor.y-lensY;
+    }
     gl.uniform3f(eye,0,0,0);gl.uniform4f(heading,1,0,1,0);
     gl.uniform4f(optics,2*scale/width,2*scale/height,2*x/width-1,1-2*y/height);
     gl.uniform2f(roll,c,s);gl.uniform1f(lighting,.82);gl.uniform1f(atmosphere,0);
     paint(heldRig,mesh.length/STRIDE);
-    return {emitter:{x:x+(emitter.x*c+emitter.y*s)*scale/emitter.z,
-      y:y-(emitter.y*c-emitter.x*s)*scale/emitter.z}};
+    return {emitter:{x:x+lensX,y:y+lensY}};
   },dispose(){
     surface.removeEventListener('webglcontextlost',onLost);
     gl.deleteBuffer(stat);gl.deleteBuffer(dynamic);gl.deleteBuffer(heldRig);gl.deleteTexture(texture);gl.deleteProgram(program);

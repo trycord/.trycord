@@ -1,3 +1,4 @@
+import { relayLookDelta } from './relayLook';
 import type { RelayRoomPage, RelayRoomScreens } from './relayMenuTypes';
 import { useRelayTagger } from './useRelayTagger';
 import { relayKeyAction } from './relayKeys';
@@ -51,7 +52,8 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   const touchLook=useTouchLook((dx,dy)=>{
     if(!active)return;
     const speed=aimAssist?relayTouchAimSpeed(model.current):1;
-    step(model.current,0,0,0,dx*.009*speed,-dy*.009*speed);
+    const look=relayLookDelta(dx,dy,.009*speed,'camera');
+    step(model.current,0,0,0,look.yaw,look.pitch);
   },()=>{if(tapToTag)tag();});
   function clear(){keys.current.clear();jump.current=false;}
   useEffect(()=>{if(!active)clear();},[active]);
@@ -92,11 +94,10 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
       if(focused) {
         const {x,z,y}=model.current.player;
         const seconds=Math.ceil(model.current.remaining);
-        const hits=model.current.targets.filter(t=>t.hit).length;
         step(model.current,dt,axis('w','s'),axis('d','a'),axis('arrowright','arrowleft')*Math.min(dt,.08)*1.8,
           axis('arrowup','arrowdown')*Math.min(dt,.08)*1.65,dt>0&&jump.current);
         if(dt>0)jump.current=false;
-        if(hits<model.current.targets.filter(t=>t.hit).length)audio.play('confirm');
+        if(model.current.boltImpacts?.some(event=>event.kind==='target'))audio.play('confirm');
         const impact=model.current.boltImpacts?.[0];
         if(impact)audio.play('impact',{source:{x:impact.x*arenaScale,z:impact.y*arenaScale},
           listener:{x:model.current.player.x,z:model.current.player.z,yaw:model.current.yaw}});
@@ -145,7 +146,11 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
     controls={ui.touch?<RelayTouch leftHanded={leftHanded} change={(key,down)=>{if(down){canvas.current?.focus({preventScroll:true});keys.current.add(key);}else keys.current.delete(key);}}
       tag={tag} jump={enhanced?()=>{canvas.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
     stage={<canvas width={width} height={height} ref={canvas} tabIndex={active?0:-1} aria-label="Practice field" onBlur={clear}
-      onMouseMove={event=>{if(active&&document.pointerLockElement===canvas.current)step(model.current,0,0,0,event.movementX*.006,-event.movementY*.006);}}
+      onMouseMove={event=>{
+        if(!active||document.pointerLockElement!==canvas.current)return;
+        const look=relayLookDelta(event.movementX,event.movementY,.006,'camera');
+        step(model.current,0,0,0,look.yaw,look.pitch);
+      }}
       onPointerMove={touchLook.onPointerMove} onLostPointerCapture={touchLook.onLostPointerCapture}
       onPointerUp={touchLook.onPointerUp} onPointerCancel={touchLook.onPointerCancel} onPointerLeave={touchLook.onPointerLeave}
       onPointerDown={event=>{if(active&&!touchLook.onPointerDown(event)&&event.pointerType==='mouse'&&event.button===0)tag();}}

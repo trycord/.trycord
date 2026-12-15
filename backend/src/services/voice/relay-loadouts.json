@@ -1,7 +1,7 @@
 {
-  "carbine": {"range":75,"coneDegrees":36,"cycleMs":550,"style":"Balanced"},
-  "sidearm": {"range":52,"coneDegrees":32,"cycleMs":395,"style":"Quick follow-up"},
-  "compact": {"range":43,"coneDegrees":47,"cycleMs":455,"style":"Wide close-range pulse"},
-  "bullpup": {"range":64,"coneDegrees":44,"cycleMs":690,"style":"Wide mid-range pulse"},
-  "scout": {"range":119,"coneDegrees":20,"cycleMs":880,"style":"Long-range precision"}
+  "carbine": {"range":75,"coneDegrees":36,"cycleMs":550,"damage":34,"style":"Balanced"},
+  "sidearm": {"range":52,"coneDegrees":32,"cycleMs":395,"damage":26,"style":"Quick follow-up"},
+  "compact": {"range":43,"coneDegrees":47,"cycleMs":455,"damage":28,"style":"Wide close-range pulse"},
+  "bullpup": {"range":64,"coneDegrees":44,"cycleMs":690,"damage":40,"style":"Wide mid-range pulse"},
+  "scout": {"range":119,"coneDegrees":20,"cycleMs":880,"damage":52,"style":"Long-range precision"}
 }
