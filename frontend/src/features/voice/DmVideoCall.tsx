@@ -6,7 +6,7 @@ type Kind='video'|'audio';
 
 export default function DmVideoCall({conversationId}:{conversationId:string}){
   const [available,setAvailable]=useState(false),[call,setCall]=useState<Call|null>(null);
-  const [busy,setBusy]=useState(false),[note,setNote]=useState(''),[connected,setConnected]=useState(false);
+  const [busy,setBusy]=useState(false),[note,setNote]=useState(''),[connected,setConnected]=useState(false),[mediaReady,setMediaReady]=useState(false);
   const [sending,setSending]=useState({video:false,audio:false});
   const session=useRef<Call|null>(null),peer=useRef<RTCPeerConnection|null>(null),generation=useRef(0);
   const tracks=useRef<Partial<Record<Kind,MediaStreamTrack>>>({});
@@ -21,7 +21,7 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
     tracks.current={};remoteStream.current=null;
     if(localRef.current)localRef.current.srcObject=null;
     if(remoteRef.current)remoteRef.current.srcObject=null;
-    setConnected(false);setSending({video:false,audio:false});
+    setConnected(false);setMediaReady(false);setSending({video:false,audio:false});
   }
   useEffect(()=>{
     let running=true,timer:ReturnType<typeof setTimeout>;
@@ -76,8 +76,10 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
                 }
                 await pc.setLocalDescription(await pc.createAnswer());
               }
-              if(running&&epoch===generation.current&&pc.localDescription?.sdp)
+              if(running&&epoch===generation.current&&pc.localDescription?.sdp){
                 await action(info.role==='caller'?'offer':'answer',info.id,pc.localDescription.sdp);
+                if(running&&epoch===generation.current)setMediaReady(true);
+              }
             }finally{negotiating=false;}
           }else if(info.role==='caller'&&info.answer&&peer.current&&!peer.current.remoteDescription){
             await peer.current.setRemoteDescription({type:'answer',sdp:info.answer});
@@ -132,7 +134,7 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
       return;
     }
     const epoch=generation.current,sender=senders.current[kind];
-    if(!sender||!connected||busy)return;
+    if(!sender||busy)return;
     setBusy(true);setNote('');
     try{
       const stream=await navigator.mediaDevices.getUserMedia({video:kind==='video',audio:kind==='audio'});
@@ -155,8 +157,8 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
     </>:<span role="status">Waiting for the other person…</span>:null}
     {call?.phase==='active'?<>
       <span role="status">{connected?'Video call connected':'Connecting video call…'}</span>
-      <button type="button" className="ui-btn" aria-pressed={sending.video} disabled={!connected||busy} onClick={()=>void toggle('video')}>{sending.video?'Turn camera off':'Turn camera on'}</button>
-      <button type="button" className="ui-btn" aria-pressed={sending.audio} disabled={!connected||busy} onClick={()=>void toggle('audio')}>{sending.audio?'Mute microphone':'Turn microphone on'}</button>
+      <button type="button" className="ui-btn" aria-pressed={sending.video} disabled={!mediaReady||busy} onClick={()=>void toggle('video')}>{sending.video?'Turn camera off':'Turn camera on'}</button>
+      <button type="button" className="ui-btn" aria-pressed={sending.audio} disabled={!mediaReady||busy} onClick={()=>void toggle('audio')}>{sending.audio?'Mute microphone':'Turn microphone on'}</button>
       <video ref={remoteRef} aria-label="Remote participant" autoPlay playsInline controls style={{background:'#101013',width:'min(100%, 24rem)',maxHeight:'32vh'}} />
       <video hidden={!sending.video} ref={localRef} aria-label="Local camera preview" autoPlay playsInline muted style={{width:'min(30%, 6rem)'}} />
     </>:null}
