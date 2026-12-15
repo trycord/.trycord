@@ -102,6 +102,13 @@ export function VoiceRoom({ serverId, channelId, meId, activityHost, canDisconne
     return [{ id: 'peer:' + ownerId, stream, label: name ? 'Screen shared by ' + name : 'Shared screen' }];
   }) : [];
   if (inRoom && seat.sharing && seat.shareStream) screens.unshift({ id: 'local', stream: seat.shareStream, label: 'Your screen' });
+  const cameras = inRoom && seat.cameraAllowed ? Object.entries(seat.sharedCameras || {}).map(([ownerId, stream]) => {
+    const owner = people?.find(person => String(person.userId) === ownerId);
+    const peer = seat.participants.find(person => String(person.userId) === ownerId);
+    const name = (owner ? personName(owner) : (peer?.displayName || peer?.username)) || '';
+    return { id: 'camera:' + ownerId, stream, label: name ? name + '’s camera' : 'Participant camera' };
+  }) : [];
+  if (inRoom && seat.cameraStream) cameras.unshift({ id: 'local-camera', stream: seat.cameraStream, label: 'Your camera' });
   const [focusedScreen, setFocusedScreen] = useState<string | null>(null);
   const expanded = screens.find(screen => screen.id === focusedScreen);
 
@@ -185,7 +192,12 @@ export function VoiceRoom({ serverId, channelId, meId, activityHost, canDisconne
                 Turn off room audio
               </Button>
               {seat.sharing ? <Button tone="quiet" disabled={mediaPending} onClick={() => void runMedia(() => voiceSession.stopScreenShare())}>Stop sharing</Button>
-                : shareEnabled ? <Button tone="quiet" disabled={mediaPending} onClick={() => void runMedia(() => voiceSession.startScreenShare())}>Share screen</Button> : null}
+                : shareEnabled ? <Button tone="quiet" disabled={mediaPending || !!seat.cameraStream} onClick={() => void runMedia(() => voiceSession.startScreenShare())}>Share screen</Button> : null}
+              {seat.cameraStream || (canStream && seat.cameraAllowed && voiceSession.canUseCamera()) ?
+                <Button tone="quiet" disabled={mediaPending || seat.sharing} aria-pressed={!!seat.cameraStream}
+                  onClick={() => void runMedia(() => seat.cameraStream ? voiceSession.stopCamera() : voiceSession.startCamera())}>
+                  {seat.cameraStream ? 'Turn camera off' : 'Turn camera on'}
+                </Button> : null}
               <Button tone="danger" disabled={busy} onClick={() => void leave()}>
                 {busy ? 'Leaving…' : 'Leave'}
               </Button>
@@ -197,6 +209,11 @@ export function VoiceRoom({ serverId, channelId, meId, activityHost, canDisconne
       </Card> : null}
       {canSketch ? <div className="tb-voice-actions"><VoiceActivities key={channelId} serverId={serverId} channelId={channelId} joined={inRoom} activityHost={activityHost} /></div> : null}
       <Card title="Call stage">
+        {cameras.length ? <ul role="list" aria-label="Cameras" className="tb-call-screen-grid">
+          {cameras.map(camera => <li key={camera.id} className="tb-call-screen-tile">
+            <SharedScreen stream={camera.stream} label={camera.label} badge />
+          </li>)}
+        </ul> : null}
         {screens.length ? <ul role="list" aria-label="Shared screens" className={'tb-call-screen-grid' + (expanded ? ' has-focus' : '')}>
           {(expanded ? [expanded] : screens).map(screen => <li key={screen.id} className="tb-call-screen-tile">
             <SharedScreen stream={screen.stream} label={screen.label} badge />

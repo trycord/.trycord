@@ -138,6 +138,9 @@ export interface VoiceSeat {
   sharing: boolean;
   shareStream?: MediaStream | null;
   sharedScreens: Record<string, MediaStream>;
+  sharedCameras?: Record<string, MediaStream>;
+  cameraAllowed?: boolean;
+  cameraStream?: MediaStream | null;
 }
 
 export interface VoiceSurface {
@@ -152,6 +155,9 @@ export interface VoiceSurface {
   setInputDevice(deviceId: string): Promise<VoiceSeat>;
   setOutputDevice(deviceId: string): Promise<VoiceSeat>;
   canShareScreen(): boolean;
+  canUseCamera(): boolean;
+  startCamera(): Promise<VoiceSeat>;
+  stopCamera(): Promise<VoiceSeat>;
   startScreenShare(): Promise<VoiceSeat>;
   stopScreenShare(): Promise<VoiceSeat>;
   setLocalUserId(id: string): void;

@@ -637,13 +637,23 @@ router.get('/channels/:channelId/mesh-peers', requireVerified, wrap(async (req, 
   // The peers and the people: the ids are what the mesh connects, and the
   // names are what the reader reads. Both, so a client does not have to
   // guess who is in the room from a list of ids.
-  res.json(Object.assign({}, room, { people: await voice.occupants(req.params.channelId) }));
+  res.json(Object.assign({}, room, { camera: require('../features').current.voiceVideo.camera, people: await voice.occupants(req.params.channelId) }));
 }));
 
 router.post('/channels/:channelId/mesh-signal', requireVerified, limit({ windowMs: 60000, max: 600 }), wrap(async (req, res) => {
   const { to, kind, payload } = req.body || {};
   if (!to || typeof to !== 'string' && typeof to !== 'number') return fail(res, 'VALIDATION_ERROR', 'target peer id required', 400);
   if (!['offer', 'answer', 'ice', 'mute', 'leave'].includes(kind)) return fail(res, 'VALIDATION_ERROR', 'unknown signal kind', 400);
+  if ((kind === 'offer' || kind === 'answer') && payload?.cameraStreamId !== undefined) {
+    if (typeof payload.cameraStreamId !== 'string' || !/^[\w-]{1,128}$/.test(payload.cameraStreamId)) {
+      return fail(res, 'VALIDATION_ERROR', 'invalid camera stream id', 400);
+    }
+    const ch = await db.get('SELECT id, server_id, type FROM channels WHERE id = ?', [req.params.channelId]);
+    if (!require('../features').current.voiceVideo.camera || ch?.type !== 'voice' ||
+        !await permissions.hasChannelPermission(req.user.id, ch.server_id, ch.id, 'STREAM')) {
+      return fail(res, 'PERMISSION_DENIED', 'camera sharing is not available in this room', 403);
+    }
+  }
   const voiceMesh = require('../services/voice-mesh');
   if (!voiceMesh.relay(req.params.channelId, req.user.id, to, kind, payload)) {
     return fail(res, 'NOT_FOUND', 'target peer not in room', 404);

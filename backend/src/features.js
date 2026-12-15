@@ -95,6 +95,7 @@ const FROM_SETTINGS = {
   VOICE_VIDEO_ENABLED: 'voice.enabled',
   VOICE_VIDEO_PROVIDER: 'voice.provider',
   VOICE_VIDEO_SCREEN_SHARING: 'voice.screenSharing',
+  VOICE_VIDEO_CAMERA: 'voice.camera',
   VOICE_VIDEO_STAGE_CHANNELS: 'voice.stageChannels',
   FILE_UPLOADS_ENABLED: 'features.uploads',
   BOTS_ENABLED: 'features.bots',
@@ -203,6 +204,7 @@ function build() {
       screenSharingRequested: !!screenSharing,
       stageChannelsRequested: stageChannelsOn,
       screenSharing: !!voice && !!screenSharing,
+      camera: !!voice && provider === 'mesh' && !!valueOf('VOICE_VIDEO_CAMERA', false),
       stageChannels: !!voice && stageChannelsOn,
 
       // Only one provider is in force. The others keep their own settings, so
@@ -254,6 +256,7 @@ function capabilities(features) {
     voiceVideo: {
       enabled: features.voiceVideo.enabled,
       screenSharing: features.voiceVideo.screenSharing,
+      camera: features.voiceVideo.camera,
       stageChannels: features.voiceVideo.stageChannels,
       maxParticipants: features.voiceVideo.maxParticipants,
       // Which path a call takes. The client has to know: the mesh is

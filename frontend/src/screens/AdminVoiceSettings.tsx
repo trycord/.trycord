@@ -22,7 +22,7 @@ type Catalogue = { owner: string; settings: Setting[]; status?: { pendingRestart
 type Pending = { kind: 'save'; values: Record<string, Value>; labels: string[]; confirm: boolean }
   | { kind: 'reset'; setting: Setting };
 const read = (signal: AbortSignal) => request<Catalogue>('GET', path, { signal });
-const shared = new Set(['voice.enabled', 'voice.provider', 'voice.screenSharing', 'voice.stageChannels']);
+const shared = new Set(['voice.enabled', 'voice.provider', 'voice.screenSharing', 'voice.camera', 'voice.stageChannels']);
 const managedCredentials = new Set(['voice.mesh.stunkey', 'voice.cloudflare.appSecret', 'voice.sfu.token', 'voice.sfu.turnCredential']);
 
 function providerName(value: string) {
@@ -124,7 +124,7 @@ export function AdminVoiceSettings({ basic = false, credentialsAvailable = false
   const [feedback, setFeedback] = useState('');
   const rows = resource.data?.owner === 'admin.voice' && Array.isArray(resource.data.settings)
     ? resource.data.settings.filter(setting => typeof setting?.key === 'string' && setting.key.startsWith('voice.')) : [];
-  const basicVoice = new Set(['voice.enabled', 'voice.screenSharing', 'voice.stageChannels']);
+  const basicVoice = new Set(['voice.enabled', 'voice.screenSharing', 'voice.camera', 'voice.stageChannels']);
   const changed = rows.filter(setting => (!basic || basicVoice.has(setting.key)) && editable(setting) && Object.hasOwn(draft, setting.key)
     && draft[setting.key] !== initial(setting));
   const activeSetting = rows.find(row => row.key === 'voice.provider');

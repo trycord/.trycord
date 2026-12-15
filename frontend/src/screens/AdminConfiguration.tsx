@@ -146,7 +146,7 @@ export function configurationAreaDestination(area: string | null) {
 
 // These are the keys the current dedicated editors actually cover. A
 // future or custom backend's unrecognised key keeps its read-only view.
-const voiceEditorKeys = new Set(['voice.enabled', 'voice.provider', 'voice.screenSharing', 'voice.stageChannels']);
+const voiceEditorKeys = new Set(['voice.enabled', 'voice.provider', 'voice.screenSharing', 'voice.camera', 'voice.stageChannels']);
 const mailEditorKeys = new Set([
   'mail.mode', 'mail.from', 'mail.moderationNotices',
   'mail.smtpHost', 'mail.smtpPort', 'mail.smtpUser', 'mail.smtpSecure', 'mail.smtpRejectUnauthorized', 'mail.smtpPassword',

@@ -78,7 +78,7 @@ const CANONICAL_INTERFACES = {
 // The voice console owns provider settings. Retired Mesh ICE keys stay owned
 // so the general settings route cannot turn them back into live controls.
 const VOICE_OWNED = [
-  'voice.enabled', 'voice.provider', 'voice.screenSharing', 'voice.stageChannels',
+  'voice.enabled', 'voice.provider', 'voice.screenSharing', 'voice.camera', 'voice.stageChannels',
   'voice.maxParticipants', 'voice.stunUrls', 'voice.turnUrl', 'voice.turnUsername',
   'voice.turnCredential', 'voice.sfuAppId', 'voice.sfuAppSecret', 'voice.publicUrl',
   'voice.mesh.maxParticipants', 'voice.mesh.publicUrl', 'voice.mesh.stunUrls',
@@ -280,6 +280,12 @@ const SCHEMA = [
     // honour rather than one the server refuses. It says so, because a
     // switch nobody can see the enforcement of is a switch nobody trusts.
     description: 'Whether a member may share their screen. The clients honour this one, and it cannot be on while voice itself is off.',
+    live: true,
+  },
+  {
+    key: 'voice.camera', env: 'VOICE_VIDEO_CAMERA', type: 'boolean', default: false,
+    category: 'voice', label: 'Allow cameras in voice rooms',
+    description: 'Allows camera sharing in mesh voice rooms after the participant explicitly turns it on. Cameras never start with the microphone.',
     live: true,
   },
   {

@@ -43,6 +43,14 @@ function allowChatMedia(res) {
   return res;
 }
 
+// Capture is reserved to the first-party client, never public pages or frames.
+function allowClientCapture(res) {
+  const { enabled, camera } = require('./features').current.voiceVideo;
+  res.setHeader('Permissions-Policy',
+    `camera=${camera ? '(self)' : '()'}, microphone=${enabled ? '(self)' : '()'}, geolocation=(), interest-cohort=()`);
+  return res;
+}
+
 function setAuthEntryHeaders(res) {
   return res.set({
     'Cache-Control': 'no-store',
@@ -240,7 +248,7 @@ function mountClient(app, opts) {
       fs.readFile(path.join(candidate, 'index.html'), 'utf8', (err, html) => {
         if (err) { if (!res.headersSent) next(err); return; }
         res.setHeader('Cache-Control', 'no-store');
-        allowChatMedia(res).type('html').send(html.replace(/<base href="[^"]*">/i, `<base href="${mount || ''}/">`));
+        allowClientCapture(allowChatMedia(res)).type('html').send(html.replace(/<base href="[^"]*">/i, `<base href="${mount || ''}/">`));
       });
     };
     app.get(['/', '/index.html'], (req, res, next) => sendIndex(appMount, res, next));
@@ -637,7 +645,7 @@ function mountPublicSite(app, opts) {
     return (req, res) => {
       bundledAuth(html => {
         if (!html) return fallback(req, res);
-        allowChatMedia(setAuthEntryHeaders(res)).status(200).type('html')
+        allowClientCapture(allowChatMedia(setAuthEntryHeaders(res))).status(200).type('html')
           .send(html.replace(/<base href="[^"]*">/i, `<base href="${appMount || ''}/">`));
       });
     };
@@ -815,7 +823,7 @@ function mountSpaFallback(app, opts) {
         // died on a missing export before the first paint.
         res.set('Cache-Control', 'no-store');
         if (AUTH_ENTRY_PREFIXES.has(seg)) setAuthEntryHeaders(res);
-        allowChatMedia(res).status(200).type('html')
+        allowClientCapture(allowChatMedia(res)).status(200).type('html')
           .send(html.replace(/<base href="[^"]*">/i, `<base href="${appMount || ''}/">`));
       });
     });
