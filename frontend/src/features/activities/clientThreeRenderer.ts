@@ -16,8 +16,7 @@ type Options = {
 type Active = {
   backend: Backend;
   canvas: HTMLCanvasElement;
-  setPixelRatio(value: number): void;
-  setSize(width: number, height: number, updateStyle?: boolean): void;
+  setDrawingBufferSize(width: number, height: number, pixelRatio: number): void;
   render(scene: Scene, camera: Camera): void;
   dispose(): void;
 };
@@ -61,7 +60,7 @@ export async function openAetherThreeRenderer(container: HTMLElement, options: O
     try { renderer = new WebGLRenderer({ canvas, context }); }
     catch (error) { context.getExtension('WEBGL_lose_context')?.loseContext(); throw error; }
     const entry: Active = {
-      backend: 'webgl2', canvas, setSize: renderer.setSize.bind(renderer), setPixelRatio: renderer.setPixelRatio.bind(renderer),
+      backend: 'webgl2', canvas, setDrawingBufferSize: renderer.setDrawingBufferSize.bind(renderer),
       render: renderer.render.bind(renderer),
       dispose() {
         canvas.removeEventListener('webglcontextlost', onLost);
@@ -115,7 +114,7 @@ export async function openAetherThreeRenderer(container: HTMLElement, options: O
       throw error;
     }
     const result: Active = {
-      backend: 'webgpu', canvas, setSize: renderer.setSize.bind(renderer), setPixelRatio: renderer.setPixelRatio.bind(renderer),
+      backend: 'webgpu', canvas, setDrawingBufferSize: renderer.setDrawingBufferSize.bind(renderer),
       render: renderer.render.bind(renderer), dispose,
     };
     renderer.onDeviceLost = () => {
@@ -126,8 +125,9 @@ export async function openAetherThreeRenderer(container: HTMLElement, options: O
   function fit(entry: Active) {
     // Limit pixel dimensions including tall/high-DPR displays; do not change simulation or CSS sizing.
     const ratio = Math.min(cap, pixelRatio, 4096 / width, 4096 / height, Math.sqrt(8_388_608 / (width * height)));
-    entry.setPixelRatio(ratio);
-    entry.setSize(width, height, false);
+    // Separate ratio and size writes resize at the old dimensions first, which
+    // can temporarily exceed the pixel budget during a viewport transition.
+    entry.setDrawingBufferSize(width, height, ratio);
   }
   function mount(entry: Active) {
     try {

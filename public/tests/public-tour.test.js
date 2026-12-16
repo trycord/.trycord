@@ -34,3 +34,14 @@ test('the homepage glow is decorative and animates only for visitors who allow m
   assert.match(animation, /home-ember-glow::after[^}]*animation: home-ember-lick/);
   assert.match(css, /\.public-tour-tabs button\[aria-selected="true"\][^}]*border-color: var\(--home-ember\)/);
 });
+
+test('homepage previews keep descriptive alt text without visible fixture captions', () => {
+  const html = read(path.join(PUBLIC_DIR, 'home.html'));
+  const figures = [...html.matchAll(/<figure class="(?:workbench-screen|public-tour-visual)"[^>]*>[\s\S]*?<\/figure>/g)];
+  assert.equal(figures.length, 4);
+  for (const [figure] of figures) {
+    assert.match(figure, /<img [^>]+ alt="[^"]+"/);
+    assert.doesNotMatch(figure, /<figcaption\b|with sample messages/i);
+  }
+  assert.match(figures[0][0], /<source [^>]+ember-mobile-preview\.webp/);
+});

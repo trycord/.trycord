@@ -9,8 +9,7 @@ vi.mock('three', async (original) => {
   const actual = await original<typeof import('three')>();
   return { ...actual, WebGLRenderer: class {
     render = fake.draw;
-    setPixelRatio() {}
-    setSize = fake.size;
+    setDrawingBufferSize = fake.size;
     dispose = fake.dispose;
     forceContextLoss = fake.lose;
   } };
@@ -46,7 +45,7 @@ it('replaces a lost WebGL canvas once, keeping the scene and latest viewport siz
   host.resize(610, 330);
   await vi.waitFor(() => expect(host.canvas).not.toBe(old));
   expect(view.querySelectorAll('canvas')).toHaveLength(1);
-  expect(fake.size).toHaveBeenLastCalledWith(610, 330, false);
+  expect(fake.size).toHaveBeenLastCalledWith(610, 330, 1);
   expect(onBackendChange).toHaveBeenCalledWith('webgl2');
   host.render(scene, camera);
   expect(fake.draw).toHaveBeenLastCalledWith(scene, camera);
@@ -97,14 +96,13 @@ it('keeps the Andromeda scene mounted after the first loss and uses its unavaila
   expect(second.view.dataset.renderer).toBeUndefined();
 });
 
-const gpuRenderer = vi.hoisted(() => ({ init: vi.fn(), dispose: vi.fn() }));
+const gpuRenderer = vi.hoisted(() => ({ init: vi.fn(), dispose: vi.fn(), size: vi.fn() }));
 vi.mock('three/webgpu', () => ({
   WebGPURenderer: class {
     backend = { isWebGPUBackend: true };
     init = gpuRenderer.init;
     dispose = gpuRenderer.dispose;
-    setPixelRatio() {}
-    setSize() {}
+    setDrawingBufferSize = gpuRenderer.size;
     render() {}
   },
 }));
@@ -160,4 +158,24 @@ it('destroys a GPU device during stalled initialization immediately on exit', as
   await new Promise(resolve => setTimeout(resolve, 10));
   expect(device.destroy).toHaveBeenCalledTimes(1);
   expect(view.querySelector('canvas')).toBeNull();
+});
+
+it('commits each budgeted drawing-buffer resize as one operation on both backends', async () => {
+  for (const backend of ['webgl2', 'auto'] as const) {
+    const { view } = setup();
+    gpuRenderer.init.mockResolvedValue(undefined);
+    setupGPU(async () => ({ destroy: vi.fn() }));
+    const host = await openAetherThreeRenderer(view, { backend, maxPixelRatio: 2 });
+    const resize = backend === 'webgl2' ? fake.size : gpuRenderer.size;
+    resize.mockClear();
+
+    // A compact HiDPI viewport follows a large lower-DPR viewport.
+    host.resize(8192, 4096, 1);
+    host.resize(240, 120, 2);
+    host.resize(240, 120, 2);
+    expect(resize.mock.calls).toEqual([[8192, 4096, .5], [240, 120, 2]]);
+    expect(host.canvas.style.width).toBe('100%');
+    expect(host.canvas.style.height).toBe('100%');
+    host.dispose();
+  }
 });

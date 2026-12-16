@@ -1,7 +1,7 @@
 import type { AnimationMixer, Object3D, Material, Texture, BufferGeometry, Skeleton } from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { createClientAssets, type AssetSpec } from './clientAssets';
-import { validateClientGlb } from './clientGlbEnvelope';
+import { CLIENT_GLB_TEXTURE_BUDGET, validateClientGlb } from './clientGlbEnvelope';
 
 type Rig = { scene:Object3D; clips:readonly string[]; play:(name:string,fadeSeconds?:number)=>boolean;
   update:(seconds:number)=>void; dispose:()=>void };
@@ -70,7 +70,15 @@ async function makeRig(gltf:GLTF):Promise<Rig>{
  * Each lease owns an independently posed clone; geometry and PBR materials
  * live on the shared template until its last lease goes away.
  */
-export function createClientRiggedAssets(base:URL,manifest:Readonly<Record<string,AssetSpec>>,transport:typeof fetch=fetch){
+export type RiggedAssetSpec=AssetSpec & Readonly<{maxDecodedTexels?:number}>;
+
+export function createClientRiggedAssets(base:URL,manifest:Readonly<Record<string,RiggedAssetSpec>>,transport:typeof fetch=fetch){
+  const budgets=new Map<string,number>();
+  for(const [id,spec] of Object.entries(manifest)){
+    const budget=spec.maxDecodedTexels??CLIENT_GLB_TEXTURE_BUDGET;
+    if(!Number.isSafeInteger(budget)||budget<1||budget>CLIENT_GLB_TEXTURE_BUDGET)throw new TypeError('Invalid GLB texture budget: '+id);
+    budgets.set(id,budget);
+  }
   const bytes=createClientAssets(base,manifest,transport);
   type Entry={refs:number;cancelled:boolean;source?:GLTF;download:ReturnType<typeof bytes.acquire>;ready:Promise<GLTF>};
   const entries=new Map<string,Entry>();
@@ -89,7 +97,7 @@ export function createClientRiggedAssets(base:URL,manifest:Readonly<Record<strin
         const glb=await (await download.ready).arrayBuffer();
         download.release();
         if(e.cancelled)throw cancelled();
-        validateClientGlb(glb);
+        validateClientGlb(glb,budgets.get(id));
         const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
         if(e.cancelled)throw cancelled();
         const gltf=await new GLTFLoader().parseAsync(glb,'');
@@ -116,6 +124,9 @@ export function createClientRiggedAssets(base:URL,manifest:Readonly<Record<strin
       const mounted=await makeRig(gltf);
       if(!held){mounted.dispose();throw cancelled();}
       rig=mounted;return rig;
+    }).catch(error=>{
+      // Failed acquisitions have no usable rig and must not pin a rejected entry.
+      release();throw error;
     });
     return {ready,release};
   },dispose(){

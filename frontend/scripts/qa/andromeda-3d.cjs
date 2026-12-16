@@ -77,6 +77,7 @@ async function run() {
         await page.getByRole('button', { name: 'Sign in', exact: true }).click();
         await page.waitForURL(/\/app\/home\/andromeda$/);
         if (process.env.QA_SYSTEMS) await game.getByRole('spinbutton', { name: 'Systems', exact: true }).fill(process.env.QA_SYSTEMS);
+        if (process.env.QA_MINING) await game.getByRole('spinbutton',{name:'Rival empires',exact:true}).fill('0');
         await button('Start campaign').click();
         await nav.waitFor();
         const renderer = await canvasBackend(galaxy);
@@ -97,6 +98,72 @@ async function run() {
         }
 
         assert.equal(await game.getByRole('img', { name: /surveyed systems and your visible frontier/i }).count(), 0, 'Legacy 2D map must not be visible');
+        if(process.env.QA_MINING){
+          // Choose a valid frontier using the same fixed seed as the mounted test campaign,
+          // then still exercise every player action through the real UI.
+          const c=await import(path.join(__dirname,'../../../backend/src/services/activities/andromeda/campaign.mjs'));
+          const seeded=c.createCampaign({seed:'Meridian',shape:'spiral',systemCount:50,rivals:0});
+          const target=c.projectCampaign(seeded).systems.find(s=>s.visibility==='frontier');
+          const id=String(target.id);
+          const options=game.getByRole('combobox',{name:'Visible system'});
+          const expand=async()=>{if(await button('Outliner').getAttribute('aria-expanded')==='false')await button('Outliner').click();};
+          const month=button('Next month');
+          const minerals=()=>game.locator('[title="Minerals stockpile"] strong').innerText().then(Number);
+          const net=()=>game.locator('[title="Minerals stockpile"] small').innerText().then(Number);
+          const panel=game.getByRole('group',{name:'Orbital mining'});
+          await expand();await options.selectOption(id);
+          assert.equal(await button('Open stellar system').isDisabled(),true);
+          await game.getByRole('button',{name:/^Survey ·/}).click();
+          await month.click();await month.click();
+          await button('Open stellar system').click();
+          await panel.getByText('Establish a colony here before building orbital infrastructure.').waitFor();
+          await panel.getByRole('button',{name:'Select mineral deposit'}).click();
+          await take('surveyed-deposit');
+          await button('Return to galaxy').click();
+          await expand();await game.getByRole('button',{name:/^Colonize ·/}).click();
+          for(let i=0;i<3;i++)await month.click();
+          await button('Open stellar system').click();
+          if (mobile&&await button('Outliner').getAttribute('aria-expanded')==='true')await button('Outliner').click();
+          const build=panel.getByRole('button',{name:'Build mining station'});
+          assert.equal(await build.isDisabled(),true);
+          await panel.getByRole('button',{name:'Select mineral deposit'}).click();
+          await panel.getByLabel('Construction ship').selectOption('constructor-1');
+          const base=await minerals();
+          await build.click();
+          assert.equal(await minerals(),base-10);
+          await panel.getByText(/in transit · 60 days to the belt/).waitFor();
+          await take('construction-transit');
+          await month.click();await month.click();
+          await panel.getByText(/under construction · 60 days left/).waitFor();
+          await take('orbital-construction');
+          await month.click();await month.click();
+          await panel.getByText(/Forecast: \+\d+ minerals/).waitFor();
+          await panel.getByRole('button',{name:'Inspect mining station'}).click();
+          await canvasBackend(stellar);
+          assert.equal(await game.getByRole('combobox',{name:'Celestial body'}).inputValue(),'orbital-mining');
+          await take('operational-mining');
+          await button('Economy').click();
+          const accounting=game.getByRole('complementary',{name:'Economy'});
+          await accounting.getByRole('list',{name:'Orbital mining production'}).getByText(/mining station/).waitFor();
+          await accounting.getByText(/\+\d+ minerals · −4 energy/).waitFor();
+          await take('mining-ledger');
+          await accounting.getByRole('button',{name:'Close panel'}).click();
+          const online=await net(),amount=await minerals();
+          await panel.getByRole('button',{name:'Disable mining station'}).click();
+          const disabled=await net();
+          assert.ok(online-disabled>=10&&online-disabled<=16);
+          await month.click();
+          assert.equal(await minerals(),amount+disabled);
+          await panel.getByRole('button',{name:'Enable mining station'}).click();
+          await panel.getByText(/Forecast: \+\d+ minerals/).waitFor();
+          await button('Save').click();await page.reload();await button('Load local save').click();
+          await expand();await options.selectOption(id);await button('Open stellar system').click();
+          await panel.getByRole('button',{name:'Disable mining station'}).waitFor();
+          console.log('PASS',profile,'survey fog, assigned ship, travel, fabrication, 3D inspection, disable output, restart, save / reload');
+          assert.deepEqual(errors,[]);
+          continue;
+        }
+
         const before = await canvasOf(galaxy).screenshot();
         await button('Orbit right').click();
         const after = await canvasOf(galaxy).screenshot();
@@ -160,6 +227,37 @@ async function run() {
         assert.notEqual(await bodies.inputValue(), previousBody);
         await button('Focus selected body').click();
         await take('stellar-body');
+        if (process.env.QA_SHIP_VISUALS) {
+          const selected = await bodies.inputValue();
+          const beforeResources = await game.locator('[aria-label="Resources"]').innerText();
+          const beforeDate = await game.locator('time[aria-label="Campaign date"]').innerText();
+          await button('Ship visuals').click();
+          const preview = game.getByRole('img', { name: '3D ship visual preview' });
+          await canvasBackend(preview);
+          const previewCanvas = canvasOf(preview);
+          const box = await previewCanvas.boundingBox();
+          const clip = {x:Math.round(box.x+box.width*.36),y:Math.round(box.y+box.height*.40),
+            width:Math.round(box.width*.31),height:Math.round(box.height*.18)};
+          const picture = () => page.screenshot({clip});
+          const idle = await picture();
+          await button('Pulse volley').click();
+          await page.waitForTimeout(170);
+          const pulse = await picture();
+          assert.equal(pulse.equals(idle), false, 'Pulse renders actual moving pixels');
+          await take('ship-pulse');
+          await button('Arc beam').click();
+          await page.waitForTimeout(160);
+          assert.equal((await picture()).equals(pulse), false, 'Beam renders distinct pixels');
+          await take('ship-beam');
+          await page.waitForTimeout(1900);
+          assert.equal((await picture()).equals(idle), true, 'Expiry returns to the idle render');
+          await button('Back to system').click();
+          await canvasBackend(stellar);
+          assert.equal(await bodies.inputValue(), selected);
+          assert.equal(await game.locator('[aria-label="Resources"]').innerText(), beforeResources);
+          assert.equal(await game.locator('time[aria-label="Campaign date"]').innerText(), beforeDate);
+          console.log('PASS', profile, 'ship pulse / beam render and expire; system and campaign state unchanged');
+        }
         if (process.env.QA_WEBGL_LOSS) {
           const selected = await bodies.inputValue();
           const canvas = canvasOf(stellar);
@@ -191,6 +289,7 @@ async function run() {
         await button('Load local save').click();
         await galaxy.waitFor();
         assert.equal(await epoch(), savedRound, 'Persisted campaign should reopen at its saved round');
+        if (mobile && await button('Outliner').getAttribute('aria-expanded') === 'false') await button('Outliner').click();
         assert.equal(await system.inputValue(), home);
         await take('restored-campaign');
         assert.deepEqual(errors, [], 'No uncaught browser errors');

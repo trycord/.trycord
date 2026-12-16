@@ -34,7 +34,7 @@ window.run = async (mode) => {
   function frame(){host.render(scene,camera);}
   host.resize(240,120,4);
   frame();
-  Object.assign(window,{host, result, cleanup() { abort.abort(); geometry.dispose(); material.dispose(); }});
+  Object.assign(window,{host, result, redraw: frame, cleanup() { abort.abort(); geometry.dispose(); material.dispose(); }});
 };
 </script>`);
     server = await vite.createServer({ root: frontend, configFile: false, server: { host: '127.0.0.1', port: 10341, strictPort: true } });
@@ -67,6 +67,20 @@ window.run = async (mode) => {
       assert.equal(backend, mode === 'auto' ? 'webgpu' : 'webgl2', 'actual initialized backend');
       assert.equal(await canvas.getAttribute('width'), '360');
       assert.equal(await canvas.getAttribute('height'), '180');
+      const resized = await page.evaluate(() => {
+        host.resize(3000, 1600, 1);
+        const element = host.canvas;
+        const observer = new MutationObserver(() => {});
+        observer.observe(element, { attributeFilter: ['width', 'height'], attributeOldValue: true });
+        host.resize(240, 120, 4);
+        const writes = observer.takeRecords().map(record => [record.attributeName, record.oldValue]);
+        observer.disconnect();
+        redraw();
+        return { writes, dimensions: [element.width, element.height], css: [element.style.width, element.style.height] };
+      });
+      assert.deepEqual(resized.writes, [['width', '3000'], ['height', '1600']], 'only one buffer resize, without old-size/high-DPR intermediate allocation');
+      assert.deepEqual(resized.dimensions, [360, 180]);
+      assert.deepEqual(resized.css, ['100%', '100%']);
       const center = async () => {
         const png = await canvas.screenshot();
         // Chromium WebGL readback can clear on the next composite, so probe the presented image.

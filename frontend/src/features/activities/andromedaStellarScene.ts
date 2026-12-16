@@ -115,3 +115,11 @@ export function createAndromedaStellarScene(systemId:number,key=''):AndromedaSte
   }
   return {bodies,belts,extent:Math.ceil(farEdge+4)};
 }
+
+export const MINING_STATION_VISUAL_ID = 'orbital-mining';
+export function miningStationPosition(belt: AndromedaAsteroidBelt) {
+  // Above the belt plane so the structure doesn't intersect the asteroid meshes.
+  const orbit = (belt.inner + belt.outer) / 2;
+  const angle = (belt.seed / 2 ** 32) * Math.PI * 2;
+  return {x:Math.cos(angle)*orbit, y:2.55, z:Math.sin(angle)*orbit};
+}

@@ -145,7 +145,7 @@ test('ends within the documented round bound and bounds the largest accepted ord
   assert.equal(advanceCampaign(end), end);
   assert.deepEqual(submitOrder(end, { type: 'produce', item: 'surveyor' }), { ok: false, code: 'CAMPAIGN_COMPLETE' });
   assert.deepEqual(loadCampaign(saveCampaign(end)), end);
-  assert.throws(() => loadCampaign({ ...saveCampaign(start), orders: Array(5).fill(null) }), /save envelope/);
+  assert.throws(() => loadCampaign({ ...saveCampaign(start), orders: Array(6).fill(null) }), /save envelope/);
 });
 
 test('spare surveyors can independently chart two systems, reject duplicate work, and replay in a save', async () => {
@@ -259,4 +259,121 @@ test('late game, configured score victory, and sandbox follow separate limits',a
   assert.equal(result.reason,'victoryYear');assert.equal(result.winner,'player');assert.equal(advanceCampaign(won),won);
   const sandbox=createCampaign({...base,victoryYear:0});
   assert.equal(projectCampaign(loadCampaign({...saveCampaign(sandbox),round:6000})).complete,false);
+});
+
+test('energy and minerals fund actual orders and replenish only at month boundaries', async () => {
+  const {createCampaign,projectCampaign,submitOrder,advanceCampaign,advanceCampaignDay,saveCampaign,loadCampaign}=await simulation;
+  const start=createCampaign(settings);
+  const production={type:'produce',item:'colonyVessel'};
+  const research={type:'research',technology:'surveyNetwork'};
+  const charged=enqueue(submitOrder,enqueue(submitOrder,start,production),research);
+  const view=projectCampaign(charged);
+  assert.equal(view.energy,18);
+  assert.equal(view.minerals,12);
+  assert.equal(projectCampaign(advanceCampaignDay(charged)).minerals,12);
+  const next=projectCampaign(advanceCampaign(charged));
+  assert.equal(next.energy,18+view.income.energy);
+  assert.equal(next.minerals,12+view.income.minerals);
+  const empty=createCampaign(settings);
+  empty.factions[0].minerals=0;
+  assert.equal(submitOrder(empty,production).code,'INSUFFICIENT_RESOURCES');
+  empty.factions[0].energy=0;
+  assert.equal(submitOrder(empty,research).code,'INSUFFICIENT_RESOURCES');
+  assert.deepEqual(loadCampaign(saveCampaign(charged)),charged);
+});
+
+test('V3 colony saves keep their original economy and replay their orders unchanged', async () => {
+  const {createCampaign,submitOrder,advanceCampaign,saveCampaign,loadCampaign}=await simulation;
+  const start=createCampaign({...settings,expandedEconomy:false});
+  const old=advanceCampaign(enqueue(submitOrder,start,{type:'produce',item:'colonyVessel'}));
+  const save={...saveCampaign(old),version:3};
+  delete save.options.expandedEconomy;
+  const restored=loadCampaign(save);
+  assert.deepEqual(restored,old);
+  assert.deepEqual(loadCampaign(saveCampaign(restored)),old);
+});
+
+test('orbital mines charge construction costs, protect ownership and produce after completion', async () => {
+  const {createCampaign,projectCampaign,submitOrder,advanceCampaign,saveCampaign,loadCampaign,CAMPAIGN_RULES}=await simulation;
+  const start=createCampaign({...settings,rivals:1,orbitalMining:false});
+  const systemId=start.factions[0].home;
+  const command={type:'buildMiningStation',systemId};
+  assert.deepEqual(submitOrder(start,{...command,systemId:start.factions[1].home}),{ok:false,code:'COLONY_REQUIRED'});
+  assert.deepEqual(submitOrder(start,{...command,systemId:0.2}),{ok:false,code:'COLONY_REQUIRED'});
+  const building=enqueue(submitOrder,start,command);
+  const template=CAMPAIGN_RULES.miningStation;
+  assert.equal(building.factions[0].alloy,start.factions[0].alloy-template.alloy);
+  assert.equal(building.factions[0].energy,start.factions[0].energy-template.energy);
+  assert.equal(building.factions[0].minerals,start.factions[0].minerals-template.minerals);
+  assert.equal(submitOrder(building,command).code,'QUEUE_BUSY');
+  const pending=advanceCampaign(building);
+  assert.deepEqual(projectCampaign(pending).miningStations,[]);
+  const finished=advanceCampaign(pending);
+  assert.deepEqual(projectCampaign(finished).miningStations,[{systemId,minerals:template.output,energy:template.upkeep,online:true,enabled:true,depositId:null}]);
+  assert.deepEqual(projectCampaign(finished,'rival-1').miningStations,[]);
+  assert.equal(finished.factions[0].minerals,pending.factions[0].minerals+projectCampaign(pending).income.minerals+template.output);
+  assert.equal(finished.factions[0].energy,pending.factions[0].energy+projectCampaign(pending).income.energy-template.upkeep);
+  assert.equal(submitOrder(finished,command).code,'MINING_STATION_EXISTS');
+  assert.deepEqual(loadCampaign(saveCampaign(building)),building);
+  assert.deepEqual(loadCampaign(saveCampaign(finished)),finished);
+  assert.deepEqual(loadCampaign({...saveCampaign(start),version:4}),start);
+});
+
+test('orbital mines stop output when energy cannot pay upkeep and restart on supply', async () => {
+  const {createCampaign,projectCampaign,submitOrder,advanceCampaign}=await simulation;
+  const start=createCampaign({...settings,orbitalMining:false}),systemId=start.factions[0].home;
+  const command={type:'buildMiningStation',systemId};
+  assert.equal(submitOrder(createCampaign({...settings,expandedEconomy:false}),command).code,'MINING_UNAVAILABLE');
+  const state=tick(advanceCampaign,enqueue(submitOrder,start,command),2);
+  state.development[systemId]={...state.development[systemId],population:1};
+  state.factions[0].energy=0;
+  const view=projectCampaign(state);
+  assert.equal(view.miningStations[0].online,false);
+  const exhausted=advanceCampaign(state);
+  assert.equal(exhausted.factions[0].minerals,state.factions[0].minerals+view.income.minerals);
+  assert.equal(exhausted.factions[0].energy,state.factions[0].energy+view.income.energy);
+  exhausted.factions[0].energy=8;
+  assert.equal(projectCampaign(exhausted).miningStations[0].online,true);
+});
+
+test('constructor surveys reveal deposits; the ship travels then builds at an owned belt', async () => {
+  const {createCampaign,projectCampaign,submitOrder,advanceCampaign,saveCampaign,loadCampaign,CAMPAIGN_RULES}=await simulation;
+  const start=createCampaign(settings), initial=projectCampaign(start);
+  const target=initial.systems.find(s=>s.visibility==='frontier').id;
+  assert.equal(initial.miningDeposits.length,1);
+  assert.equal(initial.miningDeposits[0].systemId,initial.constructionShip.systemId);
+  let state=enqueue(submitOrder,start,{type:'explore',systemId:target});
+  assert.equal(projectCampaign(state).miningDeposits.some(d=>d.systemId===target),false);
+  state=tick(advanceCampaign,state,2);
+  const deposit=projectCampaign(state).miningDeposits.find(d=>d.systemId===target);
+  assert.ok(deposit);
+  const order={type:'constructMiningStation',systemId:target,depositId:deposit.id,shipId:'constructor-1'};
+  assert.equal(submitOrder(state,order).code,'COLONY_REQUIRED');
+  state=tick(advanceCampaign,enqueue(submitOrder,state,{type:'colonize',systemId:target}),3);
+  assert.equal(submitOrder(state,{...order,depositId:'unknown'}).code,'DEPOSIT_REQUIRED');
+  state=enqueue(submitOrder,state,order);
+  const outbound=projectCampaign(state).constructionShip;
+  assert.deepEqual(outbound.assignment,{systemId:target,depositId:deposit.id,phase:'travel',startedAt:state.round,arrivesAt:state.round+2,finishesAt:state.round+4});
+  assert.notEqual(outbound.systemId,target);
+  state=advanceCampaign(state);
+  assert.equal(projectCampaign(state).constructionShip.systemId,target);
+  assert.equal(projectCampaign(state).constructionShip.assignment.phase,'travel');
+  state=advanceCampaign(state);
+  assert.equal(projectCampaign(state).constructionShip.assignment.phase,'build');
+  assert.deepEqual(projectCampaign(state).miningStations,[]);
+  assert.deepEqual(loadCampaign(saveCampaign(state)),state);
+  state=tick(advanceCampaign,state,2);
+  const ready=projectCampaign(state);
+  assert.deepEqual(ready.constructionShip,{id:'constructor-1',systemId:target,assignment:null});
+  assert.equal(ready.miningStations[0].minerals,deposit.minerals);
+  assert.equal(ready.miningStations[0].depositId,deposit.id);
+  const home=initial.constructionShip.systemId;
+  assert.equal(submitOrder(state,{...order,systemId:home,depositId:initial.miningDeposits[0].id,shipId:'forged'}).code,'CONSTRUCTION_SHIP_REQUIRED');
+  state=enqueue(submitOrder,state,{type:'setMiningStationEnabled',systemId:target,enabled:false});
+  assert.equal(projectCampaign(state).miningStations[0].online,false);
+  assert.equal(projectCampaign(state).income.minerals,ready.income.minerals-deposit.minerals);
+  assert.equal(projectCampaign(state).income.energy,ready.income.energy+CAMPAIGN_RULES.miningStation.upkeep);
+  assert.equal(submitOrder(state,{type:'setMiningStationEnabled',systemId:target,enabled:true}).code,'STATION_POWER_CHANGED');
+  assert.deepEqual(loadCampaign(saveCampaign(state)),state);
+  assert.equal(projectCampaign(enqueue(submitOrder,advanceCampaign(state),{type:'setMiningStationEnabled',systemId:target,enabled:true})).miningStations[0].online,true);
 });

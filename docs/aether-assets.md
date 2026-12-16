@@ -38,3 +38,19 @@ Run with `AETHER_GLB_DIR` pointing to the unpacked review assets' GLB folder:
 CHROME_BIN=/path/to/chromium AETHER_GLB_DIR=/path/to/GLB \
   node frontend/scripts/qa/aether-rigged.cjs
 ```
+
+## Decoded texture budgets and accessor ranges
+
+The rigged loader reads embedded PNG, JPEG and non-animated WebP dimensions
+before handing bytes to the browser decoder. An image edge is capped at
+4,096 pixels and one GLB at 16,777,216 summed source pixels; trusted manifest
+entries may lower the per-asset cap with `maxDecodedTexels`. This is a source
+pixel budget, not an estimate of GPU residency, mip levels or whole-session
+memory. The byte limit still applies independently. Accessors are checked
+against their own buffer views using component size, offset, count and stride.
+The parser does not replace browser decoders or validate complete image files.
+
+`client-glb-envelope` and `client-texture-dimensions` verify format headers,
+truncated/invalid data and both decoded and binary range budgets. The local
+browser fixture can load asset leases through the shared renderer and does not
+imply that game art has migrated to the GLB path.

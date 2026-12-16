@@ -5,11 +5,15 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { openAetherThreeRenderer } from './clientThreeRenderer';
+import { makeAndromedaShipPreview, type PreviewEffect } from './andromedaShipPreview';
+import { makeAndromedaConstructionShip, makeAndromedaDepositBeacon, makeAndromedaOrbitalStation } from './andromedaOrbitalStation';
 
 export type SpacePoint={x:number;y:number;z:number};
 export type SpaceInk=readonly [number,number,number];
 export type SpaceObject={
   id:string; at:SpacePoint; radius:number; color:SpaceInk; primary?:boolean;
+  station?:'active'|'offline'|'building';
+  utility?:'construction-ship'|'mining-deposit';
   tilt?:number; ring?:{inner:number;outer:number;color:SpaceInk};
   albedo?:()=>{width:number;height:number;rgba:Uint8Array};
 };
@@ -89,10 +93,32 @@ export async function mountClientSpaceRenderer(viewport:HTMLElement,{
   let dust:InstancedMesh|undefined;
   const raycaster=new Raycaster(),cursor=new Vector2();
   const matrix=new Object3D(),materials:(MeshStandardMaterial|MeshBasicMaterial)[]=[],rings:RingGeometry[]=[], textures:DataTexture[]=[];
+  const structures:{dispose():void}[]=[];
   let targets:Object3D[]=[];
   let data:SpaceScene|undefined,layoutSignature='',layoutExtent=0,frame=0,disposed=false,sized=false;
   let lastWidth=0,lastHeight=0,lastDpr=0,renderScale=1;
   let down:{id:number;x:number;y:number;cancelled:boolean}|undefined;
+  let shipPreview: ReturnType<typeof makeAndromedaShipPreview> | undefined;
+  let previewReturn:{eye:Vector3; target:Vector3; min:number; max:number; near:number; far:number}|undefined;
+  function setShipPreview(enabled:boolean) {
+    if (disposed || enabled===!!previewReturn || (enabled&&data?.mode!=='stellar')) return;
+    if (enabled) {
+      previewReturn={eye:camera.position.clone(),target:controls.target.clone(),
+        min:controls.minDistance,max:controls.maxDistance,near:camera.near,far:camera.far};
+      shipPreview??=makeAndromedaShipPreview();
+      controls.minDistance=5;controls.maxDistance=70;
+      camera.near=.04;camera.far=130;
+      fit({x:0,y:0,z:0},7.4);
+    } else if (previewReturn) {
+      const prior=previewReturn;
+      previewReturn=undefined;
+      shipPreview?.stop();
+      controls.minDistance=prior.min;controls.maxDistance=prior.max;
+      camera.near=prior.near;camera.far=prior.far;
+      controls.target.copy(prior.target);camera.position.copy(prior.eye);controls.update();
+    }
+    camera.updateProjectionMatrix();schedule();
+  }
   const pointers=new Set<number>();
   const cameraMemory=new Map<SpaceScene['mode'],{eye:Vector3; target:Vector3}>();
 
@@ -118,11 +144,14 @@ export async function mountClientSpaceRenderer(viewport:HTMLElement,{
   }
   function schedule(){
     if(frame||disposed||document.hidden||!data)return;
-    frame=window!.requestAnimationFrame(()=>{
+    frame=window!.requestAnimationFrame((time)=>{
       frame=0;if(!disposed&&!document.hidden&&resize()){
         try{
           selection.quaternion.copy(camera.quaternion);
-          renderer.render(root,camera);viewport.dataset.renderer=renderer.backend;
+          const preview=previewReturn?shipPreview:undefined;
+          const animating=preview?.update(time);
+          renderer.render(preview?.scene??root,camera);viewport.dataset.renderer=renderer.backend;
+          if(animating)schedule();
         }
         catch{unavailable();}
       }
@@ -139,6 +168,7 @@ export async function mountClientSpaceRenderer(viewport:HTMLElement,{
     for(const m of materials.splice(0))m.dispose();
     for(const ring of rings.splice(0))ring.dispose();
     for(const tex of textures.splice(0))tex.dispose();
+    for(const structure of structures.splice(0))structure.dispose();
     targets=[];content.clear();
   }
   function rebuild(next:SpaceScene){
@@ -159,6 +189,16 @@ export async function mountClientSpaceRenderer(viewport:HTMLElement,{
       stars.computeBoundingSphere();targets.push(stars);content.add(stars);
     }else{
       for(const body of next.objects){
+        if(body.station||body.utility){
+          const structure=body.utility==='construction-ship'?makeAndromedaConstructionShip():
+            body.utility==='mining-deposit'?makeAndromedaDepositBeacon():
+            makeAndromedaOrbitalStation(body.station==='active',body.station==='building');
+          structure.mesh.position.copy(point(body.at));
+          structure.mesh.scale.setScalar(body.radius);
+          structure.targets.forEach(target=>{target.userData.id=body.id;targets.push(target);});
+          structures.push(structure);content.add(structure.mesh);
+          continue;
+        }
         const color=new Color(...body.color);
         let map:DataTexture|null=null;
         if(body.albedo){
@@ -206,6 +246,7 @@ export async function mountClientSpaceRenderer(viewport:HTMLElement,{
     backdrop.scale.setScalar(next.extent*21);
   }
   function setScene(next:SpaceScene){
+    if(next.mode!=='stellar')setShipPreview(false);
     const signature=JSON.stringify([next.mode,next.objects,next.links,next.dust]);
     if(data?.mode!==next.mode){
       if(data)cameraMemory.set(data.mode,{eye:camera.position.clone(),target:controls.target.clone()});
@@ -245,7 +286,7 @@ export async function mountClientSpaceRenderer(viewport:HTMLElement,{
     if(down?.id!==event.pointerId)return;
     const canPick=!down.cancelled&&event.type==='pointerup';
     down=undefined;
-    if(!canPick||!data)return;
+    if(!canPick||!data||previewReturn)return;
     const box=viewport.getBoundingClientRect();
     if(box.width===0||box.height===0)return;
     cursor.set(2*(event.clientX-box.left)/box.width-1,1-2*(event.clientY-box.top)/box.height);
@@ -263,7 +304,7 @@ export async function mountClientSpaceRenderer(viewport:HTMLElement,{
     window!.cancelAnimationFrame(frame);observer?.disconnect();
     viewport.removeAttribute('data-renderer');
     window!.removeEventListener('resize',schedule);document.removeEventListener('visibilitychange',schedule);
-    controls.dispose();clearObjects();
+    controls.dispose();shipPreview?.dispose();clearObjects();
     pathGeometry.dispose();pathMaterial.dispose();galaxyMaterial.dispose();dustMaterial.dispose();
     backdropGeometry.dispose();backdropMaterial.dispose();atmosphere.geometry.dispose();atmosphere.material.dispose();haloTexture.dispose();haloMaterial.dispose();
     geometry.dispose();starGeometry.dispose();selectionGeometry.dispose();selectionMaterial.dispose();
@@ -273,10 +314,15 @@ export async function mountClientSpaceRenderer(viewport:HTMLElement,{
   }
   function unavailable(){if(!disposed){stop();onUnavailable();}}
   backendChanged=schedule;backendLost=unavailable;
-  return {setScene, setRenderScale(scale:number){
+  return {setScene, setShipPreview, playShipEffect(effect:PreviewEffect){
+    if(!previewReturn||!shipPreview||disposed)return;
+    const reduced=window!.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+    shipPreview.play(effect,window!.performance.now(),reduced);schedule();
+  }, setRenderScale(scale:number){
     const value=Number.isFinite(scale)?Math.max(.5,Math.min(1,scale)):1;
     if(renderScale!==value){renderScale=value;schedule();}
   }, focus(id:string){
+    if(previewReturn)return;
     const obj=data?.objects.find(item=>item.id===id);
     if(obj&&data)fit(obj.at,Math.max(obj.radius*3,data.extent*(data.mode==='stellar'?.038:.19)));
   }, orbit(direction:number){
@@ -288,6 +334,6 @@ export async function mountClientSpaceRenderer(viewport:HTMLElement,{
     offset.setLength(Math.min(controls.maxDistance,Math.max(controls.minDistance,offset.length()*factor)));
     camera.position.copy(controls.target).add(offset);controls.update();schedule();
   }, reset(){
-    if(data)fit({x:0,y:0,z:0},data.extent);
+    if(data)fit({x:0,y:0,z:0},previewReturn?7.4:data.extent);
   }, dispose:stop};
 }

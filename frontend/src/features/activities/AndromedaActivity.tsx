@@ -3,11 +3,12 @@ import { advanceCampaign, advanceCampaignDay, campaignDate, CAMPAIGN_CALENDAR, C
   projectCampaign, saveCampaign, submitOrder, type CampaignState, type CampaignView, type Order,
 } from '../../../../backend/src/services/activities/andromeda/campaign.mjs';
 import { GALAXY_LIMITS, GALAXY_SHAPES, type GalaxyShape } from '../../../../backend/src/services/activities/andromeda/galaxy.mjs';
-import type { SpaceInk, SpaceLines, SpaceScene } from './clientSpaceRenderer';
-import { createAndromedaStellarScene } from './andromedaStellarScene';
+import type { SpaceInk, SpaceLines, SpaceObject, SpaceScene } from './clientSpaceRenderer';
+import { createAndromedaStellarScene, miningStationPosition, MINING_STATION_VISUAL_ID } from './andromedaStellarScene';
 import { makeAndromedaPlanetSurface } from './andromedaPlanetSurface';
 import { makeAndromedaGalaxyAtmosphere } from './andromedaGalaxyAtmosphere';
 import { AetherGameStage } from './AetherGameStage';
+import { AndromedaEconomyLedger } from './AndromedaEconomyLedger';
 import { ActivityNativeDisplayButton } from './ActivityViewport';
 import './andromeda-activity.css';
 
@@ -19,6 +20,9 @@ const description: Partial<Record<string,string>>={
   foundry:'Adds 8 alloy income per month.',
 };
 const issues: Record<string,string> = {
+  DEPOSIT_REQUIRED:'Select a surveyed mineral deposit.', CONSTRUCTION_SHIP_REQUIRED:'Select your construction ship.',
+  CONSTRUCTION_ROUTE_REQUIRED:'No known route to this deposit.', STATION_POWER_CHANGED:'You already changed station power this month.',
+  MINING_STATION_REQUIRED:'This system has no mining station.', MINING_UNAVAILABLE:'Orbital mining is unavailable in this legacy campaign.', MINING_STATION_EXISTS:'This system already has a mining station.',
   COLONY_REQUIRED:'Select a colony you own.', DISTRICT_LIMIT:'This colony is at its district limit.', TOO_LATE:'Construction would finish after the campaign ends.',
   SURVEY_IN_PROGRESS:'A surveyor is already on its way to that system.', INVALID_SYSTEM:'Select an available system.', NOT_ON_FRONTIER:'Choose a system on your survey frontier.',
   NOT_COLONIZABLE:'Survey this system before colonizing it.', SYSTEM_OCCUPIED:'That system is already occupied.',
@@ -32,6 +36,7 @@ function notice(kind:string,value:string|number) {
     case 'explored': return 'Surveyed ' + systemName(Number(value));
     case 'colonized': return 'Established a colony in ' + systemName(Number(value));
     case 'colonizationConflict': return 'Another empire reached ' + systemName(Number(value)) + ' first';
+    case 'miningStationBuilt': return 'Mining station completed in ' + systemName(Number(value));
     case 'districtBuilt': return 'District completed on ' + systemName(Number(value));
     case 'produced': return 'Built ' + (names[value as keyof typeof names] ?? 'equipment');
     default: return 'Researched ' + (names[value as keyof typeof names] ?? 'technology');
@@ -41,16 +46,28 @@ const galaxyColors={
   home:[.34,.83,.76], rival:[.96,.52,.24], frontier:[.34,.46,.66], observed:[.58,.73,.96],
 } as const satisfies Record<string,SpaceInk>;
 type SpaceRenderer=Awaited<ReturnType<typeof import('./clientSpaceRenderer')['mountClientSpaceRenderer']>>;
-function GalaxyMap({view,selected,select,shape,seed,renderScale,focusVersion}:{
+function GalaxyMap({view,selected,select,shape,seed,renderScale,focusVersion,orderMining,miningCost,miningAffordable,dayOfMonth}:{
   view:CampaignView;selected:number|null;select:(id:number)=>void;shape:GalaxyShape;seed:string;renderScale:number;focusVersion:number;
+  orderMining:(order:Order)=>void;miningCost:string;miningAffordable:boolean;dayOfMonth:number;
 }) {
   const [mapMode,setMapMode]=useState<'political'|'survey'>('political');
   const [stellarId,setStellarId]=useState<number|null>(null);
   const [selectedBody,setSelectedBody]=useState<string|null>(null);
+  const [shipPreview,setShipPreview]=useState(false);
+  const [constructorSelected,selectConstructor]=useState(false);
   const [graphics,setGraphics]=useState<'loading'|'ready'|'unavailable'>('loading');
   const unavailable=graphics==='unavailable';
   const [attempt,setAttempt]=useState(0);
   const viewport=useRef<HTMLDivElement>(null);
+  const mapTools=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const tools=mapTools.current, stage=tools?.closest<HTMLElement>('.tc-andromeda');
+    if(!tools||!stage||typeof ResizeObserver==='undefined')return;
+    const measure=()=>stage.style.setProperty('--space-chart-height',tools.offsetHeight+'px');
+    const observer=new ResizeObserver(measure);
+    observer.observe(tools);measure();
+    return ()=>{observer.disconnect();stage.style.removeProperty('--space-chart-height');};
+  },[]);
   const renderer=useRef<SpaceRenderer>(undefined);
   const pick=useRef<(id:string)=>void>(()=>{});
   pick.current=id=>{
@@ -70,6 +87,42 @@ function GalaxyMap({view,selected,select,shape,seed,renderScale,focusVersion}:{
     ?createAndromedaStellarScene(Number(stellarSystem.id),`${stellarSystem.x},${stellarSystem.y}`):undefined,
     [stellarSystem?.id,stellarSystem?.x,stellarSystem?.y]);
   const body=stellar?.bodies.find(item=>item.id===selectedBody);
+  const station=view.miningStations.find(item=>item.systemId===stellarId);
+  const deposit=view.miningDeposits.find(item=>item.systemId===stellarId);
+  const constructionShip=view.constructionShip;
+  const assignment=constructionShip?.assignment;
+  const atSite=assignment?.systemId===stellarId?assignment:undefined;
+  const belt=stellar?.belts[0];
+  const homeOrbit=stellar?.bodies.find(item=>item.kind==='terrestrial')?.at;
+  const {stationVisual,depositVisual,constructorVisual,extras}=useMemo(()=>{
+    const hasStation=!!station||atSite?.phase==='build';
+    const site=belt&&miningStationPosition(belt);
+    const stationVisual:SpaceObject|undefined=hasStation&&site?{
+      id:MINING_STATION_VISUAL_ID,at:site,radius:1.04,
+      color:station?.online?[.33,.86,.72]:[.86,.52,.24],
+      station:station?(station.online?'active':'offline'):'building',
+    }:undefined;
+    const depositVisual:SpaceObject|undefined=deposit&&site&&!hasStation?{
+      id:deposit.id,at:{...site,y:0},radius:1.44,color:[.9,.65,.25],utility:'mining-deposit',
+    }:undefined;
+    const dock=site&&assignment?{x:site.x+2.9,y:site.y+.25,z:site.z+1.6}:
+      homeOrbit&&{x:homeOrbit.x+.65,y:homeOrbit.y+2.35,z:homeOrbit.z};
+    const constructorVisual:SpaceObject|undefined=constructionShip&&constructionShip.systemId===stellarId&&dock?{
+      id:constructionShip.id,at:dock,radius:.72,color:[.84,.64,.36],utility:'construction-ship',
+    }:undefined;
+    return {stationVisual,depositVisual,constructorVisual,
+      extras:[stationVisual,depositVisual,constructorVisual].filter((object):object is SpaceObject=>!!object)};
+  },[station,atSite,belt,deposit,assignment,homeOrbit,constructionShip,stellarId]);
+  const stationSelected=selectedBody===MINING_STATION_VISUAL_ID&&!!stationVisual;
+  const depositSelected=selectedBody===deposit?.id;
+  const miningJob=view.jobs.industry?.order.type==='buildMiningStation'&&
+    view.jobs.industry.order.systemId===stellarId?view.jobs.industry:null;
+  const canMine=stellarId!==null&&view.expandedEconomy&&view.colonies.some(colony=>colony.systemId===stellarId);
+  const miningRule=CAMPAIGN_RULES.miningStation;
+  const daysUntil=(round:number)=>Math.max(0,(round-view.round)*CAMPAIGN_CALENDAR.daysPerMonth-dayOfMonth);
+  function focusObject(id:string){
+    setSelectedBody(id);renderer.current?.focus(id);
+  }
   const galaxyLinks=useMemo(()=>view.lanes.flatMap(({from,to})=>{
     const a=systems.get(from),b=systems.get(to);
     return a&&b?[{from:a.at,to:b.at}]:[];
@@ -96,11 +149,12 @@ function GalaxyMap({view,selected,select,shape,seed,renderScale,focusVersion}:{
   }),[stellar]);
   const scene=useMemo<SpaceScene>(()=>stellar?{
     mode:'stellar',extent:stellar.extent,links:stellarLinks,dust,
-    objects:stellar.bodies.map(item=>({...item,primary:item.kind==='star',albedo:item.kind==='star'?undefined:()=>makeAndromedaPlanetSurface(item)})),
+    objects:[...stellar.bodies.map(item=>({...item,primary:item.kind==='star',albedo:item.kind==='star'?undefined:()=>makeAndromedaPlanetSurface(item)})),
+      ...extras],
     selected:selectedBody,
   }:{
     mode:'galaxy',extent,links:galaxyLinks,atmosphere,objects:[...systems.values()],selected:selected===null?null:String(selected),
-  },[stellar,stellarLinks,dust,selectedBody,extent,galaxyLinks,atmosphere,systems,selected]);
+  },[stellar,stellarLinks,dust,selectedBody,extent,galaxyLinks,atmosphere,systems,selected,extras]);
   const latest=useRef(scene);latest.current=scene;
   const latestScale=useRef(renderScale);latestScale.current=renderScale;
   useEffect(()=>{
@@ -120,6 +174,10 @@ function GalaxyMap({view,selected,select,shape,seed,renderScale,focusVersion}:{
   },[attempt]);
   useEffect(()=>{renderer.current?.setScene(scene);},[scene]);
   useEffect(()=>{renderer.current?.setRenderScale(renderScale);},[renderScale]);
+  useEffect(()=>{
+    renderer.current?.setShipPreview(Boolean(shipPreview&&stellar));
+    if(!stellar&&shipPreview)setShipPreview(false);
+  },[shipPreview,stellar,graphics]);
 
   const lastFocus=useRef(focusVersion);
   useEffect(()=>{
@@ -136,33 +194,75 @@ function GalaxyMap({view,selected,select,shape,seed,renderScale,focusVersion}:{
   const focused=stellar?selectedBody:selected===null?null:String(selected);
   return <section className="tc-andromeda-map" aria-label="Three-dimensional space navigation">
     <div className="tc-andromeda-map-surface">
-      <div className="tc-andromeda-chart" ref={viewport} aria-label={stellar?'3D stellar system':'3D galaxy'} role="img"/>
+      <div className="tc-andromeda-chart" ref={viewport} aria-label={shipPreview&&stellar?'3D ship visual preview':stellar?'3D stellar system':'3D galaxy'} role="img"/>
       {graphics==='loading'?<p className="tc-andromeda-space-status" role="status">Opening the 3D star chart…</p>:null}
       {unavailable?<div className="tc-andromeda-space-status"><p role="status">The 3D view requires WebGPU or WebGL 2. Your campaign is still available.</p>
         <button type="button" onClick={()=>{setGraphics('loading');setAttempt(value=>value+1);}}>Retry 3D view</button></div>:null}
     </div>
-    <div className="tc-andromeda-map-tools">
-      <span>{stellarSystem?systemName(Number(stellarSystem.id)):target?`Galaxy · ${systemName(Number(target.id))}`:'Galaxy'}</span>
+    <div className="tc-andromeda-map-tools" ref={mapTools}>
+      <span>{shipPreview&&stellar?'Ship visual preview':stellarSystem?systemName(Number(stellarSystem.id)):target?`Galaxy · ${systemName(Number(target.id))}`:'Galaxy'}</span>
       <div className="tc-andromeda-chart-tools">
-        {stellar?<>
+        {shipPreview&&stellar?<>
+          <button type="button" onClick={()=>setShipPreview(false)}>Back to system</button>
+          <button type="button" disabled={unavailable} onClick={()=>renderer.current?.playShipEffect('pulse')}>Pulse volley</button>
+          <button type="button" disabled={unavailable} onClick={()=>renderer.current?.playShipEffect('beam')}>Arc beam</button>
+          <span>Visual test only. No campaign damage or costs.</span>
+        </>:stellar?<>
           <button type="button" onClick={()=>{setStellarId(null);setSelectedBody(null);}}>Return to galaxy</button>
+          <button type="button" disabled={graphics!=='ready'} onClick={()=>setShipPreview(true)}>Ship visuals</button>
           <label>Celestial body <select value={selectedBody??''} onChange={event=>setSelectedBody(event.currentTarget.value||null)}>
             <option value="">Select a body</option>
             {stellar.bodies.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+            {depositVisual?<option value={depositVisual.id}>Asteroid mineral deposit</option>:null}
+            {constructorVisual?<option value={constructorVisual.id}>Construction Ship 01</option>:null}
+            {stationVisual?<option value={MINING_STATION_VISUAL_ID}>{station?'Mining station':'Mining station frame'}</option>:null}
           </select></label>
-          {body?<span role="status">{body.name} · {body.kind.replaceAll('-',' ')}</span>:null}
+          {stationSelected?<span role="status">{station?'Mining station · orbital infrastructure':'Mining station frame · under construction'}</span>:body?<span role="status">{body.name} · {body.kind.replaceAll('-',' ')}</span>:null}
         </>:<button type="button" disabled={!target||target.visibility!=='observed'||unavailable}
           onClick={()=>{if(target){setStellarId(Number(target.id));setSelectedBody(null);}}}>Open stellar system</button>}
         {!stellar?<label>Map mode <select value={mapMode} onChange={event=>setMapMode(event.target.value as typeof mapMode)}>
           <option value="political">Political</option><option value="survey">Survey</option>
         </select></label>:null}
-        <button type="button" disabled={!focused||unavailable} onClick={()=>{if(focused)renderer.current?.focus(focused);}}>Focus selected {stellar?'body':'system'}</button>
+        {!shipPreview?<button type="button" disabled={!focused||unavailable} onClick={()=>{if(focused)renderer.current?.focus(focused);}}>Focus selected {stellar?'body':'system'}</button>:null}
         <button type="button" disabled={unavailable} onClick={()=>renderer.current?.orbit(-1)}>Orbit left</button>
         <button type="button" disabled={unavailable} onClick={()=>renderer.current?.orbit(1)}>Orbit right</button>
         <button type="button" disabled={unavailable} onClick={()=>renderer.current?.zoom(.75)}>Zoom in</button>
         <button type="button" disabled={unavailable} onClick={()=>renderer.current?.zoom(1.33)}>Zoom out</button>
         <button type="button" disabled={unavailable} onClick={()=>renderer.current?.reset()}>Reset camera</button>
       </div>
+      {stellar&&(canMine||deposit)&&!shipPreview?<div className="tc-andromeda-chart-tools tc-andromeda-orbital" role="group" aria-label="Orbital mining">
+        {station?<><button type="button" disabled={unavailable} onClick={()=>focusObject(MINING_STATION_VISUAL_ID)}>Inspect mining station</button>
+          {view.orbitalMining?<button type="button" disabled={view.complete} onClick={()=>orderMining({
+            type:'setMiningStationEnabled',systemId:station.systemId,enabled:!station.enabled,
+          })}>{station.enabled?'Disable mining station':'Enable mining station'}</button>:null}
+          <span>{!station.enabled?'Disabled · no production or upkeep':station.online?
+            `Forecast: +${station.minerals} minerals · −${station.energy} energy / month`:
+            `Unpowered · needs ${station.energy} energy / month`}</span></>:
+          atSite?<><span>{atSite.phase==='travel'?
+            `Construction Ship 01 in transit · ${daysUntil(atSite.arrivesAt)} days to the belt`:
+            `Mining station under construction · ${daysUntil(atSite.finishesAt)} days left`}</span>
+            <progress aria-label={atSite.phase==='travel'?'Construction ship transit':'Mining station construction'}
+              max={Math.max(1,(atSite.phase==='travel'?atSite.arrivesAt-atSite.startedAt:atSite.finishesAt-atSite.arrivesAt)*CAMPAIGN_CALENDAR.daysPerMonth)}
+              value={Math.max(0,(view.round-(atSite.phase==='travel'?atSite.startedAt:atSite.arrivesAt))*CAMPAIGN_CALENDAR.daysPerMonth+dayOfMonth)} /></>:
+          miningJob?<span>Mining station under construction · {daysUntil(miningJob.finishesAt)} days left</span>:
+          view.orbitalMining&&deposit?<>{depositVisual?<button type="button" disabled={unavailable}
+            aria-pressed={depositSelected} onClick={()=>focusObject(deposit.id)}>Select mineral deposit</button>:null}
+            <span>Surveyed belt · {deposit.minerals} minerals / month with a powered station</span>
+            {canMine?<><label>Construction ship <select value={constructorSelected&&constructionShip?constructionShip.id:''}
+              onChange={event=>selectConstructor(Boolean(event.currentTarget.value))}>
+              <option value="">Select a ship</option>
+              {constructionShip?<option value={constructionShip.id}>Construction Ship 01 · {systemName(constructionShip.systemId)}</option>:null}
+            </select></label>
+            <button type="button" disabled={view.complete||!!view.jobs.industry||!miningAffordable||!depositSelected||!constructorSelected||!constructionShip}
+              onClick={()=>{if(constructionShip)orderMining({
+                type:'constructMiningStation',systemId:deposit.systemId,depositId:deposit.id,shipId:constructionShip.id,
+              });}}>Build mining station</button>
+            <span>{miningCost} on site, plus travel · {miningRule.upkeep} energy / month upkeep</span></>:
+              <span>Establish a colony here before building orbital infrastructure.</span>}</>:
+          canMine&&!view.orbitalMining?<><button type="button" disabled={view.complete||!!view.jobs.industry||!miningAffordable}
+            onClick={()=>orderMining({type:'buildMiningStation',systemId:stellarId!})}>Build mining station</button>
+            <span>{miningCost} · yields {miningRule.output} minerals / month for {miningRule.upkeep} energy</span></>:null}
+      </div>:null}
     </div>
   </section>;
 }
@@ -182,7 +282,7 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
     setRenderScale(value);
     try{localStorage.setItem(scaleKey,String(value));}catch{/* The setting still applies during play. */}
   };
-  const [drawer,setDrawer]=useState<'industry'|'research'|'colony'|null>(null);
+  const [drawer,setDrawer]=useState<'industry'|'research'|'colony'|'economy'|null>(null);
   const [focusVersion,setFocusVersion]=useState(0);
   const narrowHud=()=>typeof window.matchMedia==='function'&&window.matchMedia('(max-width: 760px)').matches;
   const [showOrders,setShowOrders]=useState(()=>typeof window.matchMedia!=='function'||window.matchMedia('(min-width: 1000px)').matches);
@@ -255,16 +355,17 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
     if(result.ok){setState(result.state);setMessage('Order queued.');}
     else setMessage(issues[result.code]??('Order rejected: '+result.code.toLowerCase().replaceAll('_',' ')+'.'));
   }
-  const costs=(cost:{alloy:number;science:number;rounds:number})=>{
+  const costs=(cost:{alloy:number;science:number;energy?:number;minerals?:number;rounds:number})=>{
     const days=cost.rounds*CAMPAIGN_CALENDAR.daysPerMonth-(state?.dayOfMonth??0);
-    return [cost.alloy&&cost.alloy+' alloy',cost.science&&cost.science+' science',days+' days'].filter(Boolean).join(' · ');
+    return [cost.alloy&&cost.alloy+' alloy',cost.science&&cost.science+' science',view?.expandedEconomy&&cost.energy&&cost.energy+' energy',view?.expandedEconomy&&cost.minerals&&cost.minerals+' minerals',days+' days'].filter(Boolean).join(' · ');
   };
-  function canAfford(cost:{alloy:number;science:number}) {return !!view&&view.alloy>=cost.alloy&&view.science>=cost.science;}
+  function canAfford(cost:{alloy:number;science:number;energy?:number;minerals?:number}) {return !!view&&view.alloy>=cost.alloy&&view.science>=cost.science&&(!view.expandedEconomy||(view.energy>=(cost.energy??0)&&view.minerals>=(cost.minerals??0)));}
   const surveyingSelected = [view?.jobs.mission,view?.jobs.survey].some(job =>
     job?.order.type==='explore'&&job.order.systemId===selected);
   function jobTitle(job:NonNullable<CampaignView['jobs']['industry']>){
     const value=job.order;
     return (value.type==='produce'?names[value.item]:value.type==='research'?names[value.technology]:value.type==='buildDistrict'?districtNames[value.district]+' · '+systemName(value.systemId):
+      (value.type==='buildMiningStation'||value.type==='constructMiningStation')?'Mining station · '+systemName(value.systemId):
       (value.type==='explore'?'Survey ':'Colonize ')+systemName(value.systemId))+
       ' · '+Math.max(0,(job.finishesAt-(view?.round??0))*CAMPAIGN_CALENDAR.daysPerMonth-(state?.dayOfMonth??0))+' days left';
   }
@@ -319,6 +420,8 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
         <h2>Andromeda</h2>
         <div className="tc-andromeda-resources" aria-label="Resources">
           <span title="Alloy stockpile"><i aria-hidden="true">◆</i> Alloy <strong>{view.alloy}</strong><small title="Alloy production per month">+{view.income.alloy}</small></span>
+          {view.expandedEconomy?<><span title="Energy stockpile"><i aria-hidden="true">ϟ</i> Energy <strong>{view.energy}</strong><small title="Net energy per month">{view.income.energy>=0?'+':''}{view.income.energy}</small></span>
+          <span title="Minerals stockpile"><i aria-hidden="true">◈</i> Minerals <strong>{view.minerals}</strong><small title="Minerals production per month">+{view.income.minerals}</small></span></>:null}
           <span title="Science stockpile"><i aria-hidden="true">✦</i> Science <strong>{view.science}</strong><small title="Science production per month">+{view.income.science}</small></span>
         </div>
         <div className="tc-andromeda-clock">
@@ -334,6 +437,7 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
       </header>
       <nav className="tc-andromeda-rail" aria-label="Empire commands">
         <button type="button" aria-expanded={showOrders} aria-controls="andromeda-orders" onClick={()=>{if(narrowHud())setDrawer(null);setShowOrders(value=>!value);}}>Outliner</button>
+        <button type="button" aria-pressed={drawer==='economy'} onClick={()=>{if(narrowHud())setShowOrders(false);setDrawer(value=>value==='economy'?null:'economy');}}>Economy</button>
         <button type="button" aria-pressed={drawer==='industry'} onClick={()=>{if(narrowHud())setShowOrders(false);setDrawer(value=>value==='industry'?null:'industry');}}>Shipyards</button>
         <button type="button" aria-pressed={drawer==='research'} onClick={()=>{if(narrowHud())setShowOrders(false);setDrawer(value=>value==='research'?null:'research');}}>Research</button>
         <button type="button" onClick={save}>Save</button>
@@ -351,7 +455,7 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
               onClick={()=>{setSelected(item.id);setFocusVersion(value=>value+1);}}>{systemName(item.id)}</button>)}
           </details>
           <details open><summary>Civilian ships</summary>
-            <p>{view.ships.surveyor} surveyors · {view.ships.colonyVessel} colony vessels</p>
+            <p>{view.ships.surveyor} surveyors · {view.ships.colonyVessel} colony vessels{view.constructionShip?' · 1 construction ship':''}</p>
           </details>
           <section><h3>Frontier</h3>
             <label>Visible system <select value={selected??''} onChange={event=>setSelected(event.currentTarget.value===''?null:Number(event.currentTarget.value))}>
@@ -366,12 +470,13 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
             <p>Reserve survey: {view.jobs.survey?jobTitle(view.jobs.survey):'Available with a free surveyor'}</p>
           </section>
       </aside>
-      {drawer?<aside className="tc-andromeda-drawer" aria-label={drawer==='industry'?'Shipyards':drawer==='colony'?'Colony management':'Research'}>
+      {drawer?<aside className="tc-andromeda-drawer" aria-label={drawer==='industry'?'Shipyards':drawer==='colony'?'Colony management':drawer==='economy'?'Economy':'Research'}>
         <button className="tc-andromeda-panel-close" type="button" onClick={()=>setDrawer(null)}>Close panel</button>
-        {drawer==='colony'?<section><h3>{colony?systemName(colony.systemId)+' colony':'No colony selected'}</h3>
+        {drawer==='economy'?<AndromedaEconomyLedger view={view} systemName={systemName}/>:drawer==='colony'?<section><h3>{colony?systemName(colony.systemId)+' colony':'No colony selected'}</h3>
           {colony?<><p>Population {colony.population} / {colony.housing} housing</p>
             <p>Workforce {colony.workforce} / {colony.jobs} jobs</p>
             <p><span title={colony.food+' food produced · '+colony.foodDemand+' consumed each month'}>Food {colony.foodBalance>=0?'+':''}{colony.foodBalance} / month</span> · Alloy +{colony.alloy} · Science +{colony.science}</p>
+            {view.expandedEconomy?<p>Energy +{colony.energy} · Minerals +{colony.minerals} / month</p>:null}
             {colony.foodBalance<0?<p role="status">Food shortage: population and output are at risk.</p>:null}
             {view.jobs.industry?<p>{jobTitle(view.jobs.industry)}</p>:null}
             <p>{colony.districtCount} / {CAMPAIGN_RULES.districtLimit} districts</p>
@@ -403,6 +508,9 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
       </aside>:<footer className="tc-andromeda-feed" aria-live="polite">{statusText}</footer>}
   </div>:null;
   const scene=view&&state?<GalaxyMap key={campaignEpoch}
+    orderMining={order}
+    miningCost={costs(CAMPAIGN_RULES.miningStation)} miningAffordable={canAfford(CAMPAIGN_RULES.miningStation)}
+    dayOfMonth={state.dayOfMonth}
     view={view} selected={selected} select={setSelected} shape={state.options.shape} seed={String(state.options.seed)} renderScale={renderScale} focusVersion={focusVersion} />:null;
   return <AetherGameStage title="Andromeda activity" className="tc-andromeda" scene={scene} hud={hud} screen={screen} onEscape={()=>{
     if(confirmExit)setConfirmExit(false);
