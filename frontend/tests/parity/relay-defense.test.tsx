@@ -4,10 +4,12 @@ import {afterEach,expect,it,vi} from 'vitest';
 import RelayDefense from '../../src/features/activities/RelayDefense';
 import * as Api from '../../src/platform/api';
 
-vi.mock('../../src/features/activities/RelayTouch',()=>({
-  default:()=>null,useRelayTouch:()=>({touch:false}),useTouchLook:()=>({}),
+const touchMode=vi.hoisted(()=>({on:false}));
+vi.mock('../../src/features/activities/RelayTouch',async importOriginal=>({
+  ...await importOriginal<typeof import('../../src/features/activities/RelayTouch')>(),
+  useRelayTouch:()=>({touch:touchMode.on}),useTouchLook:()=>({}),
 }));
-afterEach(()=>{cleanup();vi.restoreAllMocks();});
+afterEach(()=>{cleanup();vi.restoreAllMocks();touchMode.on=false;});
 const host = {id:'host',name:'Beacon host'};
 const guest = {id:'guest',name:'Crew guest'};
 const session=(phase:string,players=[host],match:unknown=null)=>({id:'fixture-lobby',phase,hostId:host.id,players,match});
@@ -81,4 +83,28 @@ it('renders a finished mission from authoritative data rather than guessed clien
   expect(await screen.findByRole('heading',{name:'Beacon held'})).toBeTruthy();
   expect(screen.getByText('Beacon host · Operational')).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Repair the beacon'})).toBeNull();
+});
+
+
+it('sends and releases analog movement through the Co-op input endpoint',async()=>{
+  touchMode.on=true;
+  const state={viewerId:host.id,session:session('active',[host],{
+    phase:'playing',wave:1,waves:4,elapsedMs:0,beacon:{hp:120,maxHp:120},
+    players:[{id:host.id,hp:30,connected:true,x:20,y:20}],
+    drones:[],bolts:[],self:{id:host.id,nextInputSequence:1},
+  })};
+  vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue(null);
+  const send=vi.spyOn(Api,'request').mockResolvedValue(state);
+  render(<RelayDefense channelId="crew" onClose={vi.fn()}/>);
+  const stick=await screen.findByRole('group',{name:'Movement thumbstick'});
+  stick.getBoundingClientRect=()=>({width:100,height:100} as DOMRect);
+  const event=(type:string,x:number,y:number)=>fireEvent(stick,new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'touch',pointerId:6,clientX:x,clientY:y}));
+  event('pointerdown',30,40);event('pointermove',30,22);
+  const inputs=()=>send.mock.calls.flatMap(([method,,o])=>{
+    const packet=o?.body as {input?:{x:number;y:number}}|undefined;
+    return method==='POST'&&packet?.input?[packet.input]:[];
+  });
+  await waitFor(()=>expect(inputs().at(-1)?.y).toBeCloseTo(-.405,2));
+  event('pointerup',30,22);
+  await waitFor(()=>{const v=inputs().at(-1);expect(Math.hypot(v?.x??NaN,v?.y??NaN)).toBe(0);});
 });

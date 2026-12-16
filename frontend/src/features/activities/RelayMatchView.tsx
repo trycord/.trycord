@@ -15,7 +15,7 @@ import { realtime } from '../../platform/legacy';
 import RelayGameViewport, { useRelayMenu, useRelayPreference } from './RelayGameViewport';
 import RelayGraphics, { useRelayResolution, useRelayGraphics } from './RelayGraphics';
 import { VersusHud, RelayEquipmentHud, rechargeSegments, type MatchHud } from './RelayHud';
-import RelayTouch, { RelayTouchLayout, useRelayTouch, useTouchLook } from './RelayTouch';
+import RelayTouch, { RelayTouchLayout, neutralTouch, relayMoveAxes, useRelayTouch, useTouchLook } from './RelayTouch';
 import { arenaScale, arenaScene, eyeHeight, pitchLimit, render, terrainHeight, type Arena } from './relayEngine';
 import RelayTaggerPicker from './RelayTaggerPicker';
 import { taggerName, type Tagger } from './relayModels';
@@ -59,6 +59,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   const pitch=useRef(0);
   const jump=useRef(false);
   const input=useRef(new Set<string>());
+  const stick=useRef(neutralTouch);
   const queued=useRef(false);
   const pulse=useRef(0);
   const sequence=useRef(recapture());
@@ -99,16 +100,12 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
     angle.current=wrapAngle(angle.current+look.yaw);
     if(enhanced)pitch.current=Math.max(-pitchLimit,Math.min(pitchLimit,pitch.current+look.pitch));
   },()=>{if(tapToTag)tag();});
-  function clear(){input.current.clear();jump.current=false;queued.current=false;}
+  function clear(){input.current.clear();stick.current=neutralTouch;jump.current=false;queued.current=false;}
   useEffect(()=>{if(!playing)clear();},[playing]);
   useEffect(()=>{
     audio.setPlaying(playing&&!result&&!disconnected&&!scores?.waiting&&!!scores);
     return ()=>audio.setPlaying(false);
   },[audio,playing,result,disconnected,scores?.waiting,!!scores]);
-  function touchMove(key:string,down:boolean){
-    if(down){node.current?.focus({preventScroll:true});input.current.add(key);}
-    else input.current.delete(key);
-  }
   useEffect(()=>{
     const canvas=node.current, ctx=canvas?.getContext('2d',{alpha:false});
     if(!canvas||!ctx){setDisconnected('This device could not open the game canvas.');return;}
@@ -138,7 +135,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
     const waitForMatch=(connectionLost:boolean)=>{
       if(closed)return;
       cancelRetries();joined.current=false;acknowledgements.reset();setInputResponse(null);
-      input.current.clear();queued.current=false;jump.current=false;
+      input.current.clear();stick.current=neutralTouch;queued.current=false;jump.current=false;
       setRetryAvailable(false);
       if(connectionLost||recent.current)setDisconnected('Reconnecting to the match…');
       watch();
@@ -151,7 +148,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
     const stopFrame=realtime.on('relay:closed',message=>{
       const frame=message as Frame;
       if(frame.channelId!==channelId||frame.matchId!==matchId)return;
-      closed=true;joined.current=false;cancelRetries();setRetryAvailable(false);queued.current=false;jump.current=false;input.current.clear();setDisconnected(frame.reason || 'The match has closed.');
+      closed=true;joined.current=false;cancelRetries();setRetryAvailable(false);queued.current=false;jump.current=false;input.current.clear();stick.current=neutralTouch;setDisconnected(frame.reason || 'The match has closed.');
       if(document.pointerLockElement===canvas)document.exitPointerLock();
     });
     const dataFrame=realtime.on('relay:state',message=>{
@@ -235,9 +232,9 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       if((m.physics!=='enhanced'||lastTick<0) && at-lastInput<160)return;
       lastInput=at;
       const active=document.activeElement===canvas && document.visibilityState==='visible' && playingRef.current;
-      const axis=(a:string,b:string)=>active ? Number(keys.has(a))-Number(keys.has(b)):0;
-      const yaw=angle.current,f=axis('w','s'),s=axis('d','a');
-      const {x,y}=relayWorldMovement(yaw,f,s);
+      const yaw=angle.current;
+      const {forward,right}=active?relayMoveAxes(keys,stick.current):neutralTouch;
+      const {x,y}=relayWorldMovement(yaw,forward,right);
       const seq=++sequence.current;
       acknowledgements.mark(seq,at);
       realtime.relayFrame('relay:input',{channelId,matchId,seq,x,y,yaw,tag:active&&queued.current,
@@ -250,7 +247,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       const m=recent.current,mine=m?.players.find(p=>p.id===viewerId),dt=last?Math.min(.04,(at-last)/1000):0;
       last=at;
       if(document.visibilityState!=='visible'){
-        if(!lastHidden){input.current.clear();queued.current=false;jump.current=false;shown.clear();lastHidden=true;}
+        if(!lastHidden){input.current.clear();stick.current=neutralTouch;queued.current=false;jump.current=false;shown.clear();lastHidden=true;}
         raf=requestAnimationFrame(paint);return;
       }
       lastHidden=false;
@@ -293,10 +290,9 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
         const camera=visual.find(p=>p.id===viewerId)??mine;
         const speed=Math.hypot(mine.x-camera.x,mine.y-camera.y);
         const canProject=m.physics==='lightweight'&&lastTick>=0&&joined.current&&mine.respawnAt===null&&playingRef.current&&document.activeElement===canvas;
-        const motionInput=input.current;
-        const forward=canProject?Number(motionInput.has('w'))-Number(motionInput.has('s')):0;
-        const right=canProject?Number(motionInput.has('d'))-Number(motionInput.has('a')):0;
-        const key=forward+':'+right;
+        const motion=relayMoveAxes(input.current,stick.current);
+        const {forward,right}=canProject?motion:neutralTouch;
+        const key=Math.sign(forward)+':'+Math.sign(right);
         if(key!==moveKey){moveKey=key;moveSince=at;}
         const motionYaw=angle.current;
         const projectedMotion=relayWorldMovement(motionYaw,forward,right);
@@ -314,7 +310,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
         });
         render(ctx,{arena:m.arena,bolts,anchoredLens:m.projectileVersion===1,impactEffects,boltImpacts:at-lastSnapshotAt<160?m.boltImpacts:undefined,player:{x:cameraView.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:cameraView.y*arenaScale},yaw:Math.PI/2-angle.current,
           pitch:m.physics==='enhanced'?pitch.current:0,
-          taggerMotion:{timeMs:at,move:Math.min(1,speed/9),strafe:Number(input.current.has('d'))-Number(input.current.has('a')),turn,reducedMotion:lessMotion.current},
+          taggerMotion:{timeMs:at,move:Math.min(1,speed/9),strafe:motion.right,turn,reducedMotion:lessMotion.current},
           tagger:rounds.current?(mine.tagger??'sidearm'):selectedTagger.current,quality:currentQuality.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,preview:!playingRef.current,
           targets:visual.filter(p=>p.id!==viewerId).map(p=>({x:p.x*arenaScale,y:(eyeHeight+(p.lift??0))*arenaScale,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1,modelYaw:Math.PI/2-p.yaw,emitterPitch:m.projectileVersion===1?p.pitch??0:undefined,pose:lessMotion.current?undefined:p.pose})),
           state:m.phase==='playing'?'playing':'ended',remaining:0,pulse:lessMotion.current?0:Math.max(0,(pulse.current-at)/1000)},canvas.width,canvas.height,scene);
@@ -377,10 +373,10 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       {label:'Accessibility',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={reduced} onChange={event=>setReduced(event.currentTarget.checked)}/> Reduce visual motion</label>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={contrast} onChange={event=>setContrast(event.currentTarget.checked)}/> Stronger HUD contrast</label></>},
     ]}
-    help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or touch arrows</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd>
+    help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or drag the thumbstick</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd>
       <dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd>{enhanced?<><dt>Jump</dt><dd>Space or Jump</dd></>:null}
       <dt>Menu</dt><dd>Escape or tap Menu. The match keeps running.</dd></dl>}
-    controls={ui.touch&&!result?<RelayTouch leftHanded={leftHanded} change={touchMove} tag={()=>{node.current?.focus({preventScroll:true});tag();}}
+    controls={playing&&ui.touch&&!result&&!disconnected&&!respawning?<RelayTouch leftHanded={leftHanded} move={next=>{if(next.right||next.forward)node.current?.focus({preventScroll:true});stick.current=next;}} tag={()=>{node.current?.focus({preventScroll:true});tag();}}
       jump={enhanced?()=>{node.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
     stage={<canvas aria-label="Versus field" width={width} height={height} ref={node} tabIndex={playing?0:-1}
       onBlur={clear} onPointerMove={touchLook.onPointerMove} onLostPointerCapture={touchLook.onLostPointerCapture}

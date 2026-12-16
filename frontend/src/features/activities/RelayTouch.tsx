@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import './relay-touch.css';
 
 type InputMode = 'touch' | 'mouse';
 const coarsePrimary = '(pointer: coarse)';
@@ -91,36 +92,66 @@ export function RelayTouchLayout({ leftHanded, onChange }: { leftHanded:boolean;
   </label>;
 }
 
-export default function RelayTouch({change,tag,jump,leftHanded=false}:{
-  change:(key:string,down:boolean)=>void;tag:()=>void;jump?:()=>void;leftHanded?:boolean;
+export type TouchAxes = { right: number; forward: number };
+export const neutralTouch:TouchAxes = {right:0,forward:0};
+
+export function relayStickVector(dx:number, dy:number, radius:number):TouchAxes {
+  const d=Math.hypot(dx,dy);
+  if(!Number.isFinite(d)||!Number.isFinite(radius)||radius<=0||d<=radius*.16)return neutralTouch;
+  const scale=Math.min(1,(d/radius-.16)/.84)/d;
+  return {right:dx*scale||0,forward:-dy*scale||0};
+}
+
+export function relayMoveAxes(keys:ReadonlySet<string>,stick:TouchAxes):TouchAxes {
+  const right=Number(keys.has('d'))-Number(keys.has('a'));
+  const forward=Number(keys.has('w'))-Number(keys.has('s'));
+  return right||forward?{right,forward}:stick;
+}
+
+export default function RelayTouch({move,tag,jump,leftHanded=false}:{
+  move:(axis:TouchAxes)=>void;tag:()=>void;jump?:()=>void;leftHanded?:boolean;
 }){
-  const held=useRef(new Set<string>());
-  const changeRef=useRef(change);
-  useEffect(()=>{changeRef.current=change;},[change]);
-  useEffect(()=>{
-    const keys=held.current;
-    return ()=>{keys.forEach(key=>changeRef.current(key,false));keys.clear();};
-  },[]);
-  const setKey=(key:string,down:boolean)=>{
-    if(down)held.current.add(key);
-    else if(!held.current.delete(key))return;
-    change(key,down);
+  const active=useRef<{ id:number; x:number; y:number; radius:number }|null>(null);
+  const moveRef=useRef(move);
+  const [offset,setOffset]=useState(neutralTouch);
+  useEffect(()=>{moveRef.current=move;},[move]);
+  const stop=(id?:number)=>{
+    if(!active.current||(id!==undefined&&active.current.id!==id))return;
+    active.current=null;setOffset(neutralTouch);moveRef.current(neutralTouch);
   };
-  const movement=<div className="tc-relay-dpad" key="movement">
-      {([['w','Forward','↑'],['a','Left','←'],['s','Back','↓'],['d','Right','→']] as const).map(([key,label,icon])=>
-        <button key={key} type="button" className={'tc-relay-touch-btn tc-relay-'+key} aria-label={'Move '+label.toLowerCase()}
-          onPointerDown={event=>{
-            event.preventDefault();
-            try{event.currentTarget.setPointerCapture?.(event.pointerId);}catch{ /* Release on leave when capture is unavailable. */ }
-            setKey(key,true);
-          }}
-          onPointerUp={()=>setKey(key,false)} onPointerCancel={()=>setKey(key,false)}
-          onPointerLeave={event=>{if(!event.currentTarget.hasPointerCapture?.(event.pointerId))setKey(key,false);}}
-          onLostPointerCapture={()=>setKey(key,false)}
-          onKeyDown={event=>{if(event.key===' '||event.key==='Enter'){event.preventDefault();setKey(key,true);}}}
-          onKeyUp={event=>{if(event.key===' '||event.key==='Enter'){event.preventDefault();setKey(key,false);}}}
-          onBlur={()=>setKey(key,false)}>{icon}</button>)}
-    </div>;
+  useEffect(()=>{
+    const reset=()=>stop();
+    const hidden=()=>{if(document.visibilityState!=='visible')reset();};
+    window.addEventListener('blur',reset);
+    document.addEventListener('visibilitychange',hidden);
+    return ()=>{
+      window.removeEventListener('blur',reset);
+      document.removeEventListener('visibilitychange',hidden);
+      if(active.current){active.current=null;moveRef.current(neutralTouch);}
+    };
+  },[leftHanded]);
+  const movement=<div key="movement" role="group" aria-label="Movement thumbstick"
+    className="tc-relay-stick" data-active={offset!==neutralTouch}
+    onPointerDown={event=>{
+      if(event.pointerType==='mouse'||active.current)return;
+      event.preventDefault();
+      const bounds=event.currentTarget.getBoundingClientRect();
+      active.current={id:event.pointerId,x:event.clientX,y:event.clientY,radius:Math.min(bounds.width,bounds.height)*.36};
+      try{event.currentTarget.setPointerCapture?.(event.pointerId);}catch{ /* Release on leave if capture is unavailable. */ }
+    }}
+    onPointerMove={event=>{
+      const a=active.current;
+      if(!a||event.pointerId!==a.id)return;
+      const axes=relayStickVector(event.clientX-a.x,event.clientY-a.y,a.radius);
+      setOffset(axes);moveRef.current(axes);
+    }}
+    onPointerUp={event=>stop(event.pointerId)} onPointerCancel={event=>stop(event.pointerId)}
+    onPointerLeave={event=>{if(!event.currentTarget.hasPointerCapture?.(event.pointerId))stop(event.pointerId);}}
+    onLostPointerCapture={event=>stop(event.pointerId)}>
+    <div aria-hidden="true" className="tc-relay-stick-knob" style={{
+      translate:`${offset.right*78}% ${offset.forward*-78}%`,
+    }}/>
+  </div>;
   const actions=<div className="tc-relay-touch-actions" key="actions">
       {jump?<button className="tc-relay-touch-btn" type="button" onPointerDown={event=>event.preventDefault()} onClick={jump}>Jump</button>:null}
       <button className="tc-relay-touch-btn" type="button" onPointerDown={event=>event.preventDefault()} onClick={tag}>Fire</button>

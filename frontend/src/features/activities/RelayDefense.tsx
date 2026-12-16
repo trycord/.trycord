@@ -8,7 +8,7 @@ import { arenaScale, arenaScene, render as drawArena, type Arena, type State } f
 import type { Face } from './relayModels';
 import { disposeRelayWorld } from './relayWebGL';
 import RelayLoading from './RelayLoading';
-import RelayTouch, { useRelayTouch, useTouchLook } from './RelayTouch';
+import RelayTouch, { neutralTouch, relayMoveAxes, useRelayTouch, useTouchLook } from './RelayTouch';
 import './relay-defense.css';
 
 type Member = { id: string; name: string };
@@ -43,6 +43,7 @@ export default function RelayDefense({channelId,onClose}: {channelId:string; onC
   const latest=useRef<Response|null>(null);
   const controller=useRef<AbortController|null>(null);
   const moving=useRef(new Set<string>());
+  const stick=useRef(neutralTouch);
   const queued=useRef({pulse:false,repair:false});
   const aim=useRef(-Math.PI/2);
   const canvas=useRef<HTMLCanvasElement>(null);
@@ -55,7 +56,7 @@ export default function RelayDefense({channelId,onClose}: {channelId:string; onC
   const released=useRef(false), alive=useRef(false), seq=useRef(0);
 
   const reset=useCallback(()=>{
-    moving.current.clear();queued.current={pulse:false,repair:false};released.current=true;
+    moving.current.clear();stick.current=neutralTouch;queued.current={pulse:false,repair:false};released.current=true;
   },[]);
   const call=useCallback(async(body?:Packet, interrupt=false)=>{
     if(!alive.current||controller.current&&!interrupt)return false;
@@ -85,10 +86,10 @@ export default function RelayDefense({channelId,onClose}: {channelId:string; onC
     const timer=setInterval(()=>{
       if(controller.current||document.hidden||!latest.current)return;
       const room=latest.current.session, snapshot=room?.match, k=moving.current;
-      if(room?.phase==='active'&&snapshot&&snapshot.self.id===latest.current.viewerId&&snapshot.players.some(p=>p.id===snapshot.self.id&&p.hp>0)&&(k.size||queued.current.pulse||queued.current.repair||released.current)){
-        const forward=Number(k.has('w'))-Number(k.has('s')), side=Number(k.has('d'))-Number(k.has('a'));
+      const {forward,right}=relayMoveAxes(k,stick.current);
+      if(room?.phase==='active'&&snapshot&&snapshot.self.id===latest.current.viewerId&&snapshot.players.some(p=>p.id===snapshot.self.id&&p.hp>0)&&(k.size||forward||right||queued.current.pulse||queued.current.repair||released.current)){
         const angle=aim.current;
-        const {x,y}=relayWorldMovement(angle,forward,side);
+        const {x,y}=relayWorldMovement(angle,forward,right);
         seq.current=Math.max(seq.current+1,snapshot.self.nextInputSequence);
         void call({action:'input',lobbyId:room.id,input:{seq:seq.current,x,y,aim:turn(angle),...queued.current}});
         queued.current={pulse:false,repair:false};released.current=false;lastIdle=performance.now();
@@ -211,11 +212,11 @@ export default function RelayDefense({channelId,onClose}: {channelId:string; onC
           {match.drones.map(drone=><circle key={drone.id} cx={drone.x} cy={drone.y} r="12" fill="#ffb890"/>)}
           {match.players.filter(player=>player.connected&&player.hp>0).map(player=><circle key={player.id} cx={player.x} cy={player.y} r="12" fill={player.id===me?'#ffffff':'#8ad9ff'}/>)}
         </svg>
-        {touch&&self&&self.hp>0?<RelayTouch change={keyAction} tag={()=>{queued.current.pulse=true;}}/>:null}
+        {touch&&self&&self.hp>0?<RelayTouch move={next=>{stick.current=next;released.current=true;}} tag={()=>{queued.current.pulse=true;}}/>:null}
       </div>
       <p>{objective}</p>
       {!touch&&self&&self.hp>0?<Button tone="quiet" onClick={focusControls}>Capture mouse</Button>:null}
-      <p id="relay-defense-controls" className="tb-muted">{touch?'Drag to turn. Tap or use Fire to pulse.':'Focus the arena. WASD to move, mouse or ←/→ to turn, Space to pulse, R to repair.'}</p>
+      <p id="relay-defense-controls" className="tb-muted">{touch?'Drag the thumbstick to move. Drag the arena to aim. Tap the arena or Fire to pulse.':'Focus the arena. WASD to move, mouse or ←/→ to turn, Space to pulse, R to repair.'}</p>
       <Button tone="quiet" disabled={!self||self.hp<=0} onClick={()=>{queued.current.repair=true;}}>Repair the beacon</Button>
     </div>:null}
     {finished&&match?<section className="tc-relay-defense-lobby" aria-label="Mission results">

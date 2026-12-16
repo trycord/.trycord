@@ -7,7 +7,7 @@ import RelayRoundResults from './RelayRoundResults';
 import { relayMap } from './relayMaps';
 import { useEffect, useRef, useState } from 'react';
 import RelayGameViewport, { useRelayMenu, useRelayPreference } from './RelayGameViewport';
-import RelayTouch, { RelayTouchLayout, useRelayTouch, useTouchLook } from './RelayTouch';
+import RelayTouch, { RelayTouchLayout, neutralTouch, relayMoveAxes, useRelayTouch, useTouchLook } from './RelayTouch';
 import RelayGraphics, { useRelayResolution, useRelayGraphics } from './RelayGraphics';
 import { PracticeHud, RelayEquipmentHud, rechargeSegments } from './RelayHud';
 import RelayMapPicker from './RelayMapPicker';
@@ -30,6 +30,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   useEffect(()=>{const surface=canvas.current;return ()=>{if(surface)disposeRelayWorld(surface);};},[]);
   const model=useRef(mission?newSignalRound(true):newRound(undefined,true));
   const keys=useRef(new Set<string>());
+  const stick=useRef(neutralTouch);
   const jump=useRef(false);
   const [tagger,setTagger]=useRelayTagger();
   const [enhanced,setEnhanced]=useRelayPreference('practice.physics',true);
@@ -58,7 +59,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
     const look=relayLookDelta(dx,dy,.009*speed,'camera');
     step(model.current,0,0,0,look.yaw,look.pitch);
   },()=>{if(tapToTag)tag();});
-  function clear(){keys.current.clear();jump.current=false;}
+  function clear(){keys.current.clear();stick.current=neutralTouch;jump.current=false;}
   useEffect(()=>{if(!active)clear();},[active]);
   useEffect(()=>{audio.setPlaying(active);return ()=>audio.setPlaying(false);},[audio,active]);
   function refresh() {
@@ -103,7 +104,8 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
       if(focused) {
         const {x,z,y}=model.current.player;
         const seconds=Math.ceil(model.current.remaining);
-        step(model.current,dt,axis('w','s'),axis('d','a'),axis('arrowright','arrowleft')*Math.min(dt,.08)*1.8,
+        const {forward,right}=relayMoveAxes(k,stick.current);
+        step(model.current,dt,forward,right,axis('arrowright','arrowleft')*Math.min(dt,.08)*1.8,
           axis('arrowup','arrowdown')*Math.min(dt,.08)*1.65,dt>0&&jump.current);
         if(dt>0)jump.current=false;
         if(model.current.boltImpacts?.some(event=>event.kind==='target'))audio.play('confirm');
@@ -113,7 +115,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
         const now=model.current.player;
         model.current.taggerMotion={timeMs:performance.now(),
           move:Math.min(1,Math.hypot(now.x-x,now.z-z)/Math.max(.004,dt)/3.2),
-          strafe:axis('d','a'),turn:axis('arrowright','arrowleft'),reducedMotion:reduced};
+          strafe:right,turn:axis('arrowright','arrowleft'),reducedMotion:reduced};
         if(now.y>y+.035&&y<1.56)audio.play('jump');
         if(y>1.61&&now.y<1.57)audio.play('landing');
         if(now.y<1.57&&Math.hypot(now.x-x,now.z-z)>.002)audio.play('step');
@@ -152,8 +154,8 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
       {label:'Accessibility',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={reduced} onChange={event=>setReduced(event.currentTarget.checked)}/> Reduce visual motion</label>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={contrast} onChange={event=>setContrast(event.currentTarget.checked)}/> Stronger HUD contrast</label></>},
     ]}
-    help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or touch arrows</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd><dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd>{mission?<><dt>Objective</dt><dd>Reach each uplink in order. Press E or tap Link station, then stay in range. Repeat at the extraction pad.</dd></>:null}<dt>Jump</dt><dd>Space or Jump with Enhanced physics</dd><dt>Menu</dt><dd>Escape or tap Menu</dd></dl>}
-    controls={ui.touch?<RelayTouch leftHanded={leftHanded} change={(key,down)=>{if(down){canvas.current?.focus({preventScroll:true});keys.current.add(key);}else keys.current.delete(key);}}
+    help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or drag the thumbstick</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd><dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd>{mission?<><dt>Objective</dt><dd>Reach each uplink in order. Press E or tap Link station, then stay in range. Repeat at the extraction pad.</dd></>:null}<dt>Jump</dt><dd>Space or Jump with Enhanced physics</dd><dt>Menu</dt><dd>Escape or tap Menu</dd></dl>}
+    controls={active&&ui.touch?<RelayTouch leftHanded={leftHanded} move={next=>{if(next.right||next.forward)canvas.current?.focus({preventScroll:true});stick.current=next;}}
       tag={tag} jump={enhanced?()=>{canvas.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
     stage={<canvas width={width} height={height} ref={canvas} tabIndex={active?0:-1} aria-label={mission?"Signal Recovery field":"Practice field"} onBlur={clear}
       onMouseMove={event=>{
