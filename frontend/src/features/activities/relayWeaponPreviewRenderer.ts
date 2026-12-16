@@ -80,12 +80,13 @@ export function drawRelayWeaponFirstPerson(ctx:CanvasRenderingContext2D,id:Tagge
   const unit=Math.min(height/300,width/245);
   let x=width*rig.centerX+(look.x+recoil*5)*unit,y=height*rig.centerY+(look.y+recoil*6)*unit;
   const size=Math.min(width*.28,height*rig.scale);
-  const {x:ex,y:ey}=pose.emitter??{x:0,y:0},c=Math.cos(look.roll),s=Math.sin(look.roll);
+  const roll=rig.restRoll+look.roll;
+  const {x:ex,y:ey}=pose.emitter??{x:0,y:0},c=Math.cos(roll),s=Math.sin(roll);
   const lensX=(ex*c-ey*s)*size,lensY=(ex*s+ey*c)*size;
   if(anchoredLens){
     const anchor=relayBoltScreenAnchor(width,height);
     x=anchor.x-lensX;y=anchor.y-lensY;
   }
-  paint(ctx,pose.faces,x,y,size,look.roll);
+  paint(ctx,pose.faces,x,y,size,roll);
   return {x:x+lensX,y:y+lensY};
 }

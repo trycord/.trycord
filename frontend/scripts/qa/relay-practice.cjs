@@ -96,6 +96,29 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
       await channelPage.waitForFunction(old=>window.__relayMapHeading<old-.12,before);
       await move(-30);
       await channelPage.waitForFunction(old=>Math.abs(window.__relayMapHeading-old)<.02,before);
+      if(process.env.RELAY_SCENE_VISIBILITY==='1'){
+        const time=game.locator('time');
+        await channelPage.keyboard.down('ArrowRight');
+        await channelPage.evaluate(()=>{
+          for(const [key,value] of [['hidden',true],['visibilityState','hidden']]){
+            Object.defineProperty(document,key,{configurable:true,get:()=>window.__relaySceneHidden?value:
+              (key==='hidden'?false:'visible')});
+          }
+          window.__relaySceneHidden=true;
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        const seconds=Number((await time.getAttribute('datetime')).slice(2,-1));
+        const heading=await channelPage.evaluate(()=>window.__relayMapHeading);
+        await channelPage.waitForTimeout(2100);
+        assert.equal(await channelPage.evaluate(()=>window.__relayMapHeading),heading);
+        assert.equal(Number((await time.getAttribute('datetime')).slice(2,-1)),seconds);
+        await channelPage.evaluate(()=>{window.__relaySceneHidden=false;document.dispatchEvent(new Event('visibilitychange'));});
+        await channelPage.waitForTimeout(230);
+        assert.equal(await channelPage.evaluate(()=>window.__relayMapHeading),heading);
+        assert.ok(Number((await time.getAttribute('datetime')).slice(2,-1))>=seconds-1);
+        await channelPage.keyboard.up('ArrowRight');
+        console.log('PASS hidden practice does not advance local time or resume the held turn.');
+      }
       assert.deepEqual(errors,[]);
       console.log('PASS mouse right and left rotate the actual Practice camera in the expected directions.');
       return;

@@ -1,3 +1,5 @@
+import { AetherGameBoot } from '../features/activities/AetherGameStage';
+import { ActivityViewport } from '../features/activities/ActivityViewport';
 import { signalBackendFailure, startBackendAvailability } from '../platform/backendAvailability';
 import { RouteLoading, type LoadingView } from './RouteLoading';
 import { FEDERATED_ROUTES } from '../platform/federatedRoutes';
@@ -168,6 +170,9 @@ export function App() {
     const content = <Suspense fallback={<RouteLoading pathname={canonical} view={view} />}>{screen}</Suspense>;
     return signedIn ? <Shell>{content}</Shell> : <main className="tp-public-page">{content}</main>;
   };
+  const activityViewport=(title:string, game:ReactNode)=><ActivityViewport title={title}>
+    <Suspense fallback={<AetherGameBoot title={title} />}>{game}</Suspense>
+  </ActivityViewport>;
   if (path === '/discover' || path === '/discover/templates') {
     return inside(<Discover signedIn={signedIn} section={path === '/discover/templates' ? 'templates' : 'communities'} />);
   }
@@ -200,17 +205,18 @@ export function App() {
     const game=<RelayWindow key={canonical} mode={path==='/home/relay'?'quick':path==='/home/relay/missions'?'signal-recovery':match.params.mode}
       server={match.params.id} channel={match.params.channel} popout={popout}
       onClose={(path === '/home/relay' || path === '/home/relay/missions') && !popout ? () => navigate('/home/activities') : undefined}/>;
-    return popout ? <Suspense fallback={<RouteLoading pathname={canonical} frame />}>{game}</Suspense> : inside(game);
+    const viewport=activityViewport('Relay',game);
+    return popout ? viewport : inside(viewport);
   }
   if (signedIn && match && (path === '/server/:id/channel/:channel/bridge' || path === '/home/bridge/crew/:session'))
-    return inside(<BridgeCrew key={canonical} channelId={match.params.channel} sessionId={match.params.session}
-      onClose={() => navigate(match.params.channel ? '/server/'+match.params.id+'/channel/'+match.params.channel : '/home/activities')} />);
-  if (signedIn && path === '/home/blackout') return inside(<BlackoutEntry />);
-  if (signedIn && path === '/home/sovereign') return inside(<SovereignEntry />);
-  if (signedIn && path === '/home/velocity') return inside(<VelocityEntry />);
-  if (signedIn && path === '/home/containment') return inside(<ContainmentEntry />);
-  if (signedIn && path === '/home/andromeda') return inside(<AndromedaEntry />);
-  if (signedIn && path === '/home/bridge') return inside(<BridgeEntry />);
+    return inside(activityViewport('Bridge',<BridgeCrew key={canonical} channelId={match.params.channel} sessionId={match.params.session}
+      onClose={() => navigate(match.params.channel ? '/server/'+match.params.id+'/channel/'+match.params.channel : '/home/activities')} />));
+  if (signedIn && path === '/home/blackout') return inside(activityViewport('Blackout',<BlackoutEntry />));
+  if (signedIn && path === '/home/sovereign') return inside(activityViewport('Sovereign',<SovereignEntry />));
+  if (signedIn && path === '/home/velocity') return inside(activityViewport('Velocity',<VelocityEntry />));
+  if (signedIn && path === '/home/containment') return inside(activityViewport('Containment',<ContainmentEntry />));
+  if (signedIn && path === '/home/andromeda') return inside(activityViewport('Andromeda',<AndromedaEntry />));
+  if (signedIn && path === '/home/bridge') return inside(activityViewport('Bridge',<BridgeEntry />));
   if (signedIn && path === '/home/activities') return inside(<ActivitiesDirectory />);
   if (!signedIn) return <SignIn sessionIssue={state.error || undefined} />;
   if (path === TWO_STEP_ENTRY) return <TwoStepSetupEntry />;

@@ -1,5 +1,6 @@
 import { request } from '../../platform/api';
 import { relayLookDelta, relayWorldMovement } from './relayLook';
+import { startClientSceneLoop } from './clientSceneLoop';
 import { useRelayTagger } from './useRelayTagger';
 import type { RelayBolt, RelayBoltImpact } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import { relayKeyAction } from './relayKeys';
@@ -109,7 +110,6 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   useEffect(()=>{
     const canvas=node.current, ctx=canvas?.getContext('2d',{alpha:false});
     if(!canvas||!ctx){setDisconnected('This device could not open the game canvas.');return;}
-    let raf=0,last=0;
     let boltAnchor=new Map<RelayBolt['id'],RelayBolt>(),boltInterval=58;
     const impactEffects=new RelayImpactEffects();
     const heardFlight=new Set<RelayBolt['id']>(),heardImpact=new Set<RelayBoltImpact['id']>();
@@ -119,7 +119,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       if(set.size>64)set.delete(set.values().next().value!);
       return true;
     };
-    let lastHidden=false, priorYaw:number|null=null;
+    let priorYaw:number|null=null;
     let scene:ReturnType<typeof arenaScene>|undefined;
     const shown=new Map<string,{x:number;y:number;lift:number;gait:RelayGait;yaw:number;respawning:boolean}>();
     let closed=false,lastTick=-1,lastReadout=0,lastSnapshotAt=0,moveSince=0,moveKey='';
@@ -243,14 +243,9 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       jump.current=false;
       queued.current=false;
     },85);
-    const paint=(at:number)=>{
-      const m=recent.current,mine=m?.players.find(p=>p.id===viewerId),dt=last?Math.min(.04,(at-last)/1000):0;
-      last=at;
-      if(document.visibilityState!=='visible'){
-        if(!lastHidden){input.current.clear();stick.current=neutralTouch;queued.current=false;jump.current=false;shown.clear();lastHidden=true;}
-        raf=requestAnimationFrame(paint);return;
-      }
-      lastHidden=false;
+    const sceneLoop=startClientSceneLoop(canvas,({elapsedMs})=>{
+      const at=performance.now();
+      const m=recent.current,mine=m?.players.find(p=>p.id===viewerId),dt=Math.min(.04,(elapsedMs??0)/1000);
       if(!closed&&mine&&m&&scene&&angle.current!==null){
         if(playingRef.current){
           const k=input.current;
@@ -315,11 +310,12 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
           targets:visual.filter(p=>p.id!==viewerId).map(p=>({x:p.x*arenaScale,y:(eyeHeight+(p.lift??0))*arenaScale,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1,modelYaw:Math.PI/2-p.yaw,emitterPitch:m.projectileVersion===1?p.pitch??0:undefined,pose:lessMotion.current?undefined:p.pose})),
           state:m.phase==='playing'?'playing':'ended',remaining:0,pulse:lessMotion.current?0:Math.max(0,(pulse.current-at)/1000)},canvas.width,canvas.height,scene);
       }
-      raf=requestAnimationFrame(paint);
-    };
-    raf=requestAnimationFrame(paint);
+      return !closed;
+    },()=>{
+      clear();shown.clear();priorYaw=null;moveSince=0;moveKey='';
+    });
     return ()=>{
-      closed=true;joined.current=false;cancelRetries();retry.current=()=>{};clearInterval(interval);cancelAnimationFrame(raf);
+      closed=true;joined.current=false;cancelRetries();retry.current=()=>{};clearInterval(interval);sceneLoop.dispose();
       stopFrame();dataFrame();status();
       realtime.relayFrame('relay:leave',{channelId,matchId});
       if(document.pointerLockElement===canvas)document.exitPointerLock();

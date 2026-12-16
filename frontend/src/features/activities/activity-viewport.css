@@ -1,0 +1,24 @@
+.tc-activity-viewport {
+  position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;isolation:isolate;
+  width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;box-sizing:border-box;
+  overflow:hidden;overscroll-behavior:contain;color:#f4f6fa;background:#0b111a;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.tc-activity-viewport:focus { outline:none; }
+body:has(> .tc-activity-viewport) { overflow:hidden;overscroll-behavior:none; }
+.tc-activity-viewport-content { flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain; }
+.tc-activity-viewport-content > :is(.tc-andromeda,.tc-bridge,.tc-blackout,.tc-containment,.tc-sovereign,.tc-relay-page) {
+  min-height:100%;width:100%;max-width:none;box-sizing:border-box;border:0;border-radius:0;
+}
+.tc-activity-viewport-content > .tc-bridge:not(.tc-bridge-stage) { overflow:visible; }
+.tc-activity-viewport-content > .tc-bridge:has(> .tc-bridge-menu) { overflow:hidden; }
+.tc-activity-viewport-content > .tc-bridge:has(> .tc-bridge-menu) .tc-bridge-forward canvas { max-height:none; }
+.tc-activity-viewport .tc-relay-page { height:100%;padding:0; }
+.tc-activity-viewport :is(.tc-game-viewport[data-display="embedded"], .tc-relay-defense),
+.tc-activity-viewport .tc-relay-page .tc-game-viewport[data-display="embedded"] {
+  height:100%;min-height:0;max-height:none;border:0;border-radius:0;
+}
+.tc-activity-viewport-content > .tc-velocity:is(.tc-velocity,[data-mode]) {
+  position:relative;inset:auto;z-index:auto;width:100%;height:100%;min-height:0;max-height:none;border:0;border-radius:0;
+}
+.tc-activity-viewport .tc-velocity-menu { min-height:0;overflow:auto;align-content:safe center; }

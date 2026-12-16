@@ -18,13 +18,24 @@ export function relayBoltFaces(bolts:readonly RelayBolt[],scale:number,reduced=f
     const warm=bolt.team===0;
     const distance=bolt.origin?scale*Math.hypot(bolt.x-bolt.origin.x,bolt.y-bolt.origin.y,bolt.z-bolt.origin.z):Infinity;
     if(distance<.002)continue;
-    const center=sum(head,mul(forward,-Math.min(distance,.055)));
-    const trail=sum(head,mul(forward,-Math.min(distance,reduced?.16:.51)));
-    const sides=[dir,vert,mul(dir,-1),mul(vert,-1)].map(v=>sum(center,mul(v,.074)));
+    // A longer, tapered emissive pulse reads as travel rather than a floating bead.
+    // Clamp all geometry to the distance already travelled so it cannot predate the muzzle.
+    const length=Math.min(distance,reduced?.78:1.55);
+    const shoulders=[dir,vert,mul(dir,-1),mul(vert,-1)];
+    const rings=[{at:.08,r:.064},{at:.44,r:.047},{at:.77,r:.025}].map(({at,r})=>{
+      const center=sum(head,mul(forward,-length*at));
+      return shoulders.map(v=>sum(center,mul(v,r)));
+    });
+    const tail=sum(head,mul(forward,-length));
+    const colors=warm?['#fff5d5','#ffd197','#ff933d','#b74619']:['#edffff','#a9edff','#51c7f7','#246b9c'];
     for(let i=0;i<4;i++){
-      const a=sides[i]!,b=sides[(i+1)%4]!;
-      mesh.push({points:[head,a,b],color:warm?'#fff0bb':'#e2ffff',emissive:true});
-      mesh.push({points:[a,b,trail],color:i%2?(warm?'#ff8b38':'#4cbaec'):(warm?'#ffb96a':'#85e2ff'),emissive:true});
+      const j=(i+1)%4;
+      mesh.push({points:[head,rings[0]![i]!,rings[0]![j]!],color:colors[0]!,emissive:true});
+      for(let k=0;k<2;k++){
+        mesh.push({points:[rings[k]![i]!,rings[k+1]![i]!,rings[k+1]![j]!,rings[k]![j]!],
+          color:colors[k+1]!,emissive:true});
+      }
+      mesh.push({points:[rings[2]![i]!,tail,rings[2]![j]!],color:colors[3]!,emissive:true});
     }
   }
   return mesh;

@@ -12,7 +12,7 @@ it('fits two finite articulated gloves without replacing or mutating the model o
     expect(relayViewModelRig(id, false)).toBe(rig);
     expect(other).not.toBe(rig);
     expect(rig.mesh.slice(0, raw.length)).toEqual(raw);
-    expect(rig.mesh.length - raw.length).toBe(260);
+    expect(rig.mesh.length - raw.length).toBe(400);
     expect(new Set(rig.mesh.slice(raw.length).map(face => face.color)).size).toBeGreaterThan(10);
     expect(other.mesh.slice(raw.length).map(face => face.color)).not.toEqual(rig.mesh.slice(raw.length).map(face => face.color));
     for (const item of rig.mesh.slice(raw.length)) {
@@ -35,5 +35,7 @@ it('maintains distinct framing, poses and non-identical hand geometry for every 
     expect(r.centerY).toBeLessThanOrEqual(.87);
     expect(r.scale).toBeGreaterThanOrEqual(.25);
     expect(r.scale).toBeLessThanOrEqual(.35);
+    expect(r.restRoll).toBeGreaterThan(-.55);
+    expect(r.restRoll).toBeLessThan(-.30);
   }
 });

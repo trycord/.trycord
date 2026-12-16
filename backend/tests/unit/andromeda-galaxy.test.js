@@ -114,3 +114,16 @@ test('produces identical replay data in a separate worker', async () => {
     await worker.terminate();
   }
 });
+
+test('barred spirals have a dense core bar and irregular layouts have unequal lobes', async () => {
+  const { generateGalaxy } = await simulation;
+  const options = { seed: 'Tidal crossing atlas', systemCount: 384 };
+  const barred = generateGalaxy({ ...options, shape: 'barred-spiral' }).systems;
+  assert.ok(barred.filter(({x,y})=>Math.abs(x)<2240&&Math.abs(y)<630).length >= 110);
+  assert.ok(barred.some(({x,y})=>x>2000&&y>1950));
+  assert.ok(barred.some(({x,y})=>x<-2000&&y<-1950));
+  const irregular = generateGalaxy({ ...options, shape: 'irregular' }).systems;
+  assert.ok(irregular.filter(({x,y})=>x<800&&y<500).length >= 165);
+  assert.ok(irregular.filter(({x,y})=>x>1750&&y>1200).length >= 60);
+  assert.equal(irregular.filter(({x,y})=>x < -2300 && y > 1200).length,0);
+});

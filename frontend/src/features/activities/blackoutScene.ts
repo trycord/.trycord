@@ -1,10 +1,10 @@
 import {ROOMS,type BlockingCode,type RoomId,type ScenarioView} from '../../../../backend/src/services/activities/blackout/scenario.mjs';
-import type {Face,Vec} from './relayModels';
+import type { SceneCamera, SceneFace as Face, ScenePoint as Vec } from './clientSceneTypes';
 import {relayMaterial} from './relayMaterials';
 
 type Side='N'|'E'|'S'|'W';
 type Solid={x:number;z:number;w:number;d:number};
-type Camera={player:Vec;yaw:number;pitch:number};
+type Camera=SceneCamera;
 export type BlackoutExit={room:RoomId;blocked:BlockingCode|null;at:Vec;yaw:number};
 export type BlackoutScene={
   faces:Face[];exits:BlackoutExit[];interaction:Vec|null;cover:Vec|null;ambient:string;fog:string;

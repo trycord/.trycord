@@ -66,7 +66,7 @@ const until = async (check, name, timeout=10000) => {
             result.wallet=frame.rounds;result.frame=frame.snapshot;result.tick=frame.tick;result.ack=frame.inputAck;log('down',payload);
           } } catch {}
         });
-        if(profiling||mouseLook)ws.on('framesent',({payload})=>{
+        if(profiling||mouseLook||process.env.RELAY_SCENE_VISIBILITY==='1')ws.on('framesent',({payload})=>{
           try { const message=JSON.parse(payload); if(message.type==='relay:input'){result.input=message.data??message;log('up',payload);} } catch {}
         });
       });};
@@ -240,6 +240,41 @@ const until = async (check, name, timeout=10000) => {
     console.log(`PASS ${seats.length} real browser sessions enter the same ${teamSize}v${teamSize} match.`);
     const pos=(actor,target)=>actor.frame?.players.find(p=>p.id===target.account.user.id);
     assert.equal(a.frame.physics,policy); assert.equal(b.frame.physics,policy);
+    if(process.env.RELAY_SCENE_VISIBILITY==='1'){
+      const field=a.page.getByLabel('Versus field');
+      await a.page.bringToFront();
+      await field.focus();
+      await field.evaluate(canvas=>{
+        const ctx=canvas.getContext('2d'), fill=ctx.fillRect;
+        window.__relayScenePaints=0;
+        ctx.fillRect=function(...args){window.__relayScenePaints++;return fill.apply(this,args);};
+        for(const [key,value] of [['hidden',true],['visibilityState','hidden']]){
+          Object.defineProperty(document,key,{configurable:true,get:()=>window.__relaySceneHidden?value:
+            (key==='hidden'?false:'visible')});
+        }
+      });
+      await a.page.waitForFunction(()=>window.__relayScenePaints>0);
+      await a.page.keyboard.down('w');
+      await until(()=>Math.hypot(a.input?.x??0,a.input?.y??0)>.5,'held movement sent');
+      await a.page.evaluate(()=>{window.__relaySceneHidden=true;document.dispatchEvent(new Event('visibilitychange'));});
+      const before=await a.page.evaluate(()=>window.__relayScenePaints), tick=b.tick;
+      await until(()=>b.tick>tick+4&&a.tick>tick,'authoritative snapshots continue while hidden');
+      assert.equal(await a.page.evaluate(()=>window.__relayScenePaints),before);
+      await until(()=>a.input?.x===0&&a.input?.y===0,'hidden movement is neutral');
+      const hiddenSeq=a.input.seq;
+      await a.page.evaluate(()=>{window.__relaySceneHidden=false;document.dispatchEvent(new Event('visibilitychange'));});
+      await a.page.waitForFunction(before=>window.__relayScenePaints>before,before);
+      await until(()=>a.input?.seq>hiddenSeq,'input interval still running after return');
+      assert.deepEqual([a.input.x,a.input.y],[0,0],'stale direction does not resume');
+      await a.page.keyboard.up('w');
+      await a.page.keyboard.down('w');
+      try{await until(()=>Math.hypot(a.input?.x??0,a.input?.y??0)>.5,'fresh direction resumes');}
+      finally{await a.page.keyboard.up('w');}
+      assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+      console.log('PASS hidden Relay stops painting, receives match snapshots, and clears held movement on return.');
+      return;
+    }
+
     if(mouseLook){
       const game=a.page.getByRole('region',{name:'Relay · '+mapName});
       const field=game.getByLabel('Versus field');

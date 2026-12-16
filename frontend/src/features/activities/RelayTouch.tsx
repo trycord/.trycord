@@ -1,43 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import './relay-touch.css';
 
-type InputMode = 'touch' | 'mouse';
-const coarsePrimary = '(pointer: coarse)';
-const finePointer = '(any-pointer: fine)';
-const portraitQuery = '(orientation: portrait)';
-
-function initialInput(coarse: boolean, fine: boolean, touchPoints: number): InputMode {
-  return coarse || (touchPoints > 0 && !fine) ? 'touch' : 'mouse';
-}
+import { useClientInput } from './clientInput';
 
 export function useRelayTouch() {
-  const read = () => ({
-    touch: initialInput(!!window.matchMedia?.(coarsePrimary).matches,
-      !!window.matchMedia?.(finePointer).matches, navigator.maxTouchPoints ?? 0) === 'touch',
-    portrait: window.matchMedia?.(portraitQuery).matches ?? window.innerHeight > window.innerWidth,
-  });
-  const [capability,setCapability] = useState(read);
-  const [latest,setLatest] = useState<InputMode|null>(null);
-  useEffect(()=>{
-    const queries=[coarsePrimary,finePointer,portraitQuery].map(query=>window.matchMedia?.(query));
-    const update=()=>setCapability(read());
-    const pointerDown=(event: globalThis.PointerEvent)=>{
-      if(!(event.target instanceof Element) ||
-        !event.target.closest('[data-game-viewport], [data-relay-input]'))return;
-      if(event.pointerType==='touch'||event.pointerType==='pen')setLatest('touch');
-      if(event.pointerType==='mouse')setLatest('mouse');
-    };
-    queries.forEach(query=>query?.addEventListener?.('change',update));
-    window.addEventListener('resize',update);
-    window.addEventListener('pointerdown',pointerDown,true);
-    return ()=>{
-      queries.forEach(query=>query?.removeEventListener?.('change',update));
-      window.removeEventListener('resize',update);
-      window.removeEventListener('pointerdown',pointerDown,true);
-    };
-  },[]);
-  const touch=latest===null ? capability.touch : latest==='touch';
-  return {touch,portrait:capability.portrait,locked:touch&&capability.portrait};
+  const {touch,portrait}=useClientInput('[data-game-viewport], [data-relay-input]');
+  return {touch,portrait,locked:touch&&portrait};
 }
 
 export function LandscapePrompt(){

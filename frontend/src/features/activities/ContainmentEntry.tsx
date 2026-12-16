@@ -1,4 +1,3 @@
-import ActivityDisplayFrame from './ActivityDisplayFrame';
 import { lazy, Suspense } from 'react';
 import { ApiError, request } from '../../platform/api';
 import { backendUrl } from '../../platform/config';
@@ -29,11 +28,10 @@ function ScopedEntry({ saveKey }: { saveKey?: string }) {
       throw error;
     }
   }, [saveKey]);
-  if (entry.data === true && saveKey) return <ActivityDisplayFrame title="Containment">
-    <Suspense fallback={<LoadState waiting="Opening Containment…" />}>
+  if (entry.data === true && saveKey) return <Suspense fallback={<LoadState waiting="Opening Containment…" />}>
       <Campaign key={saveKey} saveKey={saveKey} onExit={open} />
     </Suspense>
-  </ActivityDisplayFrame>;
+  ;
   return <Page group="Activities" title="Containment" summary="Solo scenario">
     <LoadState waiting={entry.waiting && 'Checking Containment availability…'} error={entry.error} retry={entry.retry}
       empty={entry.data === false ? 'Containment is not available to this account on this instance.' : undefined} />

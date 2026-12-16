@@ -1,5 +1,5 @@
 import { expect,it } from 'vitest';
-import { bridgeActors, bridgeScene, defaultBridgeCamera, focusBridgeStation, nearbyBridgeStation, stationPositions,walkBridge } from '../../src/features/activities/bridgeGeometry';
+import { bridgeActors, bridgeVesselPlacement, bridgeScene, defaultBridgeCamera, focusBridgeStation, nearbyBridgeStation, stationPositions,walkBridge } from '../../src/features/activities/bridgeGeometry';
 import { bridgeMission, defaults, stations } from '../../src/features/activities/bridgeSimulation';
 
 it('has six distinct physical stations reachable from their focus cameras',()=>{
@@ -28,4 +28,21 @@ it('moves the actual external vessel as the mission advances and dims unpowered 
   const offline=bridgeActors({...initial,power:{drive:0,shield:0,comms:0,cooling:0}},defaults);
   expect(offline.filter(face=>face.emissive)).toHaveLength(0);
   expect(first.filter(face=>face.emissive).length).toBeGreaterThan(0);
+});
+
+
+it('swaps actual exterior ship triangles without changing placement or lit cockpit controls',()=>{
+  const initial=bridgeMission();
+  for(const phase of ['outbound','return'] as const){
+    const ship={...initial,phase,leg:.72};
+    const placement=bridgeVesselPlacement(ship);
+    const variants=([0,1,2] as const).map(detail=>bridgeActors(ship,defaults,detail));
+    const triangles=(faces:typeof variants[number])=>faces.reduce((n,f)=>n+Math.max(0,f.points.length-2),0);
+    expect(triangles(variants[0]!)).toBeLessThan(triangles(variants[1]!));
+    expect(triangles(variants[1]!)).toBeLessThan(triangles(variants[2]!));
+    for(const variant of variants){
+      expect(Math.abs(variant[0]!.points[0]!.z-placement.at.z)).toBeLessThan(2);
+      expect(variant.filter(face=>face.emissive)).toEqual(variants[0]!.filter(face=>face.emissive));
+    }
+  }
 });

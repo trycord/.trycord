@@ -1,4 +1,5 @@
 import ActivityDisplayFrame from '../activities/ActivityDisplayFrame';
+import { ActivityViewport } from '../activities/ActivityViewport';
 import RelayLoading from '../activities/RelayLoading';
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -55,19 +56,19 @@ export function VoiceActivities({ serverId, channelId, joined = true, activityHo
     return () => controller.abort();
   }, [api, joined]);
   if(open==='bridge') {
-    const activity=<div className="tc-embedded-activity">
+    const activity=<ActivityViewport title="Bridge">
       <Suspense fallback={<p role="status">Loading Bridge…</p>}>
         <BridgeCrew key={channelId} channelId={channelId} onClose={()=>setOpen('list')}/>
       </Suspense>
-    </div>;
+    </ActivityViewport>;
     return activityHost?createPortal(activity,activityHost):activity;
   }
   if(open==='relay'||open==='relay-defense') {
-    const activity=<div className="tc-embedded-activity">
+    const activity=<ActivityViewport title="Relay">
     <Suspense fallback={<RelayLoading stage="launch" />}>
       <RelayWindow mode={open==='relay-defense'?'defense':'main'} server={serverId} channel={channelId} onClose={()=>setOpen('list')}/>
     </Suspense>
-    </div>;
+    </ActivityViewport>;
     return activityHost?createPortal(activity,activityHost):activity;
   }
   if (!capabilities.sketch && !capabilities.relayPractice && !capabilities.relayVersus && !capabilities.relayQuickPlay && !capabilities.relayDefense && !capabilities.bridgeMultiplayer) return null;

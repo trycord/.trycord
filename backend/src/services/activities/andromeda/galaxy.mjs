@@ -5,7 +5,7 @@
  * generation does not depend on a host's trigonometric implementation.
  */
 export const GALAXY_VERSION = 1;
-export const GALAXY_SHAPES = Object.freeze(['spiral', 'ring', 'elliptical', 'clusters']);
+export const GALAXY_SHAPES = Object.freeze(['spiral', 'barred-spiral', 'elliptical', 'ring', 'irregular', 'clusters']);
 export const GALAXY_LIMITS = Object.freeze({
   minSystems: 16,
   maxSystems: 384,
@@ -71,6 +71,27 @@ function site(random, shape) {
     radius = 480 + random(3800);
     bearing = 8 * random(4) + Math.floor(radius / 235) + offset(1);
     spread = 245;
+  } else if (shape === 'barred-spiral') {
+    // A dense straight bar joins two winding arms. A fixed half-turn at
+    // each end keeps opposite starting regions comparable.
+    if (random(5) < 2) {
+      return { x: offset(2220), y: offset(430) + offset(175) };
+    }
+    radius = 1510 + random(2790);
+    bearing = 16 * random(2) + Math.floor((radius - 1510) / 280) + offset(1);
+    spread = 370;
+  } else if (shape === 'irregular') {
+    // Unequal tidal lobes instead of a symmetrical disc: the main cloud,
+    // a diffuse satellite, and a narrow, curved connecting stream.
+    const region = random(10);
+    if (region < 6) {
+      const px = offset(2460);
+      return { x: px - 680, y: offset(1610) + Math.floor(px / 3) - 320 };
+    }
+    if (region < 8) return { x: 2650 + offset(1170), y: 1890 + offset(940) };
+    const k = random(1024);
+    return { x: 560 + scale(k, 3430) + offset(270),
+      y: -1060 + scale(k, 3320) + offset(345) };
   } else if (shape === 'ring') {
     radius = 2500 + random(1730);
     bearing = random(32);

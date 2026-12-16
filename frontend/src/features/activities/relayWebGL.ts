@@ -1,6 +1,8 @@
+import type { SceneFillLight } from './clientSceneTypes';
 import { relayBoltScreenAnchor } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import { makeRelayTiles, relayMaterial, relayTileLayers, relayTileSize } from './relayMaterials';
-import { taggerSway, type Face, type Tagger, type TaggerMotion, type Vec } from './relayModels';
+import { taggerSway, type Tagger, type TaggerMotion } from './relayModels';
+import type { SceneCamera, SceneFace as Face, ScenePoint as Vec } from './clientSceneTypes';
 import { relayViewModelRig } from './relayViewModelRigs';
 
 const vertexSource = `#version 300 es
@@ -51,6 +53,8 @@ uniform float materialDetail;
 uniform float surfaceSheen;
 uniform mediump sampler2DArray tiles;
 uniform float lighting;
+uniform vec4 localFill;
+uniform vec3 fillColor;
 out vec4 outColor;
 void main(){
   float decal=surfaceInfo.x, material=surfaceInfo.y;
@@ -81,6 +85,11 @@ void main(){
       float nearFade=1.0-smoothstep(7.0,25.0,depth);
       shaded+=vec3(1.0,.97,.92)*pow(cosine,hardness)*strength*wear*nearFade*surfaceSheen;
     }
+  }
+  if(localFill.w>0.0){
+    vec3 offset=world-localFill.xyz;
+    float f=max(0.0,1.0-dot(offset,offset)*localFill.w);
+    shaded+=fillColor*(f*f);
   }
   float haze=clamp((depth-2.0)*0.024,0.0,0.39)*atmosphere;
   outColor=vec4(mix(shaded,fog,haze),1.0);
@@ -167,7 +176,7 @@ function compile(gl:WebGL2RenderingContext,type:number,source:string) {
   return shader;
 }
 
-type Camera = { player:Vec; yaw:number; pitch?:number };
+type Camera = Omit<SceneCamera, 'pitch'> & { pitch?: number };
 type ViewModel = { id:Tagger; frost:boolean; pulse:number; motion?:TaggerMotion; anchoredLens?:boolean };
 const rigs=new Map<string,{ mesh:Mesh; emitter:Vec; rig:ReturnType<typeof relayViewModelRig> }>();
 function mountedRig(id:Tagger,frost:boolean){
@@ -194,7 +203,7 @@ function mountedRig(id:Tagger,frost:boolean){
   rigs.set(key,made);
   return made;
 }
-type Renderer={ draw:(view:Camera,scene:Face[],actors:Face[],fog:string,details:number,width:number,height:number,model?:ViewModel)=>false|{ emitter?:{x:number;y:number} }; canvas:HTMLCanvasElement; dispose:()=>void };
+type Renderer={ draw:(view:Camera,scene:Face[],actors:Face[],fog:string,details:number,width:number,height:number,model?:ViewModel,light?:SceneFillLight)=>false|{ emitter?:{x:number;y:number} }; canvas:HTMLCanvasElement; dispose:()=>void };
 const surfaces=new WeakMap<HTMLCanvasElement,Renderer|null>();
 
 function create(canvas:HTMLCanvasElement):Renderer|null {
@@ -233,7 +242,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
       Math.min(4,gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
   }
   gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-  const tiles=gl.getUniformLocation(program,'tiles');
+  const tiles=gl.getUniformLocation(program,'tiles'),localFill=gl.getUniformLocation(program,'localFill'),fillColor=gl.getUniformLocation(program,'fillColor');
   const eye=gl.getUniformLocation(program,'eye'),heading=gl.getUniformLocation(program,'heading'),
     optics=gl.getUniformLocation(program,'optics'),roll=gl.getUniformLocation(program,'roll'),fog=gl.getUniformLocation(program,'fog'),
     trimRange=gl.getUniformLocation(program,'trimRange'),lighting=gl.getUniformLocation(program,'lighting'),
@@ -243,7 +252,12 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
   let lastRig:Mesh|undefined;
   const lettering=canvas.ownerDocument.createElement('canvas');lettering.width=88;lettering.height=18;
   const stamp=lettering.getContext('2d',{willReadFrequently:true})??undefined;
-  const onLost=()=>{lost=true;};
+  const onLost=()=>{
+    lost=true;
+    // The WebGL surface is offscreen. Let an idle compositor repaint using
+    // Canvas without waiting for input, a resize, or the next game update.
+    canvas.dispatchEvent(new Event('aetherworldcontextlost'));
+  };
   // Use the compatibility renderer for the rest of the activity if its
   // graphics context disappears. No network or match reset is needed.
   surface.addEventListener('webglcontextlost',onLost);
@@ -256,7 +270,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
     }
     gl!.drawArrays(gl!.TRIANGLES,0,total);
   }
-  return {canvas:surface,draw(view,scene,actors,air,details,width,height,model){
+  return {canvas:surface,draw(view,scene,actors,air,details,width,height,model,light){
     if(lost||gl.isContextLost())return false;
     if(surface.width!==width||surface.height!==height){surface.width=width;surface.height=height;}
     if(held!==scene){
@@ -295,6 +309,11 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
     gl.uniform3f(fog,...color(air));
     gl.uniform1f(trimRange,drawRange[details]??12);
     gl.uniform1f(lighting,details<2?.36:.74);
+    if(light){
+      const {x,y,z}=light.position;
+      gl.uniform4f(localFill,x,y,z,1/(light.radius*light.radius));
+      gl.uniform3f(fillColor,light.color[0]*light.strength,light.color[1]*light.strength,light.color[2]*light.strength);
+    }else gl.uniform4f(localFill,0,0,0,0);
     paint(stat,count);
     paint(dynamic,dynamicMesh.length/STRIDE);
     if(!model)return {};
@@ -310,7 +329,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
     const sway=taggerSway(model.motion),unit=Math.min(height/300,width/245);
     const recoil=model.motion?.reducedMotion?0:Math.min(1,Math.max(0,(model.pulse-.05)*7));
     let x=width*rig.centerX+(sway.x+recoil*5)*unit,y=height*rig.centerY+(sway.y+recoil*6)*unit;
-    const scale=Math.min(width*.28,height*rig.scale)*3.4,c=Math.cos(sway.roll),s=Math.sin(sway.roll);
+    const scale=Math.min(width*.28,height*rig.scale)*3.4,rollAngle=rig.restRoll+sway.roll,c=Math.cos(rollAngle),s=Math.sin(rollAngle);
     const lensX=(emitter.x*c+emitter.y*s)*scale/emitter.z,lensY=-(emitter.y*c-emitter.x*s)*scale/emitter.z;
     if(model.anchoredLens){
       const anchor=relayBoltScreenAnchor(width,height);
@@ -318,7 +337,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
     }
     gl.uniform3f(eye,0,0,0);gl.uniform4f(heading,1,0,1,0);
     gl.uniform4f(optics,2*scale/width,2*scale/height,2*x/width-1,1-2*y/height);
-    gl.uniform2f(roll,c,s);gl.uniform1f(lighting,.82);gl.uniform1f(atmosphere,0);gl.uniform1f(surfaceSheen,0);
+    gl.uniform2f(roll,c,s);gl.uniform1f(lighting,.82);gl.uniform1f(atmosphere,0);gl.uniform1f(surfaceSheen,0);gl.uniform4f(localFill,0,0,0,0);
     paint(heldRig,mesh.length/STRIDE);
     return {emitter:{x:x+lensX,y:y+lensY}};
   },dispose(){
@@ -328,7 +347,7 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
   }};
 }
 
-export function paintRelayWorld(ctx:CanvasRenderingContext2D,view:Camera,scene:Face[],actors:Face[],fog:string,details:number,width:number,height:number,model?:ViewModel){
+export function paintRelayWorld(ctx:CanvasRenderingContext2D,view:Camera,scene:Face[],actors:Face[],fog:string,details:number,width:number,height:number,model?:ViewModel,light?:SceneFillLight){
   const canvas=ctx.canvas;
   if(!canvas?.ownerDocument)return false;
   let renderer=surfaces.get(canvas);
@@ -336,7 +355,7 @@ export function paintRelayWorld(ctx:CanvasRenderingContext2D,view:Camera,scene:F
     try{renderer=create(canvas);}catch{renderer=null;}
     surfaces.set(canvas,renderer);
   }
-  const gpu=renderer?.draw(view,scene,actors,fog,details,width,height,model);
+  const gpu=renderer?.draw(view,scene,actors,fog,details,width,height,model,light);
   if(gpu&&renderer){
     ctx.drawImage(renderer.canvas,0,0);
     if(canvas.dataset.renderer!=='webgl2')canvas.dataset.renderer='webgl2';

@@ -8,9 +8,13 @@ it('gives the close model more geometry, preserves its silhouette scale, and use
   const frost=detailedOperative(0,0,0,0,true);
   const height=(faces:typeof base)=>Math.max(...faces.flatMap(face=>face.points.map(point=>point.y)));
   expect(detailed.length).toBeGreaterThan(base.length);
-  expect(detailed.length).toBeLessThan(400);
+  const triangles=(faces:typeof base)=>faces.reduce((total,face)=>total+face.points.length-2,0);
+  expect(triangles(base)).toBeLessThan(550);
+  expect(triangles(detailed)).toBeGreaterThan(3000);
+  expect(triangles(detailed)).toBeLessThan(5500);
+  expect(triangles(frost)).toBeLessThan(5500);
   expect(Math.abs(height(detailed)-height(base))).toBeLessThan(.08);
-  expect(frost.length).not.toEqual(detailed.length);
+  expect(frost.map(face=>face.color)).not.toEqual(detailed.map(face=>face.color));
   expect(renderSize('balanced').width).toBe(640);
   expect(renderSize('performance').width).toBe(480);
 });
@@ -55,7 +59,7 @@ it('draws five distinct projected sport rigs with different Ember and Frost mate
   for (const model of models) {
     const ember = draw(model), frost = draw(model, true);
     expect(ember.length).toBeGreaterThanOrEqual(30);
-    expect(ember.length).toBeLessThan(280);
+    expect(ember.length).toBeLessThan(360);
     expect(new Set(ember.map(face => face.fill)).size).toBeGreaterThanOrEqual(8);
     expect(ember).not.toEqual(frost);
     expect(ember.map(face => face.coords)).toEqual(frost.map(face => face.coords));

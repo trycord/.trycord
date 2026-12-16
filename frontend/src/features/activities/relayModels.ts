@@ -1,10 +1,10 @@
+import { relayAndroidSurface } from './relayAndroidSurface';
 import { relayBoltMuzzle } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
-import type { RelayMaterial } from './relayMaterials';
+import type { SceneFace as Face, ScenePoint as Vec } from './clientSceneTypes';
 import { neutralRelayPose, type RelayPose } from './relayLocomotion';
 import { drawRelayWeaponFirstPerson } from './relayWeaponPreviewRenderer';
 
-export type Vec = { x: number; y: number; z: number };
-export type Face = { points: Vec[]; color: string; normal?: Vec; details?: Face[]; mark?: string; emissive?:boolean; material?:RelayMaterial };
+export type { SceneFace as Face, ScenePoint as Vec } from './clientSceneTypes';
 export const taggerName = {
   carbine:'Cinder relay', sidearm:'Flint puck', compact:'Drift loop',
   bullpup:'Arc cradle', scout:'Beacon prism',
@@ -16,23 +16,41 @@ const teams={
   ember:{base:'#634b43',bright:'#a77056',visor:'#ffe2a0'},
   frost:{base:'#405566',bright:'#688da5',visor:'#c9f9ff'},
 };
-// A ceramic faceplate follows the head rather than sitting like goggles.
-// Front-facing surfaces keep its small paired sensors readable at both LODs.
-function faceplate(position:(x:number,y:number,z:number)=>Vec, normal:Vec, frost:boolean):Face[] {
-  const shape=(color:string,z:number,outline:readonly (readonly [number,number])[]):Face=>({
-    color,normal,points:outline.map(([x,y])=>position(x,y,z)),
-  });
-  const result=[
-    shape(frost?'#657884':'#6d7172',.185,[[-.128,1.538],[.128,1.538],[.110,1.467],[.044,1.467],[0,1.480],[-.044,1.467],[-.110,1.467]]),
-    shape(frost?'#8a9ba3':'#89908d',.187,[[-.084,1.531],[.084,1.531],[.047,1.507],[0,1.484],[-.047,1.507]]),
-  ];
-  for(const sign of [-1,1]){
-    const recess=[ [.038,1.509],[.060,1.517],[.096,1.515],[.109,1.508],[.088,1.499],[.059,1.499] ] as const;
-    result.push(shape('#262e33',.190,recess.map(([x,y])=>[x*sign,y])));
-    result.push(shape('#43505a',.192,[[.048*sign,1.508],[.071*sign,1.514],[.098*sign,1.509],[.078*sign,1.502]]));
-    result.push(shape(frost?'#accdd9':'#e0b984',.194,[[.068*sign,1.514],[.081*sign,1.514],[.083*sign,1.503],[.068*sign,1.503]]));
+// Original low-poly robot head: 0.225 m high on a 1.71 m body
+// (about 7.6 head lengths). Profile rings sculpt the jaw, cheekbones and cap.
+function operatorHead(position:(x:number,y:number,z:number)=>Vec,frost:boolean,detail:boolean):Face[] {
+  const tones:readonly [string,string,string]=frost?['#425a68','#768d9a','#a0b6bc']:['#514a44','#76645b','#a89178'];
+  const scalp=frost?'#303d48':'#3c322e',rim=frost?'#58778a':'#693d34';
+  const rings=[
+    [1.476,.046,.054,.018], [1.498,.061,.070,.013],
+    [1.535,.079,.086,.004], [1.567,.082,.087,0],
+    [1.599,.083,.086,-.005], [1.660,.078,.075,-.010],
+    [1.691,.058,.063,-.012], [1.708,.025,.032,-.012]
+  ] as const;
+  const count=detail?10:8;
+  const loops=rings.map(([y,w,d,z])=>Array.from({length:count},(_,i)=>{
+    const a=2*Math.PI*i/count;
+    return position(Math.sin(a)*w,y,z+Math.cos(a)*d);
+  }));
+  const out:Face[]=[];
+  for(let r=1;r<loops.length;r++)for(let i=0;i<count;i++){
+    const j=(i+1)%count,back=i/count>.24&&i/count<.76;
+    const color=r>=6?scalp:r===5?rim:back?tones[0]:tones[1+(i%3===0?1:0)]!;
+    out.push({points:[loops[r-1]![i]!,loops[r-1]![j]!,loops[r]![j]!,loops[r]![i]!],color});
   }
-  return result;
+  out.push({points:loops.at(-1)!,color:scalp});
+  const feature=(color:string,points:readonly (readonly [number,number,number])[])=>out.push({color,points:points.map(p=>position(...p))});
+  feature(tones[2]!,[[0,1.570,.088],[-.016,1.536,.090],[0,1.531,.117]]);
+  feature(tones[1]!,[[0,1.570,.088],[0,1.531,.117],[.016,1.536,.090]]);
+  feature('#2b3134',[[-.018,1.514,.081],[.018,1.514,.081],[.010,1.509,.082],[-.010,1.509,.082]]);
+  for(const side of [-1,1]){
+    feature('#252b30',[[side*.018,1.565,.087],[side*.054,1.566,.076],[side*.053,1.561,.078],[side*.020,1.559,.088]]);
+    feature(frost?'#b8f5fc':'#ffce98',[[side*.020,1.556,.088],[side*.043,1.557,.083],[side*.047,1.552,.081],[side*.023,1.552,.089]]);
+    feature('#273035',[[side*.029,1.556,.090],[side*.038,1.556,.087],[side*.038,1.552,.087],[side*.029,1.552,.091]]);
+    feature(tones[1]!,[[side*.075,1.575,.007],[side*.091,1.564,-.001],[side*.089,1.539,.003],[side*.072,1.529,.011]]);
+  }
+  if(frost) feature('#6fb6c9',[[-.073,1.598,.041],[-.086,1.589,.025],[-.084,1.569,.019],[-.073,1.579,.045]]);
+  return out;
 }
 
 // The held robot emitter ends at exactly the same point as the simulated
@@ -59,112 +77,37 @@ function remoteEmitter(x:number,ground:number,z:number,yaw:number,frost:boolean,
   return mesh;
 }
 
+function legacyHeldTagger(position:(x:number,y:number,z:number)=>Vec,visor:string):Face[]{
+  const cross=(z:number,width:number,low:number,high:number)=>[
+    position(.24-width,low,z),position(.24+width,low,z),position(.24+width,high,z),position(.24-width,high,z)];
+  const back=cross(.16,.095,.889,1.016),front=cross(.595,.071,.915,1.0);
+  const tone=['#222b36','#5c6e7c','#8997a8','#5c6e7c'];
+  return [...tone.map((color,i)=>({points:[back[i]!,back[(i+1)%4]!,front[(i+1)%4]!,front[i]!],color})),
+    {points:front,color:visor,emissive:true},{points:back,color:'#56636f'}];
+}
+
 export function operative(x:number, ground:number, z:number, yaw:number, frost:boolean, pose:RelayPose=neutralRelayPose,emitterPitch?:number):Face[] {
   const palette=teams[frost?'frost':'ember'], c=Math.cos(yaw),s=Math.sin(yaw);
-  const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b-Math.min(1,b/.68)*pose.crouch,z+d*c-a*s);
-  const direction=(a:number,b:number,d:number)=>point(a*c+d*s,b,d*c-a*s);
+  const position=(a:number,b:number,d:number)=>{
+    return point(x+a*c+d*s,ground+b-Math.min(1,b/.68)*pose.crouch,z+d*c-a*s);
+  };
   const mesh:Face[]=[];
-  function part(cx:number,base:number,cz:number,width:number,height:number,depth:number,lit:string,dark:string,bevel=0,leanX=0,leanZ=0) {
-    const a=width/2,d=depth/2;
-    const ring=(y:number,inset:number,dx=0,dz=0)=>[
-      position(cx+dx-a+inset,y,cz+dz-d+inset),position(cx+dx+a-inset,y,cz+dz-d+inset),
-      position(cx+dx+a-inset,y,cz+dz+d-inset),position(cx+dx-a+inset,y,cz+dz+d-inset),
-    ];
-    const bottom=ring(base,0),top=ring(base+height,bevel,leanX,leanZ);
-    const normals=[direction(0,0,-1),direction(1,0,0),direction(0,0,1),direction(-1,0,0)];
-    for(let i=0;i<4;i++){
-      const n=(i+1)%4;mesh.push({points:[bottom[i]!,bottom[n]!,top[n]!,top[i]!],color:i%2?dark:lit,
-        ...(bevel || leanX || leanZ ? {} : {normal:normals[i]})});
-    }
-    mesh.push({points:top,color:lit,normal:direction(0,1,0)});
-  }
-  for(const side of [-1,1]){
-    const foot=side<0?pose.left:pose.right, stride=foot.z, lift=foot.lift, ankle=side*.135+foot.x;
-    const knee=.045+stride*.52;
-    part(ankle,lift+.10,stride,.177,.318-lift,.205,'#42464a','#272b30',.018,-foot.x*.54,knee-stride);
-    part(side*.135+foot.x*.46,.397,knee,.194,.30,.23,'#454a4e','#2d3135',.022,-foot.x*.46,-knee);
-    part(ankle,lift,stride+.055,.228,.151,.33,'#3f454a','#272b30',.028);
-    part(side*.135+foot.x*.46,.397,knee+.107,.153,.119,.065,'#57595a','#444749',.02);
-    part(side*.318,.947,-.025-stride*.17,.157,.252,.18,'#41474c','#2d3237',.023,-side*.035,.039+stride*.17);
-    part(side*.318,.815,.140-stride*.14,.143,.175,.203,'#42484e','#292f34',.022,0,-.156);
-
-  }
-  part(0,.63,0,.457,.17,.305,'#3e4144','#282c2f',.024);
-  part(0,.765,0,.467,.078,.34,'#65594d','#44403b',.015);
-  part(0,.84,0,.511,.4,.329,'#474b50','#2c3136',.018);
-  part(0,.877,.167,.339,.303,.087,palette.base,'#383a3b',.025);
-  part(0,1.231,0,.146,.114,.166,'#353737','#282c2e',.029);
-  part(0,1.301,.012,.285,.221,.313,'#303437','#272a2c',.033);
-  part(0,1.533,-.018,frost ? .337 : .357,.175,.332,'#4b4d4b','#313533',.05);
-  part(0,1.443,.137,.24,.055,.092,'#323431','#292d2b',.017);
-  mesh.push(...faceplate(position,direction(0,0,1),frost));
-  if(frost)part(-.154,1.522,-.028,.051,.080,.13,palette.base,'#303945',.01);
-  if(emitterPitch===undefined){
-    part(.24,.88,.36,.19,.16,.50,'#8997a8','#222b36',.018);
-    part(.24,.91,.60,.155,.05,.024,palette.visor,palette.bright);
-  }else mesh.push(...remoteEmitter(x,ground,z,yaw,frost,emitterPitch));
+  mesh.push(...relayAndroidSurface(pose,frost,position,true));
+  mesh.push(...operatorHead(position,frost,false));
+  if(emitterPitch===undefined)mesh.push(...legacyHeldTagger(position,palette.visor));
+  else mesh.push(...remoteEmitter(x,ground,z,yaw,frost,emitterPitch));
   return mesh;
 }
 
 // Rendering-only shell. The coarse version and the detailed version use the
 // same height, aim point and team markings; neither changes the server hitbox.
 export function detailedOperative(x:number, ground:number, z:number, yaw:number, frost:boolean, pose:RelayPose=neutralRelayPose,emitterPitch?:number):Face[] {
-  const palette=teams[frost?'frost':'ember'], c=Math.cos(yaw),s=Math.sin(yaw);
+  const c=Math.cos(yaw),s=Math.sin(yaw);
   const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b-Math.min(1,b/.68)*pose.crouch,z+d*c-a*s);
-  const rotate=(a:number,b:number,d:number)=>point(a*c+d*s,b,d*c-a*s);
-  const mesh:Face[]=[];
-  const shell='#535c63', mid='#414950', shadow='#262d33', joint='#30373d';
-  function plate(cx:number,y:number,cz:number,width:number,h:number,depth:number,lit:string,dark:string,cap=.04,taper=0,leanX=0,leanZ=0){
-    const a=width/2,b=depth/2,u=Math.min(cap,a*.46,b*.46);
-    const outline=[[-a+u,-b],[a-u,-b],[a,-b+u],[a,b-u],[a-u,b],[-a+u,b],[-a,b-u],[-a,-b+u]] as const;
-    const ring=(y0:number,scale:number,dx=0,dz=0)=>outline.map(([px,pz])=>position(cx+dx+px*scale,y0,cz+dz+pz*scale));
-    const base=ring(y,1), top=ring(y+h,1-taper,leanX,leanZ);
-    for(let i=0;i<8;i++){
-      const n=(i+1)%8,[sa,sd]=outline[i]!,[ea,ed]=outline[n]!;
-      const ax=ed-sd,az=sa-ea,ay=(taper*(ax*sa+az*sd)-ax*leanX-az*leanZ)/h;
-      mesh.push({points:[base[i]!,base[n]!,top[n]!,top[i]!],color:i===0||i===1||i>=5?lit:dark,normal:rotate(ax,ay,az)});
-    }
-    mesh.push({points:top,color:lit,normal:rotate(0,1,0)});
-  }
-  for(const side of [-1,1]){
-    const foot=side<0?pose.left:pose.right, stride=foot.z, lift=foot.lift;
-    const ankle=side*.135+foot.x,leg=side*.135+foot.x*.46,knee=.046+stride*.52;
-    plate(ankle,lift,stride+.053,.216,.129,.345,mid,shadow,.037,.13);
-    plate(ankle,lift+.103,stride,.173,.317-lift,.205,mid,shadow,.032,.14,-foot.x*.54,knee-stride);
-    plate(leg,.396,knee,.183,.124,.198,joint,shadow,.031,.09);
-    plate(leg,.406,knee+.101,.145,.116,.071,shell,joint,.021,.12,0,-.019);
-    plate(leg,.475,knee,.204,.31,.229,mid,shadow,.047,.09,-foot.x*.46,-knee);
-    const elbowZ=-.023-stride*.2, handZ=.226-stride*.15;
-    plate(side*.321,.926,elbowZ,.157,.27,.189,mid,shadow,.036,.12,-side*.044,.021-elbowZ);
-    plate(side*.277,1.091,.021,.173,.147,.219,palette.base,shadow,.052,.17);
-    plate(side*.323,.906,elbowZ,.14,.114,.171,joint,shadow,.039,.14);
-    plate(side*.298,.802,handZ*.74,.139,.151,.20,mid,shadow,.032,.16,side*.025,elbowZ-handZ*.74+.068);
-    plate(side*.257,.816,handZ+.071,.123,.093,.149,joint,shadow,.031,.08,side*.02,-.04);
-    plate(side*.145,.811,.211,.112,.129,.084,palette.base,shadow,.019,.1);
-    plate(side*.122,1.072,.166,.064,.148,.049,palette.bright,palette.base,.011,.09);
-  }
-  plate(0,.655,0,.44,.155,.308,mid,shadow,.046,.09);
-  plate(0,.782,.006,.462,.056,.344,'#655a4e','#403b35',.025,.06);
-  plate(0,.787,.193,.084,.043,.037,shell,joint,.008);
-  plate(0,.837,.008,.489,.397,.328,mid,shadow,.064,.12);
-  plate(0,.866,.156,.333,.295,.106,palette.base,shadow,.034,.15);
-  plate(0,.908,.217,.236,.127,.039,mid,joint,.014,.1);
-  plate(0,1.052,-.166,.275,.14,.08,palette.base,joint,.028,.13);
-  plate(0,1.221,.011,.147,.122,.16,joint,shadow,.040,.075);
-  plate(0,1.302,.013,.284,.211,.311,'#343837','#272b29',.065,.025);
-  plate(0,1.523,-.02,frost ? .339 : .363,.185,.347,'#4a4e4b',mid,.090,.21);
-  plate(0,1.534,.011,.329,.046,.314,'#3b3e39','#303331',.067,.06);
-  plate(0,1.37,.157,.181,.113,.055,'#363a37','#30332f',.034,.11);
-  mesh.push(...faceplate(position,rotate(0,0,1),frost));
-  if(frost)plate(-.160,1.493,-.033,.055,.108,.122,palette.base,shadow,.016);
-  else {
-    plate(-.158,1.495,-.056,.054,.107,.120,palette.base,shadow,.016);
-    plate(.159,1.526,-.071,.041,.046,.084,palette.bright,shadow,.012);
-  }
-  if(emitterPitch===undefined){
-    plate(.207,.89,.394,.153,.136,.395,mid,shadow,.028);
-    plate(.207,.922,.586,.117,.044,.023,palette.visor,palette.bright,.009);
-  }else mesh.push(...remoteEmitter(x,ground,z,yaw,frost,emitterPitch));
+  const mesh=relayAndroidSurface(pose,frost,position);
+  mesh.push(...operatorHead(position,frost,true));
+  if(emitterPitch!==undefined)mesh.push(...remoteEmitter(x,ground,z,yaw,frost,emitterPitch));
+  else mesh.push(...legacyHeldTagger(position,teams[frost?'frost':'ember'].visor));
   return mesh;
 }
 

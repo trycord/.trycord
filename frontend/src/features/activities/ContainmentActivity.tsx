@@ -1,3 +1,5 @@
+import { ActivityNativeDisplayButton } from './ActivityViewport';
+import {ActivitySoundToggle,useClientTurnAudio} from './clientTurnAudio';
 import {useState,type FormEvent} from 'react';
 import {ACTION_DESCRIPTIONS,SCENARIO_CHOICES,SCENARIO_ID,STATION_ACTIONS,advanceScenario,createScenario,loadScenario,projectScenario,saveScenario,
   type EchoAction,type PrismAction,type ScenarioId,type ScenarioState,type Station} from '../../../../backend/src/services/activities/containment/scenario.mjs';
@@ -17,6 +19,7 @@ export default function ContainmentActivity({saveKey,onExit}:{saveKey:string;onE
   const [notice,setNotice]=useState('');
   const [hasSave,setHasSave]=useState(()=>{try{return !!localStorage.getItem(saveKey);}catch{return false;}});
   const view=scenario?projectScenario(scenario):null;
+  const audio=useClientTurnAudio('containment',!menu&&!!view);
   const shown=menu||!view?createScenario({seed:0,scenario:selected}):view;
   const chamber=SCENARIO_CHOICES[shown.scenario];
   const measures=[shown.glow,shown.dissonance,shown.lattice,shown.fracture];
@@ -29,7 +32,7 @@ export default function ContainmentActivity({saveKey,onExit}:{saveKey:string;onE
   function advance(){
     if(!scenario)return;
     const result=advanceScenario(scenario,{...(scenario.staffed.includes('prism')?{prism}:{}),...(scenario.staffed.includes('echo')?{echo}:{})});
-    if(result.ok){setScenario(result.state);setNotice('');}
+    if(result.ok){setScenario(result.state);setNotice('');const outcome=result.state.result;audio.play(outcome==='won'?'win':outcome==='lost'?'loss':'turn');}
     else setNotice('Select a valid action at each staffed station.');
   }
   function save() {
@@ -76,13 +79,14 @@ export default function ContainmentActivity({saveKey,onExit}:{saveKey:string;onE
       <div className="tc-containment-actions">
         {scenario?<button type="button" onClick={()=>setMenu(false)}>Resume</button>:null}
         {hasSave?<button type="button" onClick={load}>Load local save</button>:null}
+        <ActivityNativeDisplayButton />
         <button type="button" onClick={onExit}>Return to Trycord</button>
       </div>
       {notice?<p role="status">{notice}</p>:null}
     </div>:<div className="tc-containment-console">
       <header><div><h2>{view.result==='won'?'Lattice stabilized':view.result==='lost'?'Containment lost':phases[view.phase]}</h2>
         <p>Round {view.round} · {view.remainingRounds} remaining · {view.goal.current} / {view.goal.target} {view.goal.measure}</p></div>
-        <div className="tc-containment-actions"><button type="button" onClick={save}>Save</button><button type="button" onClick={()=>setMenu(true)}>Menu</button></div>
+        <div className="tc-containment-actions"><ActivitySoundToggle audio={audio}/><button type="button" onClick={save}>Save</button><button type="button" onClick={()=>setMenu(true)}>Menu</button></div>
       </header>
       <dl className="tc-containment-meters">{['Glow','Dissonance','Lattice','Fracture'].map((name,i)=><div key={name}><dt>{name}</dt><dd>
         <meter aria-label={name} min={0} max={100} value={measures[i]} /> {measures[i]}</dd></div>)}</dl>

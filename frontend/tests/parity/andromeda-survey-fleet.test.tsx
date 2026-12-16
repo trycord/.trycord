@@ -9,9 +9,11 @@ it('builds a second surveyor, shows both active routes, and restores them after 
   const view = render(<AndromedaActivity onExit={() => {}} saveKey="andromeda-test" />);
   const button = (name: string | RegExp) => view.getByRole('button', { name });
   fireEvent.click(button('Start campaign'));
+  fireEvent.click(button('Shipyards'));
   fireEvent.click(button(/^Surveyor ·/));
-  fireEvent.click(button('Advance round'));
-  fireEvent.click(button('Advance round'));
+  fireEvent.click(button('Close panel'));
+  fireEvent.click(button('Next month'));
+  fireEvent.click(button('Next month'));
   const select = view.getByRole('combobox', { name: 'Visible system' }) as HTMLSelectElement;
   const targets = Array.from(select.options).filter(option => option.textContent?.endsWith('frontier'));
   expect(targets.length).toBeGreaterThanOrEqual(2);
@@ -26,8 +28,8 @@ it('builds a second surveyor, shows both active routes, and restores them after 
   fireEvent.click(button('Menu'));
   fireEvent.click(button('Load local save'));
   expect(view.getByText(/^Reserve survey: Survey System/)).toBeTruthy();
-  fireEvent.click(button('Advance round'));
-  fireEvent.click(button('Advance round'));
+  fireEvent.click(button('Next month'));
+  fireEvent.click(button('Next month'));
   expect(view.getByText('Main mission: Available')).toBeTruthy();
   expect(view.getByText(/2 surveyors/)).toBeTruthy();
 });

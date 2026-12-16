@@ -1,3 +1,4 @@
+import { startClientSceneLoop } from './clientSceneLoop';
 import { relayLookDelta } from './relayLook';
 import type { RelayRoomPage, RelayRoomScreens } from './relayMenuTypes';
 import { useRelayTagger } from './useRelayTagger';
@@ -94,11 +95,13 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
     model.current.tagger=tagger;model.current.quality=quality;model.current.hideMinimap=!minimap;
     model.current.suppressFlash=reduced;model.current.preview=!active;
     const scene=arenaScene(model.current.arena??defaultRelayMap);
-    render(ctx,model.current,width,height,scene);
-    if(!active)return;
-    let frame=0,last=0;
-    const update=(now:number)=>{
-      const dt=last?(now-last)/1000:0;last=now;
+    if(!active){
+      const previewLoop=startClientSceneLoop(node,()=>{render(ctx,model.current,width,height,scene);return false;},clear);
+      return previewLoop.dispose;
+    }
+    let hasPainted=false;
+    const loop=startClientSceneLoop(node,({elapsedMs})=>{
+      const dt=(elapsedMs??0)/1000;
       const k=keys.current, focused=document.visibilityState==='visible'&&document.activeElement===node;
       const axis=(pos:string,neg:string)=>Number(k.has(pos))-Number(k.has(neg));
       if(focused) {
@@ -121,13 +124,12 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
         if(now.y<1.57&&Math.hypot(now.x-x,now.z-z)>.002)audio.play('step');
         if(seconds<=4&&seconds>Math.ceil(model.current.remaining)&&model.current.remaining>0)audio.play('tick');
         refresh();
-        render(ctx,model.current,width,height,scene);
       }
-      if(model.current.state==='ended'){audio.play('finish');menu.played.current=false;setPage('results');return;}
-      frame=requestAnimationFrame(update);
-    };
-    frame=requestAnimationFrame(update);
-    return ()=>cancelAnimationFrame(frame);
+      if(focused||!hasPainted){render(ctx,model.current,width,height,scene);hasPainted=true;}
+      if(model.current.state==='ended'){audio.play('finish');menu.played.current=false;setPage('results');return false;}
+      return true;
+    },clear);
+    return loop.dispose;
   },[active,mapId,enhanced,mission,tagger,quality,width,height,setPage,menu.page,menu.played,minimap,reduced,audio]);
   return <RelayGameViewport title={mission?"Signal Recovery":"Relay"} mode={mission?"Solo mission · Ember Yard":"Main Menu"} menu={menu} canvas={canvas}
     rooms={rooms} playEnabled={practiceEnabled} playLabel={mission?"Start Signal Recovery":"Play Practice"} returnFromPause={mainMenu} landscape={ui.locked} touch={ui.touch}

@@ -50,3 +50,11 @@ export function advanceRelayGait(previous: RelayGait, dx: number, dz: number, ya
   return { gait, pose: { left: foot(0, -1), right: foot(Math.PI, 1),
     crouch: compression + Math.sin(phase) ** 2 * blend * .016 }, planted, landed };
 }
+
+// Cosmetic, opposite-arm swing driven by the existing distance-based gait.
+// The lead (right) forearm stays closer to its ready pose.
+export function relayArmSwing(pose: RelayPose, side: number) {
+  const opposite = side < 0 ? pose.right : pose.left;
+  const swing = opposite.z * (side < 0 ? .70 : .44);
+  return {elbow: -.04 + swing, hand: (side < 0 ? .142 : .176) + swing * 1.33};
+}

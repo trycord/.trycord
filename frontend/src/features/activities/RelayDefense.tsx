@@ -1,5 +1,4 @@
 import { relayLookDelta, relayWorldMovement } from './relayLook';
-import ActivityDisplayFrame from './ActivityDisplayFrame';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, request } from '../../platform/api';
 import { Button, Notice } from '../../ui/primitives';
@@ -161,7 +160,7 @@ export default function RelayDefense({channelId,onClose}: {channelId:string; onC
   const finished=session?.phase==='finished'&&!!match;
   const self=match?.players.find(player=>player.id===me);
   const objective='Keep drones away from the beacon. Step inside the ring to repair it.';
-  return <ActivityDisplayFrame title="Relay Co-op"><section data-relay-input={touch?"touch":"mouse"} className="tc-relay-defense" aria-label="Beacon Hold">
+  return <section data-relay-input={touch?"touch":"mouse"} className="tc-relay-defense" aria-label="Beacon Hold">
     <header className="tc-relay-defense-head">
       <div><p className="tb-kicker">Relay · Co-op</p><h2>Beacon Hold</h2></div>
       <Button tone="quiet" disabled={!!action} onClick={()=>seated?void act('leave',true):onClose()}>{seated?'Leave mission':'Back to Relay'}</Button>
@@ -225,5 +224,5 @@ export default function RelayDefense({channelId,onClose}: {channelId:string; onC
       <ul>{session.players.map(player=><li key={player.id}>{player.name||'Crew member'} · {match.players.find(row=>row.id===player.id)?.hp ? 'Operational' : 'Down'}</li>)}</ul>
       <Button disabled={!!action} onClick={()=>seated?void act('leave',true):onClose()}>Return to Relay</Button>
     </section>:null}
-  </section></ActivityDisplayFrame>;
+  </section>;
 }

@@ -1,3 +1,5 @@
+import { ActivityNativeDisplayButton } from './ActivityViewport';
+import { ActivityGraphicsSelect, useActivityGraphics } from './ActivityGraphics';
 import {useId,useMemo,useRef,useState} from 'react';
 import {advanceScenario,createScenario,loadScenario,projectScenario,saveScenario,ROOMS,LINKS,DAMPENER,LAMP_CAPACITY,STRAIN_LIMIT} from '../../../../backend/src/services/activities/blackout/scenario.mjs';
 import BlackoutViewport,{type BlackoutAim} from './BlackoutViewport';
@@ -34,6 +36,7 @@ function Floorplan({view}:{view:View}){
 }
 export default function BlackoutActivity({saveKey,onExit}:{saveKey:string;onExit:()=>void}){
   const dampenerHint=useId();
+  const graphics=useActivityGraphics('trycord.blackout.graphics.v1');
   const [state,setState]=useState<State|null>(null);
   const [menu,setMenu]=useState(true);
   const [companion,setCompanion]=useState<'spotter'|'technician'|'none'>('spotter');
@@ -45,7 +48,7 @@ export default function BlackoutActivity({saveKey,onExit}:{saveKey:string;onExit
   const face=(target:BlackoutAim['target'])=>setAim(old=>({target,revision:(old?.revision??0)+1}));
   const view=useMemo(()=>state?projectScenario(state):null,[state]);
   const scene=useMemo(()=>view?.result==='running'?buildBlackoutScene(view):null,[view]);
-  const audio=useBlackoutSpindleAudio();
+  const audio=useBlackoutSpindleAudio(!menu&&view?.result==='running');
   function open(next:State){setState(next);setMenu(false);setAim(null);setNotice('');}
   function act(action:Action){
     if(!state)return;
@@ -92,8 +95,10 @@ export default function BlackoutActivity({saveKey,onExit}:{saveKey:string;onExit
       <div className="tc-blackout-row">
         {state?<button type="button" onClick={()=>{setMenu(false);setNotice('');}}>Resume</button>:null}
         {saved?<button type="button" onClick={load}>Load local save</button>:null}
+        <ActivityNativeDisplayButton />
         <button type="button" onClick={onExit}>Return to Trycord</button>
       </div>
+      <div className="tc-blackout-row"><ActivityGraphicsSelect {...graphics}/></div>
       {notice?<p role="status">{notice}</p>:null}
     </div>
   </section>;
@@ -105,10 +110,10 @@ export default function BlackoutActivity({saveKey,onExit}:{saveKey:string;onExit
       <div><p className="tc-blackout-kicker">BLACKOUT / NIGHTGLASS</p>
         <h2>{active?ROOMS[view.player].name:view.result==='won'?'Extraction complete':'Expedition lost'}</h2>
         <p>Turn {view.turn} · {view.remainingTurns} remaining</p></div>
-      <div className="tc-blackout-row">{active&&audio.available?<button type="button" aria-pressed={audio.enabled} onClick={()=>void audio.toggle()}>Game audio {audio.enabled?'on':'off'}</button>:null}<button type="button" onClick={save}>Save</button><button type="button" onClick={()=>{setMenu(true);setNotice('');}}>Menu</button></div>
+      <div className="tc-blackout-row">{active&&audio.available?<button type="button" aria-pressed={audio.enabled} onClick={()=>void audio.toggle()}>Game audio {audio.enabled?'on':'off'}</button>:null}{active&&audio.enabled?<label>Game volume <input type="range" min={0} max={100} value={Math.round(audio.volume*100)} onChange={event=>audio.adjustVolume(event.currentTarget.valueAsNumber/100)}/></label>:null}<button type="button" onClick={save}>Save</button><button type="button" onClick={()=>{setMenu(true);setNotice('');}}>Menu</button></div>
     </header>
     {active&&scene?<div>
-      <BlackoutViewport view={view} scene={scene} aim={aim} act={act} onYaw={value=>{yaw.current=value;}}/>
+      <BlackoutViewport quality={graphics.quality} view={view} scene={scene} aim={aim} act={act} onYaw={value=>{yaw.current=value;}}/>
       <p className="tc-nightglass-controls">WASD to walk. Drag or use arrows to look. E uses a nearby door or object. Walking inside a room does not spend a turn.</p>
     </div>:null}
     <dl className="tc-blackout-resources">

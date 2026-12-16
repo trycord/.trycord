@@ -1,0 +1,19 @@
+.tc-aether-stage {
+  position:relative; isolation:isolate; display:block; box-sizing:border-box;
+  width:100%; height:100%; min-width:0; min-height:0;
+  overflow:hidden; overscroll-behavior:none;
+}
+.tc-aether-stage > [data-aether-layer] { position:absolute; inset:0; min-width:0; min-height:0; }
+.tc-aether-stage-scene { z-index:0; }
+.tc-aether-stage-hud { z-index:1; pointer-events:none; }
+.tc-aether-stage-hud > * { pointer-events:auto; }
+.tc-aether-stage-screen { z-index:2; overflow:auto; overscroll-behavior:contain; }
+.tc-aether-stage [inert] { pointer-events:none; }
+
+.tc-aether-boot {
+  min-height:100%;display:grid;align-content:center;justify-items:center;gap:.45rem;
+  padding:max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right))
+    max(1rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left));
+  box-sizing:border-box;color:inherit;background:#090e18;
+}
+.tc-aether-boot strong { font-size:clamp(1.4rem,4vw,2.1rem);letter-spacing:.1em; }

@@ -1,4 +1,5 @@
-import type { Face, Vec } from './relayModels';
+import type { MeshDetail } from './clientMeshLod';
+import type { SceneCamera, SceneFillLight, SceneFace as Face, ScenePoint as Vec } from './clientSceneTypes';
 import type { Assignment, Ship, Station } from './bridgeSimulation';
 import { relayMaterial } from './relayMaterials';
 
@@ -122,17 +123,71 @@ function hullVessel(harbor:boolean):Face[]{
     ...box(-.33,.04,-1.04,.66,.23,.06,['#99d6dc','#4c6078']),
   ];
 }
-const harborMesh=hullVessel(true),distressMesh=hullVessel(false);
-export function bridgeActors(ship:Ship, assignments:Assignment):Face[]{
+// Tapered cross-sections use distinct top, side and underside panels rather
+// than finer subdivisions of the same flat silhouette. The extra deck
+// modules and engine collars disappear entirely at lower quality.
+function hullSection(sections:readonly [z:number,width:number,low:number,high:number][],colors:readonly string[]):Face[]{
+  const profiles=sections.map(([z,w,y0,y1])=>{
+    const d=(y1-y0)*.24;
+    return [v(-w*.74,y0,z),v(w*.74,y0,z),v(w,y0+d,z),v(w,y1-d,z),
+      v(w*.72,y1,z),v(-w*.72,y1,z),v(-w,y1-d,z),v(-w,y0+d,z)];
+  });
+  const panels:Face[]=[];
+  for(let i=1;i<profiles.length;i++){
+    const a=profiles[i-1]!,b=profiles[i]!;
+    for(let j=0;j<a.length;j++){
+      const n=(j+1)%a.length;
+      panels.push(quad(colors[j%colors.length]!,[a[j]!,a[n]!,b[n]!,b[j]!],relayMaterial.alloy));
+    }
+  }
+  panels.push(quad(colors[0]!,profiles[0]!.slice().reverse()),quad(colors[1]!,profiles.at(-1)!));
+  return panels;
+}
+function detailedVessel(harbor:boolean):Face[]{
+  const paint=harbor?['#405b67','#65848d','#557680','#94aaa9']:['#435664','#72818a','#85796b','#b6a58f'];
+  const main=hullSection(harbor
+    ?[[-1.40,2.4,-.17,.23],[-.65,3.90,-.27,.52],[.90,3.70,-.34,.53],[1.28,2.93,-.22,.47]]
+    :[[-1.1,.37,-.13,.19],[-.60,.65,-.27,.36],[.48,.68,-.30,.42],[1.10,.50,-.20,.35]],paint);
+  if(harbor){
+    main.push(...hullSection([[-.99,.70,.34,1.10],[-.24,1.14,.36,1.42],[.49,.95,.45,1.24],[.72,.59,.37,.98]],paint));
+    for(const x of [-2.64,2.64]){
+      const pod=hullSection([[-1.12,.40,.19,.56],[-.55,.72,.10,.87],[.65,.67,.07,.83],[1.21,.48,.12,.65]],paint);
+      main.push(...transformFaces(pod,p=>v(x+p.x,p.y,p.z)));
+      main.push(...box(x-.33,.34,-1.15,.66,.08,.04,['#a7d6de']));
+      for(let i=0;i<4;i++)main.push(...box(x-.35+i*.2,.824,.12,.11,.08,.48,['#253e48','#607e8a']));
+    }
+    for(let i=0;i<5;i++)main.push(...box(-.59+i*.25,.70,-1.00,.15,.13,.04,['#b1d6de']));
+  }else{
+    for(const x of [-.61,.61]){
+      const nacelle=hullSection([[-.59,.12,-.12,.12],[-.22,.19,-.20,.25],[.64,.18,-.21,.23],[1.14,.14,-.17,.18]],paint);
+      main.push(...transformFaces(nacelle,p=>v(x+p.x,p.y,p.z)));
+      main.push(...box(x-.076,-.026,1.14,.152,.08,.044,['#83c8d7']));
+    }
+    main.push(...hullSection([[-.69,.23,.17,.33],[-.38,.35,.27,.54],[.28,.30,.34,.58],[.49,.20,.31,.45]],paint));
+    for(let i=0;i<3;i++)main.push(...box(-.24+i*.18,.105,-1.115,.11,.064,.03,['#a9dce4']));
+    for(let i=0;i<4;i++)main.push(...box(-.29+i*.15,.555,.025,.08,.055,.28,['#293f4a','#66818b']));
+  }
+  return main;
+}
+const harborMeshes=[hullVessel(true).slice(0,12),hullVessel(true),detailedVessel(true)];
+const distressMeshes=[hullVessel(false).slice(0,6),hullVessel(false),detailedVessel(false)];
+export function bridgeVesselPlacement(ship:Pick<Ship,'phase'|'leg'|'course'>){
   const harbor=ship.phase==='return'||ship.phase==='docking'||ship.phase==='won';
   const progress=ship.phase==='signal'?0:Math.min(1,ship.leg);
-  const twist=ship.course==='sheltered'?Math.sin(progress*Math.PI)*2.8:0;
-  const targetZ=harbor?33-progress*18:30-progress*16;
-  const all=transformFaces(harbor?harborMesh:distressMesh,p=>v(p.x+twist,p.y+1.3,p.z+targetZ));
+  const x=ship.course==='sheltered'?Math.sin(progress*Math.PI)*2.8:0;
+  return {harbor,at:v(x,1.3,harbor?33-progress*18:30-progress*16)};
+}
+const emergencyFill:SceneFillLight={position:v(0,2.38,4.1),radius:5.7,color:[1,.19,.075],strength:.34};
+export const bridgeOnEmergency=(ship:Pick<Ship,'heat'|'hull'>)=>ship.hull<35||ship.heat>88;
+export const bridgeFill=(ship:Pick<Ship,'heat'|'hull'>)=>bridgeOnEmergency(ship)?emergencyFill:undefined;
+export function bridgeActors(ship:Ship, assignments:Assignment, detail:MeshDetail=1):Face[]{
+  const {harbor,at}=bridgeVesselPlacement(ship);
+  const mesh=(harbor?harborMeshes:distressMeshes)[detail]!;
+  const all=transformFaces(mesh,p=>v(p.x+at.x,p.y+at.y,p.z+at.z));
   for(const s of stationPositions){
     const bus=s.id==='navigation'?'drive':s.id==='tactical'?'shield':s.id==='engineering'?'cooling':'comms';
     const powered=ship.power[bus]>0;
-    const status=powered?(ship.hull<35||ship.heat>88?'#ce613b':s.tint):'#38454d';
+    const status=powered?(bridgeOnEmergency(ship)?'#ce613b':s.tint):'#38454d';
     const bank=(color:string,x1:number,x2:number,z1:number,z2:number,lift=0,emit=false):Face=>{
       const y=(z:number)=>.915+(z+.15)*.64+lift;
       return {...quad(color,[v(x1,y(z1),z1),v(x2,y(z1),z1),v(x2,y(z2),z2),v(x1,y(z2),z2)]),emissive:emit};
@@ -164,7 +219,7 @@ export function bridgeActors(ship:Ship, assignments:Assignment):Face[]{
   return all;
 }
 
-export type BridgeCamera={player:Vec;yaw:number;pitch:number};
+export type BridgeCamera=SceneCamera;
 export const defaultBridgeCamera=():BridgeCamera=>({player:v(0,1.74,-.85),yaw:0,pitch:.012});
 export function focusBridgeStation(id:Station):BridgeCamera{
   const s=stationPositions.find(station=>station.id===id)!;

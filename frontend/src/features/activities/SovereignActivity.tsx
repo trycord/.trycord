@@ -1,3 +1,5 @@
+import { ActivityNativeDisplayButton } from './ActivityViewport';
+import {ActivitySoundToggle,useClientTurnAudio} from './clientTurnAudio';
 import {useId,useState} from 'react';
 import {advanceScenario,ATLAS,BUILDINGS,CONSERVATION,createScenario,loadScenario,previewAction,projectScenario,saveScenario,TRADE_RULES,TREATIES,VICTORY,
   type ActionError,type Building,type Direction,type PlayerAction,type RegionId,type Report,type Scenario,type Treaty} from '../../../../backend/src/services/activities/sovereign/scenario.mjs';
@@ -58,11 +60,12 @@ export default function SovereignActivity({saveKey,onExit}:{saveKey:string;onExi
   const [notice,setNotice]=useState('');
   const [saved,setSaved]=useState(()=>{try{return !!localStorage.getItem(saveKey);}catch{return false;}});
   const view=state&&projectScenario(state);
+  const audio=useClientTurnAudio('sovereign',!menu&&!!view);
   function open(next:Scenario){setState(next);setMenu(false);setSelected('ivesh');setNotice('');}
   function act(action:PlayerAction){
     if(!state)return;
     const result=advanceScenario(state,action);
-    if(result.ok){setState(result.state);setNotice('');}
+    if(result.ok){setState(result.state);setNotice('');const outcome=result.state.result;audio.play(outcome==='won'?'win':outcome==='lost'?'loss':'turn');}
     else setNotice(errors[result.code]);
   }
   function save(){
@@ -90,6 +93,7 @@ export default function SovereignActivity({saveKey,onExit}:{saveKey:string;onExi
       <div className="tc-sovereign-row">
         {state?<button type="button" onClick={()=>{setMenu(false);setNotice('');}}>Resume</button>:null}
         {saved?<button type="button" onClick={load}>Load local save</button>:null}
+        <ActivityNativeDisplayButton />
         <button type="button" onClick={onExit}>Return to Trycord</button>
       </div>
       {notice?<p role="status">{notice}</p>:null}
@@ -109,7 +113,7 @@ export default function SovereignActivity({saveKey,onExit}:{saveKey:string;onExi
     <header className="tc-sovereign-heading"><div><span className="tc-sovereign-kicker">SOVEREIGN / COMMON GROUND</span>
       <h2>{active?'The Ivesh charter':view.result==='won'?'Charter fulfilled':'Charter failed'}</h2>
       <p>Month {view.month} · {view.remainingTurns} remaining</p></div>
-      <div className="tc-sovereign-row"><button type="button" onClick={save}>Save</button><button type="button" onClick={()=>{setMenu(true);setNotice('');}}>Menu</button></div></header>
+      <div className="tc-sovereign-row"><ActivitySoundToggle audio={audio}/><button type="button" onClick={save}>Save</button><button type="button" onClick={()=>{setMenu(true);setNotice('');}}>Menu</button></div></header>
     <dl className="tc-sovereign-resources">{[[player.coin,'Treasury'],[`${player.grain}/${view.playerGrainCapacity}`,'Grain'],[player.population,'Population'],[player.stability,'Stability']].map(([value,label])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     <div className="tc-sovereign-board"><Atlas selected={selected} onSelect={setSelected}/>
     <div className="tc-sovereign-district"><h3>{ATLAS[selected].name}</h3>

@@ -1,8 +1,11 @@
-import {useEffect,useRef,useState,type PointerEvent} from 'react';
+import { createClientHeldActions } from './clientHeldActions';
+import { createActivityRenderBudget, type ClientQuality } from './clientRenderQuality';
+import { useClientInput } from './clientInput';
+import {useEffect,useRef,useState} from 'react';
 import {ROOMS,type Action,type RoomId,type ScenarioView} from '../../../../backend/src/services/activities/blackout/scenario.mjs';
 import {blackoutCanStand,blackoutCoverCamera,blackoutStart,lightBlackoutScene,type BlackoutScene} from './blackoutScene';
-import {paintSceneFallback} from './clientSceneFallback';
-import {disposeRelayWorld,paintRelayWorld} from './relayWebGL';
+import {startClientSceneLoop} from './clientSceneLoop';
+import { disposeClientWorld, onClientWorldLost, paintClientWorld } from './clientWorldRenderer';
 
 type Camera=ReturnType<typeof blackoutStart>;
 type Target={key:string;label:string;blocked:boolean;ready:boolean;action:Action};
@@ -26,9 +29,11 @@ export function sceneTarget(view:ScenarioView,scene:BlackoutScene,camera:Camera)
 }
 
 export type BlackoutAim={target:RoomId|'equipment';revision:number};
-export default function BlackoutViewport({view,scene,aim,act,onYaw}:{view:ScenarioView;scene:BlackoutScene;aim:BlackoutAim|null;act:(action:Action)=>void;onYaw:(yaw:number)=>void}){
+export default function BlackoutViewport({view,scene,aim,act,onYaw,quality='medium'}:{quality?:ClientQuality;view:ScenarioView;scene:BlackoutScene;aim:BlackoutAim|null;act:(action:Action)=>void;onYaw:(yaw:number)=>void}){
   const node=useRef<HTMLCanvasElement>(null),camera=useRef(blackoutStart(scene));
-  const keys=useRef(new Set<string>()),active=useRef<{id:number;x:number;y:number;travel:number}|null>(null);
+  const keys=useRef(createClientHeldActions<string>()),active=useRef<{id:number;x:number;y:number;travel:number}|null>(null);
+  const {touch,trackPointer}=useClientInput();
+  useEffect(()=>{if(!touch)keys.current.clearPointer();},[touch]);
   const old=useRef<{id:RoomId;hiding:boolean}|null>(null),invalidate=useRef(()=>{});
   const options=useRef({view,scene}); options.current={view,scene};
   const focus=useRef<Target|null>(null),[prompt,setPrompt]=useState<Target|null>(null);
@@ -45,7 +50,7 @@ export default function BlackoutViewport({view,scene,aim,act,onYaw}:{view:Scenar
       camera.current=blackoutCoverCamera(scene)??camera.current;keys.current.clear();
     }else if(!view.hiding&&old.current?.hiding){camera.current.player.y=blackoutStart(scene).player.y;}
     old.current={id:view.player,hiding:view.hiding};onYaw(camera.current.yaw);refresh();invalidate.current();
-  },[scene,view.player,view.hiding]);
+  },[scene,view]);
   useEffect(()=>{
     if(!aim||view.hiding)return;
     const target=aim.target==='equipment'?scene.interaction:scene.exits.find(exit=>exit.room===aim.target)?.at;
@@ -57,56 +62,39 @@ export default function BlackoutViewport({view,scene,aim,act,onYaw}:{view:Scenar
   useEffect(()=>{
     const canvas=node.current,ctx=canvas?.getContext('2d',{alpha:false});
     if(!canvas||!ctx)return;
-    let frame=0,last=0;
-    function plan(){if(!frame&&!document.hidden)frame=requestAnimationFrame(draw);}
-    function draw(now:number){
-      frame=0;
-      if(document.hidden)return;
+    const budget=createActivityRenderBudget();
+    const loop=startClientSceneLoop(canvas,({elapsedMs,width,height})=>{
       const {view,scene}=options.current, eye=camera.current;
-      if(!canvas!.clientWidth||!canvas!.clientHeight)return;
       if(keys.current.size&&!view.hiding){
         let f=0,r=0;
         for(const key of keys.current){f+=moves[key]?.[0]??0;r+=moves[key]?.[1]??0;}
-        const speed=2.7*(last?Math.min(.045,(now-last)/1000):.016)/Math.max(1,Math.hypot(f,r));
+        const speed=2.7*(elapsedMs===null?.016:Math.min(.045,elapsedMs/1000))/Math.max(1,Math.hypot(f,r));
         const p=eye.player,s=Math.sin(eye.yaw),c=Math.cos(eye.yaw);
         const dx=(f*s+r*c)*speed,dz=(f*c-r*s)*speed;
         if(blackoutCanStand(scene,p.x+dx,p.z))p.x+=dx;
         if(blackoutCanStand(scene,p.x,p.z+dz))p.z+=dz;
       }
-      last=now;
-      const scale=Math.min(1.25,devicePixelRatio||1),w=Math.min(1500,Math.round(canvas!.clientWidth*scale)),h=Math.min(820,Math.round(canvas!.clientHeight*scale));
-      if(canvas!.width!==w||canvas!.height!==h){canvas!.width=w;canvas!.height=h;}
-      ctx!.fillStyle=scene.ambient;ctx!.fillRect(0,0,w,h);
+      const scale=Math.min(1.25,devicePixelRatio||1)*budget.factor(quality,elapsedMs,keys.current.size>0&&!view.hiding),w=Math.min(1500,Math.round(width*scale)),h=Math.min(820,Math.round(height*scale));
+      if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+      ctx.fillStyle=scene.ambient;ctx.fillRect(0,0,w,h);
       const surfaces=lightBlackoutScene(scene,eye);
-      if(!paintRelayWorld(ctx!,eye,surfaces,[],scene.fog,2,w,h))paintSceneFallback(ctx!,eye,surfaces,[],w,h);
+      paintClientWorld(ctx,eye,surfaces,[],scene.fog,2,w,h);
       refresh();
-      if(keys.current.size&&!view.hiding)plan();
-    }
-    const observer=typeof ResizeObserver==='function'?new ResizeObserver(plan):null;
-    observer?.observe(canvas);
-    const clear=()=>{keys.current.clear();active.current=null;last=0;};
-    const visibility=()=>{clear();plan();};
-    window.addEventListener('blur',clear);window.addEventListener('resize',plan);document.addEventListener('visibilitychange',visibility);
-    invalidate.current=plan;plan();
-    return ()=>{cancelAnimationFrame(frame);observer?.disconnect();invalidate.current=()=>{};
-      window.removeEventListener('blur',clear);window.removeEventListener('resize',plan);document.removeEventListener('visibilitychange',visibility);disposeRelayWorld(canvas);};
-  },[]);
+      return keys.current.size>0&&!view.hiding;
+    },()=>{keys.current.clear();active.current=null;budget.interrupt();});
+    invalidate.current=loop.invalidate;
+    const unbindLoss=onClientWorldLost(canvas,loop.invalidate);
+    return ()=>{unbindLoss();loop.dispose();invalidate.current=()=>{};disposeClientWorld(canvas);};
+  },[quality]);
   const rotate=(x:number,y:number)=>{
     const eye=camera.current;
     eye.yaw=(eye.yaw+x+Math.PI*2)%(Math.PI*2);eye.pitch=clamp(eye.pitch+y,-.8,.8);
     onYaw(eye.yaw);refresh();invalidate.current();
   };
   const use=()=>{if(focus.current?.ready&&!focus.current.blocked)act(focus.current.action);};
-  const hold=(key:string)=>({
-    onPointerDown:(event:PointerEvent<HTMLButtonElement>)=>{
-      event.preventDefault();try{event.currentTarget.setPointerCapture(event.pointerId);}catch{ /* Release on pointer leave. */ }
-      keys.current.add(key);invalidate.current();
-    },
-    onPointerUp:()=>keys.current.delete(key),onPointerCancel:()=>keys.current.delete(key),onLostPointerCapture:()=>keys.current.delete(key),
-    onPointerLeave:(event:PointerEvent<HTMLButtonElement>)=>{if(!event.currentTarget.hasPointerCapture?.(event.pointerId))keys.current.delete(key);},
-  });
-  return <div className="tc-nightglass-field" data-lamp={view.lamp} data-hidden={view.hiding}>
-    <canvas aria-label="First-person Nightglass observatory" ref={node} tabIndex={0} onBlur={()=>keys.current.clear()}
+  const hold=(key:string)=>keys.current.bindPointer(key,()=>invalidate.current());
+  return <div className="tc-nightglass-field" onPointerDownCapture={trackPointer} data-activity-touch={touch?'':undefined} data-lamp={view.lamp} data-hidden={view.hiding}>
+    <canvas aria-label="First-person Nightglass observatory" ref={node} tabIndex={0} onBlur={()=>keys.current.clearKeyboard()}
       onPointerDown={event=>{
         event.currentTarget.focus({preventScroll:true});
         try{event.currentTarget.setPointerCapture(event.pointerId);}catch{ /* Drag still works within canvas. */ }
@@ -123,19 +111,19 @@ export default function BlackoutViewport({view,scene,aim,act,onYaw}:{view:Scenar
       onKeyDown={event=>{
         if(event.altKey||event.metaKey||event.ctrlKey)return;
         const key=event.key.toLowerCase();
-        if(moves[key]&&!view.hiding){event.preventDefault();keys.current.add(key);invalidate.current();}
+        if(moves[key]&&!view.hiding){event.preventDefault();keys.current.press(key,key);invalidate.current();}
         else if(key==='arrowleft'||key==='arrowright'){event.preventDefault();rotate(key==='arrowleft'?-.083:.083,0);}
         else if(key==='arrowup'||key==='arrowdown'){event.preventDefault();rotate(0,key==='arrowup'?.061:-.061);}
         else if(!event.repeat&&key==='e'){event.preventDefault();use();}
         else if(!event.repeat&&key==='l'&&(view.lamp||view.charge)){event.preventDefault();act({type:'lamp'});}
         else if(!event.repeat&&key==='t'){event.preventDefault();act({type:'wait'});}
         else if(!event.repeat&&key==='q'&&view.decoys&&focus.current?.action.type==='move'&&!focus.current.blocked){event.preventDefault();act({type:'decoy',room:focus.current.action.room});}
-      }} onKeyUp={event=>keys.current.delete(event.key.toLowerCase())}/>
+      }} onKeyUp={event=>keys.current.release(event.key.toLowerCase())}/>
     <div className="tc-nightglass-visor" aria-hidden="true"/><div className="tc-nightglass-crosshair" aria-hidden="true"/>
     <div className="tc-nightglass-prompt">
       {prompt?.blocked?<span>{prompt.label} · Locked</span>:prompt?.ready?<button type="button" onClick={use}>{prompt.label} <kbd aria-hidden="true">E</kbd></button>:prompt?<span>Approach · {prompt.label}</span>:null}
     </div>
-    {!view.hiding?<div className="tc-nightglass-walk" aria-label="Touch movement">
+    {!view.hiding&&touch?<div className="tc-nightglass-walk" aria-label="Touch movement">
       <button type="button" aria-label="Walk forward" {...hold('w')}>↑</button><button type="button" aria-label="Step left" {...hold('a')}>←</button>
       <button type="button" aria-label="Walk back" {...hold('s')}>↓</button><button type="button" aria-label="Step right" {...hold('d')}>→</button>
     </div>:null}

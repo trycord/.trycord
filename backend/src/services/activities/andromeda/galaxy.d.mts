@@ -1,4 +1,4 @@
-export type GalaxyShape = 'spiral' | 'ring' | 'elliptical' | 'clusters';
+export type GalaxyShape = 'spiral' | 'barred-spiral' | 'elliptical' | 'ring' | 'irregular' | 'clusters';
 export type GalaxySeed = number | string;
 export interface GalaxyOptions {
   seed: GalaxySeed;

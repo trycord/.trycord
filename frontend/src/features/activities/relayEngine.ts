@@ -1,3 +1,4 @@
+import { relayDetailedOperatives } from './relayOperativeDetail';
 import { newSignalMission, SIGNAL_GUARDS, SIGNAL_MAP, SIGNAL_TIME, signalObjectiveFaces, SIGNAL_OBJECTIVES, tickSignal, type SignalMission } from './relaySignalMission';
 import { paintRelayWorld } from './relayWebGL';
 import { relayBoltFaces, relayImpactFaces } from './relayBoltFaces';
@@ -280,11 +281,29 @@ export function render(ctx: CanvasRenderingContext2D, state: State, width: numbe
     const x=v.x-player.x,z=v.z-player.z,y=v.y-player.y,d=x*s+z*c;
     return p(x*c-z*s,y*cp-d*sp,d*cp+y*sp);
   };
-  const meshes=state.targets.flatMap(target=>{
-    const dx=target.x-player.x,dz=target.z-player.z;
-    if((dx*s+dz*c)*cp+(target.y-player.y)*sp<-.85)return [];
-    return drone(target,dx*dx+dz*dz<profile.robotRange**2);
-  });
+  const meshes=(()=>{
+    if(profile.details<2)return state.targets.flatMap(target=>{
+      const dx=target.x-player.x,dz=target.z-player.z;
+      if((dx*s+dz*c)*cp+(target.y-player.y)*sp<-.85)return [];
+      return drone(target,false);
+    });
+    const visibleTargets=state.targets.flatMap((target,index)=>{
+      const dx=target.x-player.x,dz=target.z-player.z,d=dx*s+dz*c,dy=target.y-player.y;
+      if(target.hit||d*cp+dy*sp<-.85)return [];
+      const distanceSquared=dx*dx+dz*dz;
+      // Keep coarse geometry if a model may still enter frame. Only hero-detail
+      // eligibility is pared down here; silhouettes and visibility stay intact.
+      const centerY=dy-.68,depth=d*cp+centerY*sp,x=dx*c-dz*s,y=centerY*cp-d*sp;
+      const heroVisible=depth>0&&Math.abs(x)<depth*horizontal+.90&&
+        y>-depth*below-.90&&y<depth*above+.90;
+      return [{target,index,distanceSquared,heroVisible}];
+    });
+    const premium=relayDetailedOperatives(visibleTargets.filter(({target,distanceSquared,heroVisible})=>
+      heroVisible&&target.modelYaw!==undefined&&distanceSquared<profile.robotRange**2),profile.details,
+      ctx.canvas?.dataset?.renderer==='canvas2d');
+    return visibleTargets.flatMap(({target,index,distanceSquared})=>drone(target,
+      target.modelYaw===undefined?distanceSquared<profile.robotRange**2:premium.has(index)));
+  })();
   if(state.mission)meshes.push(...signalObjectiveFaces(state.mission));
   if(!state.preview&&state.bolts?.length)meshes.push(...relayBoltFaces(state.bolts,arenaScale,state.suppressFlash));
   if(!state.preview){

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { advanceRelayGait, initialRelayGait, neutralRelayPose } from '../../src/features/activities/relayLocomotion';
+import { advanceRelayGait, initialRelayGait, neutralRelayPose, relayArmSwing } from '../../src/features/activities/relayLocomotion';
 import { detailedOperative, operative } from '../../src/features/activities/relayModels';
 
 const frame=1/60;
@@ -56,4 +56,16 @@ it('moves the actual foot polygons in both render tiers without altering the mes
     expect(stride[0]!.points).not.toEqual(neutral[0]!.points);
     expect(stride.flatMap(face=>face.points).every(point=>point.y>=0&&Number.isFinite(point.x))).toBe(true);
   }
+});
+
+it('drives the left and right elbow in counterphase with opposite-foot travel',()=>{
+  let gait=initialRelayGait, crossed=false, reversed=false;
+  for(let i=0;i<60;i++){
+    const step=advanceRelayGait(gait,0,.043,0,frame,false);gait=step.gait;
+    const left=relayArmSwing(step.pose,-1),right=relayArmSwing(step.pose,1);
+    crossed ||= left.elbow>.02&&right.elbow<-.07;
+    reversed ||= left.elbow<-.10&&right.elbow>0;
+    expect(Math.abs(right.hand-.176)).toBeLessThan(.16);
+  }
+  expect(crossed&&reversed).toBe(true);
 });

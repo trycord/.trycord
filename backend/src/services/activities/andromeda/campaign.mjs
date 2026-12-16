@@ -1,7 +1,30 @@
 import { generateGalaxy, GALAXY_LIMITS, GALAXY_VERSION } from './galaxy.mjs';
 
-export const CAMPAIGN_VERSION = 1;
-export const CAMPAIGN_LIMITS = Object.freeze({ maxRounds: 800, maxRivals: 4, maxBalance: 100000 });
+import { DISTRICTS, DISTRICT_LIMIT, establishColony, colonyMetrics, growColony } from './development.mjs';
+export const CAMPAIGN_VERSION = 3;
+export const CAMPAIGN_CALENDAR = Object.freeze({ startYear: 2120, midgameYear: 2400, lateGameYear: 2600, defaultVictoryYear: 2700, monthsPerYear: 12, daysPerMonth: 30 });
+export function campaignDate(state) {
+  const year = CAMPAIGN_CALENDAR.startYear + Math.floor(state.round / CAMPAIGN_CALENDAR.monthsPerYear);
+  return {
+    year, era: year >= state.options.endgameYear ? 'late' : year >= CAMPAIGN_CALENDAR.midgameYear ? 'midgame' : 'early',
+    month: (state.round % CAMPAIGN_CALENDAR.monthsPerYear) + 1,
+    day: state.dayOfMonth + 1,
+  };
+}
+const LEGACY_MAX_ROUNDS = 800;
+const CLASSIC_MAX_ROUNDS = 4160;
+const maxVictoryYear = 3000;
+const yearRound = year => (year - CAMPAIGN_CALENDAR.startYear) * CAMPAIGN_CALENDAR.monthsPerYear;
+export const CAMPAIGN_LIMITS = Object.freeze({ maxRounds: yearRound(maxVictoryYear), maxVictoryYear, maxRivals: 4, maxBalance: 100000 });
+
+function roundLimit(state) {
+  return state.options.ruleset === 'classic' ? CLASSIC_MAX_ROUNDS
+    : state.options.victoryYear ? yearRound(state.options.victoryYear) : CAMPAIGN_LIMITS.maxRounds;
+}
+function campaignComplete(state) {
+  return state.round >= roundLimit(state) || (state.options.ruleset === 'classic' && state.owners.every(Boolean));
+}
+
 export const CAMPAIGN_RULES = deepFreeze({
   production: {
     surveyor: { alloy: 24, science: 0, rounds: 2 },
@@ -14,6 +37,8 @@ export const CAMPAIGN_RULES = deepFreeze({
   },
   exploration: { alloy: 5, science: 0, rounds: 2 },
   colonization: { alloy: 20, science: 0, rounds: 3 },
+  districts: DISTRICTS,
+  districtLimit: DISTRICT_LIMIT,
   income: { colony: { alloy: 8, science: 3 }, foundry: { alloy: 8, science: 0 } },
 });
 
@@ -65,7 +90,13 @@ function homesFor(adjacency, count) {
 
 export function createCampaign(options) {
   if (!isObject(options)) throw new TypeError('Expected campaign options.');
-  const { rivals = 2 } = options;
+  const { rivals = 2, ruleset = 'colonies', endgameYear = CAMPAIGN_CALENDAR.lateGameYear,
+    victoryYear = CAMPAIGN_CALENDAR.defaultVictoryYear } = options;
+  if (!['classic','colonies'].includes(ruleset) ||
+    !Number.isInteger(endgameYear) || endgameYear <= CAMPAIGN_CALENDAR.midgameYear || endgameYear > CAMPAIGN_LIMITS.maxVictoryYear ||
+    !Number.isInteger(victoryYear) || (victoryYear !== 0 && (victoryYear < endgameYear || victoryYear > CAMPAIGN_LIMITS.maxVictoryYear))) {
+    throw new RangeError('Invalid Andromeda campaign years or rules.');
+  }
   if (!Number.isInteger(rivals) || rivals < 0 || rivals > CAMPAIGN_LIMITS.maxRivals) {
     throw new RangeError('Andromeda requires zero to four rival factions.');
   }
@@ -86,8 +117,10 @@ export function createCampaign(options) {
   const owners = galaxy.systems.map(system => factions.find(faction => faction.home === system.id)?.id ?? null);
   return {
     version: CAMPAIGN_VERSION, galaxy, adjacency,
-    options: { seed: galaxy.seed, shape: galaxy.shape, systemCount: galaxy.systemCount, rivals },
-    round: 0, factions, owners, messages: [], playerLog: [],
+    options: { seed: galaxy.seed, shape: galaxy.shape, systemCount: galaxy.systemCount, rivals, ruleset, endgameYear, victoryYear },
+    round: 0, dayOfMonth: 0, factions, owners,
+    development: owners.map(owner => owner && ruleset==='colonies' ? establishColony(true) : null),
+    messages: [], playerLog: [],
   };
 }
 
@@ -102,12 +135,13 @@ function copyForUpdate(state) {
       revealed: [...faction.revealed],
     })),
     owners: [...state.owners],
+    development: [...state.development],
     messages: [...state.messages],
   };
 }
 
 function orderDetails(state, faction, order) {
-  if (state.round >= CAMPAIGN_LIMITS.maxRounds || state.owners.every(Boolean)) return reject('CAMPAIGN_COMPLETE');
+  if (campaignComplete(state)) return reject('CAMPAIGN_COMPLETE');
   if (!isObject(order)) return reject('INVALID_ORDER');
   let slot, cost, command, ship;
   switch (order.type) {
@@ -126,6 +160,16 @@ function orderDetails(state, faction, order) {
       slot = 'science';
       command = { type: 'research', technology: order.technology };
       break;
+    case 'buildDistrict': {
+      if (state.options.ruleset!=='colonies' || !own(DISTRICTS,order.district)) return reject('UNKNOWN_DISTRICT');
+      const id=order.systemId;
+      if (!Number.isInteger(id) || id<0 || id>=state.owners.length || state.owners[id]!==faction.id) return reject('COLONY_REQUIRED');
+      const colony=state.development[id];
+      if (!colony || colonyMetrics(colony).districtCount>=DISTRICT_LIMIT) return reject('DISTRICT_LIMIT');
+      cost=DISTRICTS[order.district];
+      if (cost.technology&&!faction.technology.includes(cost.technology)) return reject('TECHNOLOGY_REQUIRED');
+      slot='industry';command={type:'buildDistrict',systemId:id,district:order.district};break;
+    }
     case 'explore':
     case 'colonize': {
       const id = order.systemId;
@@ -160,7 +204,7 @@ function orderDetails(state, faction, order) {
   if (faction.alloy < cost.alloy || faction.science < cost.science) return reject('INSUFFICIENT_RESOURCES');
   const expedited = command.type === 'explore' && faction.technology.includes('surveyNetwork');
   const finishesAt = state.round + cost.rounds - Number(expedited);
-  if (finishesAt > CAMPAIGN_LIMITS.maxRounds) return reject('TOO_LATE');
+  if (finishesAt > roundLimit(state)) return reject('TOO_LATE');
   // Normalise all inputs to the minimal order shape for durable replay.
   return { ok: true, slot, cost, command, ship, finishesAt };
 }
@@ -198,12 +242,19 @@ function resolveJob(state, faction, slot) {
   } else if (order.type === 'research') {
     faction.technology.push(order.technology);
     message(state, faction, 'researched', order.technology);
+  } else if (order.type === 'buildDistrict') {
+    const colony=state.development[order.systemId];
+    if (colony && state.owners[order.systemId]===faction.id) {
+      state.development[order.systemId]={...colony,districts:{...colony.districts,[order.district]:colony.districts[order.district]+1}};
+      message(state,faction,'districtBuilt',order.systemId);
+    }
   } else if (order.type === 'explore') {
     faction.ships.surveyor++;
     if (!faction.revealed.includes(order.systemId)) faction.revealed.push(order.systemId);
     message(state, faction, 'explored', order.systemId);
   } else if (state.owners[order.systemId] === null) {
     state.owners[order.systemId] = faction.id;
+    if (state.options.ruleset==='colonies') state.development[order.systemId]=establishColony();
     message(state, faction, 'colonized', order.systemId);
   } else {
     faction.ships.colonyVessel++;
@@ -238,15 +289,36 @@ function chooseRivalActions(state, faction) {
   if (!faction.jobs.industry) {
     const hasColonyMission = faction.jobs.mission?.order.type === 'colonize';
     if (!hasColonyMission && !faction.ships.colonyVessel) actions.push({ type: 'produce', item: 'colonyVessel' });
-    else if (!faction.foundries) actions.push({ type: 'produce', item: 'foundry' });
+    else {
+      if (!faction.foundries) actions.push({ type:'produce',item:'foundry' });
+      if (state.options.ruleset==='colonies') {
+        const developed=state.development[faction.home];
+        const stats=colonyMetrics(developed);
+        if (stats.districtCount<DISTRICT_LIMIT) {
+          const district=stats.foodBalance<=1?'agriculture'
+            : developed.population>=stats.housing?'housing'
+            : developed.districts.industry<2?'industry':null;
+          if(district) actions.push({type:'buildDistrict',systemId:faction.home,district});
+        }
+      }
+    }
   }
   return actions;
 }
 
+export function advanceCampaignDay(state) {
+  if (campaignComplete(state)) return state;
+  return state.dayOfMonth + 1 === CAMPAIGN_CALENDAR.daysPerMonth
+    ? advanceCampaign(state)
+    : { ...state, dayOfMonth: state.dayOfMonth + 1 };
+}
+
+// The existing deterministic economy, AI, and job solver runs once per month.
 export function advanceCampaign(state) {
-  if (state.round >= CAMPAIGN_LIMITS.maxRounds || state.owners.every(Boolean)) return state;
+  if (campaignComplete(state)) return state;
   const next = copyForUpdate(state);
   next.round++;
+  next.dayOfMonth = 0;
 
   // Contested colonies that complete on the same round use a rotating,
   // deterministic initiative, not arrival order or a permanent first seat.
@@ -254,17 +326,24 @@ export function advanceCampaign(state) {
     const faction = next.factions[(next.round + i) % next.factions.length];
     for (const slot of ['industry', 'science', 'mission', 'survey']) resolveJob(next, faction, slot);
   }
-  const colonies = new Map(next.factions.map(faction => [faction.id, 0]));
-  for (const owner of next.owners) if (owner) colonies.set(owner, colonies.get(owner) + 1);
-  for (const faction of next.factions) {
-    const count = colonies.get(faction.id);
-    faction.alloy = Math.min(CAMPAIGN_LIMITS.maxBalance, faction.alloy + count * CAMPAIGN_RULES.income.colony.alloy
-      + faction.foundries * CAMPAIGN_RULES.income.foundry.alloy);
-    faction.science = Math.min(CAMPAIGN_LIMITS.maxBalance, faction.science + count * CAMPAIGN_RULES.income.colony.science);
-    if (faction.id === 'player') continue;
-    for (const order of chooseRivalActions(next, faction)) {
-      const details = orderDetails(next, faction, order);
-      if (details.ok) applyOrder(next, faction, details);
+  const incomes = new Map(next.factions.map(faction=>[faction.id,{alloy:faction.foundries*CAMPAIGN_RULES.income.foundry.alloy,science:0}]));
+  for(let id=0;id<next.owners.length;id++){
+    const owner=next.owners[id];
+    if(!owner)continue;
+    const colony=next.development[id];
+    const output=colony?colonyMetrics(colony):CAMPAIGN_RULES.income.colony;
+    const balance=incomes.get(owner);
+    balance.alloy+=output.alloy;balance.science+=output.science;
+    if(colony)next.development[id]=growColony(colony);
+  }
+  for(const faction of next.factions){
+    const income=incomes.get(faction.id);
+    faction.alloy=Math.min(CAMPAIGN_LIMITS.maxBalance,faction.alloy+income.alloy);
+    faction.science=Math.min(CAMPAIGN_LIMITS.maxBalance,faction.science+income.science);
+    if(faction.id==='player')continue;
+    for(const order of chooseRivalActions(next,faction)){
+      const details=orderDetails(next,faction,order);
+      if(details.ok)applyOrder(next,faction,details);
     }
   }
   // The outcome log is private and bounded; durable replays retain actions
@@ -289,8 +368,29 @@ export function projectCampaign(state, factionId = 'player') {
   const lanes = state.galaxy.lanes
     .filter(({ from, to }) => (known.has(from) && (known.has(to) || frontier.has(to))) || (known.has(to) && frontier.has(from)))
     .map(lane => ({ ...lane }));
+  const colonies=[];
+  const income={alloy:faction.foundries*CAMPAIGN_RULES.income.foundry.alloy,science:0};
+  state.owners.forEach((owner,id)=>{
+    if(owner!==factionId)return;
+    const record=state.development[id];
+    const output=record?colonyMetrics(record):CAMPAIGN_RULES.income.colony;
+    income.alloy+=output.alloy;income.science+=output.science;
+    if(record)colonies.push({systemId:id,...output,districts:{...record.districts}});
+  });
+  const complete=campaignComplete(state);
+  let result=null;
+  if(complete&&state.options.ruleset==='colonies'){
+    const counts=new Map();
+    state.owners.forEach((owner,id)=>{
+      if(owner)counts.set(owner,(counts.get(owner)??0)+20+state.development[id].population);
+    });
+    const standings=state.factions.map(entry=>({factionId:entry.id,score:(counts.get(entry.id)??0)+4*entry.technology.length}))
+      .sort((a,b)=>b.score-a.score||(a.factionId<b.factionId?-1:1));
+    result={reason:state.options.victoryYear?'victoryYear':'simulationLimit',standings,
+      winner:state.options.victoryYear&&standings[0].score!==standings[1]?.score?standings[0].factionId:null};
+  }
   return {
-    round: state.round, complete: state.round >= CAMPAIGN_LIMITS.maxRounds || state.owners.every(Boolean),
+    income, colonies, result, round:state.round, complete,
     factionId, extent: GALAXY_LIMITS.extent,
     alloy: faction.alloy, science: faction.science, foundries: faction.foundries,
     technology: [...faction.technology], ships: { ...faction.ships },
@@ -307,17 +407,23 @@ export function saveCampaign(state) {
     galaxyVersion: GALAXY_VERSION,
     options: { ...state.options },
     round: state.round,
+    dayOfMonth: state.dayOfMonth,
     orders: state.playerLog.map(({ round, order }) => ({ round, order: { ...order } })),
   };
 }
 
 export function loadCampaign(save) {
-  if (!isObject(save) || save.version !== CAMPAIGN_VERSION || save.galaxyVersion !== GALAXY_VERSION
-    || !Number.isInteger(save.round) || save.round < 0 || save.round > CAMPAIGN_LIMITS.maxRounds
+  if (!isObject(save) || ![1,2,CAMPAIGN_VERSION].includes(save.version) || save.galaxyVersion !== GALAXY_VERSION
+    || !Number.isInteger(save.round) || save.round < 0 || save.round > (save.version===1 ? LEGACY_MAX_ROUNDS : save.version===2 ? CLASSIC_MAX_ROUNDS : CAMPAIGN_LIMITS.maxRounds)
     || !Array.isArray(save.orders) || save.orders.length > 4 * (save.round + 1)) {
     throw new RangeError('Invalid Andromeda save envelope.');
   }
-  let state = createCampaign(save.options);
+  const dayOfMonth = save.version === 1 ? 0 : save.dayOfMonth;
+  if (!Number.isInteger(dayOfMonth) || dayOfMonth < 0 || dayOfMonth >= CAMPAIGN_CALENDAR.daysPerMonth) {
+    throw new RangeError('Invalid Andromeda save date.');
+  }
+  if(!isObject(save.options))throw new RangeError('Invalid Andromeda save options.');
+  let state = createCampaign(save.version<3?{...save.options,ruleset:'classic'}:save.options);
   for (const entry of save.orders) {
     if (!isObject(entry) || !Number.isInteger(entry.round) || entry.round < state.round || entry.round > save.round) {
       throw new RangeError('Invalid Andromeda order round.');
@@ -327,7 +433,11 @@ export function loadCampaign(save) {
     if (!result.ok) throw new RangeError('Invalid Andromeda order in save: ' + result.code);
     state = result.state;
   }
-  return advanceTo(state, save.round);
+  state = advanceTo(state, save.round);
+  if (dayOfMonth !== 0 && (campaignComplete(state))) {
+    throw new RangeError('Andromeda save extends past the concluded campaign.');
+  }
+  return dayOfMonth ? { ...state, dayOfMonth } : state;
 }
 
 function advanceTo(state, round) {

@@ -1,11 +1,13 @@
 import { lazy, Suspense } from 'react';
-import ActivityDisplayFrame from './ActivityDisplayFrame';
 import { ApiError, request } from '../../platform/api';
 import { backendUrl } from '../../platform/config';
 import { navigate } from '../../platform/router';
 import { session } from '../../platform/session';
 import { useStore } from '../../platform/useStore';
-import { LoadState, Page, PageLink, useRead } from '../../screens/PageDirectory';
+import { useRead } from '../../screens/PageDirectory';
+
+import { AetherGameStage } from './AetherGameStage';
+import './andromeda-activity.css';
 
 const Campaign = lazy(() => import('./AndromedaActivity'));
 const open = () => navigate('/home/activities');
@@ -29,12 +31,21 @@ function ScopedEntry({ saveKey }: { saveKey?: string }) {
       throw error;
     }
   }, [saveKey]);
-  if (entry.data === true && saveKey) return <Suspense fallback={<LoadState waiting="Opening Andromeda…" />}>
-    <ActivityDisplayFrame title="Andromeda"><Campaign key={saveKey} saveKey={saveKey} onExit={open} /></ActivityDisplayFrame>
+  if (entry.data === true && saveKey) return <Suspense fallback={<EntryScreen message="Opening Andromeda…" busy />}>
+    <Campaign key={saveKey} saveKey={saveKey} onExit={open} />
   </Suspense>;
-  return <Page group="Activities" title="Andromeda" summary="Solo campaign">
-    <LoadState waiting={entry.waiting && 'Checking Andromeda availability…'} error={entry.error} retry={entry.retry}
-      empty={entry.data === false ? 'Andromeda is not available to this account on this instance.' : undefined} />
-    <PageLink to="/home/activities">Return to Activities</PageLink>
-  </Page>;
+  return <EntryScreen busy={entry.waiting} retry={entry.error?entry.retry:undefined}
+    message={entry.waiting?'Checking campaign access…':entry.error?'Andromeda could not reach the Trycord server.':'Andromeda is not available to this account on this instance.'} />;
+}
+
+function EntryScreen({message,busy,retry}:{message:string;busy?:boolean;retry?:()=>void}) {
+  return <AetherGameStage title="Andromeda startup" className="tc-andromeda" screen={
+    <div className="tc-andromeda-menu"><section className="tc-andromeda-brief" aria-busy={busy}>
+      <small>FRONTIER COMMAND</small><h2>Andromeda</h2><p role="status">{message}</p>
+      <div className="tc-andromeda-actions">
+        {retry?<button type="button" onClick={retry}>Retry connection</button>:null}
+        <button type="button" onClick={open}>Return to Trycord</button>
+      </div>
+    </section></div>
+  } />;
 }

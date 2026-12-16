@@ -1,11 +1,13 @@
-import ActivityDisplayFrame from './ActivityDisplayFrame';
+import { AetherGameStage } from './AetherGameStage';
+import { ActivityNativeDisplayButton } from './ActivityViewport';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, request } from '../../platform/api';
 import { routeHref } from '../../platform/router';
 import type { BridgeSession } from '../../../../backend/src/services/activities/bridge/sessions.mjs';
 import { bridgeMission, stations, type Action, type Assignment, type Station } from '../../../../backend/src/services/activities/bridge/simulation.mjs';
 import { RoleConsole } from './BridgeActivity';
-import BridgeViewport, { type BridgeQuality } from './BridgeViewport';
+import BridgeViewport from './BridgeViewport';
+import { BridgeGraphicsSelect, useBridgeGraphics } from './BridgeGraphics';
 import './bridge-activity.css';
 
 const sessionRoute=(id:string)=>'/api/voice/bridge/sessions/'+encodeURIComponent(id);
@@ -26,9 +28,14 @@ export default function BridgeCrew({channelId,sessionId,onClose}:Props) {
   const [crew,setCrew]=useState<BridgeSession|null>(null);
   const [notice,setNotice]=useState('');
   const [loading,setLoading]=useState(false);
+  const [showConsole,setShowConsole]=useState(()=>typeof window.matchMedia!=='function'||window.matchMedia('(min-width: 1000px)').matches);
+  const [leavePrompt,setLeavePrompt]=useState(false);
+  const cancelLeave=useRef<HTMLButtonElement>(null);
+  const leaveButton=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{if(leavePrompt)cancelLeave.current?.focus({preventScroll:true});},[leavePrompt]);
   const [station,setStation]=useState<Station>('captain');
   const [focus,setFocus]=useState<{station:Station;revision:number}|null>(null);
-  const [quality,setQuality]=useState<BridgeQuality>('medium');
+  const graphics=useBridgeGraphics();
   const [copy,setCopy]=useState(false);
   const current=useRef<BridgeSession|null>(null);
   const mounted=useRef(true);
@@ -124,17 +131,18 @@ export default function BridgeCrew({channelId,sessionId,onClose}:Props) {
     if(userId===crew?.viewerId)return 'You';
     return 'Crew member '+String((crew?.memberIds.indexOf(userId)??0)+1);
   }
-  return <ActivityDisplayFrame title="Bridge crew"><section className="tc-bridge" aria-label="Bridge multiplayer crew">
-    <BridgeViewport ship={crew?.ship??bridgeMission()} assignments={seats} active={crew?.status==='playing'} focus={focus} select={setStation} quality={quality}/>
-    <div className="tc-bridge-console">
-      <header><div><span className="tc-bridge-eyebrow">TSV Wayfarer · Shared crew</span><strong>
-        {crew?.status==='finished'?(crew.ship.phase==='won'?'Survivors delivered':'Mission failed'):crew?.status==='playing'?'Rescue in progress':'Bridge crew lobby'}
-      </strong></div><button type="button" disabled={loading} onClick={leave}>Leave crew</button></header>
+  const flying=crew?.status==='playing';
+  const scene=<BridgeViewport ship={crew?.ship??bridgeMission()} assignments={seats} active={flying&&!leavePrompt} focus={focus} select={value=>{
+    setStation(value);setShowConsole(true);
+  }} quality={graphics.quality} showNearby={!showConsole}/>;
+  const heading=crew?.status==='finished'?(crew.ship.phase==='won'?'Survivors delivered':'Mission failed'):flying?'Rescue in progress':'Bridge crew lobby';
+  const controls=<>
       {notice?<p role="status">{notice}</p>:null}
       {!crew?<div className="tc-bridge-command">
         {candidate?<button type="button" disabled={loading} onClick={()=>void send(sessionRoute(candidate),{action:'join'})}>Join crew</button>:null}
         {!candidate&&channelId&&discovery?<button type="button" disabled={loading} onClick={()=>void send(channelRoute(channelId),{action:'create'})}>Create crew</button>:null}
         {channelId?<button type="button" disabled={loading} onClick={load}>Refresh lobby</button>:null}
+        <ActivityNativeDisplayButton />
         <p>Unassigned stations are operated by crew. Opening Bridge does not join or leave a voice call.</p>
       </div>:<>
         <div className="tc-bridge-stations" aria-label="Crew stations">
@@ -166,10 +174,41 @@ export default function BridgeCrew({channelId,sessionId,onClose}:Props) {
           <button type="button" onClick={()=>void copyInvite()}>{copy?'Copied':'Copy crew link'}</button>
           <a href={routeHref(bridgeCrewUrl(crew.id))}>Crew link</a>
         </div>:null}
-        <label>Graphics <select value={quality} onChange={event=>setQuality(event.currentTarget.value as BridgeQuality)}>
-          {(['potato','low','medium','high','ultra'] as const).map(item=><option key={item} value={item}>{item}</option>)}
-        </select></label>
+        <ActivityNativeDisplayButton />
+        <BridgeGraphicsSelect {...graphics}/>
       </>}
-    </div>
-  </section></ActivityDisplayFrame>;
+  </>;
+  const askLeave=()=>crew?.status==='playing'?setLeavePrompt(true):leave();
+  const dismissLeave=()=>{setLeavePrompt(false);requestAnimationFrame(()=>leaveButton.current?.focus({preventScroll:true}));};
+  const leaveControl=<button ref={leaveButton} type="button" disabled={loading} onClick={askLeave}>Leave crew</button>;
+  const hud=flying?<div className="tc-bridge-instruments">
+    <header className="tc-bridge-flight-bar"><div><span className="tc-bridge-eyebrow">TSV Wayfarer · Shared crew</span><strong>{heading}</strong></div>
+      <div className="tc-bridge-flight-actions">
+        <button type="button" aria-expanded={showConsole} aria-controls="bridge-crew-drawer" onClick={()=>setShowConsole(value=>!value)}>Stations</button>
+        {leaveControl}
+      </div>
+    </header>
+    <aside className="tc-bridge-console tc-bridge-drawer" id="bridge-crew-drawer" aria-label="Crew station controls" hidden={!showConsole}>
+      <button className="tc-bridge-drawer-close" type="button" onClick={()=>setShowConsole(false)}>Close stations</button>
+      {controls}
+    </aside>
+  </div>:null;
+  const screen=leavePrompt?<div className="tc-bridge-menu">
+    <section className="tc-bridge-brief" role="dialog" aria-modal="true" aria-labelledby="bridge-crew-exit-title">
+      <p className="tc-bridge-eyebrow">TSV Wayfarer · Shared crew</p>
+      <h2 id="bridge-crew-exit-title">Leave the crew?</h2>
+      <p>The shared mission keeps running while you decide.</p>
+      {notice?<p role="status">{notice}</p>:null}
+      <div className="tc-bridge-menu-actions">
+        <button ref={cancelLeave} type="button" disabled={loading} onClick={dismissLeave}>Stay aboard</button>
+        <button type="button" disabled={loading} onClick={leave}>Confirm leave</button>
+      </div>
+    </section>
+  </div>:!flying?<div className="tc-bridge-menu"><section className="tc-bridge-brief tc-bridge-crew-menu">
+    <p className="tc-bridge-eyebrow">TSV Wayfarer · Shared crew</p><h2>{heading}</h2>
+    {controls}
+    <div className="tc-bridge-menu-actions">{leaveControl}</div>
+  </section></div>:null;
+  return <AetherGameStage title="Bridge multiplayer crew" className="tc-bridge tc-bridge-stage" scene={scene} hud={hud} screen={screen}
+    onEscape={()=>{if(leavePrompt&&!loading)dismissLeave();else if(flying&&!leavePrompt)setShowConsole(value=>!value);}} />;
 }

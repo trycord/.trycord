@@ -45,10 +45,73 @@
 .tc-bridge-forward canvas:focus-visible { outline:2px solid #9de3eb;outline-offset:-3px; }
 .tc-bridge-forward .tc-bridge-screen-label { inset:.95rem auto auto 1rem;pointer-events:none;color:#b9daec;text-shadow:0 1px 5px #000; }
 .tc-bridge-forward .tc-bridge-nearby { position:absolute;left:50%;bottom:.7rem;translate:-50% 0;text-transform:capitalize; }
-.tc-bridge-forward .tc-bridge-walk-controls { display:none;position:absolute;inset:auto .45rem .45rem auto;pointer-events:auto;gap:.22rem; }
-.tc-bridge-forward .tc-bridge-walk-controls button { background:#172a4099;min-width:40px;min-height:44px; }
-@media(pointer:coarse){.tc-bridge-forward .tc-bridge-walk-controls{display:flex}}
+.tc-bridge-forward .tc-bridge-walk-controls { display:flex;position:absolute;inset:auto .45rem .45rem auto;pointer-events:auto;gap:.22rem; }
+.tc-bridge-forward .tc-bridge-walk-controls button { background:#172a4099;min-width:44px;min-height:44px; }
 @media(max-width:600px){
   .tc-bridge-forward,.tc-bridge-forward canvas{min-height:230px;height:34vh}
   .tc-bridge-forward .tc-bridge-nearby{bottom:3.4rem}
 }
+
+/* The cockpit owns the whole Aether stage; instruments don't size the world. */
+.tc-activity-viewport:has(.tc-bridge-stage) { padding:0; }
+.tc-activity-viewport-content:has(>.tc-bridge-stage) { overflow:hidden; }
+.tc-activity-viewport-content > .tc-bridge.tc-bridge-stage,
+.tc-bridge.tc-bridge-stage { display:block;min-height:0;width:100%;height:100%;border:0;border-radius:0;overflow:hidden; }
+.tc-bridge-stage {
+  --deck-up:max(.55rem,env(safe-area-inset-top)); --deck-bottom:max(.55rem,env(safe-area-inset-bottom));
+  --deck-left:max(.55rem,env(safe-area-inset-left)); --deck-right:max(.55rem,env(safe-area-inset-right));
+  --deck-hud:5.6rem; --deck-glass:rgba(10,19,29,.94);
+}
+.tc-bridge-stage .tc-bridge-forward,
+.tc-bridge-stage .tc-bridge-forward canvas {
+  position:absolute;inset:0;display:block;width:100%;height:100%;min-height:0;max-height:none;
+}
+.tc-bridge-stage .tc-bridge-forward .tc-bridge-screen-label {
+  inset:auto auto calc(var(--deck-bottom) + .1rem) var(--deck-left);
+}
+.tc-bridge-stage .tc-bridge-forward .tc-bridge-walk-controls {
+  inset:auto var(--deck-right) var(--deck-bottom) auto;flex-wrap:wrap;justify-content:flex-end;
+}
+.tc-bridge-stage .tc-bridge-forward .tc-bridge-nearby { bottom:calc(var(--deck-bottom) + 3.25rem); }
+.tc-bridge-stage .tc-bridge-instruments { position:absolute;inset:0;pointer-events:none!important; }
+.tc-bridge-stage .tc-bridge-instruments :is(header,.tc-bridge-gauges,.tc-bridge-drawer) { pointer-events:auto; }
+.tc-bridge-stage .tc-bridge-flight-bar {
+  position:absolute;inset:var(--deck-up) var(--deck-right) auto var(--deck-left);
+  display:flex;justify-content:space-between;align-items:center;gap:.45rem;flex-wrap:wrap;
+  padding:.42rem .6rem;border:1px solid #536478;background:var(--deck-glass);border-radius:.35rem;
+}
+.tc-bridge-stage .tc-bridge-flight-bar :is(span,strong) { display:block; }
+.tc-bridge-stage .tc-bridge-flight-actions{display:flex;gap:.35rem;flex-wrap:wrap;}
+.tc-bridge-stage .tc-bridge-instruments > .tc-bridge-gauges {
+  position:absolute;inset:calc(var(--deck-up) + var(--deck-hud)) auto auto var(--deck-left);
+  max-width:min(28rem,calc(100% - var(--deck-right) - var(--deck-left)));
+  padding:.4rem;background:var(--deck-glass);border:1px solid #536478;border-radius:.35rem;font-size:.81rem;
+}
+.tc-bridge-stage .tc-bridge-drawer {
+  position:absolute;inset:calc(var(--deck-up) + var(--deck-hud)) var(--deck-right) auto auto;
+  width:min(21rem,calc(100% - var(--deck-right) - var(--deck-left)));
+  max-height:calc(100% - var(--deck-up) - var(--deck-hud) - var(--deck-bottom) - 3.5rem);
+  box-sizing:border-box;overflow:auto;overscroll-behavior:contain;border:1px solid #536478;border-radius:.35rem;background:var(--deck-glass);
+}
+.tc-bridge-stage .tc-bridge-drawer[hidden] { display:none; }
+.tc-bridge-drawer-close { justify-self:end; }
+.tc-bridge-stage .tc-bridge-menu {
+  position:relative;min-height:100%;box-sizing:border-box;
+  padding:calc(var(--deck-up) + .6rem) calc(var(--deck-right) + .6rem) calc(var(--deck-bottom) + .6rem) calc(var(--deck-left) + .6rem);
+  align-content:safe center;background:linear-gradient(90deg,rgba(8,15,23,.95),rgba(8,15,23,.53) 62%,transparent);
+}
+.tc-bridge-brief {
+  width:min(100%,39rem);display:grid;gap:.65rem;box-sizing:border-box;
+  padding:clamp(.65rem,2vw,1.35rem);background:var(--deck-glass);border:1px solid #536478;border-inline-start:2px solid #ffab85;
+}
+.tc-bridge-brief h2 { font-size:clamp(1.35rem,4vw,2.7rem);line-height:1.04; }
+.tc-bridge-brief h2:focus { outline:none; }
+@media(max-width:840px) {
+  .tc-bridge-stage .tc-bridge-drawer { top:calc(var(--deck-up) + var(--deck-hud) + 2.2rem);max-height:max(2.8rem,calc(100% - var(--deck-up) - var(--deck-hud) - var(--deck-bottom) - 5.7rem)); }
+}
+@media(max-width:550px) {
+  .tc-bridge-stage { --deck-hud:7.8rem; }
+  .tc-bridge-stage .tc-bridge-flight-bar { gap:.3rem; }
+  .tc-bridge-stage .tc-bridge-flight-bar strong { font-size:.85rem; }
+}
+.tc-bridge-stage :is(.tc-bridge-brief,.tc-bridge-drawer) button { touch-action:pan-y; }

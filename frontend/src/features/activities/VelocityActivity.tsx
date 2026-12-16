@@ -1,3 +1,4 @@
+import { ActivityNativeDisplayButton } from './ActivityViewport';
 import {useEffect,useRef,useState,type PointerEvent} from 'react';
 import {advanceRace,CARS,createRace,projectRace,RACE_LIMITS,TICK_MS,TRACKS,
   type CarId,type TrackId,type Track,type Driver,type RaceInput,type RaceView} from '../../../../backend/src/services/activities/velocity/race.mjs';
@@ -166,6 +167,7 @@ export default function VelocityActivity({onExit}:{onExit:()=>void}){
       <div className="tc-velocity-actions">
         {mode==='paused'?<button type="button" onClick={resume}>Resume race</button>:<button type="button" onClick={start}>{mode==='results'?'Race again':'Start race'}</button>}
         {mode!=='menu'?<button type="button" onClick={()=>setMode('menu')}>Main menu</button>:null}
+        <ActivityNativeDisplayButton />
         <button type="button" onClick={onExit}>Return to Trycord</button>
       </div>
     </div>}
