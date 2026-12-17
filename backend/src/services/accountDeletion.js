@@ -259,7 +259,7 @@ async function eraseAccount({ userId, actorId }) {
   // placeholder has to be unique too.
   const tombstone = 'deleted-' + uuid();
   await db.run(
-    `UPDATE users SET username = ?, email = NULL, display_name = NULL, bio = NULL, profile_badges = NULL, profile_decoration = NULL,
+    `UPDATE users SET username = ?, email = NULL, display_name = NULL, bio = NULL, profile_badges = NULL, profile_decoration = NULL, profile_space = NULL,
        status_text = NULL, avatar_url = NULL, banner_url = NULL,
        terms_version = NULL, privacy_version = NULL, password_hash = ?,
        email_verified_at = NULL, sessions_invalidated_at = ?

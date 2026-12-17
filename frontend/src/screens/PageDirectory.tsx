@@ -34,8 +34,8 @@ export function Page({ group, title, summary, actions, children }: {
     {children}
   </section>;
 }
-export function PageLink({ to, children }: { to: string; children: ReactNode }) {
-  return <Link className="ui-button ui-button--quiet tp-link" to={to}>{children}</Link>;
+export function PageLink({ to, children, profileWorkspace }: { to: string; children: ReactNode; profileWorkspace?: boolean }) {
+  return <Link className="ui-button ui-button--quiet tp-link" to={to} profileWorkspace={profileWorkspace}>{children}</Link>;
 }
 export function DateLabel({ value }: { value?: string }) {
   const date = value ? new Date(value) : null;

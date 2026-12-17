@@ -226,6 +226,12 @@ const SCHEMA = [
     live: true,
   },
   {
+    key: 'features.personalSpaces', env: 'TRYCORD_PERSONAL_SPACES', type: 'boolean', default: false,
+    category: 'features', label: 'Personal Spaces',
+    description: 'Allow members to publish text and link widgets on their profile. Disabling hides existing spaces without removing them.',
+    live: true,
+  },
+  {
     key: 'voice.dmVideo', env: 'TRYCORD_DM_VIDEO_ENABLED', type: 'boolean', default: false,
     category: 'features', label: 'One-to-one DM video calls',
     description: 'Allow private two-person video calls when Mesh voice is enabled. Both people must opt in.',

@@ -1,6 +1,7 @@
+import { backendUrl } from '../platform/config';
 import { useDirectionalSwipe } from '../ui/useDirectionalSwipe';
 import DmVideoCall from '../features/voice/DmVideoCall';
-import { MobileChatAvatar } from '../features/dms/MobileChatAvatar';
+import { ChatAvatar } from '../features/dms/ChatAvatar';
 import { backToDmInbox } from '../features/dms/mobileInbox';
 import '../features/dms/mobile-inbox.css';
 import '../features/dms/mobile-bubbles.css';
@@ -21,7 +22,7 @@ import { GroupSettings } from '../features/dms/GroupSettings';
 import { GroupInvitations } from '../features/dms/GroupDialogs';
 import { useConversationDraft } from '../features/messages/useConversationDraft';
 import { useComposerWriteLock } from '../features/messages/useComposerWriteLock';
-import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
+import { conversationPositionKey, ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
 import { useHistoryReconnect } from '../features/messages/useHistoryReconnect';
 import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
 import { EmberNotice, type EmberNoticeData } from '../ui/EmberNotice';
@@ -451,14 +452,14 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
   const inboxSwipe = useDirectionalSwipe('right', thread ? undefined : backToDmInbox, true);
 
   return (
-    <main ref={conversation} className={'tb-conversation has-message-stream tb-dm-chat' + (threadDocked ? ' has-thread-panel' : '')}>
+    <section aria-label="Conversation" ref={conversation} className={'tb-conversation has-message-stream tb-dm-chat' + (threadDocked ? ' has-thread-panel' : '')}>
       <StageToolbar><header className="tb-convo-head" data-dm-group={dm?.isGroup ? true : undefined} {...inboxSwipe.handlers}>
         <div className="tb-convo-key">
           <button type="button" className="tb-dm-chat-back" aria-label="Back to messages" onClick={backToDmInbox}>
             <Icon name="chevron-left" size={23} />
           </button>
           <span className="tb-convo-mark"><Icon name={dm?.isGroup ? 'users' : 'message'} size={18} /></span>
-          <MobileChatAvatar title={title} group={dm?.isGroup} peer={dm?.isGroup ? undefined : peer?.id}
+          <ChatAvatar title={title} group={dm?.isGroup} peer={dm?.isGroup ? undefined : peer?.id}
             avatar={dm?.isGroup ? dm.avatarUrl : peer?.avatarUrl || peer?.avatar_url} />
           <div className="tb-convo-identity">
             <h1 className="tb-convo-title">{title}</h1>
@@ -490,7 +491,7 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       {dm?.peer&&!dm.isGroup?<DmVideoCall key={conversationId} conversationId={conversationId}/>:null}
       <span className="tb-dm-chat-edge" aria-hidden="true" {...inboxSwipe.handlers} />
 
-      <ConversationHistory rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore} onFollowingChange={onFollowingChange}
+      <ConversationHistory readingKey={conversationPositionKey(backendUrl(), meId, 'dm', conversationId)} rows={messages} setRows={setMessages} initialMayHaveMore={initialMayHaveMore} onFollowingChange={onFollowingChange}
         fetchOlder={fetchOlder}>
         {historySync.needsRetry && <EmberNotice title="Some newer messages haven’t synced" tone="warning">
           <Button tone="quiet" onClick={historySync.retry}>Retry message sync</Button>
@@ -572,6 +573,6 @@ export function DmConversation({ conversationId }: { conversationId: string }) {
       <Dialog open={pinsOpen} title="Pinned messages" wide onClose={() => setPinsOpen(false)}>
         {pinsOpen ? <PinnedList conversationId={conversationId} /> : null}
       </Dialog>
-    </main>
+    </section>
   );
 }

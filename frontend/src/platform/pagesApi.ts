@@ -22,6 +22,9 @@ export interface SearchRow {
 export interface DiscoveryRow extends ServerSummary { channel_count?: number; is_public?: boolean; is_discoverable?: boolean }
 export type PresenceChoice = 'online' | 'idle' | 'dnd' | 'invisible';
 export type ProfileDecoration = 'ember' | 'dusk' | null;
+export type SpaceAudience = 'public' | 'friends' | 'private';
+export type SpaceWidget = { id: string; kind: 'text' | 'link'; title: string; content: string; audience?: SpaceAudience };
+export type PersonalSpace = { version: 1; layout: 'stack' | 'grid'; palette: 'obsidian' | 'cinder' | 'mist'; widgets: SpaceWidget[] };
 export interface ProfileRow extends SessionUser {
   bio?: string | null;
   profileTags?: string[];
@@ -29,6 +32,7 @@ export interface ProfileRow extends SessionUser {
   profileBadges?: string[];
   earnedBadges?: string[];
   decoration?: ProfileDecoration;
+  personalSpace?: PersonalSpace;
   statusText?: string | null;
   avatarUrl?: string | null;
   bannerUrl?: string | null;
@@ -84,6 +88,7 @@ export const PagesApi = {
     request<{ status: PresenceChoice }>('PATCH', '/api/users/me/presence', { body: { status } }),
   updateProfile: (body: { displayName: string; bio: string; statusText: string } | { profileTags: string[] } | { profileBadges: string[] } | { decoration: ProfileDecoration }) =>
     request<ProfileRow>('PATCH', '/api/users/me', { body }),
+  publishPersonalSpace: (body: PersonalSpace) => request<PersonalSpace>('PUT', '/api/users/me/personal-space', { body }),
   profilePhoto: (kind: 'avatar' | 'banner', file: File | null) => {
     const path = '/api/users/me/' + kind;
     if (!file) return request('DELETE', path);

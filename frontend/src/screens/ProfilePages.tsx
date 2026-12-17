@@ -1,3 +1,5 @@
+import { EmberGlow } from '../features/appearance/EmberGlow';
+import { PersonalSpaceView } from '../features/profiles/PersonalSpace';
 import { ProfileAmbience, ProfileBanner } from '../features/profiles/ProfileAmbience';
 import { AdvancedSettings, SettingsPage, SettingsPanel } from '../features/settings/SettingsSurface';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -35,6 +37,7 @@ export function Profile({ userId, viewerId, onClose }: { userId: string; viewerI
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const user = result.data;
   const own = userId === viewerId;
+  const hasSpace = !!user?.personalSpace?.widgets.length;
   const shownPresence = user?.presence === 'online' ? 'Available' : user?.presence === 'idle' ? 'Away'
     : user?.presence === 'dnd' ? 'Do not disturb' : user?.presence === 'offline' ? 'Offline'
       : own && user?.presence === 'invisible' ? 'Appear offline' : null;
@@ -46,7 +49,7 @@ export function Profile({ userId, viewerId, onClose }: { userId: string; viewerI
     try { await run(); } catch (error) { setFeedback({ ok: false, text: readable(error) }); }
     finally { setBusy(false); }
   }
-  return <section className="tb-page p9-profile" aria-label="Member profile">
+  return <section className="tb-page p9-profile" data-personal-space={hasSpace || undefined} data-profile-presentation={onClose ? "popup" : "full"} aria-label="Member profile">
     {!user ? <header className="tb-page-head"><div><p className="tb-kicker">People</p>
       <h1 className="tb-title">Profile</h1><p className="tb-lede">Information this member has shared.</p></div></header> : null}
     <LoadState waiting={result.waiting && 'Loading profile…'} error={result.error} retry={result.retry} />
@@ -54,6 +57,7 @@ export function Profile({ userId, viewerId, onClose }: { userId: string; viewerI
       <header className="p9-profile-hero">
         <ProfileBanner className="p9-profile-banner" decoration={user.decoration}>
           <ProfilePhoto src={user.bannerUrl} kind="banner" name={user.displayName || user.username} />
+          {!onClose && !user.bannerUrl ? <EmberGlow placement="profile" /> : null}
         </ProfileBanner>
         <div className="p9-profile-identity">
           <ProfilePhoto src={user.avatarUrl} kind="avatar" name={user.displayName || user.username} decoration={user.decoration} />
@@ -64,6 +68,7 @@ export function Profile({ userId, viewerId, onClose }: { userId: string; viewerI
           {onClose && user.statusText ? <p className="p9-profile-status">{user.statusText}</p> : null}
           {onClose ? <EarnedProfileBadges values={user.earnedBadges} /> : null}
           <div className="p9-profile-actions">
+            {onClose ? <PageLink to={'/users/' + encodeURIComponent(user.id)} profileWorkspace>Open full profile</PageLink> : null}
             {own ? <PageLink to="/settings/profile">Edit profile</PageLink> : null}
             {!own && user.relation === 'friend' ? <Button disabled={busy} onClick={() => void act(async () => {
               const dm = await Api.createDm(user.id);
@@ -80,13 +85,16 @@ export function Profile({ userId, viewerId, onClose }: { userId: string; viewerI
         </div>
       </header>
       {feedback ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.text}</Notice> : null}
-      <Card title="About">
+      <div className={hasSpace ? 'tc-space-profile-content' : 'tc-space-profile-content--legacy'}>
+      <section className="p9-profile-about" aria-label="About"><h2>About</h2>
         {!onClose && user.statusText ? <p className="p9-profile-status">{user.statusText}</p> : null}
         <p className="tp-description p9-profile-bio">{user.bio || 'No bio yet.'}</p>
         {!onClose ? <EarnedProfileBadges values={user.earnedBadges} /> : null}
         <ProfileTags values={user.profileTags ?? user.profileBadges} />
         {user.createdAt ? <p className="tp-meta p9-profile-joined">Joined <DateLabel value={user.createdAt} /></p> : null}
-      </Card>
+      </section>
+      <PersonalSpaceView space={user.personalSpace} owner={own} />
+      </div>
       {onClose && (typeof user.mutualFriendCount === 'number' && user.mutualFriendCount > 0 || !!user.sharedCommunities?.length)
         ? <Card title="In common">
           <ul className="tc-profile-sheet-connections">
@@ -244,7 +252,10 @@ function EditProfile({ initial, refresh }: { initial: ProfileRow; refresh: () =>
 export function ProfileSettings() {
   const result = useRead((signal) => PagesApi.me(signal), []);
   return <SettingsPage title="Profile" summary="Choose what people see on your profile: your name, bio, images, interests and presence."
-    actions={result.data ? <PageLink to={'/users/' + encodeURIComponent(result.data.id)}>View profile</PageLink> : null}>
+    actions={result.data ? <>
+      <PageLink to={'/users/' + encodeURIComponent(result.data.id)} profileWorkspace>View profile</PageLink>
+      {result.data.personalSpace ? <PageLink to="/settings/profile/studio">Open Profile Studio</PageLink> : null}
+    </> : null}>
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
     {result.data ? <>
       <EditProfile initial={result.data} refresh={result.retry} />

@@ -1,0 +1,151 @@
+.eg-glow-window {
+  position: absolute;
+  isolation: isolate;
+  inset: auto 0 0 auto;
+  z-index: 0;
+  width: min(57%, 430px);
+  aspect-ratio: 1.8;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: radial-gradient(ellipse at 87% 68%, #000 30%, transparent 79%);
+  --eg-spark-origin: 55%;
+  --eg-glow-center: 83%;
+  --eg-flame-base: var(--eg-ember);
+  --eg-flame-light: var(--eg-glow);
+  --eg-flame-tip: #ffe4c5;
+}
+.eg-glow-window[data-placement="stage"] {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  aspect-ratio: auto;
+  mask-image: none;
+  background: var(--eg-background);
+  --eg-call-energy: 0;
+  --eg-spark-origin: 64%;
+  --eg-glow-center: 89%;
+}
+:root[data-appearance-preset="frost"] .eg-glow-window {
+  --eg-flame-base: var(--eg-frost-accent);
+  --eg-flame-light: var(--eg-frost-glow);
+  --eg-flame-tip: var(--eg-frost-tip);
+}
+/* Overlapping light pools form a soft, tapered plume, without a solid shape. */
+.eg-glow-gradient {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 52% 39% at 75% var(--eg-glow-center),
+    color-mix(in srgb, var(--eg-flame-base) 28%, transparent), transparent 79%);
+}
+.eg-glow-gradient::before,
+.eg-glow-gradient::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.eg-glow-gradient::before {
+  width: 58%;
+  height: 107%;
+  right: -3%;
+  bottom: calc(91% - var(--eg-glow-center));
+  transform: rotate(27deg);
+  background:
+    radial-gradient(ellipse 10% 45% at 54% 46%, color-mix(in srgb, var(--eg-flame-light) 27%, transparent), transparent 100%),
+    radial-gradient(ellipse 27% 38% at 50% 60%, color-mix(in srgb, var(--eg-flame-base) 62%, transparent), transparent 100%);
+}
+.eg-glow-gradient::after {
+  width: 43%;
+  height: 69%;
+  right: 3%;
+  bottom: calc(61% - var(--eg-glow-center));
+  transform: rotate(-24deg);
+  background:
+    radial-gradient(ellipse 21% 47% at 51% 47%, color-mix(in srgb, var(--eg-flame-tip) 42%, transparent), transparent 100%),
+    radial-gradient(ellipse 46% 43% at 49% 55%, color-mix(in srgb, var(--eg-flame-light) 37%, transparent), transparent 96%);
+  filter: var(--eg-frost-filter, none);
+}
+.eg-glow-glass {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(147deg,
+    color-mix(in srgb, var(--eg-graphite) 26%, transparent),
+    color-mix(in srgb, var(--eg-graphite) 8%, transparent) 50%,
+    color-mix(in srgb, var(--eg-graphite) 54%, transparent));
+}
+.eg-glow-spark {
+  position: absolute;
+  display: none;
+  inset: var(--eg-spark-origin) auto auto var(--spark-start);
+  width: var(--eg-particle-size, var(--spark-size));
+  height: var(--eg-particle-size, var(--spark-size));
+  border-radius: 50%;
+  background: var(--eg-flame-tip);
+  box-shadow: 0 0 5px var(--eg-flame-base);
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-visual-motion="reduced"]) .eg-glow-spark {
+    display: block;
+    animation: eg-spark-drift var(--spark-duration) var(--spark-delay) linear infinite;
+  }
+}
+.eg-glow-window[data-in-view="false"] .eg-glow-spark { animation-play-state: paused; }
+@keyframes eg-spark-drift {
+  0%, 64%, 100% { opacity: 0; }
+  8% { opacity: .63; }
+  26% { opacity: .40; }
+  0% { transform: translate(0, 0) scale(.8); }
+  64%, 100% { transform: translate(var(--spark-drift), var(--eg-particle-rise, var(--spark-rise))) scale(.45); }
+}
+:root:is([data-visual-effects="minimal"], [data-visual-contrast="high"], [data-visual-panels="solid"], [data-visual-illumination="off"], [data-visual-glass-quality="low"], [data-theme="light"]) .eg-glow-window {
+  display: none;
+}
+@media (forced-colors: active), (prefers-reduced-transparency: reduce), (prefers-reduced-data: reduce) {
+  .eg-glow-window { display: none; }
+}
+
+
+/* This is one viewport-sized background; only its plume responds to audio.
+   No whole-screen filter, sampling loop, or compositor effect on the UI. */
+.eg-glow-window[data-placement="stage"] .eg-glow-gradient {
+  background:
+    radial-gradient(ellipse 66% 48% at 63% 98%,
+      color-mix(in srgb, var(--eg-flame-base) 27%, transparent), transparent 97%),
+    radial-gradient(ellipse 64% 57% at 44% 64%,
+      color-mix(in srgb, var(--eg-flame-base) 13%, transparent), transparent 93%);
+  opacity: .8;
+}
+.eg-glow-window[data-placement="stage"] .eg-glow-gradient::before {
+  width: 108%;
+  height: 111%;
+  right: -17%;
+  bottom: -8%;
+  transform: rotate(26deg);
+  transform-origin: 54% 83%;
+}
+.eg-glow-window[data-placement="stage"] .eg-glow-gradient::after {
+  width: 78%;
+  height: 80%;
+  right: 3%;
+  bottom: -12%;
+  transform: rotate(-23deg);
+  transform-origin: 50% 70%;
+  filter: none;
+}
+.eg-glow-window[data-placement="stage"] .eg-glow-glass {
+  background: linear-gradient(155deg,
+    color-mix(in srgb, var(--eg-background) 48%, transparent) 5%,
+    color-mix(in srgb, var(--eg-background) 19%, transparent) 62%,
+    color-mix(in srgb, var(--eg-background) 8%, transparent));
+}
+.eg-glow-window[data-placement="stage"] .eg-glow-spark {
+  --eg-particle-rise: -8vh;
+  --eg-particle-size: 2.5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-visual-motion="reduced"]) .eg-glow-window[data-placement="stage"] .eg-glow-gradient {
+    opacity: calc(.78 + .22 * var(--eg-call-energy));
+    transform: translateY(calc(-4.2% * var(--eg-call-energy))) scale(calc(1 + .11 * var(--eg-call-energy)));
+    transition: transform 230ms ease-out, opacity 240ms ease-out;
+  }
+}

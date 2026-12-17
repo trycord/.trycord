@@ -111,3 +111,113 @@
 @media (pointer: coarse), (max-width: 900px) {
   .tb-voice-join { min-height: 44px; min-width: 44px; }
 }
+
+/* The room is one social surface. The command deck and device disclosure
+   are deliberately separate from people and shared media. */
+.tb-voice-room.tc-call-room {
+  display:flex;flex-direction:column;gap:var(--eg-space-3,12px);min-height:100%;
+  border:0;background:transparent;box-shadow:none;
+  padding:clamp(12px,3vw,42px);width:min(100%,96rem);margin-inline:auto;
+}
+.tc-call-stage {
+  display:flex;flex:1;flex-direction:column;min-height:0;
+  padding:clamp(18px,3vw,42px);border-radius:var(--eg-radius-floating,16px);
+  background:var(--eg-solid,var(--surface));
+}
+.tc-call-stage-head {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tc-call-stage-head h2 {margin:2px 0 0;font-size:clamp(1.35rem,2.1vw,2.1rem);letter-spacing:-.04em}
+.tc-call-count {display:flex;align-items:center;gap:6px;color:var(--text);font-size:.84rem;white-space:nowrap}
+.tc-call-empty {
+  flex:1;display:grid;place-content:center;justify-items:center;gap:8px;
+  min-height:clamp(180px,40vh,380px);text-align:center;
+}
+.tc-call-empty svg {color:var(--eg-glow,var(--brand));margin-bottom:8px}
+.tc-call-empty p {margin:0}
+.tc-call-stage .tb-call-people-grid {
+  flex:1;align-content:center;gap:clamp(6px,1vw,16px);min-height:clamp(160px,35vh,360px);
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));
+}
+.tc-call-stage .tb-call-person-tile {
+  background:transparent;border:0;box-shadow:none;
+  gap:14px;min-height:clamp(136px,24vh,240px);
+}
+.tc-call-stage .tb-call-person-avatar {
+  width:clamp(70px,8vw,116px);height:clamp(70px,8vw,116px);
+  font-size:clamp(1.9rem,3vw,3rem);
+  background:var(--surface-2);
+}
+.tc-call-stage .tb-call-person-tile[data-speaking="true"] .tb-call-person-avatar {
+  outline:2px solid var(--brand);outline-offset:4px;
+}
+.tc-call-stage .tb-call-people-grid.beside-shares {min-height:0}
+.tc-call-stage .beside-shares .tb-call-person-tile {min-height:110px}
+.tc-call-stage .beside-shares .tb-call-person-avatar {width:52px;height:52px;font-size:1.45rem}
+.tc-call-stage .tb-call-screen-tile {border:0;background:none;padding:0}
+.tc-call-activities {justify-content:center}
+.tc-call-dock {
+  position:sticky;bottom:0;z-index:var(--eg-layer-secondary,5);
+  display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 18px;
+  padding:10px 14px;border:1px solid var(--eg-edge,var(--edge));border-radius:var(--eg-radius-floating,16px);
+}
+.tc-call-dock > .ui-notice {flex-basis:100%}
+.tc-call-connection {margin:0;font-size:.81rem}
+.tc-call-controls {justify-content:center}
+.tc-call-controls > button {display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.tc-call-devices {position:relative;font-size:.84rem}
+.tc-call-devices summary {min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;padding-inline:8px}
+.tc-call-devices summary::-webkit-details-marker {display:none}
+.tc-call-device-controls {
+  position:absolute;bottom:calc(100% + 10px);inset-inline-end:0;
+  width:min(340px,calc(100vw - 46px));padding:16px;
+  background:var(--eg-solid,var(--surface));border:1px solid var(--eg-edge,var(--edge));
+  border-radius:var(--eg-radius-floating,16px);box-shadow:var(--elev-2);
+}
+@media (max-width:760px) {
+  .tc-call-stage .tb-call-people-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}
+  .tc-call-dock {padding:8px;gap:4px 8px}
+  .tc-call-controls {width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .tc-call-controls > button {min-width:0;min-height:52px;padding:4px;flex-direction:column;font-size:.72rem;line-height:1.2}
+  .tc-call-device-controls {position:static;width:min(100%,340px);box-shadow:none}
+  .tc-call-devices[open] {width:100%}
+}
+.tc-call-entry { display:flex;justify-content:center; }
+.tc-call-entry .tb-voice-join { min-height:44px;padding-inline:24px; }
+@media (max-width:760px) {
+  .tc-call-controls {grid-template-columns:repeat(auto-fit,minmax(min(100%,72px),1fr))}
+  .tc-call-controls > button {min-height:56px}
+}
+
+.tc-call-stage[data-eg-material] {position:relative;isolation:isolate;}
+.tb-stage:has(.tc-call-room) {isolation:isolate;}
+.tf-voice-workspace > .tb-convo-head, .tf-voice-stage > :not(.tc-call-room) {position:relative;z-index:2;}
+.tc-call-room > :not(.eg-glow-window, .tc-call-dock) {position:relative;z-index:1;}
+:root:is([data-visual-panels="soft"],[data-visual-panels="custom"]):not([data-visual-contrast="high"],[data-visual-effects="minimal"])
+.tc-call-stage[data-eg-material] {
+  background:linear-gradient(145deg,color-mix(in srgb,var(--eg-text) 3%,transparent),transparent 48%),var(--eg-smoked);
+  box-shadow:inset 0 1px var(--eg-rim),inset 0 -1px color-mix(in srgb,var(--eg-text) 4%,transparent);
+}
+:root:where([data-visual-panels="soft"], [data-visual-panels="custom"]):not([data-visual-effects="minimal"], [data-visual-contrast="high"], [data-visual-illumination="off"], [data-visual-glass-quality="low"], [data-theme="light"])
+.tc-call-room .tc-call-stage[data-eg-material] {
+  --eg-stage-glass: 25%;
+  background: color-mix(in srgb, var(--eg-background) var(--eg-stage-glass), transparent);
+}
+@media (forced-colors:active), (prefers-reduced-transparency:reduce), (prefers-reduced-data:reduce) {
+  .tc-call-room .tc-call-stage[data-eg-material] {--eg-stage-glass:100%;}
+}
+.tc-call-narrow {display:none}
+.tc-call-dock .tc-call-controls {display:grid;grid-template-columns:repeat(var(--tc-control-count,3),minmax(0,1fr));gap:6px;max-width:100%}
+.tc-call-dock .tc-call-controls > .ui-button {
+  width:100%;height:48px;min-width:0;min-height:44px;
+  padding:6px 10px;border-radius:var(--eg-radius-control,8px);
+  justify-content:center;line-height:1.2;
+}
+.tc-call-dock .tc-call-controls > .ui-button .ui-icon {flex:none}
+@media (min-width:761px) {
+  .tc-call-dock .tc-call-controls {width:min(calc(var(--tc-control-count,3) * 142px),100%)}
+}
+@media (max-width:760px) {
+  .tc-call-wide {display:none}
+  .tc-call-narrow {display:inline}
+  .tc-call-dock .tc-call-controls {width:100%;gap:5px}
+  .tc-call-dock .tc-call-controls > .ui-button {height:55px;min-height:55px;padding:4px 2px}
+}

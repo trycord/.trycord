@@ -106,7 +106,7 @@ describe('the message timeline', () => {
     const view = render(<MessageTimeline messages={[
       row({ id: 'key', content: 'https://example.test/trycord' }),
     ]} actions={{ onThread: () => {} }} />);
-    const link = view.getByRole('link');
+    const link = view.getByRole('link', { name: 'https://example.test/trycord' });
     fireEvent.keyDown(link, { key: 'F10', shiftKey: true });
     expect(view.queryByRole('menu')).toBeNull();
 

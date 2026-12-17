@@ -1,4 +1,6 @@
 import { AetherGameBoot } from '../features/activities/AetherGameStage';
+import { useWorkspaceRegions } from './WorkspaceRegions';
+import { WorkspaceError } from './WorkspaceError';
 import { ActivityViewport } from '../features/activities/ActivityViewport';
 import { signalBackendFailure, startBackendAvailability } from '../platform/backendAvailability';
 import { RouteLoading, type LoadingView } from './RouteLoading';
@@ -6,7 +8,7 @@ import { FEDERATED_ROUTES } from '../platform/federatedRoutes';
 import { SettingsSurface } from '../features/settings/SettingsSurface';
 // Exact child routes prevent unsupported addresses from falling through to a parent screen.
 
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { backendUrl, chooseHealthyBackend, loadStaticConfig } from '../platform/config';
 import { realtime, setSharedBackend } from '../platform/legacy';
@@ -49,6 +51,7 @@ const ChannelConversation = lazy(() => import('../screens/ChannelConversation').
 const DmConversation = lazy(() => import('../screens/DmConversation').then((m) => ({ default: m.DmConversation })));
 const PublicDocument = lazy(() => import('../screens/AccountAccess').then((m) => ({ default: m.PublicDocument })));
 const Profile = lazy(() => import('../screens/ProfilePages').then((m) => ({ default: m.Profile })));
+const ProfileStudioWorkspace = lazy(() => import('../features/profiles/ProfileStudioWorkspace').then(m => ({ default: m.ProfileStudioWorkspace })));
 const ProfileSettings = lazy(() => import('../screens/ProfilePages').then((m) => ({ default: m.ProfileSettings })));
 const CommunityOverview = lazy(() => import('../screens/CommunityOverview').then((m) => ({ default: m.CommunityOverview })));
 const ExtensionsConsole = lazy(() => import('../screens/ExtensionsConsole').then(m => ({ default: m.ExtensionsConsole })));
@@ -99,7 +102,7 @@ const ROUTES = [TWO_STEP_ENTRY, '/login', '/register', '/forgot', '/reset-passwo
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/bot-install/:code', '/servers/new',
   '/server/:id/members', '/server/:id/memory', '/server/:id/emojis', '/server/:id/onboarding', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
   '/home/activities', '/home/relay', '/home/relay/missions', '/home/bridge', '/home/bridge/crew/:session', '/server/:id/channel/:channel/bridge', '/home/andromeda', '/home/containment', '/home/velocity', '/home/sovereign', '/home/blackout', '/server/:id/channel/:channel/relay/:mode', '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
-  '/c/:slug', '/settings/profile', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
+  '/c/:slug', '/settings/profile', '/settings/profile/studio', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
   '/settings/encryption', '/settings/themes', '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
 
 function TwoStepSetupEntry() {
@@ -117,6 +120,7 @@ function NotPorted() {
 // the panel beside it are the same decision.
 function ChannelRoute({ serverId, channelId }: { serverId: string; channelId: string }) {
   const [membersOpen, setMembersOpen] = useState(true);
+  const [voice, setVoice] = useState(false);
   const [narrowOpen, setNarrowOpen] = useState(false);
   const [narrow, setNarrow] = useState(() => globalThis.matchMedia?.('(max-width: 1150px)').matches ?? false);
   useEffect(() => {
@@ -126,22 +130,27 @@ function ChannelRoute({ serverId, channelId }: { serverId: string; channelId: st
     media.addEventListener('change', change);
     return () => media.removeEventListener('change', change);
   }, []);
-  const inspector = <MemberSidebar serverId={serverId} channelId={channelId} />;
+  const inspector = useMemo(() => <Suspense fallback={<p role="status">Loading channel details…</p>}>
+    <MemberSidebar serverId={serverId} channelId={channelId} />
+  </Suspense>, [serverId, channelId]);
+  const floating = narrow || voice;
+  useWorkspaceRegions({ voice, inspector: !floating && membersOpen ? inspector : undefined });
   return (
-    <Shell inspector={!narrow && membersOpen ? inspector : undefined}>
+    <>
       <Suspense fallback={<RouteLoading pathname="/channel" view="chat" />}>
         <CommunityEmojiProvider key={serverId} serverId={serverId}>
           <ChannelConversation
             key={serverId + '/' + channelId}
             serverId={serverId}
             channelId={channelId}
-            membersOpen={narrow ? narrowOpen : membersOpen}
-            onToggleMembers={() => narrow ? setNarrowOpen((open) => !open) : setMembersOpen((open) => !open)}
+            membersOpen={floating ? narrowOpen : membersOpen}
+            onVoiceLayout={setVoice}
+            onToggleMembers={() => floating ? setNarrowOpen((open) => !open) : setMembersOpen((open) => !open)}
           />
         </CommunityEmojiProvider>
       </Suspense>
-      {narrowOpen ? <Dialog open title="Channel details" onClose={() => setNarrowOpen(false)}>{inspector}</Dialog> : null}
-    </Shell>
+      {floating && narrowOpen ? <Dialog open mobileProfile title="Channel details" onClose={() => setNarrowOpen(false)}>{inspector}</Dialog> : null}
+    </>
   );
 }
 
@@ -168,13 +177,14 @@ export function App() {
   </SettingsSurface></main>;
   const inside = (screen: ReactNode, view?: LoadingView) => {
     const content = <Suspense fallback={<RouteLoading pathname={canonical} view={view} />}>{screen}</Suspense>;
-    return signedIn ? <Shell>{content}</Shell> : <main className="tp-public-page">{content}</main>;
+    return signedIn ? content : <main className="tp-public-page">{content}</main>;
   };
   const activityViewport=(title:string, game:ReactNode)=><ActivityViewport title={title}>
     <Suspense fallback={<AetherGameBoot title={title} />}>{game}</Suspense>
   </ActivityViewport>;
+  const render = () => {
   if (path === '/discover' || path === '/discover/templates') {
-    return inside(<Discover signedIn={signedIn} section={path === '/discover/templates' ? 'templates' : 'communities'} />);
+    return inside(<Discover key={path} signedIn={signedIn} section={path !== '/discover' ? 'templates' : 'communities'} />);
   }
   if (path === '/status') return inside(<ServiceStatus />);
   if (path === '/support' || path === '/support/tickets') return inside(<SupportDesk />);
@@ -222,9 +232,9 @@ export function App() {
   if (path === TWO_STEP_ENTRY) return <TwoStepSetupEntry />;
   if (path === '/login') return inside(<Home user={state.user} />, 'home');
   const settingsScreen = (screen: ReactNode, settingsPath = path || canonical) => (
-    <Shell><SettingsSurface path={settingsPath}>
+    <SettingsSurface path={settingsPath}>
       <Suspense fallback={<RouteLoading pathname={settingsPath} view="settings" />}>{screen}</Suspense>
-    </SettingsSurface></Shell>
+    </SettingsSurface>
   );
   if (path === '/extensions' || path === '/settings/extensions') return settingsScreen(<ExtensionsConsole />, '/settings/extensions');
   if (path === '/search') return inside(<Search />);
@@ -255,6 +265,7 @@ export function App() {
     code={match?.params.code || ''} />);
   if (path === '/invite/:code') return inside(<JoinInvite key={match?.params.code} code={match?.params.code || ''} />);
   if (path === '/servers/new') return inside(<NewCommunity />);
+  if (path === '/settings/profile/studio') return inside(<ProfileStudioWorkspace />, 'settings');
   if (path === '/settings/profile') return settingsScreen(<ProfileSettings />);
   if (path === '/c/:slug') return inside(<CommunityOverview key={match?.params.slug} serverId={match?.params.slug || ''} canonicalize />);
   if (path === '/server/:id/channel/:channel/pins') {
@@ -296,7 +307,7 @@ export function App() {
     return inside(<Friends />, 'directory');
   }
   if (match?.pattern === '/server/:id/channel/:channel') {
-    return <ChannelRoute serverId={match.params.id || ''} channelId={match.params.channel || ''} />;
+    return <ChannelRoute key={canonical} serverId={match.params.id || ''} channelId={match.params.channel || ''} />;
   }
   if (match?.pattern === '/server/:id') {
     return inside(<CommunityOverview key={match.params.id} serverId={match.params.id || ''} />);
@@ -314,7 +325,10 @@ export function App() {
   if (match?.pattern === '/' || match?.pattern === '/home') {
     return inside(<Home user={state.user} />, 'home');
   }
-  return <Shell><NotPorted /></Shell>;
+  return <NotPorted />;
+  };
+  const screen = <WorkspaceError path={canonical}>{render()}</WorkspaceError>;
+  return signedIn ? <Shell pathname={canonical}>{screen}</Shell> : screen;
 }
 
 

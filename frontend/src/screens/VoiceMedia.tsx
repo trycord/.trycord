@@ -15,7 +15,7 @@ function DevicePicker({ label, devices, active, disabled, onSelect }: {
   const value = active === 'default' ? '' : active;
   return <label className="tb-voice-device">
     <span className="ui-field-label">{label}</span>
-    <select className="ui-input" value={value}
+    <select className="ui-input" aria-label={label} value={value}
       disabled={disabled || (!options.length && !unavailable)} onChange={event => onSelect(event.target.value)}>
       <option value="">System default</option>
       {unavailable ? <option value={value} disabled>Previously selected device is unavailable</option> : null}
@@ -24,12 +24,13 @@ function DevicePicker({ label, devices, active, disabled, onSelect }: {
   </label>;
 }
 
-export function VoiceDevices({ seat, run, pending }: {
+export function VoiceDevices({ seat, run, pending, embedded = false }: {
   seat: VoiceSeat;
   run: (result: () => Promise<unknown>) => void;
   pending: boolean;
+  embedded?: boolean;
 }) {
-  return <Card title="Audio devices">
+  const controls = <>
     <div className="tb-voice-device-grid">
       <DevicePicker label="Microphone" devices={seat.inputs} active={seat.inputDeviceId}
         disabled={pending} onSelect={device => run(() => voiceSession.setInputDevice(device))} />
@@ -42,7 +43,8 @@ export function VoiceDevices({ seat, run, pending }: {
       <Button tone="quiet" disabled={pending} onClick={() => run(() => voiceSession.refreshDevices())}>Refresh devices</Button>
       {seat.listenOnly ? <Button tone="quiet" disabled={pending} onClick={() => run(() => voiceSession.enableMic())}>Enable microphone</Button> : null}
     </div>
-  </Card>;
+  </>;
+  return embedded ? <div className="tc-call-device-controls">{controls}</div> : <Card title="Audio devices">{controls}</Card>;
 }
 
 export function SharedScreen({ stream, label, badge = false }: { stream: MediaStream; label: string; badge?: boolean }) {

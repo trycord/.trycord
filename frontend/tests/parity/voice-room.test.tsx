@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VoiceSeat } from '../../src/platform/legacy';
 
 const calls = vi.hoisted(() => ({
-  voiceParticipants: vi.fn(), disconnectVoiceParticipant: vi.fn(), current: vi.fn(), subscribe: vi.fn(),
+  voiceParticipants: vi.fn(), disconnectVoiceParticipant: vi.fn(), current: vi.fn(), subscribe: vi.fn(), callVisualLevel: vi.fn(() => 0),
   setMuted: vi.fn(), setDeafened: vi.fn(), capabilities: vi.fn(), canShareScreen: vi.fn(), startScreenShare: vi.fn(),
 }));
 vi.mock('../../src/platform/api', () => ({ Api: calls }));
@@ -41,6 +41,22 @@ describe('Voice room controls and roster', () => {
     fireEvent.click(roomAudio);
     expect(calls.setMuted).toHaveBeenCalledWith(false);
     expect(calls.setDeafened).toHaveBeenCalledWith(false);
+  });
+
+  it('uses the existing meter and drops the listener when leaving the view', async () => {
+    const off = vi.fn();
+    calls.callVisualLevel.mockReturnValue(.6875);
+    calls.current.mockReturnValue(seat);
+    calls.subscribe.mockReturnValue(off);
+    calls.voiceParticipants.mockResolvedValue([me]);
+    const view = render(<VoiceRoom serverId="community" channelId="testing-room" channelName="Studio" meId="me" />);
+    await screen.findByText('Alex');
+    const renderer = view.container.querySelector<HTMLElement>('.eg-glow-window');
+    expect(renderer?.getAttribute('aria-hidden')).toBe('true');
+    expect(renderer?.style.getPropertyValue('--eg-call-energy')).toBe('0.6875');
+    expect(calls.callVisualLevel).toHaveBeenCalledWith('testing-room');
+    view.unmount();
+    expect(off).toHaveBeenCalled();
   });
 
   it('uses the call gallery for real supplied screens and focuses a selected screen', async () => {

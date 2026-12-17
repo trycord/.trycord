@@ -1,6 +1,6 @@
 // A persistent workspace bar holds the brand, named communities, and global
 // destinations. The column below it is local to the current page.
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 
 import { applyDensity, DENSITIES, storedDensity } from '../platform/appearance';
 
@@ -14,7 +14,7 @@ import { conversationName } from '../features/dms/preview';
 import { onInboxChanged } from '../features/dms/changeSignal';
 import { dmEvents, mediaUrl, realtime, voiceSession } from '../platform/legacy';
 import { loadPlaces, places } from '../platform/places';
-import { matchRoute, navigate, routeHref, usePathname } from '../platform/router';
+import { matchRoute, navigate, routeHref } from '../platform/router';
 import { session, signOut } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { useDirectionalSwipe } from '../ui/useDirectionalSwipe';
@@ -23,6 +23,13 @@ import { Dialog, Menu, type MenuItem } from '../ui/overlays';
 import { keyboardContext, type ContextAnchor } from '../ui/contextTrigger';
 import { Icon } from '../ui/Icon';
 import { StageToolbarTarget } from './StageToolbar';
+import { resolveWorkspace } from './workspaceLayout';
+import { WorkspaceRegions, type ContextualRegions } from './WorkspaceRegions';
+import { PanelDivider, usePanelWidth } from './PanelDivider';
+import { ProfilePopupContext } from '../features/profiles/profilePopup';
+import '../features/profiles/profile-sheet.css';
+import './workspace-layout.css';
+import './workspace-navigation.css';
 import { workspaceLight } from './workspaceLight';
 import { ChannelOccupants, observeChannelOccupants } from '../features/voice/ChannelOccupants';
 import { isVoiceRoomDoubleClick, joinVoiceRoom } from '../features/voice/roomEntry';
@@ -60,15 +67,19 @@ function CommunityMark({ server }: { server: ServerSummary }) {
 }
 
 const activitiesPath = '/home/activities';
+const GlobalProfile = lazy(() => import('../screens/ProfilePages').then(module => ({ default: module.Profile })));
 function activitiesCurrent(pathname: string) {
   return pathname === activitiesPath ? 'page' : (pathname === '/home/relay' || pathname === '/home/relay/missions' || pathname === '/home/bridge' || pathname === '/home/andromeda' || pathname === '/home/containment' || pathname === '/home/velocity' || pathname === '/home/sovereign' || pathname === '/home/blackout') ? 'location' : undefined;
 }
 
-function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggleColumn, stageTarget }: {
-  pathname: string; menuOpen: boolean; columnVisible: boolean;
+function WorkspaceBar({ pathname, menuOpen, columnVisible, openLayout, onOpenColumn, onToggleColumn, stageTarget, workspaceTitle, roomLink, desktop, communityReturn, showDestinations }: {
+  pathname: string; menuOpen: boolean; columnVisible: boolean; openLayout: boolean; workspaceTitle: string; roomLink?: string; desktop: boolean; communityReturn: boolean; showDestinations: boolean;
   onOpenColumn: () => void; onToggleColumn: () => void; stageTarget: (target: HTMLDivElement | null) => void;
 }) {
   const state = useStore(places);
+  const { user } = useStore(session);
+  const [destinations,setDestinations] = useState<ContextAnchor|null>(null);
+  useEffect(() => { setDestinations(null); }, [pathname,openLayout]);
   const community = matchRoute(['/server/:id'], pathname);
   const activeId = community?.params.id;
   const isDm = /^\/(dms|friends)(\/|$)/.test(pathname);
@@ -78,14 +89,20 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggl
   const currentEntry = HOME_LINKS.find(entry => pathname === entry.to || (entry.aliases || []).includes(pathname)
     || (entry.to !== '/' && pathname.startsWith(entry.to + '/')));
   const isActivities = !!activitiesCurrent(pathname);
-  const context = currentPlace?.name || federated?.name || (isDm ? 'Messages' : isSettings ? 'Settings' : isActivities ? 'Activities' : currentEntry?.title || 'Workspace');
+  const context = currentPlace?.name || federated?.name || (isDm ? 'Messages' : isSettings ? 'Settings' : isActivities ? 'Activities' : currentEntry?.title || workspaceTitle);
   const contextIcon = federated ? 'globe' : currentPlace ? 'layers' : isDm ? 'message' : isSettings ? 'settings' : isActivities ? 'gamepad' : currentEntry?.icon || 'grid';
   return (
     <header className="tb-command" aria-label="Command bar">
-      <Link to="/dms" className="tb-command-brand" aria-label="Direct messages" title="Direct messages"
+      <Link to={openLayout ? '/' : '/dms'} className="tb-command-brand" aria-label={openLayout ? 'Trycord home' : 'Direct messages'} title={openLayout ? 'Trycord home' : 'Direct messages'}
         aria-current={isDm ? 'location' : undefined}>
         <img src={mark} alt="" width="22" height="22" /><span>Trycord</span>
       </Link>
+      {openLayout && desktop ? <nav className="tb-open-destinations" aria-label="Workspace destinations">
+        <Link to="/dms">Messages</Link><Link data-secondary-destination to="/communities" aria-current={pathname === '/communities' || pathname === '/menu' ? 'page' : undefined}>Communities</Link>
+        <Link to="/discover" aria-current={pathname === '/discover' ? 'page' : undefined}>Discover</Link>
+        <Link data-secondary-destination to="/discover/templates" aria-current={pathname === '/discover/templates' ? 'page' : undefined}>Marketplace</Link>
+        <Link to={activitiesPath} aria-current={isActivities ? 'page' : undefined}>Activities</Link>
+      </nav> : null}
       <div className="tb-command-center">
         <div className="tb-page-toolbar" ref={stageTarget} />
         <div className="tb-command-scope">
@@ -93,19 +110,33 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, onOpenColumn, onToggl
         </div>
       </div>
       <div className="tb-bar-tools">
+        {communityReturn && activeId ? <Link to={"/server/" + encodeURIComponent(activeId) + "/channels"} className="tb-command-action tb-voice-community" aria-label="Back to community channels" title="Back to community channels"><Icon name="layers" size={17} /></Link> : null}
+        {roomLink && roomLink !== pathname ? <Link to={roomLink} className="tb-command-action tb-active-call" aria-label="Return to active voice call" title="Return to active voice call"><Icon name="volume" size={17} /></Link> : null}
+        {showDestinations && desktop ? <button type="button" className="tb-command-action tb-destination-menu" aria-label="All destinations" title="All destinations"
+          aria-haspopup="menu" aria-expanded={!!destinations} onClick={event => {
+            const origin=event.currentTarget, rect=origin.getBoundingClientRect();
+            setDestinations({ x:rect.left, y:rect.bottom+5, origin });
+          }}><Icon name="more" size={18}/></button> : null}
         <Link className="tb-command-action" to="/search" aria-label="Search" title="Search"
           aria-current={pathname === '/search' ? 'page' : undefined}><Icon name="search" size={17} /><span className="tb-global-search-label">Search Trycord</span></Link>
         <Link className="tb-command-action" to="/notifications" aria-label="Notifications" title="Notifications"
           aria-current={pathname === '/notifications' ? 'page' : undefined}><Icon name="bell" size={18} /></Link>
         <Link className="tb-command-action" to="/settings" aria-label="Settings" title="Settings"
           aria-current={isSettings ? 'location' : undefined}><Icon name="settings" size={18} /></Link>
-        <button type="button" className="tb-command-action tb-command-desktop-toggle"
+        {!openLayout ? <button type="button" className="tb-command-action tb-command-desktop-toggle"
           aria-label="Toggle section navigation" title="Toggle section navigation" aria-expanded={columnVisible}
-          onClick={onToggleColumn}><Icon name="sidebar" size={18} /></button>
+          onClick={onToggleColumn}><Icon name="sidebar" size={18} /></button> : null}
         <button type="button" className="tb-command-action tb-command-mobile-toggle"
           aria-label="Open section navigation" title="Open section navigation" aria-haspopup="dialog"
           aria-expanded={menuOpen} onClick={onOpenColumn}><Icon name="sidebar" size={18} /></button>
       </div>
+      {destinations && showDestinations && desktop ? <Menu label="All destinations" x={destinations.x} y={destinations.y}
+        returnFocus={destinations.origin} onClose={()=>setDestinations(null)} items={[
+          { label:'Messages', icon:<Icon name="message"/>, onSelect:()=>navigate('/dms') },
+          { label:'Activities', icon:<Icon name="gamepad"/>, onSelect:()=>navigate(activitiesPath) },
+          ...HOME_LINKS.map(entry => ({ label:entry.title, icon:<Icon name={entry.icon}/>, onSelect:()=>navigate(entry.to) })),
+          ...(user?.isAdmin ? [{ label:'Administration', icon:<Icon name="shield"/>, onSelect:()=>navigate('/admin') }] : []),
+        ]}/> : null}
     </header>
   );
 }
@@ -215,7 +246,8 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
 const HOME_LINKS = [
   { to: '/', title: 'Home', icon: 'home', aliases: ['/home'] },
   { to: '/communities', title: 'Communities', icon: 'layers', aliases: ['/menu'] },
-  { to: '/discover', title: 'Discover', icon: 'compass', aliases: ['/discover/templates'] },
+  { to: '/discover', title: 'Discover', icon: 'compass' },
+  { to: '/discover/templates', title: 'Marketplace', icon: 'grid' },
   { to: '/search', title: 'Search', icon: 'search' },
   { to: '/notifications', title: 'Notifications', icon: 'bell' },
   { to: '/collections', title: 'Collections', icon: 'bookmark' },
@@ -684,8 +716,19 @@ function Column({ pathname, visible = true, adminShortcut = true }: { pathname: 
   return <HomeColumn pathname={pathname} adminShortcut={adminShortcut} />;
 }
 
-export function Shell({ children, inspector }: { children: ReactNode; inspector?: ReactNode }) {
-  const pathname = usePathname();
+export function Shell({ children, pathname }: { children: ReactNode; pathname: string }) {
+  const [registered, setRegistered] = useState<{ path: string; regions: ContextualRegions } | null>(null);
+  const register = useCallback((regions: ContextualRegions) => {
+    const next = { path: pathname, regions };
+    setRegistered(next);
+    return () => setRegistered(current => current === next ? null : current);
+  }, [pathname]);
+  const active = registered?.path === pathname ? registered.regions : undefined;
+  const workspace = resolveWorkspace(pathname, active?.voice);
+  const inspector = active?.inspector;
+  const [navigationWidth, setNavigationWidth] = usePanelWidth('navigation', 248, 180, 328);
+  const [inspectorWidth, setInspectorWidth] = usePanelWidth('inspector', 264, 212, 348);
+  useEffect(() => { document.title = workspace.title + ' · Trycord'; }, [pathname, workspace.title]);
   const sessionState = useStore(session);
   const [stageTarget, setStageTarget] = useState<HTMLDivElement | null>(null);
   const [desktop, setDesktop] = useState(() => globalThis.matchMedia?.('(min-width: 901px)')?.matches ?? false);
@@ -700,7 +743,9 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
   const closeAtlas = () => { setDrawerPath(null); setAtlasPath(null); };
   const atlasLift = useDirectionalSwipe('up', drawerOpen ? undefined : openAtlas);
   const atlasLower = useDirectionalSwipe('down', drawerOpen ? closeAtlas : undefined);
-  const [columnVisible, setColumnVisible] = useState(true);
+  const [collapsed, setCollapsed] = useState({community:false,settings:false});
+  const columnKey = workspace.navigation === 'settings' ? 'settings' : 'community';
+  const columnVisible = !collapsed[columnKey];
   useEffect(() => { setDrawerPath(null); }, [pathname]);
   useEffect(() => {
     const wide = window.matchMedia?.('(min-width: 901px)');
@@ -709,6 +754,17 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
     wide.addEventListener('change', dismiss);
     return () => wide.removeEventListener('change', dismiss);
   }, []);
+  const [profile, setProfile] = useState<{ id:string; path:string } | null>(null);
+  useEffect(() => { setProfile(null); }, [pathname]);
+  const openProfile = (id: string) => setProfile({ id, path: pathname });
+  const viewerId = sessionState.user?.id;
+  const openLayout = workspace.navigation === 'top';
+  const hasRail = workspace.navigation === 'community';
+  const accountOwnsTop = openLayout || workspace.navigation === 'settings';
+  const deck = workspace.navigation === 'settings';
+  const personalProfile = useMemo(() => viewerId ? openProfile : null, [viewerId, pathname]);
+  const roomLink = seat.joined && seat.channel?.serverId && seat.channel.id
+    ? '/server/' + encodeURIComponent(seat.channel.serverId) + '/channel/' + encodeURIComponent(seat.channel.id) : undefined;
   const [leaving, setLeaving] = useState(false);
   const advancedSettings = useSettingsPresentation() === 'advanced';
   const [accountMenu, setAccountMenu] = useState<{ x: number; y: number } | null>(null);
@@ -731,18 +787,26 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
     }
   }
 
+  if (workspace.navigation === 'owned') return <div className="tc-owned-workspace" data-workspace={workspace.kind}>{children}</div>;
   return (
-    <div data-workspace-light={workspaceLight(pathname)} className={'tb-workspace' + (inspector ? ' has-inspector' : '') + (columnVisible ? '' : ' hides-column')}>
-      <WorkspaceBar pathname={pathname} menuOpen={drawerOpen} columnVisible={columnVisible}
-        onOpenColumn={openAtlas} onToggleColumn={() => setColumnVisible(value => !value)} stageTarget={setStageTarget} />
+    <WorkspaceRegions.Provider value={register}>
+    <ProfilePopupContext.Provider value={personalProfile}>
+    <div data-workspace-layout={openLayout ? 'open' : deck ? 'settings' : 'contextual'} data-workspace={workspace.kind}
+      data-workspace-width={workspace.width} data-workspace-light={workspaceLight(pathname)}
+      style={{'--tf-navigation': navigationWidth + 'px', '--tf-inspector': inspectorWidth + 'px'} as CSSProperties} className={'tb-workspace' + (inspector ? ' has-inspector' : '') + (columnVisible ? '' : ' hides-column')}>
+      <WorkspaceBar pathname={pathname} menuOpen={drawerOpen} columnVisible={columnVisible} openLayout={openLayout}
+        workspaceTitle={workspace.title} roomLink={roomLink} desktop={desktop} communityReturn={workspace.kind === "voice"} showDestinations={openLayout || deck}
+        onOpenColumn={openAtlas} onToggleColumn={() => setCollapsed(value => ({...value,[columnKey]:!value[columnKey]}))} stageTarget={setStageTarget} />
       {/* Do not mount invisible desktop navigation on phones. Its data reads,
           realtime subscriptions and community artwork belong to the open Atlas. */}
-      {desktop ? <>
-      <PlaceRail pathname={pathname} />
-      <aside className="tb-column" aria-label="This place">
-        <div className="tb-column-body"><Column pathname={pathname} visible={columnVisible} /></div>
-      </aside>
-      <footer className="tb-column-foot" aria-label="Your account controls">
+      {desktop && !openLayout ? <>
+        {hasRail ? <PlaceRail pathname={pathname} /> : null}
+        {columnVisible ? <aside className="tb-column" aria-label={deck ? 'Settings sections' : 'This place'}>
+          <div className="tb-column-body"><Column pathname={pathname} visible /></div>
+          {hasRail ? <PanelDivider label="Channel navigation width" value={navigationWidth} min={180} max={328} onChange={setNavigationWidth} /> : null}
+        </aside> : null}
+      </> : null}
+      {desktop ? <footer className="tb-column-foot" data-account-top={accountOwnsTop || undefined} aria-label="Your account controls">
           <div
             className="tb-user"
             onContextMenu={(event) => {
@@ -817,12 +881,11 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
               ]}
             />
           ) : null}
-      </footer>
-      </> : null}
-      <main className="tb-stage" id="stage"><StageToolbarTarget.Provider value={desktop ? stageTarget : null}>
+      </footer> : null}
+      <main className="tb-stage" id="stage"><StageToolbarTarget.Provider value={desktop && !openLayout ? stageTarget : null}>
         {children}
       </StageToolbarTarget.Provider></main>
-      {inspector ? <aside className="tb-inspector" aria-label="Details">{inspector}</aside> : null}
+      {inspector ? <aside className="tb-inspector" aria-label="Details"><PanelDivider label="Inspector width" value={inspectorWidth} min={212} max={348} onChange={setInspectorWidth} reverse />{inspector}</aside> : null}
       {!desktop ? <nav className="tb-thumb-dock" aria-label="Mobile shortcuts">
         <Link to="/dms" aria-current={/^\/(dms|friends)(\/|$)/.test(pathname) ? 'location' : undefined}>
           <Icon name="message" size={19} /><span>Messages</span>
@@ -880,6 +943,13 @@ export function Shell({ children, inspector }: { children: ReactNode; inspector?
           </div>
         </div>
       </Dialog> : null}
+      {profile && profile.path === pathname && viewerId ? <Dialog open mobileProfile title="Member profile" onClose={()=>setProfile(null)}>
+        <Suspense fallback={<p role="status">Opening profile…</p>}>
+          <GlobalProfile key={profile.id} userId={profile.id} viewerId={viewerId} onClose={()=>setProfile(null)} />
+        </Suspense>
+      </Dialog> : null}
     </div>
+    </ProfilePopupContext.Provider>
+    </WorkspaceRegions.Provider>
   );
 }

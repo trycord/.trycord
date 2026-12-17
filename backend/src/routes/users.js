@@ -11,6 +11,7 @@ const presenceService = require('../services/presence');
 const uploads = require('../services/uploads');
 const decoration = require('../services/profileDecoration');
 const profileTags = require('../services/profileBadges');
+const personalSpace = require('../services/personalSpace');
 const { earnedProfileBadges } = require('../services/earnedProfileBadges');
 const events = require('../services/events');
 const { singleImage } = require('../middleware/upload');
@@ -65,7 +66,9 @@ router.get('/me', async (req, res, next) => {
     // isAdmin mirrors the adminGuard table (presentation only; every admin
     // route re-checks server-side, so a forged client value cannot escalate).
     const isAdmin = await enforcement.isPlatformAdmin(req.user.id);
+    res.set('Cache-Control', 'private, no-store');
     res.json(Object.assign(publicUser(row), {
+      ...(personalSpace.enabled() ? { personalSpace: personalSpace.read(row.profile_space) } : {}),
       email: row.email || null,
       emailVerified: !!row.email_verified_at,
       // When the instance cannot send mail, an address can never be
@@ -151,6 +154,19 @@ router.patch('/me', async (req, res, next) => {
     await db.run(`UPDATE users SET ${sets} WHERE id = ?`, vals.concat([req.user.id]));
     const row = await db.get('SELECT * FROM users WHERE id = ?', [req.user.id]);
     res.json(publicUser(row));
+  } catch (e) { next(e); }
+});
+
+// A separate editor write does not touch the user's existing identity, media or decoration.
+router.put('/me/personal-space', rateLimit({ windowMs: 60000, max: 20 }), async (req, res, next) => {
+  try {
+    if (!personalSpace.enabled()) return fail(res, 'FEATURE_DISABLED', 'Personal Spaces is disabled on this instance.');
+    let space;
+    try { space = personalSpace.validate(req.body); }
+    catch (e) { return fail(res, e.code, e.message); }
+    await db.run('UPDATE users SET profile_space = ? WHERE id = ?', [JSON.stringify(space), req.user.id]);
+    res.set('Cache-Control', 'private, no-store');
+    res.json(space);
   } catch (e) { next(e); }
 });
 
@@ -248,7 +264,7 @@ router.get('/presence', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     const row = await db.get(
-      'SELECT id, username, display_name, created_at, bio, avatar_url, banner_url, status_text, is_bot, profile_badges, profile_decoration FROM users WHERE id = ?',
+      'SELECT id, username, display_name, created_at, bio, avatar_url, banner_url, status_text, is_bot, profile_badges, profile_decoration, profile_space FROM users WHERE id = ?',
       [req.params.id]
     );
     if (!row) return fail(res, 'NOT_FOUND', 'user not found');
@@ -359,6 +375,10 @@ router.get('/:id', async (req, res, next) => {
           roles: mroles.map((r) => ({ id: r.id, name: r.name, color: r.color || null })),
         };
       }
+    }
+    if (personalSpace.enabled()) {
+      profile.personalSpace = personalSpace.project(row.profile_space, profile.relation);
+      res.set('Cache-Control', 'private, no-store');
     }
     res.json(profile);
   } catch (e) { serviceError(res, e); }

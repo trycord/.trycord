@@ -30,6 +30,7 @@ module.exports = (engine) => [
       bio TEXT,
       profile_badges TEXT,
       profile_decoration VARCHAR(12) NULL,
+      profile_space TEXT NULL,
       avatar_url VARCHAR(512),
       banner_url VARCHAR(512),
       status_text VARCHAR(128),

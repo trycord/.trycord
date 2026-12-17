@@ -144,6 +144,7 @@ export interface VoiceSeat {
 }
 
 export interface VoiceSurface {
+  callVisualLevel(channelId: string): number;
   subscribe(listener: () => void): () => void;
   current(): VoiceSeat;
   join(channel: { id: string; name?: string; serverId?: string; type?: string }): Promise<unknown>;

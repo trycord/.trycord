@@ -94,13 +94,13 @@ async function collect(userId) {
 
   S.account = async () => {
     const u = await db.get(
-      `SELECT id, username, display_name, email, email_verified_at, bio, profile_badges, profile_decoration,
+      `SELECT id, username, display_name, email, email_verified_at, bio, profile_badges, profile_decoration, profile_space,
               status_text, avatar_url, banner_url, is_bot, created_at,
               password_changed_at
        FROM users WHERE id = ?`,
       [userId]
     );
-    return u ? { ...u, profile_badges: readProfileBadges(u.profile_badges) } : null;
+    return u ? { ...u, profile_badges: readProfileBadges(u.profile_badges), profile_space: require("./personalSpace").read(u.profile_space) } : null;
   };
 
   S.preferences = async () => {

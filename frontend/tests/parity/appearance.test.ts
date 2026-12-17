@@ -54,6 +54,18 @@ describe('appearance presets', () => {
     expect(storedDensity(storage)).toBe('compact');
   });
 
+  it('persists Frost as a separate dark preset with independent density', () => {
+    const storage = memoryStorage();
+    const root = { dataset: {} } as unknown as HTMLElement;
+    applyAppearancePreset('frost', root, storage);
+    applyDensity('spacious', root, storage, 'frost');
+    expect(storedAppearancePreset(storage)).toBe('frost');
+    expect(storedDensity(storage, 'frost')).toBe('spacious');
+    expect(storedDensity(storage)).toBe('comfortable');
+    expect(applyTheme('system', root, true)).toBe('dark');
+    expect(root.dataset.themeChoice).toBe('system');
+  });
+
   it('keeps Paper light and Slate dark without losing Ember system choice', () => {
     const storage = memoryStorage();
     const root = { dataset: {} } as unknown as HTMLElement;

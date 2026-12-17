@@ -12,6 +12,7 @@ afterEach(() => {
     if (name.startsWith('visual')) delete document.documentElement.dataset[name];
   }
   document.documentElement.style.removeProperty('--glass-custom-coverage');
+  document.documentElement.style.removeProperty('--eg-custom-blur');
   localStorage.clear();
 });
 
@@ -112,4 +113,23 @@ describe('the appearance screen', () => {
     expect((view.getByRole('combobox', { name: 'Choose colour mode' }) as HTMLSelectElement).value).toBe('dark');
   });
 
+});
+
+it('applies quality immediately, clamps custom blur, and remembers independent choices', () => {
+  localStorage.setItem('trycord.appearance.visual.v2', JSON.stringify({panels:'custom',glassTransparency:19,effectsBlur:999}));
+  const view=render(<AppearanceSettings/>);
+  const quality=view.getByLabelText('Visual effects quality');
+  expect((quality as HTMLSelectElement).value).toBe('balanced');
+  fireEvent.change(quality,{target:{value:'minimal'}});
+  expect(document.documentElement.dataset.visualEffects).toBe('minimal');
+  fireEvent.change(quality,{target:{value:'custom'}});
+  const blur=view.getByRole('slider',{name:'Floating panel blur'});
+  expect((blur as HTMLInputElement).value).toBe('16');
+  fireEvent.change(blur,{target:{value:'8'}});
+  expect(document.documentElement.style.getPropertyValue('--eg-custom-blur')).toBe('8px');
+  expect(document.documentElement.style.getPropertyValue('--glass-custom-coverage')).toBe('81%');
+  view.unmount();
+  const next=render(<AppearanceSettings/>);
+  expect((next.getByLabelText('Visual effects quality') as HTMLSelectElement).value).toBe('custom');
+  expect((next.getByRole('slider',{name:'Floating panel blur'}) as HTMLInputElement).value).toBe('8');
 });

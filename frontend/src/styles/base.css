@@ -684,11 +684,12 @@ button.tb-column-link {
 /* -- primitives ------------------------------------------------------------ */
 
 .ui-button {
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid transparent;
-  background: var(--brand);
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  box-sizing:border-box;min-height:var(--eg-control-height,36px);
+  padding:0 var(--eg-control-padding,14px);
+  border-radius:var(--eg-radius-control,var(--radius-sm));
+  border:1px solid transparent;line-height:1.2;
+  background:var(--brand);
   color: var(--brand-ink);
   font-weight: 650;
   cursor: pointer;

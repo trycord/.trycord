@@ -36,14 +36,34 @@ function distanceFromLatest(box: HTMLDivElement) {
   return Math.max(0, box.scrollHeight - box.clientHeight - box.scrollTop);
 }
 
+type ReadingPosition = { id: string; offset: number };
+const readingPositions = new Map<string, ReadingPosition>();
+export const conversationPositionKey = (instance: string, viewer: string | undefined, type: 'dm' | 'channel', id: string) =>
+  viewer ? JSON.stringify([instance, viewer, type, id]) : undefined;
+function storeReadingPosition(key: string, box: HTMLDivElement, follows: boolean) {
+  readingPositions.delete(key);
+  if (follows) return;
+  const viewportTop = box.getBoundingClientRect().top;
+  for (const row of box.querySelectorAll<HTMLElement>('[data-chat-message]')) {
+    const bounds = row.getBoundingClientRect();
+    const id = row.dataset.chatMessage;
+    if (id && bounds.bottom > viewportTop) {
+      readingPositions.set(key, { id, offset: bounds.top - viewportTop });
+      if (readingPositions.size > 48) readingPositions.delete(readingPositions.keys().next().value!);
+      return;
+    }
+  }
+}
+
 // Both callers are keyed by conversation. Each owns one paginator and viewport,
 // so a delayed history response cannot change a newly opened conversation.
-export function ConversationHistory({ rows, setRows, fetchOlder, initialMayHaveMore, onFollowingChange, children }: {
+export function ConversationHistory({ rows, setRows, fetchOlder, initialMayHaveMore, onFollowingChange, readingKey, children }: {
   rows: DmMessage[] | null;
   setRows: Dispatch<SetStateAction<DmMessage[] | null>>;
   fetchOlder?: (before: string) => Promise<DmMessage[]>;
   initialMayHaveMore: boolean;
   onFollowingChange?: (following: boolean) => void;
+  readingKey?: string;
   children: ReactNode;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -63,6 +83,7 @@ export function ConversationHistory({ rows, setRows, fetchOlder, initialMayHaveM
     following.current = distanceFromLatest(box) <= NEAR_LATEST;
     setAway(!following.current);
     onFollowingChange?.(following.current);
+    if (started.current && readingKey) storeReadingPosition(readingKey, box, following.current);
   }
   function jumpToLatest() {
     const box = scroller.current;
@@ -80,7 +101,13 @@ export function ConversationHistory({ rows, setRows, fetchOlder, initialMayHaveM
       const line = Array.from(box.querySelectorAll<HTMLElement>('[data-chat-message]'))
         .find(node => node.dataset.chatMessage === current.id);
       if (line) box.scrollTop += line.getBoundingClientRect().top - current.top;
-    } else if (!started.current || following.current) {
+    } else if (!started.current) {
+      const saved = readingKey ? readingPositions.get(readingKey) : undefined;
+      const line = saved && Array.from(box.querySelectorAll<HTMLElement>('[data-chat-message]'))
+        .find(node => node.dataset.chatMessage === saved.id);
+      if (line && saved) box.scrollTop += line.getBoundingClientRect().top - box.getBoundingClientRect().top - saved.offset;
+      else box.scrollTop = box.scrollHeight;
+    } else if (following.current) {
       box.scrollTop = box.scrollHeight;
     }
     started.current = true;

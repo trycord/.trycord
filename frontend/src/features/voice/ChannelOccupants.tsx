@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { ApiError, type ChannelRow, type ChannelTree, type ChannelVoiceOccupant } from '../../platform/api';
 import { loadChannels } from '../../platform/channels';
 import { mediaUrl, voiceSession } from '../../platform/legacy';
@@ -6,6 +6,7 @@ import { Icon } from '../../ui/Icon';
 import { Menu } from '../../ui/overlays';
 import { keyboardContext, useContextHold, type ContextAnchor } from '../../ui/contextTrigger';
 import { navigate } from '../../platform/router';
+import { ProfilePopupContext } from '../profiles/profilePopup';
 import type { MemberActionMode } from '../members/ContextMemberManagement';
 
 const MemberContextDialog = lazy(() => import('../members/ContextMemberManagement')
@@ -56,6 +57,7 @@ function Occupant({ person, actions, speaking }: {
   person: ChannelVoiceOccupant; actions?: MemberActions; speaking: boolean;
 }) {
   const speechLabel = useId();
+  const openProfile = useContext(ProfilePopupContext);
   const name = person.displayName || person.username || 'Member';
   const [avatar, setAvatar] = useState<{ path: string; url: string } | null>(null);
   const [menu, setMenu] = useState<ContextAnchor | null>(null);
@@ -100,7 +102,10 @@ function Occupant({ person, actions, speaking }: {
       }}>{face}</button> : face}
     {menu && actions ? <Menu label={'Actions for ' + name} x={menu.x} y={menu.y} returnFocus={menu.origin}
       onClose={() => setMenu(null)} items={[
-        { label: 'View profile', icon: <Icon name="user" />, onSelect: () => navigate('/users/' + encodeURIComponent(person.userId)) },
+        { label: 'View profile', icon: <Icon name="user" />, onSelect: () => {
+          if (openProfile) { menu.origin.focus({ preventScroll: true }); openProfile(person.userId); }
+          else navigate('/users/' + encodeURIComponent(person.userId));
+        } },
         ...(grant('MANAGE_ROLES') ? [{ label: 'Roles…', icon: <Icon name="shield" />, onSelect: () => setManage('roles') }] : []),
         ...(person.userId !== actions.viewerId && ['KICK_MEMBERS', 'BAN_MEMBERS', 'MANAGE_REPORTS', 'MANAGE_ROLES'].some(grant)
           ? [{ label: 'Manage member…', icon: <Icon name="settings" />, onSelect: () => setManage('manage') }] : []),

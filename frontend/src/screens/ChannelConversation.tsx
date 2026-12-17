@@ -1,6 +1,7 @@
+import { backendUrl } from '../platform/config';
 // The server enforces channel permissions; the UI uses them to show available actions.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import {
   Api, type ChannelRow, type DmMessage,
@@ -12,7 +13,7 @@ import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { useConversationDraft } from '../features/messages/useConversationDraft';
 import { useComposerWriteLock } from '../features/messages/useComposerWriteLock';
-import { ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
+import { conversationPositionKey, ConversationHistory, HISTORY_PAGE, mergeInitialHistory } from '../features/messages/ConversationHistory';
 import { useHistoryReconnect } from '../features/messages/useHistoryReconnect';
 import { ConversationSearch, revealSearchResult } from '../features/messages/ConversationSearch';
 import { EmberNotice, type EmberNoticeData } from '../ui/EmberNotice';
@@ -31,7 +32,7 @@ import { Music } from '../features/music/Music';
 import { StageToolbar } from '../app/StageToolbar';
 import { Icon } from '../ui/Icon';
 import { Button, ContextAction, Notice } from '../ui/primitives';
-import { VoiceRoom, VoiceRoomJoin } from './VoiceRoom';
+import { VoiceRoom } from './VoiceRoom';
 import { voiceRoomType } from '../features/voice/roomEntry';
 import { Dialog } from '../ui/overlays';
 
@@ -84,11 +85,12 @@ function PinsList({ serverId, channelId, canUnpin }: { serverId: string; channel
   );
 }
 
-export function ChannelConversation({ serverId, channelId, membersOpen, onToggleMembers }: {
+export function ChannelConversation({ serverId, channelId, membersOpen, onToggleMembers, onVoiceLayout }: {
   serverId: string;
   channelId: string;
   membersOpen?: boolean;
   onToggleMembers?: () => void;
+  onVoiceLayout?: (voice: boolean) => void;
 }) {
   const [activityHost,setActivityHost]=useState<HTMLDivElement|null>(null);
   const sessionState = useStore(session);
@@ -395,6 +397,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
   }
   const roomType = voiceRoomType(channel?.type);
   const isVoice = roomType !== null;
+  useLayoutEffect(() => { onVoiceLayout?.(isVoice); }, [isVoice, onVoiceLayout]);
 
   const last = messages?.at(-1);
   const onFollowingChange = useReadPosition(last?.id ?? null,
@@ -404,9 +407,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       notifyChannelActivity(serverId);
     });
 
-  return (
-    <main ref={conversation} className={'tb-conversation' + (!isVoice && !showingTopics ? ' has-message-stream' : '') + (threadDocked ? ' has-thread-panel' : '')}>
-      <StageToolbar><header className="tb-convo-head">
+  const toolbar = <StageToolbar><header className="tb-convo-head">
         <div className="tb-convo-key">
           <span className="tb-convo-mark"><Icon name={isVoice ? 'volume' : isForum ? 'thread' : 'hash'} size={18} /></span>
           <div className="tb-convo-identity">
@@ -415,8 +416,6 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
           </div>
         </div>
         <div className="tb-convo-actions">
-          {roomType && channel ? <VoiceRoomJoin room={{ id: channelId, name: channel.name, serverId, type: roomType }}
-            meId={sessionState.user?.id} /> : null}
           {channel ? <Music key={channelId} scope="channel" owner={channelId} compact manage /> : null}
           {isForum ? <ContextAction icon={forumHistory ? 'thread' : 'list'} label={forumHistory ? 'Topics' : 'Message history'}
             aria-pressed={forumHistory} onClick={() => setForumHistory(current => !current)} /> : null}
@@ -427,29 +426,38 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
             <ContextAction icon="pin" label="Pinned" onClick={() => setPinsOpen(true)} />
           </>}
         </div>
-      </header></StageToolbar>
+      </header></StageToolbar>;
+  if (isVoice) return <section aria-label="Voice room" className="tf-voice-workspace">
+    {toolbar}
+    <div className="tc-channel-activity" ref={setActivityHost} />
+    <div className="tf-voice-stage">
+      {error ? <EmberNotice title="Voice room notice" tone="warning" onDismiss={() => setError(null)}>{error}</EmberNotice> : null}
+      <VoiceRoom
+            serverId={serverId}
+            channelId={channelId}
+            canDisconnect={can('MOVE_MEMBERS')}
+            canStream={can('STREAM')}
+            roomType={roomType ?? undefined}
+            canSketch={roomType === 'voice'}
+            activityHost={activityHost}
+            channelName={channel?.name || 'voice'}
+            meId={sessionState.user?.id}
+          />
+    </div>
+  </section>;
+  return (
+    <section aria-label="Channel conversation" ref={conversation} className={'tb-conversation' + (!showingTopics ? ' has-message-stream' : '') + (threadDocked ? ' has-thread-panel' : '')}>
+      {toolbar}
 
-      {isVoice?<div className="tc-channel-activity" ref={setActivityHost}/>:null}
-      <ConversationHistory rows={showingTopics ? null : messages} setRows={setMessages} initialMayHaveMore={!showingTopics && initialMayHaveMore}
-        onFollowingChange={showingTopics ? undefined : onFollowingChange} fetchOlder={isVoice || showingTopics ? undefined : fetchOlder}>
+      <ConversationHistory readingKey={!showingTopics && !jumpMessage ? conversationPositionKey(backendUrl(), sessionState.user?.id, 'channel', channelId) : undefined} rows={showingTopics ? null : messages} setRows={setMessages} initialMayHaveMore={!showingTopics && initialMayHaveMore}
+        onFollowingChange={showingTopics ? undefined : onFollowingChange} fetchOlder={showingTopics ? undefined : fetchOlder}>
         {historySync.needsRetry && <EmberNotice title="Some newer messages haven’t synced" tone="warning">
           <Button tone="quiet" onClick={historySync.retry}>Retry message sync</Button>
         </EmberNotice>}
         {historyError && messages?.length ? <EmberNotice title="Full history couldn’t load" tone="warning">{historyError} <Button tone="quiet" onClick={() => void load()}>Retry history</Button></EmberNotice> : null}
         {error ? <EmberNotice title="Conversation notice" tone="warning" onDismiss={() => setError(null)}>{error}</EmberNotice> : null}
         {typingWho ? <p className="tb-typing" aria-live="polite">{typingWho} is typing…</p> : null}
-        {isVoice ? (
-          <VoiceRoom
-            serverId={serverId}
-            channelId={channelId}
-            canDisconnect={can('MOVE_MEMBERS')}
-            canStream={can('STREAM')}
-            canSketch={roomType === 'voice'}
-            activityHost={activityHost}
-            channelName={channel?.name || 'voice'}
-            meId={sessionState.user?.id}
-          />
-        ) : showingTopics ? (
+        {showingTopics ? (
           <ForumTopics channel={channelId} revision={String(forumRevision)} open={openThread} />
         ) : !messages?.length && (historyLoading || historyError) ? (
           <HistoryPlaceholder label="Reading the channel…" error={historyError} onRetry={() => void load()} />
@@ -494,7 +502,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         )}
       </ConversationHistory>
 
-      {isVoice ? null : !canPost ? <p className="tb-composer tb-muted" role="status">
+      {!canPost ? <p className="tb-composer tb-muted" role="status">
         {permissionError || (permissions ? 'You can read messages here, but you cannot post.' : 'Checking channel permissions…')}
       </p> : <MessageComposer label={isForum ? 'Start a topic in ' + title : 'Message ' + title} value={editing?.content ?? draft} busy={sending} editing={!!editing} onEditLatest={editLatest}
         skipPreview={skipPreview} onSkipPreview={setSkipPreview} channelBackfill mentionServerId={serverId} mentionViewerId={sessionState.user?.id}
@@ -525,6 +533,6 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       <Dialog open={pinsOpen} title="Pinned messages" wide onClose={() => setPinsOpen(false)}>
         {pinsOpen ? <PinsList serverId={serverId} channelId={channelId} canUnpin={pinAllowed} /> : null}
       </Dialog>
-    </main>
+    </section>
   );
 }

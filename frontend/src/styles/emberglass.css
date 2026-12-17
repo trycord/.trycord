@@ -1,0 +1,273 @@
+/* Emberglass: semantic material roles shared by the shell and profile modules.
+   The palette supplies the defaults; Slate, Paper and user palettes still win. */
+:root {
+  --eg-obsidian:#101114;
+  --eg-graphite:#1c1e23;
+  --eg-ash:#292c33;
+  --eg-ember:var(--tc-brand);
+  --eg-glow:#ffb477;
+  --eg-mist:#e9e9ec;
+  --eg-smoke:#93959f;
+
+  /* Semantic roles inherit the effective appearance, including custom
+     colour overrides. Raw foundation colours are not control colours. */
+  --eg-background:var(--canvas-deep);
+  --eg-background-secondary:var(--canvas);
+  --eg-surface-raised:var(--surface-2);
+  --eg-text:var(--text);
+  --eg-text-secondary:var(--text-dim);
+  --eg-text-disabled:color-mix(in srgb,var(--text-dim) 78%,var(--surface));
+  --eg-interactive:var(--brand);
+  --eg-interactive-hover:var(--brand-hover);
+  --eg-hover:var(--surface-2);
+  --eg-pressed:color-mix(in srgb,var(--brand) 8%,var(--surface-2));
+  --eg-focus:var(--focus);
+  --eg-selection:var(--eg-illuminated);
+  --eg-success:var(--good);
+  --eg-warning:var(--warn);
+  --eg-error:var(--bad);
+  --eg-info:var(--text);
+
+  --eg-space-1:4px;
+  --eg-space-2:8px;
+  --eg-space-3:12px;
+  --eg-space-4:16px;
+  --eg-space-5:20px;
+  --eg-space-6:24px;
+  --eg-space-8:32px;
+  --eg-space-10:40px;
+  --eg-space-12:48px;
+  --eg-radius-small:6px;
+  --eg-radius-control:8px;
+  --eg-control-height:36px;
+  --eg-control-padding:14px;
+  --eg-radius-card:12px;
+  --eg-radius-floating:16px;
+  --eg-radius-dialog:20px;
+  --eg-radius-pill:9999px;
+  --eg-line:1px;
+  --eg-layer-canvas:0;
+  --eg-layer-workspace:1;
+  --eg-layer-secondary:5;
+  --eg-layer-inspector:10;
+  --eg-layer-floating:20;
+  --eg-layer-menu:40;
+  --eg-layer-modal:60;
+  --eg-layer-notification:80;
+  --eg-layer-critical:100;
+
+  --eg-feedback:80ms;
+  --eg-component:130ms;
+  --eg-popover:180ms;
+  --eg-panel:240ms;
+  --eg-workspace:300ms;
+  --eg-ease:cubic-bezier(.2,.7,.25,1);
+  --eg-blur-subtle:8px;
+  --eg-blur-standard:16px;
+  --eg-blur-enhanced:24px;
+  --eg-blur-atmospheric:32px;
+  --eg-tint:var(--surface);
+  --eg-smoked-coverage:76%;
+  --eg-frosted-coverage:86%;
+  --eg-rim-coverage:7%;
+  --eg-solid:var(--surface);
+  --eg-smoked:var(--surface);
+  --eg-frosted:var(--surface);
+  --eg-illuminated:color-mix(in srgb,var(--brand) 13%,var(--surface));
+  --eg-clear:transparent;
+  --eg-edge:var(--edge);
+  --eg-edge-active:color-mix(in srgb,var(--brand) 45%,var(--edge));
+  --eg-rim:transparent;
+  --eg-depth:0 0 transparent;
+  --eg-frost-filter:none;
+  --eg-ambient-strength:9%;
+  --eg-blur:var(--eg-blur-subtle);
+  --eg-enter:var(--eg-popover);
+  /* Small overshoot for a single entrance, never on a scroll surface. */
+  --eg-spring:cubic-bezier(.18,.83,.31,1.10);
+}
+:root[data-appearance-preset="ember"]:not([data-theme="light"],[data-personal-palette],[data-visual-contrast="high"]) {
+  --canvas:var(--eg-graphite);--canvas-deep:var(--eg-obsidian);
+  --surface:color-mix(in srgb,var(--eg-graphite) 78%,var(--eg-obsidian));
+  --surface-2:var(--eg-ash);
+  --edge:color-mix(in srgb,var(--eg-graphite) 88%,var(--eg-mist));
+  --text:var(--eg-mist);--text-dim:var(--eg-smoke);
+}
+:root[data-visual-effects="enhanced"] {--eg-blur:var(--eg-blur-standard);--eg-ambient-strength:12%}
+:root[data-visual-effects="ultra"] {--eg-blur:var(--eg-blur-enhanced);--eg-ambient-strength:16%}
+:root[data-visual-effects="custom"] {--eg-blur:var(--eg-custom-blur,9px);--eg-ambient-strength:11%}
+:root:is([data-visual-panels="soft"],[data-visual-panels="custom"]):not([data-visual-contrast="high"]) {
+  --eg-coverage:88%;
+  --eg-solid:color-mix(in srgb,var(--surface) 92%,var(--canvas-deep));
+  --eg-smoked:color-mix(in srgb,var(--eg-tint) max(var(--eg-smoked-coverage), var(--eg-coverage)),transparent);
+  --eg-frosted:color-mix(in srgb,var(--eg-tint) max(var(--eg-frosted-coverage), var(--eg-coverage)),transparent);
+  --eg-clear:color-mix(in srgb,var(--eg-glow) 8%,transparent);
+  --eg-rim:color-mix(in srgb,var(--text) var(--eg-rim-coverage),transparent);
+  --eg-depth:var(--elev-2);
+  --glass-ambient:color-mix(in srgb,var(--brand) var(--eg-ambient-strength),var(--canvas-deep));
+}
+:root[data-visual-panels="custom"]:not([data-visual-contrast="high"]) {
+  --eg-coverage:var(--glass-custom-coverage,86%);
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  @media (min-width:901px) and (prefers-reduced-motion:no-preference) and (not (prefers-reduced-transparency:reduce)) {
+    :root:is([data-visual-panels="soft"],[data-visual-panels="custom"]):not([data-visual-contrast="high"],[data-visual-motion="reduced"],[data-visual-effects="minimal"],[data-visual-glass-quality="low"]) {
+      --eg-frost-filter:blur(var(--eg-blur)) saturate(108%);
+    }
+  }
+}
+
+:is([data-eg-material="solid"],[data-eg-material="obsidian-solid"]),.tb-workspace > .tb-stage:has(.has-message-stream) {
+  background:var(--eg-solid);
+  border-color:var(--eg-edge);
+}
+:is([data-eg-material="smoked"],[data-eg-material="smoked-glass"]),
+:root:is([data-visual-panels="soft"],[data-visual-panels="custom"]):not([data-visual-contrast="high"])
+:is(.tb-workspace > .tb-rail,.tb-workspace > .tb-column,.tb-workspace > .tb-inspector,.tb-workspace > .tb-column-foot,.td-portal-header,.ta-command-inner,.tb-voice-room) {
+  background:var(--eg-smoked);
+  border-color:var(--eg-edge);
+  box-shadow:inset 0 1px var(--eg-rim);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+:is([data-eg-material="frosted"],[data-eg-material="frosted-glass"]),
+:root:is([data-visual-panels="soft"],[data-visual-panels="custom"]):not([data-visual-contrast="high"]) :is(.ui-menu,.ui-dialog) {
+  background:var(--eg-frosted);
+  border-color:var(--eg-edge);
+  box-shadow:inset 0 1px var(--eg-rim),var(--eg-depth);
+  -webkit-backdrop-filter:var(--eg-frost-filter);
+  backdrop-filter:var(--eg-frost-filter);
+}
+:is([data-eg-material="illuminated"],[data-eg-material="ember-glass"]),
+:root:is([data-visual-panels="soft"],[data-visual-panels="custom"]):not([data-visual-contrast="high"])
+:is(.tb-rail .tb-rail-link.is-current,.tb-column-link.is-current,.tb-command-action[aria-current],.td-portal-nav a[aria-current]) {
+  background:var(--eg-illuminated);
+  border-color:var(--eg-edge-active);
+  box-shadow:inset 2px 0 var(--eg-edge-active);
+}
+:is([data-eg-material="clear"],[data-eg-material="crystal-glass"]) {background:var(--eg-clear);pointer-events:none}
+:root[data-visual-panels] .tb-workspace > :is(.tb-command,.tb-thumb-dock) {
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+:root[data-visual-illumination="off"] {--eg-ambient-strength:0%}
+:root[data-visual-illumination="low"] {--eg-ambient-strength:5%}
+:root[data-visual-illumination="high"] {--eg-ambient-strength:17%}
+:root[data-visual-panels]:is([data-visual-effects="minimal"],[data-visual-glass-quality="low"],[data-visual-contrast="high"],[data-visual-panels="solid"]) {
+  --eg-enter:0ms;
+  --eg-rim:transparent;
+  --eg-depth:0 0 transparent;
+  --eg-ambient-strength:0%;
+  --eg-smoked:var(--eg-solid);
+  --eg-frosted:var(--eg-solid);
+  --eg-clear:transparent;
+  --eg-frost-filter:none;
+}
+@media (prefers-reduced-transparency:reduce),(prefers-reduced-data:reduce),(forced-colors:active) {
+  :root[data-visual-panels][data-visual-effects] {
+    --eg-enter:0ms;--eg-smoked:var(--eg-solid);--eg-frosted:var(--eg-solid);--eg-clear:transparent;
+    --eg-depth:0 0 transparent;--eg-rim:transparent;--eg-ambient-strength:0%;--eg-frost-filter:none;
+  }
+}
+:root:is([data-visual-effects="minimal"],[data-visual-glass-quality="low"]) body:has(.tb-workspace)::before {
+  content:none;
+}
+/* The same timing contract is available for route, tab and panel consumers. */
+:root:is([data-visual-motion="reduced"],[data-visual-effects="minimal"]) {
+  --eg-feedback:0ms;--eg-component:0ms;--eg-popover:0ms;--eg-panel:0ms;--eg-workspace:0ms;--eg-enter:0ms;
+}
+@media (prefers-reduced-motion:reduce) {
+  :root:not([data-visual-motion="system"]) ,
+  :root[data-visual-motion="system"] {
+    --eg-feedback:0ms;--eg-component:0ms;--eg-popover:0ms;--eg-panel:0ms;--eg-workspace:0ms;--eg-enter:0ms;
+  }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  :root[data-visual-panels] {--eg-frosted:var(--eg-solid);--eg-frost-filter:none}
+}
+[data-eg-interactive] {
+  transition:background-color var(--eg-component) var(--eg-ease),border-color var(--eg-feedback) var(--eg-ease);
+}
+[data-eg-interactive]:hover:not(:disabled,[aria-disabled="true"]) {background-color:var(--eg-hover)}
+[data-eg-interactive]:active:not(:disabled,[aria-disabled="true"]) {background-color:var(--eg-pressed)}
+[data-eg-interactive]:is([aria-selected="true"],[aria-current]:not([aria-current="false"])) {background-color:var(--eg-selection)}
+[data-eg-interactive]:focus-visible {outline:2px solid var(--eg-focus);outline-offset:2px}
+[data-eg-interactive]:is(:disabled,[aria-disabled="true"]) {color:var(--eg-text-disabled)}
+@media (forced-colors:active) {
+  [data-eg-interactive]:focus-visible {outline-color:Highlight}
+}
+@keyframes eg-enter {from{opacity:.80;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-visual-motion="reduced"],[data-visual-effects="minimal"],[data-visual-glass-quality="low"])
+  :is(.ui-menu,.ui-dialog) { animation:eg-enter var(--eg-enter) var(--eg-spring); }
+}
+.tc-emberglass-samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));
+  gap:var(--space-2);margin-top:var(--space-2);background:var(--canvas-deep);padding:var(--space-2);border-radius:var(--radius-md)}
+.tc-emberglass-samples span{padding:var(--space-2) var(--space-3);border:1px solid var(--eg-edge);border-radius:var(--radius-sm);
+  color:var(--text);font-size:.84rem}
+:root[data-visual-profile-effects="hide"] :is(.tc-profile-ambience,[data-eg-ambient]) {display:none}
+:root:is([data-visual-effects="minimal"],[data-visual-glass-quality="low"])
+:is(.tc-profile-ambience,[data-eg-ambient])::after {animation:none}
+/* The actual chat reading plane is always opaque; legacy shell tints are for chrome. */
+:root[data-appearance-preset][data-visual-panels][data-visual-effects] .tb-workspace > .tb-stage:has(.has-message-stream) {
+  background:var(--eg-solid);
+  border-color:var(--eg-edge);
+}
+:root[data-appearance-preset="ember"]:not([data-theme="light"],[data-personal-palette],[data-visual-contrast="high"]) {
+  --eg-edge:color-mix(in srgb,var(--eg-graphite) 90%,var(--eg-mist));
+}
+
+/* A quiet default where a space owner has not supplied banner artwork. The
+   owner's uploaded image, if present, still owns the entire hero plane. */
+.p9-profile[data-personal-space] .p9-profile-banner:not(:has(img)) {
+  background:
+    repeating-radial-gradient(ellipse at 79% 133%, color-mix(in srgb,var(--eg-mist) 4%,transparent) 0 1px, transparent 2px 18px),
+    radial-gradient(ellipse at 79% 72%, color-mix(in srgb,var(--eg-ember) 23%,transparent),transparent 58%),
+    linear-gradient(118deg,var(--eg-obsidian),var(--eg-graphite) 77%,var(--eg-obsidian));
+}
+:root:is([data-visual-effects="minimal"],[data-visual-profile-effects="hide"],[data-visual-contrast="high"],[data-visual-glass-quality="low"])
+.p9-profile[data-personal-space] .p9-profile-banner:not(:has(img)) {background:var(--surface-2)}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+  .p9-profile[data-personal-space] .p9-profile-banner:not(:has(img)) {background:var(--surface-2)}
+}
+.p9-profile[data-personal-space] .p9-profile-identity > .tp-letter--profile {
+  position:relative;
+  z-index:1;
+  translate:0 -18px;
+  border:3px solid var(--eg-solid);
+}
+.p9-profile[data-personal-space] .tc-profile-ambience[data-decoration="ember"] {
+  background:radial-gradient(ellipse at 18% 0%,color-mix(in srgb,var(--eg-ember) 23%,transparent),transparent 62%),
+    radial-gradient(ellipse at 94% 95%,color-mix(in srgb,var(--eg-glow) 12%,transparent),transparent 60%);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--eg-glow) 19%,transparent);
+}
+@media (max-width:500px) {
+  .p9-profile[data-personal-space] .tc-personal-space-widgets[data-layout="grid"] {grid-template-columns:minmax(0,1fr)}
+}
+
+/* Material separation: reading planes are steady and flat; elevation is
+   reserved for surfaces that physically cover something else. */
+:root[data-appearance-preset="ember"]:not([data-theme="light"],[data-personal-palette],[data-visual-contrast="high"])[data-visual-panels] .tb-workspace > :is(.tb-command,.tb-thumb-dock) {
+  background:var(--eg-smoked);
+  border-color:var(--eg-edge);
+  box-shadow:inset 0 1px var(--eg-rim);
+}
+:root:is([data-visual-panels="soft"],[data-visual-panels="custom"]):not([data-visual-contrast="high"],[data-visual-effects="minimal"],[data-visual-glass-quality="low"])
+:is(.ui-menu,.ui-dialog,[data-eg-material="frosted-glass"]) {
+  border-color:color-mix(in srgb,var(--eg-edge) 75%,var(--eg-text));
+  box-shadow:inset 0 1px var(--eg-rim),inset 0 -1px color-mix(in srgb,var(--eg-text) 3%,transparent),
+    0 18px 48px -16px rgb(0 0 0 / .55),0 3px 12px -5px rgb(0 0 0 / .42);
+}
+@media (prefers-reduced-transparency:reduce),(prefers-reduced-data:reduce),(forced-colors:active) {
+  :root[data-visual-panels][data-visual-effects] :is(.ui-menu,.ui-dialog,[data-eg-material="frosted-glass"]) {
+    border-color:var(--eg-edge);box-shadow:none;
+  }
+}
+
+/* Localized decoration on full banners; user-provided artwork stays intact. */
+.p9-profile[data-personal-space][data-profile-presentation="full"] .tc-profile-ambience[data-decoration="ember"] {
+  background:radial-gradient(ellipse at 86% 100%,color-mix(in srgb,var(--eg-ember) 11%,transparent),transparent 40%);
+  box-shadow:inset 0 -1px color-mix(in srgb,var(--eg-glow) 20%,transparent);
+}
+
+@media (pointer:coarse) { :root { --eg-control-height:44px; } }

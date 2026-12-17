@@ -156,3 +156,43 @@
   .tp-discover-federation { width: 100%; border-top: 1px solid var(--edge); }
   .tp-discover-federation > :last-child { margin-inline-start: auto; }
 }
+
+/* Browse on a continuous workspace. List items are separated by a rhythm
+   of rules, not a series of nested cards. Chat is not affected. */
+[data-workspace="discovery"] .tp-discover-band,
+[data-workspace="marketplace"] .tp-discover-band {
+  background:none;border:0;border-bottom:1px solid var(--eg-edge,var(--edge));
+  border-radius:0;padding:0 0 var(--eg-space-2,8px);
+}
+[data-workspace="discovery"] .tp-discover-band + .tp-directory-section,
+[data-workspace="marketplace"] .tp-discover-band + .tb-stack {
+  background:var(--eg-solid,var(--surface));border-radius:var(--eg-radius-floating,16px);
+  padding:clamp(16px,2.5vw,36px);
+}
+:root[data-appearance-preset][data-visual-panels] [data-workspace="discovery"] :is(.tp-directory-section > .ui-card,.tp-community-grid .ui-card),
+:root[data-appearance-preset][data-visual-panels] [data-workspace="marketplace"] :is(.tp-discover-band + .tb-stack > .ui-card,.tp-discover-band + .tb-stack .tp-card-grid .ui-card) {
+  background:transparent;border:0;border-radius:0;box-shadow:none;
+}
+[data-workspace="discovery"] .tp-directory-section > .ui-card > .ui-card-body,
+[data-workspace="marketplace"] .tp-discover-band + .tb-stack > .ui-card > .ui-card-body {padding:0}
+[data-workspace="discovery"] .tp-community-grid,
+[data-workspace="marketplace"] .tp-discover-band + .tb-stack .tp-card-grid {
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));
+  gap:20px;
+}
+[data-workspace="discovery"] .tp-community-grid > li,
+[data-workspace="marketplace"] .tp-discover-band + .tb-stack .tp-card-grid > .ui-card { border-top:1px solid var(--eg-edge,var(--edge)) }
+[data-workspace="discovery"] .tp-community-grid .ui-card-body,
+[data-workspace="marketplace"] .tp-discover-band + .tb-stack .tp-card-grid .ui-card-body {padding-inline:0}
+[data-workspace="discovery"] .tp-community-grid .ui-card-footer,
+[data-workspace="marketplace"] .tp-discover-band + .tb-stack .tp-card-grid .ui-card-footer {padding-inline:0;background:none;border:0}
+[data-workspace="discovery"] .tp-directory-search,
+[data-workspace="marketplace"] .tp-directory-search {flex:0 1 min(100%,39rem)}
+
+@media (min-width:1050px) {
+  [data-workspace="discovery"] .tp-community-grid:has(> li:only-child) {grid-template-columns:minmax(0,1fr)}
+  [data-workspace="discovery"] .tp-community-grid > li:only-child .ui-card {
+    display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:24px;
+  }
+  [data-workspace="discovery"] .tp-community-grid > li:only-child .ui-card-footer {align-self:center;margin:0}
+}

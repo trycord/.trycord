@@ -15,6 +15,7 @@ import { useEffect, useId, useState, type CSSProperties, type ReactNode } from '
 import type { DmAttachment, DmMessage } from '../../platform/api';
 import { useDirectionalSwipe } from '../../ui/useDirectionalSwipe';
 import { Icon } from '../../ui/Icon';
+import { Link } from '../../ui/Link';
 import { hasNativeContext, keyboardContext, useContextHold } from '../../ui/contextTrigger';
 import { Menu, type MenuItem } from '../../ui/overlays';
 import { CommunityEmojiPicker, EmojiText, useCommunityEmojis } from '../community/CommunityEmoji';
@@ -342,7 +343,9 @@ function MessageGroup({ messages, meId, actions, mobileDm }: {
       </span>
       <div className="tb-msg-main">
         <div className="tb-msg-head">
-          <span className="tb-msg-author" id={authorLabel}>{first.authorName || 'Someone'}</span>
+          {first.authorId && !first.authorIsBot && !first.pending ? <Link className="tb-msg-author tb-msg-profile-link" id={authorLabel}
+            to={'/users/' + encodeURIComponent(first.authorId)}>{first.authorName || 'Someone'}</Link>
+            : <span className="tb-msg-author" id={authorLabel}>{first.authorName || 'Someone'}</span>}
           {first.authorIsBot ? <span className="tb-msg-bot">BOT</span> : null}
           {first.createdAt ? <time className="tb-msg-time" dateTime={first.createdAt}
             title={stampOf(first)?.toLocaleString()}>{timeOf(first)}</time> : null}

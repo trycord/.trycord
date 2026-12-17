@@ -62,3 +62,37 @@
   .tc-profile-sheet-presence { color: var(--text-dim); font-size: .79rem; }
   .tc-profile-sheet-presence::before { content: "·"; padding-inline: .5em; }
 }
+
+/* Same dialog as the phone sheet, centered on desktop. The app behind it is
+   neither navigated nor remounted. Keep scrolling inside the profile. */
+@media (min-width:901px) {
+  .ui-dialog-veil--mobile-profile > .ui-dialog {
+    width:min(720px, calc(100vw - 72px));
+    max-height:calc(100dvh - 64px);
+    padding:0;
+    gap:0;
+    scroll-padding-top:60px;
+  }
+  .ui-dialog-veil--mobile-profile > .ui-dialog > .ui-dialog-head{
+    position:sticky;top:0;z-index:3;align-items:center;background:var(--surface);
+    padding:9px 16px;border-bottom:1px solid var(--edge);
+  }
+  .ui-dialog-veil--mobile-profile > .ui-dialog > .ui-dialog-body {padding:0 16px 16px}
+  .ui-dialog-veil--mobile-profile .p9-profile {width:100%;margin:12px 0 0}
+  .ui-dialog-veil--mobile-profile .tc-profile-sheet-connections {list-style:none;padding:0;margin:0}
+  .ui-dialog-veil--mobile-profile .tc-profile-sheet-connections li {
+    display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--edge)
+  }
+  .ui-dialog-veil--mobile-profile .tc-profile-sheet-presence {margin-inline-start:.6em;font-size:.84em}
+}
+.ui-dialog-veil--mobile-profile .p9-profile[data-personal-space] .tc-space-profile-content {
+  grid-template-columns:minmax(0,1fr);
+}
+@media(min-width:901px){
+  .ui-dialog-veil--mobile-profile .p9-profile[data-personal-space] .p9-profile-banner {height:188px}
+}
+@media(max-width:900px){
+  .ui-dialog-veil--mobile-profile .p9-profile[data-personal-space] .p9-profile {width:100%;margin:12px 0 0}
+  .ui-dialog-veil--mobile-profile .p9-profile[data-personal-space] .p9-profile-banner {height:clamp(110px,29vw,146px)}
+  .ui-dialog-veil--mobile-profile .p9-profile[data-personal-space] .p9-profile-identity > .tp-letter--profile {translate:none}
+}

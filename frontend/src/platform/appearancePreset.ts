@@ -2,6 +2,7 @@ import { browserStorage, type KeyValueStorage } from './storage';
 
 export const APPEARANCE_PRESETS = [
   { id: 'ember', name: 'Ember', description: 'Trycord’s original palette and shape, with your choice of colour mode.' },
+  { id: 'frost', name: 'Frost', description: 'Midnight blue surfaces, icy accents and a cold flame beneath the glass.' },
   { id: 'slate', name: 'Slate', description: 'Cool charcoal, sharp corners and compact spacing.' },
   { id: 'paper', name: 'Paper', description: 'Warm white, soft corners and generous spacing.' },
 ] as const;
@@ -12,7 +13,7 @@ const KEY = 'trycord.appearance.preset';
 export function storedAppearancePreset(storage: KeyValueStorage = browserStorage()): AppearancePreset {
   try {
     const value = storage.getItem(KEY);
-    if (value === 'slate' || value === 'paper') return value;
+    if (value === 'frost' || value === 'slate' || value === 'paper') return value;
   } catch { /* use Ember */ }
   return 'ember';
 }

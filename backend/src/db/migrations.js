@@ -513,6 +513,19 @@ const MIGRATIONS = [
       if (!(await actualColumns(conn, 'users')).includes('registration_pending')) throw new Error('registration approval column is missing');
     },
   },
+  {
+    version: 18,
+    name: 'Optional personal spaces',
+    transactional: false,
+    async up(conn) {
+      if (!(await actualColumns(conn, 'users')).includes('profile_space')) {
+        await conn.exec('ALTER TABLE users ADD COLUMN profile_space TEXT NULL');
+      }
+    },
+    async verify(conn) {
+      if (!(await actualColumns(conn, 'users')).includes('profile_space')) throw new Error('personal space column is missing');
+    },
+  },
 ];
 
 // The version this build knows about.

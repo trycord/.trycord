@@ -6,7 +6,7 @@ import { Link } from '../ui/Link';
 import { APPEARANCE_PRESETS, applyAppearancePreset, storedAppearancePreset, type AppearancePreset } from '../platform/appearancePreset';
 import { applyDensity, DENSITIES, storedDensity, type Density } from '../platform/appearance';
 import { applyTheme, storedTheme, type ThemeChoice } from '../platform/theme';
-import { applyVisualPreferences, DEFAULT_VISUAL, GLASS_TRANSPARENCY_MAX, storedVisualPreferences, type VisualPreferences } from '../platform/visualPreferences';
+import { applyVisualPreferences, DEFAULT_VISUAL, EFFECTS_BLUR_MAX, GLASS_TRANSPARENCY_MAX, storedVisualPreferences, type VisualPreferences } from '../platform/visualPreferences';
 import { interfaceSoundsEnabled, setInterfaceSounds } from '../platform/interfaceSounds';
 import { Button } from '../ui/primitives';
 
@@ -23,6 +23,7 @@ const preferences = {
   contrast: ['Interface contrast', { standard: 'Standard', high: 'High contrast' }],
   icons: ['Navigation icon size', { standard: 'Standard', large: 'Large' }],
   motion: ['Interface motion', { system: 'Follow device', reduced: 'Reduce motion' }],
+  profileEffects: ['Profile ambience', { show: 'Show ambience', hide: 'Hide ambience on this device' }],
 } as const;
 
 function VisualSettings() {
@@ -46,6 +47,13 @@ function VisualSettings() {
         </select>
         <span className="ui-field-hint">High contrast and reduced-transparency preferences keep surfaces solid.</span>
       </label>
+      <div className="tc-emberglass-samples" role="group" aria-label="Emberglass material previews">
+        <span data-eg-material="obsidian-solid">Obsidian Solid</span>
+        <span data-eg-material="smoked-glass">Smoked Glass</span>
+        <span data-eg-material="frosted-glass">Frosted Glass</span>
+        <span data-eg-material="ember-glass">Ember Glass</span>
+        <span data-eg-material="crystal-glass">Crystal Glass</span>
+      </div>
       {values.panels === 'custom' ? <label className="ui-field tc-glass-adjust">
         <span className="ui-field-label">Glass transparency</span>
         <input type="range" min={0} max={GLASS_TRANSPARENCY_MAX} value={values.glassTransparency}
@@ -55,6 +63,34 @@ function VisualSettings() {
         <span className="ui-field-hint" id="tc-glass-coverage-note">{values.glassTransparency}% transparent · applied to panel backgrounds, not text.</span>
         <span className="ui-field-hint tc-glass-override">Your accessibility or data-saving preference keeps panels solid. This adjustment is saved for later.</span>
       </label> : null}
+    </SettingsPanel>
+    <SettingsPanel id="effects" title="Emberglass quality">
+      <label className="ui-field">
+        <span className="ui-field-label">Visual effects quality</span>
+        <select className="ui-input" aria-label="Visual effects quality" value={values.effects} onChange={event => {
+          const effects=event.currentTarget.value as VisualPreferences['effects'];
+          set({ ...values, effects });
+        }}>
+          <option value="minimal">Minimal</option><option value="balanced">Balanced</option>
+          <option value="enhanced">Enhanced</option><option value="ultra">Ultra</option><option value="custom">Custom</option>
+        </select>
+        <span className="ui-field-hint">Only floating panels use live blur. Accessibility and data saving override effect quality.</span>
+      </label>
+      <label className="ui-field">
+        <span className="ui-field-label">Workspace illumination</span>
+        <select className="ui-input" value={values.illumination}
+          onChange={event => set({...values, illumination:event.currentTarget.value as VisualPreferences['illumination']})}>
+          <option value="auto">Match visual quality</option><option value="off">Off</option>
+          <option value="low">Subtle</option><option value="high">More pronounced</option>
+        </select>
+        <span className="ui-field-hint">Changes decorative workspace light, not text, focus, or status indicators.</span>
+      </label>
+      {values.effects==='custom'?<label className="ui-field">
+        <span className="ui-field-label">Floating panel blur</span>
+        <input type="range" min={0} max={EFFECTS_BLUR_MAX} value={values.effectsBlur}
+          aria-label="Floating panel blur" aria-valuetext={values.effectsBlur + ' pixels'} onChange={event=>set({...values,effectsBlur:event.currentTarget.valueAsNumber})}/>
+        <span className="ui-field-hint">{values.effectsBlur} px · disabled when panels are Solid.</span>
+      </label>:null}
     </SettingsPanel>
     <AdvancedSettings title="Accent and accessibility">
       <SettingsPanel id="readability" title="Readability and style">
@@ -133,7 +169,7 @@ export function AppearanceSettings() {
       </SettingsPanel>
 
       <SettingsPanel id="colour" title="Colour mode">
-        {preset !== 'ember' ? <p className="tb-muted">{preset === 'slate' ? 'Slate uses dark colours.' : 'Paper uses light colours.'} Ember remembers your Dark, Light or System choice.</p>
+        {preset !== 'ember' ? <p className="tb-muted">{preset === 'paper' ? 'Paper uses light colours.' : `${preset === 'frost' ? 'Frost' : 'Slate'} uses dark colours.`} Ember remembers your Dark, Light or System choice.</p>
           : mode === 'basic' ? <label className="ui-field">
           <span className="ui-field-label">Choose colour mode</span>
           <select className="ui-input" value={theme} onChange={event => {

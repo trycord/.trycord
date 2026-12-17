@@ -1,0 +1,53 @@
+.ef-activity-library {
+  display:grid; gap:clamp(22px,3vw,42px); min-width:0;
+  padding:clamp(20px,4vw,60px) clamp(14px,4vw,72px) max(28px,env(safe-area-inset-bottom));
+}
+.ef-activity-head,.ef-activity-list-head {
+  display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:12px;
+}
+.ef-activity-library h2,.ef-activity-library h3 { margin:0; line-height:1.13; }
+.ef-activity-head .tb-title {font-size:clamp(2rem,4.7vw,4rem);line-height:1;letter-spacing:-.06em}
+.ef-activity-head .tb-lede {margin-bottom:0}
+/* Key art stays separate from text and is never presented as live gameplay. */
+.ef-activity-feature {
+  isolation:isolate; display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); align-items:center;
+  min-height:clamp(245px,22vw,375px); overflow:hidden;
+  border-radius:var(--eg-radius-floating,16px); background:var(--eg-solid,var(--surface));
+}
+.ef-activity-feature-copy {display:grid; justify-items:start; gap:12px; padding:clamp(20px,3.8vw,60px)}
+.ef-activity-feature-copy p { margin:0;max-width:45ch }
+.ef-activity-feature h2 { font-size:clamp(1.7rem,4vw,4.2rem);letter-spacing:-.065em }
+.ef-activity-feature .ef-activity-art { height:100%; min-height:clamp(245px,22vw,375px); }
+.ef-activity-art {
+  position:relative;display:block;min-width:0;overflow:hidden;
+  background:var(--eg-graphite,#1c1e23);
+}
+.ef-activity-art img {position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+.ef-activity-art-caption {
+  position:absolute;inset:auto 0 0 auto;padding:6px 10px;color:#fff;background:rgba(10,12,16,.82);
+  border-start-start-radius:var(--eg-radius-small,6px);font-size:.72rem;
+}
+.ef-activity-list,.ef-activity-recent,.ef-activity-room {display:grid;gap:14px;min-width:0}
+.ef-activity-grid,.ef-activity-recent ul {
+  padding:0;margin:0;list-style:none;display:grid;gap:14px;
+}
+.ef-activity-grid {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));
+  column-gap:clamp(12px,2vw,28px);row-gap:clamp(14px,2vw,32px);
+}
+.ef-activity-recent ul {display:flex;flex-wrap:wrap;gap:8px}
+.ef-activity-filters {display:flex;flex-wrap:wrap;gap:6px}
+.ef-activity-filters [aria-pressed="true"] {background:var(--eg-illuminated,var(--surface-2));border-color:var(--eg-edge-active,var(--edge))}
+.ef-activity-room {border:1px solid var(--eg-edge,var(--edge));border-radius:var(--radius-lg,20px)}
+.ef-activity-card {min-width:0;overflow:hidden;display:grid;grid-template-rows:auto 1fr}
+.ef-activity-card .ef-activity-art {aspect-ratio:2;border-radius:var(--eg-radius-card,12px)}
+.ef-activity-card-copy {display:grid;grid-template-rows:auto auto 1fr auto;justify-items:start;gap:8px;padding:var(--eg-space-3,12px) 2px var(--eg-space-4,16px)}
+.ef-activity-card-copy p,.ef-activity-room p {margin:0}
+.ef-activity-card-copy p:not(.tb-kicker) {color:var(--text-dim)}
+.ef-activity-room {padding:clamp(16px,3vw,36px);scroll-margin-top:12px}
+.ef-activity-room .tp-field {width:min(100%,30rem)}
+.ef-activity-library .ui-button {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;white-space:normal;text-align:center;max-width:100%;text-decoration:none}
+@media (max-width:560px) {
+  .ef-activity-feature {grid-template-columns:minmax(0,1fr)}
+  .ef-activity-feature .ef-activity-art {grid-row:1;aspect-ratio:2.1;min-height:0}
+}

@@ -82,3 +82,29 @@
 .tc-preset-choice[data-preview="paper"] .tc-preset-art {
   background-image: linear-gradient(155deg, #ffffffa6, transparent 55%, #cbbba966);
 }
+
+:root {
+  --eg-frost-accent: #50bde9;
+  --eg-frost-glow: #9de7ff;
+  --eg-frost-tip: #e2f8ff;
+}
+:root[data-appearance-preset="frost"]:not([data-visual-contrast="high"], [data-personal-palette]) {
+  --canvas: #131d28;
+  --canvas-deep: #0c141d;
+  --surface: #1a2835;
+  --surface-2: #223544;
+  --edge: #3a5267;
+  --text: #e8f4fd;
+  --text-dim: #b0c9dc;
+  --brand: var(--eg-frost-accent);
+  --brand-hover: var(--eg-frost-glow);
+  --brand-strong: var(--eg-frost-accent);
+  --brand-ink: #0c202a;
+  --focus: var(--eg-frost-glow);
+}
+.tc-preset-choice[data-preview="frost"] .tc-preset-art {
+  background: linear-gradient(155deg, #9de7ff26, transparent 70%), #131d28;
+  border-color: #3a5267;
+}
+.tc-preset-choice[data-preview="frost"] i { background: #3a5267; }
+.tc-preset-choice[data-preview="frost"] i:first-child { background: var(--eg-frost-accent); }

@@ -5,8 +5,10 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import { Api, type VoiceParticipant } from '../platform/api';
 import { mediaUrl, voiceSession, voiceStates, type VoiceSeat } from '../platform/legacy';
 import { Dialog } from '../ui/overlays';
-import { Button, Card, Notice } from '../ui/primitives';
+import { Button, Notice } from '../ui/primitives';
 import { Icon } from '../ui/Icon';
+import { EmberGlow } from '../features/appearance/EmberGlow';
+import type { CSSProperties } from 'react';
 import { joinVoiceRoom, useVoiceEntry, useVoiceSeat } from '../features/voice/roomEntry';
 import { VoiceDevices, SharedScreen } from './VoiceMedia';
 import { VoiceActivities } from '../features/voice/VoiceActivities';
@@ -19,7 +21,7 @@ export function VoiceRoomJoin({ room, meId }: { room: Parameters<typeof joinVoic
   const seat = useVoiceSeat();
   const entry = useVoiceEntry();
   if (seat.joined && !entry.pending) return null;
-  return <Button className="tb-voice-join" tone="quiet" aria-label={'Join ' + room.name}
+  return <Button className="tb-voice-join" aria-label={'Join ' + room.name}
     disabled={entry.pending !== null} onClick={() => void joinVoiceRoom(room, meId)}>
     <Icon name="headphones" size={16} /> {entry.pending === room.id ? 'Joining…' : 'Join'}
   </Button>;
@@ -57,11 +59,12 @@ function VoiceAvatar({ person }: { person: VoiceParticipant }) {
   </span>;
 }
 
-export function VoiceRoom({ serverId, channelId, meId, activityHost, canDisconnect = false, canStream = false, canSketch = false }: {
+export function VoiceRoom({ serverId, channelId, channelName, meId, activityHost, roomType, canDisconnect = false, canStream = false, canSketch = false }: {
   serverId: string;
   channelId: string;
   channelName: string;
   activityHost?:HTMLElement|null;
+  roomType?: 'voice'|'stage';
   meId?: string;
   canDisconnect?: boolean;
   canStream?: boolean;
@@ -169,46 +172,21 @@ export function VoiceRoom({ serverId, channelId, meId, activityHost, canDisconne
   }
 
   const connectionWord = voiceStates[seat.connection] || seat.connection;
+  const screenControl = seat.sharing || shareEnabled;
+  const cameraControl = !!seat.cameraStream || (canStream && seat.cameraAllowed && voiceSession.canUseCamera());
+  const controlCount = inRoom ? 3 + Number(screenControl) + Number(cameraControl) : 1;
 
   return (
-    <div className="tb-stack tb-voice-room">
+    <div className="tc-call-room tb-voice-room">
+      <EmberGlow placement="stage" channelId={inRoom ? channelId : undefined} />
       {entry.error?.id === channelId ? <Notice tone="bad">{entry.error.message}</Notice> : null}
       {!seat.joined && !entry.error && seat.note ? <Notice tone="info">{seat.note}</Notice> : null}
       {entry.pending === channelId ? <span className="tb-muted" role="status">Joining voice…</span> : null}
-      {seat.joined && !entry.pending ? <Card title="Your voice session">
-        {error ? <Notice tone="bad">{error}</Notice> : null}
-        <p className="tb-muted" role="status">
-          {inRoom ? connectionWord : inAnotherRoom ? 'Connected to ' + (seat.channel?.name || 'another room') : ''}
-          {inRoom && seat.listenOnly ? ' · listening only' : ''}
-        </p>
-        {seat.note ? <Notice tone="info">{seat.note}</Notice> : null}
-        <div className="tb-voice-actions">
-          {inRoom ? (
-            <>
-              <Button tone="quiet" disabled={busy || seat.listenOnly} aria-pressed={seat.muted} onClick={() => voiceSession.setMuted(!seat.muted)}>
-                Mute microphone
-              </Button>
-              <Button tone="quiet" disabled={busy} aria-pressed={seat.deafened} onClick={() => voiceSession.setDeafened(!seat.deafened)}>
-                Turn off room audio
-              </Button>
-              {seat.sharing ? <Button tone="quiet" disabled={mediaPending} onClick={() => void runMedia(() => voiceSession.stopScreenShare())}>Stop sharing</Button>
-                : shareEnabled ? <Button tone="quiet" disabled={mediaPending || !!seat.cameraStream} onClick={() => void runMedia(() => voiceSession.startScreenShare())}>Share screen</Button> : null}
-              {seat.cameraStream || (canStream && seat.cameraAllowed && voiceSession.canUseCamera()) ?
-                <Button tone="quiet" disabled={mediaPending || seat.sharing} aria-pressed={!!seat.cameraStream}
-                  onClick={() => void runMedia(() => seat.cameraStream ? voiceSession.stopCamera() : voiceSession.startCamera())}>
-                  {seat.cameraStream ? 'Turn camera off' : 'Turn camera on'}
-                </Button> : null}
-              <Button tone="danger" disabled={busy} onClick={() => void leave()}>
-                {busy ? 'Leaving…' : 'Leave'}
-              </Button>
-            </>
-          ) : inAnotherRoom ? (
-            <Button tone="quiet" disabled={busy} onClick={() => void leave()}>Disconnect from other room</Button>
-          ) : null}
-        </div>
-      </Card> : null}
-      {canSketch ? <div className="tb-voice-actions"><VoiceActivities key={channelId} serverId={serverId} channelId={channelId} joined={inRoom} activityHost={activityHost} /></div> : null}
-      <Card title="Call stage">
+      <section className="tc-call-stage" data-eg-material="smoked-glass" aria-label="Call stage">
+        <header className="tc-call-stage-head">
+          <div><p className="tb-kicker">Live room</p><h2>Call stage</h2></div>
+          {people === null ? null : <span className="tc-call-count"><Icon name="users" size={16} /> {people.length} {people.length === 1 ? 'person' : 'people'}</span>}
+        </header>
         {cameras.length ? <ul role="list" aria-label="Cameras" className="tb-call-screen-grid">
           {cameras.map(camera => <li key={camera.id} className="tb-call-screen-tile">
             <SharedScreen stream={camera.stream} label={camera.label} badge />
@@ -230,7 +208,11 @@ export function VoiceRoom({ serverId, channelId, meId, activityHost, canDisconne
         {people === null && roomError ? null : people === null ? (
           <p className="tb-muted" role="status">Reading the room…</p>
         ) : people.length === 0 && !roomError ? (
-          <p className="tb-muted">Nobody is in here right now. Join and they will see you.</p>
+          <div className="tc-call-empty">
+            <Icon name="headphones" size={32} />
+            <strong>Quiet in {channelName}</strong>
+            <p className="tb-muted">Nobody is in here yet. Join when you’re ready.</p>
+          </div>
         ) : (
           <ul role="list" className={'tb-call-people-grid' + (screens.length ? ' beside-shares' : '')} aria-label="Voice participants">
             {people.map((person) => {
@@ -249,7 +231,47 @@ export function VoiceRoom({ serverId, channelId, meId, activityHost, canDisconne
             })}
           </ul>
         )}
-      </Card>
+      </section>
+      {roomType && !seat.joined ? <div className="tc-call-entry">
+        <VoiceRoomJoin room={{ id:channelId, name:channelName, serverId, type:roomType }} meId={meId} />
+      </div> : null}
+      {canSketch ? <div className="tb-voice-actions tc-call-activities"><VoiceActivities key={channelId} serverId={serverId} channelId={channelId} joined={inRoom} activityHost={activityHost} /></div> : null}
+      {seat.joined && !entry.pending ? <section className="tc-call-dock" aria-label="Call controls" data-eg-material="smoked-glass">
+        {error ? <Notice tone="bad">{error}</Notice> : null}
+        <p className="tc-call-connection tb-muted" role="status">
+          {inRoom ? connectionWord : inAnotherRoom ? 'Connected to ' + (seat.channel?.name || 'another room') : ''}
+          {inRoom && seat.listenOnly ? ' · listening only' : ''}
+        </p>
+        {seat.note ? <Notice tone="info">{seat.note}</Notice> : null}
+        <div className="tb-voice-actions tc-call-controls" style={{'--tc-control-count':controlCount} as CSSProperties}>
+          {inRoom ? (
+            <>
+              <Button tone="quiet" disabled={busy || seat.listenOnly} aria-label="Mute microphone" aria-pressed={seat.muted} onClick={() => voiceSession.setMuted(!seat.muted)}>
+                <Icon name={seat.muted ? 'mic-off' : 'mic'} size={18} /><span aria-hidden="true"><span className="tc-call-wide">Mute microphone</span><span className="tc-call-narrow">Mic</span></span>
+              </Button>
+              <Button tone="quiet" disabled={busy} aria-label="Turn off room audio" aria-pressed={seat.deafened} onClick={() => voiceSession.setDeafened(!seat.deafened)}>
+                <Icon name={seat.deafened ? 'headphones-off' : 'headphones'} size={18} /><span aria-hidden="true"><span className="tc-call-wide">Turn off room audio</span><span className="tc-call-narrow">Audio</span></span>
+              </Button>
+              {seat.sharing ? <Button tone="quiet" disabled={mediaPending} aria-label="Stop sharing" onClick={() => void runMedia(() => voiceSession.stopScreenShare())}><Icon name="monitor" size={18} /><span aria-hidden="true"><span className="tc-call-wide">Stop sharing</span><span className="tc-call-narrow">Stop share</span></span></Button>
+                : shareEnabled ? <Button tone="quiet" disabled={mediaPending || !!seat.cameraStream} aria-label="Share screen" onClick={() => void runMedia(() => voiceSession.startScreenShare())}><Icon name="monitor" size={18} /><span aria-hidden="true"><span className="tc-call-wide">Share screen</span><span className="tc-call-narrow">Share</span></span></Button> : null}
+              {cameraControl ?
+                <Button tone="quiet" disabled={mediaPending || seat.sharing} aria-label={seat.cameraStream ? 'Turn camera off' : 'Turn camera on'} aria-pressed={!!seat.cameraStream}
+                  onClick={() => void runMedia(() => seat.cameraStream ? voiceSession.stopCamera() : voiceSession.startCamera())}>
+                  <Icon name="camera" size={18} /><span aria-hidden="true"><span className="tc-call-wide">{seat.cameraStream ? 'Turn camera off' : 'Turn camera on'}</span><span className="tc-call-narrow">Camera</span></span>
+                </Button> : null}
+              <Button tone="danger" disabled={busy} onClick={() => void leave()}>
+                <Icon name="phone-off" size={18} /><span>{busy ? 'Leaving…' : 'Leave'}</span>
+              </Button>
+            </>
+          ) : inAnotherRoom ? (
+            <Button tone="quiet" disabled={busy} onClick={() => void leave()}>Disconnect from other room</Button>
+          ) : null}
+        </div>
+        {inRoom ? <details className="tc-call-devices">
+          <summary><Icon name="settings" size={17} /> Audio devices</summary>
+          <VoiceDevices embedded seat={seat} run={work => void runMedia(work)} pending={busy || mediaPending} />
+        </details> : null}
+      </section> : null}
 
       {target ? <Dialog open title={'Disconnect ' + personName(target) + '?'}
         description="This ends the participant’s current voice session. It does not ban them from returning."
@@ -261,9 +283,6 @@ export function VoiceRoom({ serverId, channelId, meId, activityHost, canDisconne
             onClick={() => void disconnectTarget()}>{moderating ? 'Disconnecting…' : 'Disconnect participant'}</Button>
         </div>
       </Dialog> : null}
-      {inRoom && !entry.pending ? <>
-        <VoiceDevices seat={seat} run={work => void runMedia(work)} pending={busy || mediaPending} />
-      </> : null}
     </div>
   );
 }
