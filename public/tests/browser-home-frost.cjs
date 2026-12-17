@@ -23,8 +23,15 @@ const editionKey = 'trycord.homeEdition.v1';
     assert.ok(await headline.locator('.workbench-type-pending').count());
     await animated.waitForFunction(() => document.getElementById('ember-title').childElementCount === 0);
     assert.equal(await headline.textContent(), 'A community you can host.');
+    await animated.waitForFunction(() => {
+      const title = document.getElementById('ember-title');
+      return title.getAttribute('aria-label') !== 'A community you can host.' &&
+        !!title.querySelector('.workbench-type-pending');
+    }, undefined, { timeout: 5000 });
+    await animated.waitForFunction(() => document.getElementById('ember-title').childElementCount === 0);
+    assert.notEqual(await headline.textContent(), 'A community you can host.');
     await animated.close();
-    console.log('PASS animated alternate headline');
+    console.log('PASS visible headline animates on arrival and changes once');
     for (const profile of [
       { name: 'desktop', viewport: { width: 1440, height: 900 }, colorScheme: 'dark', roll: 0.00005 },
       { name: 'phone', viewport: { width: 390, height: 844 }, colorScheme: 'light', roll: 0.00004999 },
@@ -40,6 +47,13 @@ const editionKey = 'trycord.homeEdition.v1';
       const selfHost = page.getByRole('link', { name: 'Self-host Trycord', exact: true });
       const revert = page.getByRole('button', { name: 'Back to Ember' });
       await home.waitFor();
+      const eyebrow = page.locator('#ember-title');
+      assert.equal(await eyebrow.locator('span').count(), 0, 'reduced-motion renders plain text');
+      if (profile.name === 'desktop') {
+        const staticLine = await eyebrow.textContent();
+        await page.waitForTimeout(3000);
+        assert.equal(await eyebrow.textContent(), staticLine, 'reduced-motion does not rotate');
+      }
       assert.equal(await home.locator('.workbench-label').count(), 0, 'old eyebrow must be gone');
       assert.ok(await start.isVisible() && await selfHost.isVisible());
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
