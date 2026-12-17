@@ -112,7 +112,8 @@ test('the homepage headline has a readable fallback and changes without repeatin
   const pages = htmlFiles().filter(file => pattern.test(read(file)));
   assert.deepEqual(pages.map(file => path.basename(file)), ['home.html']);
   const fallback = pattern.exec(read(pages[0]))[1];
-  assert.equal(fallback, 'A community you can host.');
+  assert.equal(fallback, 'Good chat. Your own domain.');
+  assert.match(read(SITE), /'A community you can host\.'/);
 
   let saved = null;
   let accesses = 0;

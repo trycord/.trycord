@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="Trycord">
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/trycord-assets/app/trycord-touch-180.png">
   <title>Trycord | Community chat</title>
-  <meta name="description" content="Open-source chat, voice and shared workspaces. Join an existing Trycord instance or run one under your own domain.">
+  <meta name="description" content="Chat, voice and shared workspaces. Join an existing Trycord instance or run one under your own domain.">
   <link rel="icon" href="/assets/trycord-assets/app/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/design-tokens.css">
   <link rel="stylesheet" href="/css/site.css">
@@ -119,12 +119,15 @@
     </div>
   </header>
 
-  <main id="main" class="ember-showcase ember-workbench">
+  <main id="main" class="ember-showcase ember-workbench" data-home-experience>
     <div class="home-ember-glow" aria-hidden="true"></div>
+    <aside class="wrap home-frost-note" data-home-frost-note hidden aria-label="Secret edition">
+      <p><strong>You found Frost.</strong> One in 20,000. Even embers need a night off.</p>
+      <button type="button" class="btn btn-ghost btn-sm" data-home-frost-revert>Back to Ember</button>
+    </aside>
     <div class="wrap zero-home-grid">
     <section class="workbench-lead wrap" aria-labelledby="ember-title">
-      <p class="workbench-label">Open-source community chat</p>
-      <h1 id="ember-title" data-rotating-headline>A community you can host.</h1>
+      <h1 id="ember-title" data-rotating-headline>Good chat. Your own domain.</h1>
       <p class="workbench-intro">Chat, voice and shared workspaces. Join an existing server or host your own.</p>
       <div class="workbench-paths" role="group" aria-label="Start with Trycord">
         <a class="ember-door" href="/app/" data-app-link><span>Try Trycord <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>
