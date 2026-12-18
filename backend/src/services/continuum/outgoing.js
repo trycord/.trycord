@@ -107,7 +107,7 @@ async function write({
   }
   const current = await store.findOutgoing(id);
   return {
-    ...store.shapeOutgoing(current),
+    ...store.shapeOutgoing({ ...current, publication_state: result?.withhold ? 'withheld' : null }),
     published: !!(result && result.ok),
     reason: result && result.ok ? null : (result && result.reason) || null,
   };

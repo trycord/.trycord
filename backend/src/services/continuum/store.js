@@ -470,38 +470,42 @@ async function findOutgoing(id) {
 async function listOutgoing({ userId, originInstanceId, originCommunityId, originChannelId } = {}) {
   const clauses = [];
   const args = [];
-  if (userId) { clauses.push('author_id = ?'); args.push(String(userId)); }
-  if (originInstanceId) { clauses.push('origin_instance_id = ?'); args.push(String(originInstanceId)); }
-  if (originCommunityId) { clauses.push('origin_community_id = ?'); args.push(String(originCommunityId)); }
-  if (originChannelId) { clauses.push('origin_channel_id = ?'); args.push(originChannelId); }
+  if (userId) { clauses.push('o.author_id = ?'); args.push(String(userId)); }
+  if (originInstanceId) { clauses.push('o.origin_instance_id = ?'); args.push(String(originInstanceId)); }
+  if (originCommunityId) { clauses.push('o.origin_community_id = ?'); args.push(String(originCommunityId)); }
+  if (originChannelId) { clauses.push('o.origin_channel_id = ?'); args.push(originChannelId); }
   const where = clauses.length ? 'WHERE ' + clauses.join(' AND ') : '';
   return db.all(
-    'SELECT * FROM continuum_relay_outgoing ' + where + ' ORDER BY created_at DESC' + (originChannelId ? ', id DESC LIMIT 100' : ''),
+    'SELECT o.*, p.state AS publication_state, e.status AS delivery_status, e.error AS delivery_error '
+    + "FROM continuum_relay_outgoing o LEFT JOIN continuum_publications p ON p.source_kind = 'outgoing' AND p.source_id = o.id "
+    + 'LEFT JOIN continuum_events e ON e.id = COALESCE(o.event_id, p.last_event_id) '
+    + where + ' ORDER BY o.created_at DESC' + (originChannelId ? ', o.id DESC LIMIT 100' : ''),
     args
   );
 }
 
-// Change the state of an outgoing message: the owner accepted it, refused
-// it, or took it back.
+function outgoingDeliveryState(row) {
+  if (row.state !== 'pending') return null;
+  if (row.publication_state === 'withheld' || row.delivery_status === 'failed') return 'failed';
+  if (Date.now() - Date.parse(row.created_at) >= 45000) return 'unconfirmed';
+  if (row.delivery_status === 'pending' && row.delivery_error) return 'retrying';
+  return 'sending';
+}
+
+// Only write changed columns: recording an event ID or editing text must not
+// undo a receipt that arrives during the same operation.
 async function updateOutgoing(id, changes) {
-  const current = await findOutgoing(id);
-  if (!current) return null;
-  const next = {
-    content: changes.content === undefined ? current.content : changes.content,
-    edited_at: changes.editedAt === undefined ? current.edited_at : changes.editedAt,
-    deleted_at: changes.deletedAt === undefined ? current.deleted_at : changes.deletedAt,
-    state: changes.state === undefined ? current.state : changes.state,
-    reason: changes.reason === undefined ? current.reason : changes.reason,
-    event_id: changes.eventId === undefined ? current.event_id : changes.eventId,
-    decided_at: changes.decidedAt === undefined ? current.decided_at : changes.decidedAt,
+  const columns = {
+    content: 'content', editedAt: 'edited_at', deletedAt: 'deleted_at',
+    state: 'state', reason: 'reason', eventId: 'event_id', decidedAt: 'decided_at',
   };
+  const keys = Object.keys(columns).filter(key => changes[key] !== undefined);
+  if (!keys.length) return findOutgoing(id);
   await db.run(
-    'UPDATE continuum_relay_outgoing SET content = ?, edited_at = ?, deleted_at = ?, state = ?, reason = ?, '
-    + 'event_id = ?, decided_at = ?, updated_at = ? WHERE id = ?',
-    [
-      next.content, next.edited_at, next.deleted_at, next.state, next.reason,
-      next.event_id, next.decided_at, now(), current.id,
-    ]
+    'UPDATE continuum_relay_outgoing SET '
+    + keys.map(key => columns[key] + ' = ?').join(', ')
+    + ', updated_at = ? WHERE id = ?',
+    [...keys.map(key => changes[key]), now(), String(id)]
   );
   return findOutgoing(id);
 }
@@ -531,6 +535,7 @@ function shapeOutgoing(row) {
     thread_root_id: row.thread_root_id,
     thread_root_instance_id: row.thread_root_instance_id,
     state: row.state,
+    delivery_state: outgoingDeliveryState(row),
     reason: row.reason,
     decided_at: row.decided_at,
     updated_at: row.updated_at,

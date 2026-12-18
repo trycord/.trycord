@@ -53,6 +53,7 @@ export type RelayedMessage = {
 export type OutgoingRelay = {
   id: string; origin_channel_id: string; content?: string; created_at?: string; edited_at?: string;
   state: string; reason?: string; thread_root_id?: string; deleted?: boolean; published?: boolean;
+  delivery_state?: 'sending' | 'retrying' | 'unconfirmed' | 'failed' | null;
 };
 const remote = (place: FederatedPlace) => '/api/continuum/communities/' + id(place.originInstanceId) + '/' + id(place.originCommunityId);
 export const ContinuumApi = {

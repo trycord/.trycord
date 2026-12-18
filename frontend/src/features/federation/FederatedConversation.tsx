@@ -9,13 +9,21 @@ import { DateLabel, readable } from '../../screens/PageDirectory';
 import './federated-workspace.css';
 
 const MESSAGE_LIMIT = 2000;
-const statusLabel = (state: string) => {
-  if (state === 'accepted') return 'Accepted by the origin';
-  if (state === 'refused') return 'Refused by the origin';
-  if (state === 'removed') return 'Removed by the origin';
-  if (state === 'pending') return 'Awaiting the origin’s decision';
-  return state || 'No decision reported';
-};
+function statusLabel(row: OutgoingRelay) {
+  if (row.state === 'accepted' || row.deleted) return null;
+  if (row.state === 'refused') return 'Not posted';
+  if (row.state === 'removed') return 'Removed by the server';
+  if (row.state === 'pending') {
+    if (row.delivery_state === 'failed') return 'Could not send';
+    if (row.delivery_state === 'retrying') return 'Connection interrupted. Retrying…';
+    if (row.delivery_state === 'unconfirmed'
+      || (!row.delivery_state && Date.now() - Date.parse(row.created_at || '') >= 45000)) {
+      return 'Delivery not confirmed';
+    }
+    return 'Sending…';
+  }
+  return 'Delivery status unavailable';
+}
 type Reply = { id: string; title: string };
 type Row = { side: 'remote'; row: RelayedMessage } | { side: 'local'; row: OutgoingRelay };
 
@@ -45,10 +53,13 @@ export function FederatedConversation({ place, channel, draftValue, onDraft }: {
 
   useEffect(() => {
     let pending = false;
+    let lastReadAt = 0;
+    let awaitingReceipt = false;
     const controller = new AbortController();
     async function read() {
       if (pending) return;
       pending = true;
+      lastReadAt = Date.now();
       try {
         const [incoming, outgoing] = await Promise.all([
           Continuum.messages(place, controller.signal, channel.id), Continuum.outgoing(place, controller.signal, channel.id),
@@ -59,6 +70,8 @@ export function FederatedConversation({ place, channel, draftValue, onDraft }: {
           ...outgoing.filter(row => row.origin_channel_id === channel.id).map(row => ({ side: 'local' as const, row })),
         ];
         rows.sort((a, b) => String(a.row.created_at || '').localeCompare(String(b.row.created_at || '')));
+        awaitingReceipt = outgoing.some(row => row.origin_channel_id === channel.id
+          && row.state === 'pending' && statusLabel(row) === 'Sending…');
         setMessages(rows);
         setReadError('');
       } catch (error) {
@@ -67,7 +80,9 @@ export function FederatedConversation({ place, channel, draftValue, onDraft }: {
     }
     void read();
     const visible = () => { if (document.visibilityState === 'visible') void read(); };
-    const timer = setInterval(visible, 20000);
+    const timer = setInterval(() => {
+      if (Date.now() - lastReadAt >= (awaitingReceipt ? 4000 : 20000)) visible();
+    }, 4000);
     document.addEventListener('visibilitychange', visible);
     return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', visible); };
   }, [place.originInstanceId, place.originCommunityId, channel.id, revision]);
@@ -93,9 +108,8 @@ export function FederatedConversation({ place, channel, draftValue, onDraft }: {
         await Continuum.editOutgoing(editing.id, content);
         setEditing(null); setEditDraft(''); setNotice('Edit saved here and queued for the origin.');
       } else {
-        const row = await Continuum.post(place, channel.id, content, reply?.id);
+        await Continuum.post(place, channel.id, content, reply?.id);
         setDraft(''); setReply(null);
-        setNotice(row.published === false ? 'Saved here. Not yet published to the origin.' : 'Submitted. Waiting for the origin’s decision.');
         nearBottom.current = true;
       }
     });
@@ -149,13 +163,14 @@ export function FederatedConversation({ place, channel, draftValue, onDraft }: {
           </article>;
         }
         const row = entry.row;
+        const status = statusLabel(row);
         return <article className="tc-fed-row" key={'local:' + row.id}>
           <span className="tb-member-face tb-member-face--fallback" aria-hidden="true"><Icon name="user" size={15} /></span>
           <div><strong>You</strong> <span className="tp-meta"><DateLabel value={row.created_at} /></span>
             {!row.deleted ? replyLabel(row.thread_root_id) : null}
             <p className="tb-msg-text">{row.deleted ? 'Message removed.' : row.content || ''}</p>
             {row.edited_at && !row.deleted ? <small className="tp-meta">Edited</small> : null}
-            <p className="tp-meta">{statusLabel(row.state)}{row.reason ? ' · ' + row.reason : ''}</p>
+            {status ? <p className="tp-meta" role="status">{status}{row.state === 'refused' && row.reason ? ' · ' + row.reason : ''}</p> : null}
           </div>
           {!row.deleted && row.state !== 'removed' ? <div className="tp-actions">
             {canWrite ? <Button tone="quiet" disabled={writing} onClick={() => { setEditing(row); setEditDraft(row.content || ''); }}>Edit message</Button> : null}

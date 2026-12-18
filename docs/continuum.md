@@ -264,6 +264,12 @@ its state: `pending` until the owner answers, then `accepted`, `refused` or
 message grants nothing over it. The writer may edit it and take it back
 while it is there, and both changes travel to the owner.
 
+The conversation shows **Sending…** until a receipt arrives. A known
+transport failure is shown separately from a permission refusal. If no
+receipt arrives within 45 seconds, the conversation marks delivery as
+unconfirmed and keeps checking; it does not assume the post failed or
+send a duplicate. Successfully accepted messages need no status label.
+
 **Writing grants no authority.** A member of a federated community gains no
 role, no permission and no moderation power on either instance. The message
 is not a message of the owner's community: it is not in the owner's message

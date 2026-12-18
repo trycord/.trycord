@@ -28,8 +28,7 @@ it('posts a scoped reply, exposes pending instead of delivered, and edits and re
   fireEvent.change(screen.getByLabelText('Message #Open'), {target: {value: ' My response '}});
   fireEvent.click(screen.getByRole('button', {name: 'Send'}));
   await waitFor(() => expect(post).toHaveBeenCalledWith(place, 'open', 'My response', 'origin-id'));
-  expect(await screen.findByText('Awaiting the origin’s decision')).toBeTruthy();
-  expect(screen.getByText(/Not yet published/)).toBeTruthy();
+  expect(await screen.findByText('Sending…')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', {name: 'Edit message'}));
   fireEvent.change(screen.getByLabelText('Edit message'), {target: {value: 'Edited'}});
   fireEvent.click(screen.getByRole('button', {name: 'Save'}));
@@ -43,4 +42,26 @@ it('posts a scoped reply, exposes pending instead of delivered, and edits and re
   expect(await screen.findByText('Read only')).toBeTruthy();
   expect(screen.queryByRole('button', {name: 'Send'})).toBeNull();
   expect(screen.queryByRole('button', {name: 'Reply'})).toBeNull();
+});
+
+it('shows delivery failures without inventing refusals or keeping success labels in chat', async () => {
+  vi.spyOn(Continuum, 'messages').mockResolvedValue([]);
+  const row = {origin_channel_id: 'open', state: 'pending', created_at: new Date().toISOString()};
+  const outgoing = vi.spyOn(Continuum, 'outgoing').mockResolvedValue([
+    {...row, id: 'net', content: 'Network retry', delivery_state: 'retrying'},
+    {...row, id: 'gone', content: 'No route', delivery_state: 'failed'},
+    {...row, id: 'slow', content: 'Delayed receipt', delivery_state: 'unconfirmed'},
+    {...row, id: 'legacy', content: 'Older Pi', created_at: new Date(Date.now() - 60000).toISOString()},
+    {...row, id: 'refused', content: 'Closed channel', state: 'refused', reason: 'Posting is disabled'},
+  ]);
+  render(<FederatedConversation place={place} channel={place.channels![0]!} />);
+  expect(await screen.findByText('Could not send')).toBeTruthy();
+  expect(screen.getByText('Connection interrupted. Retrying…')).toBeTruthy();
+  expect(screen.getAllByText('Delivery not confirmed')).toHaveLength(2);
+  expect(screen.getByText('Not posted · Posting is disabled')).toBeTruthy();
+  outgoing.mockResolvedValue([{...row, id: 'slow', content: 'Delayed receipt', state: 'accepted'}]);
+  fireEvent.click(screen.getByRole('button', {name: 'Refresh relayed messages'}));
+  await waitFor(() => expect(screen.queryByText('Delivery not confirmed')).toBeNull());
+  expect(screen.getByText('Delayed receipt')).toBeTruthy();
+  expect(screen.queryByText(/accepted by/i)).toBeNull();
 });

@@ -789,6 +789,34 @@ test('a member writes in a federated community, and the owner sees it and can ac
     assert.equal(gone.content, null, 'the message does not outlive it');
   });
 
+  await t.test('reports outbox failure and an overdue receipt without changing the owner decision', async () => {
+    const db = b.modules.db;
+    const store = b.modules.store;
+    const create = (age) => store.createOutgoing({
+      originInstanceId: 'instance-a', originCommunityId: communityId, originChannelId: channelId,
+      authorId: bob.user.id, username: 'bob', content: 'status fixture',
+      createdAt: new Date(Date.now() - age).toISOString(),
+    });
+    const slow = await create(60000);
+    const failed = await create(0);
+    // The test fixes the durable outbox to a terminal state at a real endpoint.
+    // The source is not published by the feed while this fixture is present.
+    await b.modules.ledger.markWithheld('outgoing', failed, 'fixture', 'internal publication details');
+    const before = await outgoing(slow);
+    assert.equal(before.delivery_state, 'unconfirmed');
+    const failedRow = await outgoing(failed);
+    assert.equal(failedRow.state, 'pending');
+    assert.equal(failedRow.delivery_state, 'failed');
+    assert.equal(failedRow.reason, null);
+    await store.updateOutgoing(slow, {state: 'accepted', decidedAt: new Date().toISOString()});
+    // An event link or edit after a receipt must not reset its state.
+    await store.updateOutgoing(slow, {eventId: 'late-test-link', content: 'edited fixture'});
+    assert.equal((await outgoing(slow)).state, 'accepted');
+    assert.equal((await outgoing(slow)).delivery_state, null);
+    await db.run('DELETE FROM continuum_relay_outgoing WHERE id IN (?, ?)', [slow, failed]);
+    await db.run("DELETE FROM continuum_publications WHERE source_kind = 'outgoing' AND source_id IN (?, ?)", [slow, failed]);
+  });
+
   await t.test('a channel the members may not post in refuses the message', async () => {
     // The owner closes the channel to its own members. A member who may not
     // post there does not post there by writing to a federated copy of it.
