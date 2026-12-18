@@ -55,3 +55,17 @@ it('previews Christmas decoration and only writes the preference on Save', async
     ));
   } finally { vi.useRealTimers(); }
 });
+
+it('does not present a decoration toggle or claim to save it on an older backend', async () => {
+  vi.setSystemTime(new Date('2026-12-25T12:00:00+02:00'));
+  try {
+    backend.community.mockResolvedValue(fixture); // Older Pi: field absent.
+    backend.updateCommunity.mockResolvedValue(fixture);
+    const view = render(<CommunitySettings serverId={fixture.id} />);
+    const save = await view.findByRole('button', { name: 'Save changes' });
+    expect(view.queryByRole('switch', { name: 'Christmas baubles and light snow' })).toBeNull();
+    fireEvent.click(save);
+    await waitFor(() => expect(backend.updateCommunity).toHaveBeenCalled());
+    expect(backend.updateCommunity.mock.calls[0]?.[1]).not.toHaveProperty('winterDecorations2026');
+  } finally { vi.useRealTimers(); }
+});
