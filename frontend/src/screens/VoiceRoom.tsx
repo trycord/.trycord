@@ -184,7 +184,7 @@ export function VoiceRoom({ serverId, channelId, channelName, meId, activityHost
       {entry.pending === channelId ? <span className="tb-muted" role="status">Joining voice…</span> : null}
       <section className="tc-call-stage" data-eg-material="smoked-glass" aria-label="Call stage">
         <header className="tc-call-stage-head">
-          <div><p className="tb-kicker">Live room</p><h2>Call stage</h2></div>
+          <h2>{roomType === 'stage' ? 'On stage' : 'In the room'}</h2>
           {people === null ? null : <span className="tc-call-count"><Icon name="users" size={16} /> {people.length} {people.length === 1 ? 'person' : 'people'}</span>}
         </header>
         {cameras.length ? <ul role="list" aria-label="Cameras" className="tb-call-screen-grid">
@@ -217,9 +217,11 @@ export function VoiceRoom({ serverId, channelId, channelName, meId, activityHost
           <ul role="list" className={'tb-call-people-grid' + (screens.length ? ' beside-shares' : '')} aria-label="Voice participants">
             {people.map((person) => {
               const status = participantStatus(person, inRoom ? seat : null, meId);
+              const own = String(person.userId || person.id) === String(meId);
+              const speaking = status.startsWith('Speaking');
               return <li key={person.id || person.userId} className="tb-call-person-tile"
-                data-speaking={status === 'Speaking'}>
-                <VoiceAvatar person={person} />
+                data-speaking={speaking} data-audible-speaker={speaking && (own || !seat.deafened)}>
+                <span className="tc-call-portrait"><VoiceAvatar person={person} /></span>
                 <div className="tb-call-person-meta">
                   <strong title={personName(person)}>{personName(person)}</strong>
                   <span>{status}</span>

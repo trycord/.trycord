@@ -107,8 +107,8 @@ const {startInstance,registerUser}=require(path.join(root,'backend/tests/helpers
       await light.selectOption('off');assert.equal(await current(),'0%');
       await light.selectOption('high');assert.equal(await current(),'17%');
       await light.selectOption('auto');
-      const halo=await p.evaluate(()=>parseFloat(getComputedStyle(document.body,'::before').height));
-      assert.ok(halo<=116,'workspace light is restricted to the upper edge');
+      const halo=await p.locator('.tc-workspace-seam').boundingBox();
+      assert.equal(halo.height,14,'workspace light is restricted to the upper edge');
       await p.getByRole('group',{name:'Emberglass material previews'}).scrollIntoViewIfNeeded();
       if(process.env.QA_FROST==='1'){
         await p.locator('input[name="appearance-preset"][value="frost"]').check();
@@ -123,7 +123,7 @@ const {startInstance,registerUser}=require(path.join(root,'backend/tests/helpers
     await goto('/developers/console/applications');
     await p.getByRole('heading',{name:'Applications',exact:true}).waitFor();await snap('developer');
     await goto(voicePath);await active('voice');
-    const titleBar=p.getByRole('heading',{name:/^Listening room$/i});
+    const titleBar=p.getByRole('region',{name:'Call stage'}).getByRole('heading',{name:'In the room',exact:true});
     await titleBar.waitFor();
     assert.ok(await titleBar.evaluate(node=>{const r=node.getBoundingClientRect();return !document.elementsFromPoint(r.x+3,r.y+3).some(el=>el.matches('.eg-glow-window'));}),'backdrop does not catch input');
     await p.getByRole('button',{name:'Join Listening room'}).click();
@@ -140,18 +140,22 @@ const {startInstance,registerUser}=require(path.join(root,'backend/tests/helpers
     },quiet);
     assert.equal(await glow.getAttribute('aria-hidden'),'true');
     const gradient=glow.locator('.eg-glow-gradient');
-    assert.equal(await glow.locator('svg').count(),0,'no drawn flame shape');
-    assert.equal(await glow.locator('.eg-glow-spark').count(),4);
+    assert.equal(await glow.locator('svg,canvas').count(),0,'no drawn flame shape');
+    assert.equal(await glow.locator('.eg-glow-spark').count(),0,'ambient stage has no visible particles');
     assert.match(await gradient.evaluate(node=>getComputedStyle(node).backgroundImage),/radial-gradient/);
-    const glowFilter=()=>gradient.evaluate(node=>getComputedStyle(node,'::after').filter);
+    const glowFilter=()=>gradient.evaluate(node=>getComputedStyle(node).filter);
     const flameColor=await glow.evaluate(node=>getComputedStyle(node).getPropertyValue('--eg-flame-base').trim());
     assert.equal(flameColor.toLowerCase(),process.env.QA_FROST==='1'?'#50bde9':'#ff4d24');
-    const animation=()=>glow.locator('.eg-glow-spark').first().evaluate(node=>getComputedStyle(node).animationName);
-    assert.equal(await animation(),'eg-spark-drift');
     assert.equal(await glowFilter(),'none','no full-screen blur');
+    assert.equal(await gradient.evaluate(node=>getComputedStyle(node,'::after').content),'none','no CSS spotlight');
     await waitEnergy(false);
+    const speaking=p.locator('.tb-call-person-tile[data-audible-speaker="true"]');
+    await speaking.first().waitFor();
+    assert.match(await speaking.first().locator('.tc-call-portrait').evaluate(node=>getComputedStyle(node,'::before').backgroundImage),/radial-gradient/);
     await p.waitForFunction(()=>getComputedStyle(document.querySelector('.tc-call-room .eg-glow-gradient')).transform!=='none');
-    await p.emulateMedia({reducedMotion:'reduce'});assert.equal(await animation(),'none');
+    const animatedOpacity=await gradient.evaluate(node=>Number(getComputedStyle(node).opacity));
+    assert.ok(animatedOpacity>.70,'room sound lifts the ambient glow');
+    await p.emulateMedia({reducedMotion:'reduce'});
     assert.ok(await gradient.isVisible(),'reduced motion retains the static glow');
     assert.equal(await gradient.evaluate(node=>getComputedStyle(node).transform),'none');
     await p.emulateMedia({reducedMotion:'no-preference'});
@@ -165,6 +169,7 @@ const {startInstance,registerUser}=require(path.join(root,'backend/tests/helpers
     await mic.click();
     assert.notEqual(await mic.getAttribute('aria-pressed'),muted,'mute control changes actual session state');
     await waitEnergy(true);
+    await p.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.tc-call-room .eg-glow-gradient')).opacity)<=.701);
     await mic.click();
     await waitEnergy(false);
     const devices=deck.locator('details');

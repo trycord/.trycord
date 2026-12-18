@@ -3,9 +3,9 @@
   position: absolute;
   pointer-events: none;
   inset: 0;
-  background: radial-gradient(ellipse at 18% 0%, #ff8248aa, transparent 62%),
-    radial-gradient(ellipse at 95% 100%, #a432206e, transparent 62%);
-  box-shadow: inset 0 0 0 1px #ffae7755;
+  background: radial-gradient(ellipse at 18% 0%, color-mix(in srgb, var(--eg-ember) 55%, transparent), transparent 62%),
+    radial-gradient(ellipse at 95% 100%, color-mix(in srgb, var(--tc-brand-strong) 42%, transparent), transparent 62%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--eg-ember) 35%, transparent);
 }
 .tc-profile-ambience[data-decoration="dusk"] {
   background: radial-gradient(ellipse at 20% 5%, #605fa9a6, transparent 62%),
@@ -18,7 +18,7 @@
   inset: auto 0 0;
   height: 2px;
   opacity: .64;
-  background: linear-gradient(90deg, transparent, #ffae77, transparent);
+  background: linear-gradient(90deg, transparent, var(--eg-ember), transparent);
 }
 .tc-profile-ambience[data-decoration="dusk"]::after { background: linear-gradient(90deg, transparent, #aab4ff, transparent); }
 @media (prefers-reduced-motion: no-preference) {
@@ -27,7 +27,7 @@
 @keyframes tc-profile-glow { from { opacity: 0; transform: scaleX(.55); } to { opacity: .64; transform: scaleX(1); } }
 .tc-profile-ambience-preview { min-height: 84px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--edge); }
 
-[data-profile-frame="ember"] { --tc-profile-frame: #ff9a68; }
+[data-profile-frame="ember"] { --tc-profile-frame: var(--eg-ember); }
 [data-profile-frame="dusk"] { --tc-profile-frame: #b6baff; }
 :is(.p9-profile-identity > .tp-letter--profile, .tc-member-profile-avatar)[data-profile-frame] {
   position: relative;

@@ -754,7 +754,7 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
     wide.addEventListener('change', dismiss);
     return () => wide.removeEventListener('change', dismiss);
   }, []);
-  const [profile, setProfile] = useState<{ id:string; path:string } | null>(null);
+  const [profile, setProfile] = useState<{ id:string; path:string; expanded?:boolean } | null>(null);
   useEffect(() => { setProfile(null); }, [pathname]);
   const openProfile = (id: string) => setProfile({ id, path: pathname });
   const viewerId = sessionState.user?.id;
@@ -882,7 +882,8 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
             />
           ) : null}
       </footer> : null}
-      <main className="tb-stage" id="stage"><StageToolbarTarget.Provider value={desktop && !openLayout ? stageTarget : null}>
+      <main className="tb-stage" id="stage"><span className="tc-workspace-seam" aria-hidden="true" />
+      <StageToolbarTarget.Provider value={desktop && !openLayout ? stageTarget : null}>
         {children}
       </StageToolbarTarget.Provider></main>
       {inspector ? <aside className="tb-inspector" aria-label="Details"><PanelDivider label="Inspector width" value={inspectorWidth} min={212} max={348} onChange={setInspectorWidth} reverse />{inspector}</aside> : null}
@@ -943,9 +944,10 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
           </div>
         </div>
       </Dialog> : null}
-      {profile && profile.path === pathname && viewerId ? <Dialog open mobileProfile title="Member profile" onClose={()=>setProfile(null)}>
+      {profile && profile.path === pathname && viewerId ? <Dialog open mobileProfile profileExpanded={profile.expanded} title="Member profile" onClose={()=>setProfile(null)}>
         <Suspense fallback={<p role="status">Opening profile…</p>}>
-          <GlobalProfile key={profile.id} userId={profile.id} viewerId={viewerId} onClose={()=>setProfile(null)} />
+          <GlobalProfile key={profile.id} userId={profile.id} viewerId={viewerId} onClose={()=>setProfile(null)}
+            onExpand={profile.expanded ? undefined : () => setProfile(current => current ? { ...current, expanded:true } : null)} />
         </Suspense>
       </Dialog> : null}
     </div>

@@ -8,6 +8,7 @@ export const VISUAL_OPTIONS = {
   effects: ['minimal', 'balanced', 'enhanced', 'ultra', 'custom'],
   profileEffects: ['show', 'hide'],
   illumination: ['off', 'low', 'auto', 'high'],
+  workspaceSeam: ['on', 'off'],
   icons: ['standard', 'large'],
 } as const;
 
@@ -17,7 +18,7 @@ export const GLASS_TRANSPARENCY_MAX = 80;
 export const EFFECTS_BLUR_MAX = 16;
 export const DEFAULT_VISUAL: VisualPreferences = {
   accent: 'ember', font: 'trycord', text: 'normal', motion: 'system',
-  contrast: 'standard', panels: 'soft', icons: 'standard', glassTransparency: 14, effects: 'balanced', effectsBlur: 9, profileEffects: 'show', illumination: 'auto',
+  contrast: 'standard', panels: 'soft', icons: 'standard', glassTransparency: 14, effects: 'balanced', effectsBlur: 9, profileEffects: 'show', illumination: 'auto', workspaceSeam: 'on',
 };
 const STORAGE_KEY = 'trycord.appearance.visual.v2';
 const LEGACY_KEY = 'trycord.appearance.visual.v1';
@@ -55,6 +56,7 @@ export function storedVisualPreferences(): VisualPreferences {
     effects: choice('effects', stored.effects), effectsBlur: blur(stored.effectsBlur),
     profileEffects: choice('profileEffects', stored.profileEffects),
     illumination: choice('illumination', stored.illumination),
+    workspaceSeam: choice('workspaceSeam', stored.workspaceSeam),
   };
 }
 

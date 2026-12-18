@@ -58,8 +58,8 @@
 .tc-preset-art {
   grid-column: 2;
   grid-row: 2;
-  background: #191617;
-  border: 1px solid #6c5550;
+  background: var(--eg-obsidian);
+  border: 1px solid var(--eg-ash);
   border-radius: .65rem;
   display: grid;
   grid-template-columns: .6fr 1fr;
@@ -67,8 +67,8 @@
   height: 2rem;
   padding: .25rem;
 }
-.tc-preset-art i { background: #453436; border-radius: inherit; }
-.tc-preset-art i:first-child { grid-row: span 2; background: #ec895f; }
+.tc-preset-art i { background: var(--eg-ash); border-radius: inherit; }
+.tc-preset-art i:first-child { grid-row: span 2; background: var(--eg-ember); }
 .tc-preset-choice[data-preview="slate"] .tc-preset-art { background: #171d25; border-color: #435062; border-radius: .22rem; }
 .tc-preset-choice[data-preview="slate"] i { background: #435062; }
 .tc-preset-choice[data-preview="slate"] i:first-child { background: #a4d3ff; }

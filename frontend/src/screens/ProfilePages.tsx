@@ -2,7 +2,7 @@ import { EmberGlow } from '../features/appearance/EmberGlow';
 import { PersonalSpaceView } from '../features/profiles/PersonalSpace';
 import { ProfileAmbience, ProfileBanner } from '../features/profiles/ProfileAmbience';
 import { AdvancedSettings, SettingsPage, SettingsPanel } from '../features/settings/SettingsSurface';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { EarnedProfileBadges, ProfileTags, ProfileTagEditor } from '../features/profiles/ProfileBadges';
 import { Music } from '../features/music/Music';
 import { ReportDialog } from '../features/reports/ReportDialog';
@@ -31,11 +31,20 @@ function ProfilePhoto({ src, kind, name, decoration }: { src?: string | null; ki
   </span>;
 }
 
-export function Profile({ userId, viewerId, onClose }: { userId: string; viewerId: string; onClose?: () => void }) {
+export function Profile({ userId, viewerId, onClose, onExpand }: { userId: string; viewerId: string; onClose?: () => void; onExpand?: () => void }) {
   const result = useRead((signal) => PagesApi.profile(userId, signal), [userId]);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const user = result.data;
+  const nameHeading = useRef<HTMLHeadingElement>(null);
+  const expandRequested = useRef(false);
+  const compact = !!onExpand;
+  useEffect(() => {
+    if (!compact && expandRequested.current) {
+      expandRequested.current = false;
+      nameHeading.current?.focus({ preventScroll:true });
+    }
+  }, [compact]);
   const own = userId === viewerId;
   const hasSpace = !!user?.personalSpace?.widgets.length;
   const shownPresence = user?.presence === 'online' ? 'Available' : user?.presence === 'idle' ? 'Away'
@@ -49,7 +58,7 @@ export function Profile({ userId, viewerId, onClose }: { userId: string; viewerI
     try { await run(); } catch (error) { setFeedback({ ok: false, text: readable(error) }); }
     finally { setBusy(false); }
   }
-  return <section className="tb-page p9-profile" data-personal-space={hasSpace || undefined} data-profile-presentation={onClose ? "popup" : "full"} aria-label="Member profile">
+  return <section className="tb-page p9-profile" data-personal-space={hasSpace || undefined} data-profile-presentation={compact ? "compact" : onClose ? "popup" : "full"} aria-label="Member profile">
     {!user ? <header className="tb-page-head"><div><p className="tb-kicker">People</p>
       <h1 className="tb-title">Profile</h1><p className="tb-lede">Information this member has shared.</p></div></header> : null}
     <LoadState waiting={result.waiting && 'Loading profile…'} error={result.error} retry={result.retry} />
@@ -57,17 +66,18 @@ export function Profile({ userId, viewerId, onClose }: { userId: string; viewerI
       <header className="p9-profile-hero">
         <ProfileBanner className="p9-profile-banner" decoration={user.decoration}>
           <ProfilePhoto src={user.bannerUrl} kind="banner" name={user.displayName || user.username} />
-          {!onClose && !user.bannerUrl ? <EmberGlow placement="profile" /> : null}
+          {!compact && !user.bannerUrl ? <EmberGlow placement="profile" /> : null}
         </ProfileBanner>
         <div className="p9-profile-identity">
           <ProfilePhoto src={user.avatarUrl} kind="avatar" name={user.displayName || user.username} decoration={user.decoration} />
           <div className="p9-profile-name">
-            <h1 className="tb-title">{user.displayName || user.username}</h1>
+            <h1 ref={nameHeading} tabIndex={-1} className="tb-title">{user.displayName || user.username}</h1>
             <p className="tb-muted">@{user.username}{onClose && shownPresence ? <span className="tc-profile-sheet-presence">{shownPresence}</span> : null}</p>
           </div>
           {onClose && user.statusText ? <p className="p9-profile-status">{user.statusText}</p> : null}
           {onClose ? <EarnedProfileBadges values={user.earnedBadges} /> : null}
           <div className="p9-profile-actions">
+            {onExpand ? <Button onClick={() => { expandRequested.current = true; onExpand(); }}>Expand profile</Button> : null}
             {onClose ? <PageLink to={'/users/' + encodeURIComponent(user.id)} profileWorkspace>Open full profile</PageLink> : null}
             {own ? <PageLink to="/settings/profile">Edit profile</PageLink> : null}
             {!own && user.relation === 'friend' ? <Button disabled={busy} onClick={() => void act(async () => {
@@ -85,6 +95,8 @@ export function Profile({ userId, viewerId, onClose }: { userId: string; viewerI
         </div>
       </header>
       {feedback ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.text}</Notice> : null}
+      {compact && user.bio ? <p className="p9-compact-bio">{user.bio}</p> : null}
+      {!compact ? <>
       <div className={hasSpace ? 'tc-space-profile-content' : 'tc-space-profile-content--legacy'}>
       <section className="p9-profile-about" aria-label="About"><h2>About</h2>
         {!onClose && user.statusText ? <p className="p9-profile-status">{user.statusText}</p> : null}
@@ -104,9 +116,10 @@ export function Profile({ userId, viewerId, onClose }: { userId: string; viewerI
             {user.sharedCommunities?.map(community => <li key={community.id}>{community.name}<span>Shared community</span></li>)}
           </ul>
         </Card> : null}
+      </> : null}
     </> : null}
-    {user ? <Music key={user.id} scope="profile" owner={user.id} /> : null}
-    {user && !own ? <div role="group" aria-label="Privacy and safety actions" className="tb-form-actions p9-profile-safety">
+    {user && !compact ? <Music key={user.id} scope="profile" owner={user.id} /> : null}
+    {user && !own && !compact ? <div role="group" aria-label="Privacy and safety actions" className="tb-form-actions p9-profile-safety">
       <Button tone="quiet" onClick={() => setBlocking(true)} disabled={busy}>Block this person</Button>
       <Button tone="quiet" onClick={() => setReporting(true)} disabled={busy}>Report this person</Button>
     </div> : null}

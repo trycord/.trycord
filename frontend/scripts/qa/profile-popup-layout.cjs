@@ -44,7 +44,13 @@ const {startInstance,registerUser}=require(path.join(root,'backend/tests/helpers
         if(name==='phone')await avatar.tap();else await avatar.press('Enter');
         const dialog=p.getByRole('dialog',{name:'Member profile',exact:true});
         await dialog.getByRole('heading',{name:'Cinder Vale'}).waitFor();
+        assert.equal(await dialog.getByText('We play Bridge on Fridays.').count(),0);
+        const compact=await dialog.boundingBox();
+        await p.screenshot({path:path.join(shots,name+'-profile-compact.png')});
+        const expand=dialog.getByRole('button',{name:'Expand profile'});
+        if(name==='phone')await expand.tap();else await expand.press('Enter');
         await dialog.getByText('We play Bridge on Fridays.').waitFor();
+        await p.waitForFunction(()=>document.activeElement?.textContent==='Cinder Vale');
         assert.equal(await dialog.getByText('Private note').count(),0);
         assert.equal(p.url(),dmUrl);
         assert.equal(await composer.inputValue(),'Draft stays in chat');
@@ -53,7 +59,7 @@ const {startInstance,registerUser}=require(path.join(root,'backend/tests/helpers
         if(name==='phone'){
           assert.ok(Math.abs((box.y+box.height)-viewport.height)<=1&&box.width===viewport.width,'mobile profile uses the bottom sheet');
         }else{
-          assert.ok(Math.abs(box.x+box.width/2-viewport.width/2)<3&&box.width<=720,'desktop profile centered on window');
+          assert.ok(Math.abs(box.x+box.width/2-viewport.width/2)<3&&box.width<=840&&box.width>compact.width,'desktop profile centered on window');
           assert.ok(box.y>20&&box.height<viewport.height);
         }
         await p.screenshot({path:path.join(shots,name+'-profile-popup.png')});
@@ -76,6 +82,22 @@ const {startInstance,registerUser}=require(path.join(root,'backend/tests/helpers
         await p.getByRole('heading',{name:'Cinder Vale'}).waitFor();
         assert.equal(await p.getByRole('dialog',{name:'Member profile',exact:true}).count(),0);
 
+        await p.goto(base+'/app/settings/themes');
+        const seam=p.getByRole('switch',{name:'Ambient seam lighting'});
+        await seam.waitFor();
+        const seamStyle=p.locator('.tc-workspace-seam');
+        assert.equal(await seamStyle.evaluate(node=>getComputedStyle(node).display),'block');
+        await seam.uncheck();
+        assert.equal(await seamStyle.evaluate(node=>getComputedStyle(node).display),'none');
+        await p.goto(dmUrl);
+        assert.equal(await seamStyle.evaluate(node=>getComputedStyle(node).display),'none');
+        await p.goto(base+'/app/settings/themes');
+        assert.ok(!(await seam.isChecked()));
+        await seam.check();
+        await p.goto(dmUrl);
+        assert.equal(await seamStyle.evaluate(node=>getComputedStyle(node).display),'block');
+        assert.equal(await p.locator('.tb-msg-line').count(),30,'messages remain separately addressable');
+        await p.screenshot({path:path.join(shots,name+'-workspace-seam.png')});
         await p.goto(base+'/app/search');
         const shell=p.locator('.tb-workspace');
         const stage=shell.locator('main#stage');

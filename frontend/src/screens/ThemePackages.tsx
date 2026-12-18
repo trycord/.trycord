@@ -6,6 +6,7 @@ import { Api, type InstanceThemes } from '../platform/api';
 import { session } from '../platform/session';
 import { useStore } from '../platform/useStore';
 import { Dialog } from '../ui/overlays';
+import { applyVisualPreferences, storedVisualPreferences } from '../platform/visualPreferences';
 import { Button, Card, Notice } from '../ui/primitives';
 
 const labels = { accent: 'Accent', pg: 'Background', base: 'Surface', txt: 'Text' } as const;
@@ -19,6 +20,7 @@ function downloadPackage(data: unknown, filename: string) {
 }
 
 export function ThemePackages() {
+  const [seam, setSeam] = useState(() => storedVisualPreferences().workspaceSeam === 'on');
   const [active, setActive] = useState(readPersonalPalette);
   const [draft, setDraft] = useState<PersonalPalette>(() => active || ({ name: 'My Trycord theme', version: '1.0.0', tokens: builtinPalette() }));
   const [input, setInput] = useState('');
@@ -59,6 +61,16 @@ export function ThemePackages() {
   return <SettingsPage title="Theme tools" summary="Build, preview or share a palette. Your personal palette stays in this browser.">
     {problems.length ? <Notice tone="bad"><ul>{problems.map(problem => <li key={problem}>{problem}</li>)}</ul></Notice> : null}
     {status ? <p className="tb-muted" role="status">{status}</p> : null}
+    <SettingsPanel id="workspace-light" title="Workspace lighting"
+      description="A narrow accent along the workspace edge. Available in dark glass themes. Saved in this browser without changing call or profile effects.">
+      <label className="tb-inline-field">
+        <input type="checkbox" role="switch" checked={seam} onChange={event => {
+          const enabled = event.currentTarget.checked;
+          applyVisualPreferences({ ...storedVisualPreferences(), workspaceSeam: enabled ? 'on' : 'off' });
+          setSeam(enabled);
+        }} /> Ambient seam lighting
+      </label>
+    </SettingsPanel>
     <SettingsPanel id="palette" title="Personal palette">
       <div className="tb-stack">
         <p className="tb-muted">{active ? 'Active: ' + active.name + '. Turn it off to follow your colour mode and accent settings.'

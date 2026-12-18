@@ -24,8 +24,8 @@
   --auth-wash: #a64b333d;
   --auth-ink: #fff4ed;
   --auth-muted: #d3bfb7;
-  --auth-ember: #ff4d24;
-  --auth-accent-text: #ff9a76;
+  --auth-ember: var(--tc-brand);
+  --auth-accent-text: var(--tc-brand-hover);
   --auth-shadow: #0c080e5c;
   color: var(--auth-ink);
   font-family: 'Trycord Auth Manrope', var(--font);

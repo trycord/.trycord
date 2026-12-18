@@ -15,12 +15,18 @@ export function EmberGlow({ placement, channelId }: { placement: 'stage' | 'prof
 
   useEffect(() => {
     const node = ref.current;
-    if (!node || !globalThis.IntersectionObserver) return;
-    const visibility = new IntersectionObserver(([entry]) => {
+    if (!node) return;
+    const updateHidden = () => { node.dataset.tabHidden = String(document.hidden); };
+    updateHidden();
+    document.addEventListener('visibilitychange', updateHidden);
+    const visibility = globalThis.IntersectionObserver ? new IntersectionObserver(([entry]) => {
       node.dataset.inView = String(Boolean(entry?.isIntersecting));
-    });
-    visibility.observe(node);
-    return () => visibility.disconnect();
+    }) : undefined;
+    visibility?.observe(node);
+    return () => {
+      visibility?.disconnect();
+      document.removeEventListener('visibilitychange', updateHidden);
+    };
   }, []);
 
   useEffect(() => {
@@ -47,7 +53,7 @@ export function EmberGlow({ placement, channelId }: { placement: 'stage' | 'prof
     <div ref={ref} className="eg-glow-window" data-placement={placement}
       data-eg-ambient={placement === 'profile' || undefined} aria-hidden="true">
       <div className="eg-glow-gradient" />
-      {sparks.map(spark => <span key={spark.start} className="eg-glow-spark" style={{
+      {placement === 'profile' && sparks.map(spark => <span key={spark.start} className="eg-glow-spark" style={{
         '--spark-start': `${spark.start}%`,
         '--spark-drift': `${spark.drift}px`,
         '--spark-rise': `${-spark.rise}px`,

@@ -144,7 +144,7 @@ body:has(.tc-loading-nojs) .tc-route-loading--static { display: none; }
   .tc-load-dm-row[data-side="own"] .tc-load-dm-bubble {
     border-start-start-radius: 17px;
     border-start-end-radius: 6px;
-    background: color-mix(in srgb, var(--brand, #ec784b) 13%, var(--surface-2, #202023));
+    background: color-mix(in srgb, var(--brand, var(--tc-brand)) 13%, var(--surface-2, #202023));
   }
   .tc-load-dm-bubble .tc-load-bars { width: 100%; gap: 5px; }
   .tc-load-dm-bubble .tc-load-bars i { height: 7px; }

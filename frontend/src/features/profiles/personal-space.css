@@ -3,7 +3,7 @@
   --space-panel: var(--eg-graphite, #1c1e23);
   --space-ink: var(--eg-mist, #e9e9ec);
   --space-stroke: var(--eg-dark-edge, #ffffff30);
-  --space-accent: var(--eg-glow, #ffb477);
+  --space-accent: var(--eg-interactive-hover);
   container: tc-personal-space / inline-size;
   display: grid; gap: .75rem; min-width: 0; padding: 1rem;
   color: var(--space-ink); background: var(--space-background);

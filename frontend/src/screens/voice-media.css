@@ -221,3 +221,31 @@
   .tc-call-dock .tc-call-controls {width:100%;gap:5px}
   .tc-call-dock .tc-call-controls > .ui-button {height:55px;min-height:55px;padding:4px 2px}
 }
+
+.tc-call-stage-head h2 { overflow-wrap:anywhere }
+.tc-call-portrait { position:relative; isolation:isolate; display:inline-grid; place-items:center }
+.tc-call-portrait > .tb-call-person-avatar { position:relative }
+.tc-call-stage { --tc-speaker-light:var(--eg-ember,var(--brand)) }
+:root[data-appearance-preset="frost"] .tc-call-stage { --tc-speaker-light:var(--eg-frost-accent,var(--brand)) }
+:root:not([data-visual-effects="minimal"],[data-visual-illumination="off"],[data-visual-contrast="high"],[data-visual-panels="solid"],[data-visual-glass-quality="low"],[data-theme="light"])
+.tc-call-stage .tb-call-person-tile[data-audible-speaker="true"] .tc-call-portrait::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  pointer-events:none;
+  inset:-50%;
+  border-radius:50%;
+  background:radial-gradient(ellipse at 50% 62%,color-mix(in srgb,var(--tc-speaker-light) 44%,transparent),transparent 66%);
+}
+@media(prefers-reduced-motion:no-preference) {
+  :root:not([data-visual-motion="reduced"]) .tc-call-portrait::before { animation:tc-speaker-bloom 280ms ease-out }
+}
+@keyframes tc-speaker-bloom { from { opacity:0;transform:scale(.75) } to { opacity:1;transform:scale(1) } }
+@media(forced-colors:active),(prefers-reduced-transparency:reduce),(prefers-reduced-data:reduce) {
+  .tc-call-portrait::before { display:none }
+}
+/* Reserve the moderation row for all portraits in a moderated room so a
+   visible Disconnect action never moves only one person's avatar. */
+.tc-call-stage .tb-call-people-grid:has(.tb-voice-disconnect) > .tb-call-person-tile {
+  grid-template-rows:auto minmax(2.6rem,auto) 44px;
+}

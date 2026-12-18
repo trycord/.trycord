@@ -96,3 +96,46 @@
   .ui-dialog-veil--mobile-profile .p9-profile[data-personal-space] .p9-profile-banner {height:clamp(110px,29vw,146px)}
   .ui-dialog-veil--mobile-profile .p9-profile[data-personal-space] .p9-profile-identity > .tp-letter--profile {translate:none}
 }
+
+.ui-dialog-veil--mobile-profile .p9-profile[data-profile-presentation="compact"] { gap:8px }
+.ui-dialog-veil--mobile-profile .p9-profile[data-profile-presentation="compact"] .p9-profile-banner { height:104px }
+.p9-compact-bio {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3;
+  overflow:hidden; overflow-wrap:anywhere; margin:4px 0 8px; color:var(--text-dim);
+}
+.ui-dialog-veil--mobile-profile[data-profile-expanded] .p9-profile[data-profile-presentation="popup"] .p9-profile-hero {
+  border:0; background:none; overflow:visible;
+}
+.ui-dialog-veil--mobile-profile[data-profile-expanded] .p9-profile-identity > .tp-letter--profile {
+  flex:0 0 var(--tc-profile-avatar,108px);width:var(--tc-profile-avatar,108px);
+  height:var(--tc-profile-avatar,108px);margin-top:calc(var(--tc-profile-avatar,108px) * -.5);
+  translate:none;position:relative;
+  border:4px solid var(--surface);
+}
+.ui-dialog-veil--mobile-profile[data-profile-expanded] .tc-personal-space { border:0 }
+.ui-dialog-veil--mobile-profile[data-profile-expanded] .tc-space-widget {
+  background:none;border:0;border-top:1px solid var(--space-stroke);border-radius:0;padding-inline:0;
+}
+@media(min-width:901px){
+  .ui-dialog-veil--mobile-profile:not([data-profile-expanded]) > .ui-dialog { width:min(440px,calc(100vw - 48px)) }
+  .ui-dialog-veil--mobile-profile[data-profile-expanded] > .ui-dialog { width:min(840px,calc(100vw - 72px)) }
+  .ui-dialog-veil--mobile-profile[data-profile-expanded] .p9-profile[data-profile-presentation="popup"] .p9-profile-banner {
+    height:clamp(170px,24vh,248px);border-radius:var(--eg-radius-card,12px);
+  }
+  .ui-dialog-veil--mobile-profile[data-profile-expanded] .p9-profile-about { padding:12px 0 }
+  .ui-dialog-veil--mobile-profile[data-profile-expanded] .p9-profile[data-personal-space] .tc-space-profile-content {
+    grid-template-columns:minmax(0, .8fr) minmax(0, 1.4fr);gap:clamp(12px,2.4vw,36px);
+  }
+}
+@media(max-width:900px){
+  .ui-dialog-veil--mobile-profile[data-profile-expanded] { --tc-profile-avatar:82px }
+  .ui-dialog-veil--mobile-profile[data-profile-expanded] .p9-profile[data-profile-presentation="popup"] .p9-profile-banner {
+    height:clamp(154px,43vw,224px);
+  }
+}
+@media(max-width:900px){
+  :root:is([data-visual-panels="soft"],[data-visual-panels="custom"]):not([data-visual-contrast="high"],[data-visual-effects="minimal"],[data-visual-glass-quality="low"])
+    .ui-dialog-veil--mobile-profile > .ui-dialog {
+    background:color-mix(in srgb,var(--surface) 72%,var(--eg-frosted,var(--surface)));
+  }
+}

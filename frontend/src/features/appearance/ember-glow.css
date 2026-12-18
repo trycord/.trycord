@@ -105,47 +105,42 @@
 }
 
 
-/* This is one viewport-sized background; only its plume responds to audio.
-   No whole-screen filter, sampling loop, or compositor effect on the UI. */
+/* Indirect illumination across a dark room. The pools are broad and shallow:
+   no rendered light source, visible flame, hard outline, or projected beam. */
 .eg-glow-window[data-placement="stage"] .eg-glow-gradient {
   background:
-    radial-gradient(ellipse 66% 48% at 63% 98%,
-      color-mix(in srgb, var(--eg-flame-base) 27%, transparent), transparent 97%),
-    radial-gradient(ellipse 64% 57% at 44% 64%,
-      color-mix(in srgb, var(--eg-flame-base) 13%, transparent), transparent 93%);
-  opacity: .8;
+    radial-gradient(ellipse 52% 28% at 75% 98%,
+      color-mix(in srgb,var(--eg-flame-light) 14%,transparent) 0%, transparent 92%),
+    radial-gradient(ellipse 68% 47% at 71% 98%,
+      color-mix(in srgb,var(--eg-flame-base) 27%,transparent) 0%, transparent 93%),
+    radial-gradient(ellipse 64% 55% at 27% 100%,
+      color-mix(in srgb,var(--eg-flame-base) 10%,transparent) 0%, transparent 90%);
+  opacity:.76;
+  transform-origin:74% 100%;
 }
-.eg-glow-window[data-placement="stage"] .eg-glow-gradient::before {
-  width: 108%;
-  height: 111%;
-  right: -17%;
-  bottom: -8%;
-  transform: rotate(26deg);
-  transform-origin: 54% 83%;
-}
-.eg-glow-window[data-placement="stage"] .eg-glow-gradient::after {
-  width: 78%;
-  height: 80%;
-  right: 3%;
-  bottom: -12%;
-  transform: rotate(-23deg);
-  transform-origin: 50% 70%;
-  filter: none;
-}
+.eg-glow-window[data-placement="stage"] .eg-glow-gradient::before,
+.eg-glow-window[data-placement="stage"] .eg-glow-gradient::after { content:none }
 .eg-glow-window[data-placement="stage"] .eg-glow-glass {
-  background: linear-gradient(155deg,
-    color-mix(in srgb, var(--eg-background) 48%, transparent) 5%,
-    color-mix(in srgb, var(--eg-background) 19%, transparent) 62%,
-    color-mix(in srgb, var(--eg-background) 8%, transparent));
+  background:
+    linear-gradient(180deg,var(--eg-background) 0%,
+      color-mix(in srgb,var(--eg-background) 76%,transparent) 23%,
+      color-mix(in srgb,var(--eg-background) 25%,transparent) 67%,
+      color-mix(in srgb,var(--eg-background) 14%,transparent));
 }
-.eg-glow-window[data-placement="stage"] .eg-glow-spark {
-  --eg-particle-rise: -8vh;
-  --eg-particle-size: 2.5px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-visual-motion="reduced"]) .eg-glow-window[data-placement="stage"] .eg-glow-gradient {
-    opacity: calc(.78 + .22 * var(--eg-call-energy));
-    transform: translateY(calc(-4.2% * var(--eg-call-energy))) scale(calc(1 + .11 * var(--eg-call-energy)));
-    transition: transform 230ms ease-out, opacity 240ms ease-out;
+@media (max-width:760px) {
+  .eg-glow-window[data-placement="stage"] .eg-glow-gradient {
+    background:
+      radial-gradient(ellipse 75% 25% at 80% 91%,
+        color-mix(in srgb,var(--eg-flame-light) 13%,transparent),transparent 91%),
+      radial-gradient(ellipse 94% 40% at 73% 93%,
+        color-mix(in srgb,var(--eg-flame-base) 25%,transparent),transparent 92%);
   }
 }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-visual-motion="reduced"]) .eg-glow-window[data-placement="stage"] .eg-glow-gradient {
+    opacity:calc(.70 + .25 * var(--eg-call-energy));
+    transform: translateY(calc(-1.6% * var(--eg-call-energy))) scale(calc(1 + .055 * var(--eg-call-energy)));
+    transition:transform 420ms ease-out,opacity 360ms ease-out;
+  }
+}
+.eg-glow-window[data-tab-hidden="true"] .eg-glow-spark { animation-play-state:paused }
