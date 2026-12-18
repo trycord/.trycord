@@ -97,7 +97,7 @@ export const PagesApi = {
     return request('POST', path, { body });
   },
   community: (serverId: string, signal?: AbortSignal) => request<CommunityDetails>('GET', server(serverId), { signal }),
-  updateCommunity: (serverId: string, body: { name: string; description: string; isPublic?: boolean; isDiscoverable?: boolean; federated?: boolean }) =>
+  updateCommunity: (serverId: string, body: { name: string; description: string; isPublic?: boolean; isDiscoverable?: boolean; federated?: boolean; winterDecorations2026?: boolean }) =>
     request<CommunityDetails>('PATCH', server(serverId), { body }),
   categories: (serverId: string, signal?: AbortSignal) =>
     request<CategoryRow[]>('GET', server(serverId) + '/categories', { signal }),

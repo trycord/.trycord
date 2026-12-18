@@ -23,6 +23,7 @@ async function withAccess(row, userId, perms) {
   row.is_public = !!row.is_public;
   row.is_discoverable = !!row.is_discoverable;
   row.is_owner = row.owner_id === userId;
+  if (row.winter_decorations_2026 !== undefined) row.winter_decorations_2026 = !!row.winter_decorations_2026;
   // Callers that already hold the computed set (middleware req.access,
   // the batched mine() flow) pass it in; otherwise compute as before.
   row.permissions = perms || [...(await effectivePermissions(userId, row.id))];
@@ -150,7 +151,7 @@ async function create({ name, description, joinCode, isPublic, isDiscoverable, f
 
 async function detail(serverId, userId, perms) {
   const row = await db.get(
-    `SELECT ${LIST_COLS},
+    `SELECT ${LIST_COLS}, s.winter_decorations_2026,
       (SELECT COUNT(*) FROM messages m2
          JOIN channels c2 ON c2.id = m2.channel_id WHERE c2.server_id = s.id) AS message_count,
       (SELECT COUNT(*) FROM roles r WHERE r.server_id = s.id) AS role_count,
@@ -240,6 +241,13 @@ async function update(serverId, patch) {
   if (patch.isDiscoverable !== undefined) {
     sets.push('is_discoverable = ?');
     vals.push(patch.isDiscoverable ? 1 : 0);
+  }
+  if (patch.winterDecorations2026 !== undefined) {
+    if (typeof patch.winterDecorations2026 !== 'boolean') {
+      throw { code: 'VALIDATION_ERROR', message: 'winterDecorations2026 must be a boolean' };
+    }
+    sets.push('winter_decorations_2026 = ?');
+    vals.push(patch.winterDecorations2026 ? 1 : 0);
   }
   if (!sets.length) throw { code: 'VALIDATION_ERROR', message: 'Nothing to update' };
   vals.push(serverId);

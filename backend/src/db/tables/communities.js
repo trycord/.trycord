@@ -18,6 +18,7 @@ module.exports = (engine) => [
       -- New communities stay local until their manager opts in.
       federated       INTEGER NOT NULL DEFAULT 0,
       federation_since VARCHAR(64),
+      winter_decorations_2026 INTEGER NOT NULL DEFAULT 0,
       -- Community identity media, served from the authenticated media route
       -- like a user avatar. Nullable: most communities never set one.
       icon_url        VARCHAR(512),

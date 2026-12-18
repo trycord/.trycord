@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from 'react';
 
+import { WinterCommunityGlass } from '../features/community/WinterCommunityGlass';
 import { CommunityTemplateOwner } from '../features/community/CommunityTemplateMarket';
 import { Api, type ServerSummary } from '../platform/api';
 import { communityRoute } from '../platform/pagesApi';
@@ -33,12 +34,13 @@ export function CommunityOverview({ serverId, canonicalize = false }: { serverId
 
   return (
     <main className="tb-page">
-      <header className="tb-page-head">
+      <header className="tb-page-head tc-community-winter-header">
         <div>
           <p className="tb-kicker">Community</p>
           <h1 className="tb-title">{server ? server.name : 'A community'}</h1>
           <p className="tb-lede">{server?.description || 'Its channels are listed beside the page.'}</p>
         </div>
+        <WinterCommunityGlass enabled={server?.winter_decorations_2026} />
       </header>
       {error ? <p className="ui-notice ui-notice--bad" role="alert">{error}</p> : null}
       {server ? (

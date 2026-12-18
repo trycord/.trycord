@@ -1,0 +1,39 @@
+.tc-community-winter-header { position: relative; }
+.tc-community-winter-header:has(.tc-winter-glass) > :first-child { padding-inline-end: min(8.5rem, 27vw); }
+.tc-preview-cover:has(.tc-winter-glass) { position: relative; }
+.tc-winter-glass {
+  position: absolute; inset-block-start: .45rem; inset-inline-end: .45rem;
+  inline-size: min(7.5rem, 24vw); block-size: 4.1rem;
+  overflow: hidden; border-radius: .75rem; isolation: isolate;
+  pointer-events: none; user-select: none;
+  border: 1px solid color-mix(in srgb, #cbe7ff 35%, transparent);
+  background: linear-gradient(165deg, #adc9e318, #15263635), var(--eg-frosted, var(--surface));
+}
+.tc-winter-snow { position: absolute; inset: 0; overflow: hidden; }
+.tc-winter-snow i {
+  position: absolute; inline-size: 2px; block-size: 2px; border-radius: 50%;
+  background: #e9faff; opacity: .58; animation: tc-winter-drift linear infinite;
+}
+.tc-winter-baubles { position: absolute; inset: 0; display: flex; gap: .48rem; justify-content: center; }
+.tc-winter-baubles i {
+  --bauble: #78c9f4; --drop: .8rem;
+  position: relative; margin-block-start: var(--drop);
+  inline-size: .92rem; block-size: .92rem; border-radius: 50%;
+  background: radial-gradient(circle at 30% 26%, #fffc, transparent 40%), var(--bauble);
+  box-shadow: inset -.12rem -.14rem .3rem #192e5160, 0 0 .45rem color-mix(in srgb, var(--bauble) 66%, transparent);
+}
+.tc-winter-baubles i:nth-child(2) { --bauble: #c4787b; --drop: 1.48rem; }
+.tc-winter-baubles i:nth-child(3) { --bauble: #e5bf74; --drop: 1.03rem; }
+.tc-winter-baubles i::before {
+  content: ''; position: absolute; inset-inline-start: calc(50% - .5px); inset-block-end: 100%;
+  inline-size: 1px; block-size: var(--drop); background: #e5eefbb0;
+}
+@keyframes tc-winter-drift { from { transform: translate(-.24rem, -2.35rem); } to { transform: translate(.24rem, 4.2rem); } }
+@media (prefers-reduced-motion: reduce) { .tc-winter-snow { display: none; } }
+@media (forced-colors: active) {
+  .tc-winter-glass { display: none; }
+  .tc-community-winter-header:has(.tc-winter-glass) > :first-child { padding-inline-end: 0; }
+}
+:root:is([data-visual-motion="reduced"], [data-visual-effects="minimal"], [data-visual-glass-quality="low"]) .tc-winter-snow { display: none; }
+:root[data-visual-contrast="high"] .tc-winter-glass { display: none; }
+:root[data-visual-contrast="high"] .tc-community-winter-header:has(.tc-winter-glass) > :first-child { padding-inline-end: 0; }

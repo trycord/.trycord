@@ -7,6 +7,7 @@ import { OverrideEditor } from '../features/community/OverrideEditor';
 import { RoleEditor, canManageRole, hasGrant, movedIds } from '../features/community/RoleEditor';
 import { CommunityAdminApi } from '../platform/communityAdminApi';
 import { session } from '../platform/session';
+import { WINTER_FROST_END } from '../platform/appearancePreset';
 import { useStore } from '../platform/useStore';
 import { Dialog } from '../ui/overlays';
 import { Api, ApiError, type ServerMember } from '../platform/api';
@@ -122,10 +123,11 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
   </Page>;
 }
 
-function CommunityForm({ initialName = '', initialDescription = '', submit, label, publicState, preview, federationState }: {
+function CommunityForm({ initialName = '', initialDescription = '', submit, label, publicState, preview, federationState, winterDecorationsState }: {
   initialName?: string; initialDescription?: string; label: string;
-  submit: (entry: { name: string; description: string; isPublic?: boolean; isDiscoverable?: boolean; federated?: boolean }) => Promise<void>;
+  submit: (entry: { name: string; description: string; isPublic?: boolean; isDiscoverable?: boolean; federated?: boolean; winterDecorations2026?: boolean }) => Promise<void>;
   federationState?: boolean;
+  winterDecorationsState?: boolean;
   publicState?: { isPublic: boolean; isDiscoverable: boolean };
   preview?: (draft: CommunityPreviewDraft) => ReactNode;
 }) {
@@ -134,14 +136,17 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
   const [isPublic, setPublic] = useState(publicState?.isPublic ?? false);
   const [isDiscoverable, setDiscoverable] = useState(!!(publicState?.isPublic && publicState.isDiscoverable));
   const [federated, setFederated] = useState(federationState === true && publicState?.isPublic === true);
+  const [winterDecorations2026, setWinterDecorations] = useState(winterDecorationsState === true);
+  const canEditWinter = winterDecorationsState !== undefined && Date.now() < WINTER_FROST_END;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const federationHelp = useId();
   const visibilityHelp = useId();
-  const values = { name: name.trim(), description: description.trim(), isPublic, isDiscoverable: isPublic && isDiscoverable, federated: isPublic && federated };
+  const values = { name: name.trim(), description: description.trim(), isPublic, isDiscoverable: isPublic && isDiscoverable, federated: isPublic && federated, winterDecorations2026 };
   const [saved, setSaved] = useState<typeof values | null>(null);
   const hasSavedValues = !!saved && saved.name === values.name && saved.description === values.description
-    && saved.isPublic === values.isPublic && saved.isDiscoverable === values.isDiscoverable && saved.federated === values.federated;
+    && saved.isPublic === values.isPublic && saved.isDiscoverable === values.isDiscoverable && saved.federated === values.federated
+    && saved.winterDecorations2026 === values.winterDecorations2026;
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -151,7 +156,8 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
     try {
       await submit({ name: values.name, description: values.description, ...(publicState
         ? { isPublic: values.isPublic, isDiscoverable: values.isDiscoverable } : {}),
-        ...(federationState !== undefined ? { federated: values.federated } : {}) });
+        ...(federationState !== undefined ? { federated: values.federated } : {}),
+        ...(canEditWinter ? { winterDecorations2026: values.winterDecorations2026 } : {}) });
       setSaved(values);
     } catch (error) { setProblem(readable(error)); }
     finally { setBusy(false); }
@@ -180,12 +186,17 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
         ? 'Off keeps this community local, even if it is public. On shares eligible new activity when instance federation is enabled. Turning it off stops new sharing but cannot erase copies another instance already received.'
         : 'Private communities cannot federate.'}</p>
     </fieldset> : null}
+    {canEditWinter ? <fieldset className="tp-fieldset tc-settings-visibility"><legend>Seasonal decorations</legend>
+      <label><input type="checkbox" role="switch" className="ui-switch-input" checked={winterDecorations2026} disabled={busy}
+        onChange={event => setWinterDecorations(event.currentTarget.checked)} /> Christmas baubles and light snow</label>
+      <p className="tp-meta">Shown December 24 through January 9 (Bucharest time). This does not change members’ personal themes.</p>
+    </fieldset> : null}
     {problem ? <Notice tone="bad">{problem}</Notice> : hasSavedValues ? <Notice tone="good">Saved.</Notice> : null}
     <div><Button type="submit" disabled={busy || name.trim().length < 2}>{busy ? 'Saving…' : label}</Button></div>
   </form>;
   return preview ? <div className="tc-settings-profile-grid">
     <Card title="Profile details">{form}</Card>
-    {preview({ name, description, isPublic, discoverable: isDiscoverable })}
+    {preview({ name, description, isPublic, discoverable: isDiscoverable, winterDecorations2026 })}
   </div> : form;
 }
 
@@ -212,7 +223,7 @@ export function CommunitySettings({ serverId }: { serverId: string }) {
   return <Page group="Community settings" title="Community profile" summary="Update the community’s identity and how it can be found.">
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
     {profile ? permitted ? <CommunityForm key={profile.id} initialName={profile.name} initialDescription={profile.description || ''}
-      publicState={{ isPublic: !!profile.is_public, isDiscoverable: !!profile.is_discoverable }} federationState={profile.federated} label="Save changes"
+      publicState={{ isPublic: !!profile.is_public, isDiscoverable: !!profile.is_discoverable }} federationState={profile.federated} winterDecorationsState={profile.winter_decorations_2026} label="Save changes"
       preview={draft => <CommunityProfilePreview community={profile} draft={draft} editable />}
       submit={async (entry) => {
         await PagesApi.updateCommunity(serverId, entry);

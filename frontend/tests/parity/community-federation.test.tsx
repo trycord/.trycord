@@ -37,3 +37,21 @@ it('does not expose the control to an ordinary member', async () => {
   await view.findByText('Only people who can manage this community can change its settings.');
   expect(view.queryByRole('switch', { name: 'Federate this community' })).toBeNull();
 });
+
+it('previews Christmas decoration and only writes the preference on Save', async () => {
+  vi.setSystemTime(new Date('2026-12-20T12:00:00+02:00'));
+  try {
+    backend.community.mockResolvedValue({ ...fixture, winter_decorations_2026: false });
+    backend.updateCommunity.mockResolvedValue({ ...fixture, winter_decorations_2026: true });
+    const view = render(<CommunitySettings serverId={fixture.id} />);
+    const winter = await view.findByRole('switch', { name: 'Christmas baubles and light snow' });
+    expect(view.container.querySelector('.tc-winter-glass')).toBeNull();
+    fireEvent.click(winter);
+    expect(view.container.querySelector('.tc-winter-glass')).not.toBeNull();
+    expect(backend.updateCommunity).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(backend.updateCommunity).toHaveBeenCalledWith(
+      fixture.id, expect.objectContaining({ winterDecorations2026: true })
+    ));
+  } finally { vi.useRealTimers(); }
+});

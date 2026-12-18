@@ -101,7 +101,7 @@ async function federationFlags(serverIds) {
 
 router.patch('/:id', resolveServer, auth.requireVerified, requirePerm('MANAGE_SERVER'), async (req, res, next) => {
   try {
-    const { name, description, isPublic, isDiscoverable, federated } = req.body || {};
+    const { name, description, isPublic, isDiscoverable, federated, winterDecorations2026 } = req.body || {};
     if (federated !== undefined && typeof federated !== 'boolean') {
       return fail(res, 'VALIDATION_ERROR', 'federated must be a boolean');
     }
@@ -113,6 +113,7 @@ router.patch('/:id', resolveServer, auth.requireVerified, requirePerm('MANAGE_SE
     if (isPublic !== undefined) patch.isPublic = isPublic;
     if (isDiscoverable !== undefined) patch.isDiscoverable = isDiscoverable;
     if (federated !== undefined) patch.federated = federated;
+    if (winterDecorations2026 !== undefined) patch.winterDecorations2026 = winterDecorations2026;
     await servers.update(req.server.id, patch);
     const detail = await servers.detail(req.server.id, req.user.id, req.access && req.access.permissions);
     const flags = await federationFlags([req.server.id]);

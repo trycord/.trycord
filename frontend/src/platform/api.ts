@@ -202,6 +202,7 @@ export interface ServerSummary {
   description?: string | null;
   icon_url?: string | null;
   banner_url?: string | null;
+  winter_decorations_2026?: boolean;
   member_count?: number;
   is_owner?: boolean;
   permissions?: string[];

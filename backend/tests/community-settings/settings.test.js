@@ -105,3 +105,28 @@ test('the settings are written as strings, and nothing else is accepted', async 
   const empty = await owner.patch('/api/servers/' + serverId + '/settings', {});
   assert.equal(empty.status, 400, JSON.stringify(empty.data));
 });
+
+test('Christmas decoration preference is off by default, typed, scoped and manager-only', async (t) => {
+  const instance = await startInstance({ client: false, publicSite: false });
+  t.after(() => instance.stop());
+  const owner = await registerUser(instance, 'winterhost');
+  const visitor = await registerUser(instance, 'winterguest');
+  const create = async name => {
+    const response = await owner.post('/api/servers', { name });
+    assert.equal(response.status, 200);
+    return '/api/servers/' + response.data.serverId;
+  };
+  const path = await create('Winter village');
+  const other = await create('Other village');
+  assert.equal((await owner.get(path)).data.winter_decorations_2026, false);
+  assert.equal((await owner.patch(path, { winterDecorations2026: 'true' })).status, 400);
+  const invite = await owner.post(path + '/invites', {});
+  assert.equal((await visitor.post('/api/invites/' + invite.data.code + '/join', {})).status, 200);
+  assert.equal((await visitor.patch(path, { winterDecorations2026: true })).status, 403);
+  const saved = await owner.patch(path, { winterDecorations2026: true });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.winter_decorations_2026, true);
+  assert.equal((await visitor.get(path)).data.winter_decorations_2026, true);
+  assert.equal((await owner.get(other)).data.winter_decorations_2026, false);
+  assert.equal((await owner.patch(path, { winterDecorations2026: false })).data.winter_decorations_2026, false);
+});

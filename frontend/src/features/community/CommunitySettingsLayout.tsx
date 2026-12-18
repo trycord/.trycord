@@ -7,6 +7,7 @@ import { mediaUrl } from '../../platform/legacy';
 import { places } from '../../platform/places';
 import { useStore } from '../../platform/useStore';
 import { LoadState, useRead } from '../../screens/PageDirectory';
+import { WinterCommunityGlass } from './WinterCommunityGlass';
 import { hasGrant } from './RoleEditor';
 import './community-settings.css';
 
@@ -88,7 +89,7 @@ export function CommunitySettingsLayout({ serverId, selected, children }: {
   </div>;
 }
 
-export interface CommunityPreviewDraft { name: string; description: string; isPublic?: boolean; discoverable?: boolean }
+export interface CommunityPreviewDraft { name: string; description: string; isPublic?: boolean; discoverable?: boolean; winterDecorations2026?: boolean }
 
 function useMedia(address?: string | null) {
   const [load, setLoad] = useState<{ source: string; url: string } | null>(null);
@@ -112,7 +113,7 @@ export function CommunityProfilePreview({ community, draft, editable }: {
   return <aside className="tc-settings-preview" aria-label="Live community preview">
     <div className="tc-settings-preview-title"><Icon name="eye" size={16} /><strong>Community preview</strong></div>
     <article className="tc-preview-card">
-      <div className="tc-preview-cover">{banner ? <img src={banner} alt="" /> : null}</div>
+      <div className="tc-preview-cover">{banner ? <img src={banner} alt="" /> : null}<WinterCommunityGlass enabled={draft.winterDecorations2026 ?? community.winter_decorations_2026} preview={editable} /></div>
       <div className="tc-preview-body">
         <span className="tc-preview-mark" aria-hidden="true">{icon ? <img src={icon} alt="" /> : [...name][0]?.toUpperCase()}</span>
         <h2>{name}</h2>

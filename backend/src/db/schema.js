@@ -211,6 +211,7 @@ const LEGACY_ALTERS = [
   ['servers', 'interaction_settings', 'ALTER TABLE servers ADD COLUMN interaction_settings TEXT'],
   ['servers', 'federated', 'ALTER TABLE servers ADD COLUMN federated INTEGER NOT NULL DEFAULT 1'],
   ['servers', 'federation_since', 'ALTER TABLE servers ADD COLUMN federation_since VARCHAR(64)'],
+  ['servers', 'winter_decorations_2026', 'ALTER TABLE servers ADD COLUMN winter_decorations_2026 INTEGER NOT NULL DEFAULT 0'],
 ];
 
 // Existing MySQL databases may already have these stored as TEXT. Convert
@@ -389,6 +390,7 @@ const MYSQL_ADD = [
   ['dm_messages', 'edited_at', "ALTER TABLE dm_messages ADD COLUMN edited_at VARCHAR(64)"],
   ['servers', 'federated', 'ALTER TABLE servers ADD COLUMN federated INTEGER NOT NULL DEFAULT 1'],
   ['servers', 'federation_since', 'ALTER TABLE servers ADD COLUMN federation_since VARCHAR(64)'],
+  ['servers', 'winter_decorations_2026', 'ALTER TABLE servers ADD COLUMN winter_decorations_2026 INTEGER NOT NULL DEFAULT 0'],
 ];
 
 const INDEXES = [
