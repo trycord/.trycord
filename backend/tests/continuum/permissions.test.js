@@ -61,7 +61,7 @@ test('the relay rules', async (t) => {
   });
 
   await t.test('a restricted channel produces no events', async () => {
-    const community = await admin.post('/api/servers', { name: 'Open Community', isPublic: true });
+    const community = await admin.post('/api/servers', { name: 'Open Community', isPublic: true, federated: true });
     assert.equal(community.status, 200, JSON.stringify(community.data));
     const channel = await admin.post('/api/servers/' + community.data.serverId + '/channels', {
       name: 'staff only',
@@ -99,7 +99,7 @@ test('the relay rules', async (t) => {
   });
 
   await t.test('a sender who may not post produces no event', async () => {
-    const community = await admin.post('/api/servers', { name: 'Member Community', isPublic: true });
+    const community = await admin.post('/api/servers', { name: 'Member Community', isPublic: true, federated: true });
     assert.equal(community.status, 200, JSON.stringify(community.data));
     const invite = await admin.post('/api/servers/' + community.data.serverId + '/invites', { maxUses: 5 });
     const joined = await member.post('/api/invites/' + invite.data.code + '/join', {});
@@ -199,7 +199,7 @@ test('the relay rules, in the direction a member writes in', async (t) => {
   const member = await registerUser(instance, 'member');
 
   // A community of this instance, and a member of it who lives elsewhere.
-  const community = await admin.post('/api/servers', { name: 'Return Rules', isPublic: true });
+  const community = await admin.post('/api/servers', { name: 'Return Rules', isPublic: true, federated: true });
   assert.equal(community.status, 200, JSON.stringify(community.data));
   const communityId = community.data.serverId;
   const channelId = community.data.channelId;
@@ -256,7 +256,7 @@ test('the relay rules, in the direction a member writes in', async (t) => {
     assert.equal(gate.ok, false, 'a private community is not federated');
     assert.match(gate.reason, /private/);
 
-    await admin.patch('/api/servers/' + communityId, { isPublic: true });
+    await admin.patch('/api/servers/' + communityId, { isPublic: true, federated: true });
   });
 
   await t.test('a channel the members may not post in refuses what a member wrote elsewhere', async () => {

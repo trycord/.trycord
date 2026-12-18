@@ -450,9 +450,8 @@ async function apply(event, options = {}) {
     // This instance decides who may join its communities. A join for a
     // community that does not exist here, or for one that is not federated,
     // is recorded and not applied: the origin's authority is its own.
-    const community = await db.get('SELECT id, is_public FROM servers WHERE id = ?', [communityId]);
-    if (!community) return { applied: false, subject: 'membership', reason: 'no such community' };
-    if (!community.is_public) return { applied: false, subject: 'membership', reason: 'the community is private' };
+    const community = await rules.communityMayFederate(communityId);
+    if (!community.ok) return { applied: false, subject: 'membership', reason: community.reason };
     await store.upsertRelayMembership({
       originInstanceId,
       originCommunityId: communityId,

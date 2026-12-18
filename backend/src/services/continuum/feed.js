@@ -76,7 +76,7 @@ async function setFeedCursor(name, cursor) {
 
 async function scanCommunities(publish) {
   const rows = await db.all(
-    'SELECT s.id FROM servers s WHERE s.is_public = 1 '
+    'SELECT s.id FROM servers s WHERE s.is_public = 1 AND s.federated = 1 '
     + 'AND NOT EXISTS (SELECT 1 FROM continuum_publications p WHERE p.source_kind = ? AND p.source_id = s.id) '
     + 'ORDER BY s.created_at ASC, s.id ASC LIMIT ' + BATCH,
     ['community']
@@ -90,7 +90,7 @@ async function scanCommunities(publish) {
 async function scanChannels(publish) {
   const rows = await db.all(
     'SELECT c.id, c.server_id FROM channels c JOIN servers s ON s.id = c.server_id '
-    + 'WHERE s.is_public = 1 '
+    + 'WHERE s.is_public = 1 AND s.federated = 1 '
     + 'AND NOT EXISTS (SELECT 1 FROM continuum_publications p WHERE p.source_kind = ? AND p.source_id = c.id) '
     + 'ORDER BY c.position ASC, c.id ASC LIMIT ' + BATCH,
     ['channel']
@@ -108,7 +108,7 @@ async function scanMessages(publish) {
   const rows = await db.all(
     'SELECT m.id, m.channel_id, c.server_id FROM messages m '
     + 'JOIN channels c ON c.id = m.channel_id JOIN servers s ON s.id = c.server_id '
-    + 'WHERE s.is_public = 1 '
+    + 'WHERE s.is_public = 1 AND s.federated = 1 '
     + 'AND NOT EXISTS (SELECT 1 FROM continuum_publications p WHERE p.source_kind = ? AND p.source_id = m.id) '
     + 'ORDER BY m.created_at ASC, m.id ASC LIMIT ' + BATCH,
     ['message']
@@ -138,7 +138,7 @@ async function scanReactions(publish) {
     'SELECT r.message_id, r.user_id, r.emoji, m.channel_id, c.server_id FROM reactions r '
     + 'JOIN messages m ON m.id = r.message_id '
     + 'JOIN channels c ON c.id = m.channel_id JOIN servers s ON s.id = c.server_id '
-    + 'WHERE s.is_public = 1 '
+    + 'WHERE s.is_public = 1 AND s.federated = 1 '
     + 'AND NOT EXISTS (SELECT 1 FROM continuum_publications p WHERE p.source_kind = ? '
     + 'AND p.source_id = ' + reactionKeyExpression('r') + ') '
     + 'ORDER BY r.created_at ASC LIMIT ' + BATCH,

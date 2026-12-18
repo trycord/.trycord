@@ -100,6 +100,7 @@ test('a community relays between two instances', async (t) => {
       name: 'Relay Community',
       description: 'A community that lives on instance A.',
       isPublic: true,
+      federated: true,
     });
     assert.equal(created.status, 200, JSON.stringify(created.data));
     communityId = created.data.serverId;
@@ -582,6 +583,7 @@ test('a member writes in a federated community, and the owner sees it and can ac
     name: 'Return Community',
     description: 'A community that lives on instance A.',
     isPublic: true,
+    federated: true,
   });
   assert.equal(created.status, 200, JSON.stringify(created.data));
   const communityId = created.data.serverId;

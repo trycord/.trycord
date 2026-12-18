@@ -646,7 +646,26 @@ async function prepare(kind, payload, opts = {}) {
   }
 
   const gate = await gateFor(kind, input, source);
-  if (!gate.ok) return { ok: false, reason: gate.reason, withhold: true, source };
+  if (!gate.ok) {
+    const localOnly = gate.reason === 'the community is private'
+      || gate.reason === 'the community has withdrawn from federation';
+    const metadata = source && (source.kind === 'community' || source.kind === 'channel');
+    return { ok: false, reason: gate.reason, withhold: !(localOnly && metadata), source };
+  }
+  if (source && (source.kind === 'message' || source.kind === 'reaction') && gate.community
+      && !rules.writtenDuringFederation(gate.community, source.row.created_at)) {
+    return { ok: false, reason: 'content predates the current community opt-in', withhold: true, source };
+  }
+
+  // Replies and reactions must not expose references to local-only history.
+  const relatedId = source?.kind === 'message' ? source.row.thread_root_id
+    : source?.kind === 'reaction' ? source.row.message_id : null;
+  if (relatedId && gate.community?.federation_since) {
+    const related = await db.get('SELECT created_at FROM messages WHERE id = ?', [relatedId]);
+    if (!related || !rules.writtenDuringFederation(gate.community, related.created_at)) {
+      return { ok: false, reason: 'the referenced message predates the current community opt-in', withhold: true, source };
+    }
+  }
 
   // The row is claimed before the event is written, so two writers racing
   // over the same message publish it once between them.

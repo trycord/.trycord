@@ -10,6 +10,14 @@ another instance stays there: it is described here, it is read here, and it is
 never copied into this instance's own tables. The instance that owns a
 community remains the only authority over it.
 
+A new community stays local even if it is public or listed in Discover.
+A verified manager can turn on **Community settings → Community profile →
+Federate this community** for a public community. The instance-wide switch
+must also be enabled. Existing saved choices are retained. Turning the
+community switch off, or making the community private, removes it from
+federation discovery and stops new sharing; it cannot erase content already
+received by a peer. Turning it back on does not publish local-only history.
+
 The relay runs both ways. A community this instance owns is published to the
 instances that read it, and a member of such a community may write in it from
 here: the message travels to the instance that owns it, is kept there as

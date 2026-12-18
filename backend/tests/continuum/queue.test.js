@@ -58,7 +58,7 @@ test('the outbox reports what was delivered and what failed', async (t) => {
   assert.equal(live.status, 201, JSON.stringify(live.data));
   await admin.patch('/api/continuum/instances/' + capture.instanceId + '/trust', { trust_status: 'trusted' });
 
-  const created = await admin.post('/api/servers', { name: 'Queue Community', isPublic: true });
+  const created = await admin.post('/api/servers', { name: 'Queue Community', isPublic: true, federated: true });
   assert.equal(created.status, 200, JSON.stringify(created.data));
 
   await t.test('an event to a peer that cannot be reached ends in a reported failure', async () => {
@@ -138,7 +138,7 @@ test('the change feed publishes once, and says how far behind it is', async (t) 
   t.after(() => instance.stop());
 
   const admin = await registerUser(instance, 'operator');
-  const created = await admin.post('/api/servers', { name: 'Feed Community', isPublic: true });
+  const created = await admin.post('/api/servers', { name: 'Feed Community', isPublic: true, federated: true });
   assert.equal(created.status, 200, JSON.stringify(created.data));
   const channelId = created.data.channelId;
 

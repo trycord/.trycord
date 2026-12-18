@@ -89,13 +89,22 @@ async function memberPermissions(serverId, channelId) {
 async function communityMayFederate(serverId) {
   if (!serverId) return { ok: false, reason: 'no community' };
   const community = await db.get(
-    'SELECT id, is_public, federated FROM servers WHERE id = ?',
+    'SELECT id, is_public, federated, federation_since FROM servers WHERE id = ?',
     [serverId]
   );
   if (!community) return { ok: false, reason: 'the community does not exist' };
   if (!community.is_public) return { ok: false, reason: 'the community is private' };
   if (!community.federated) return { ok: false, reason: 'the community has withdrawn from federation' };
   return { ok: true, community };
+}
+
+// Do not publish content from before the current opt-in, even if nobody
+// ran the feed while the community was local (or while the instance was off).
+function writtenDuringFederation(community, timestamp) {
+  if (!community.federation_since) return true; // preserve existing opted-in communities
+  const created = Date.parse(timestamp || '');
+  const start = Date.parse(community.federation_since);
+  return Number.isFinite(created) && Number.isFinite(start) && created >= start;
 }
 
 // May the members of this community post in this channel?
@@ -307,6 +316,7 @@ async function mayPublishDecision({ serverId, destinationInstanceId }) {
 module.exports = {
   memberPermissions,
   communityMayFederate,
+  writtenDuringFederation,
   channelMayFederate,
   authorMayPost,
   mayFederateMessage,

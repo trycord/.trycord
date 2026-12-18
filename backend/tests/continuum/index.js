@@ -14,3 +14,4 @@
 require('./relay.test.js');
 require('./queue.test.js');
 require('./permissions.test.js');
+require('./community-opt-in.test.js');

@@ -58,7 +58,10 @@ function isUniqueViolation(e) {
   return /UNIQUE|unique|ER_DUP_ENTRY/i.test(msg) || e.code === 'ER_DUP_ENTRY' || e.code === 'SQLITE_CONSTRAINT_UNIQUE';
 }
 
-async function create({ name, description, joinCode, isPublic, isDiscoverable }, owner, layout = null) {
+async function create({ name, description, joinCode, isPublic, isDiscoverable, federated }, owner, layout = null) {
+  if (federated === true && isPublic !== true) {
+    throw { code: 'VALIDATION_ERROR', message: 'Only public communities can federate' };
+  }
   const cleanName = String(name || '').trim().slice(0, 64);
   if (!cleanName) throw { code: 'VALIDATION_ERROR', message: 'Name required' };
   if (await require('./enforcement').isRestricted(owner.id, 'CREATE_COMMUNITIES')) {
@@ -83,10 +86,11 @@ async function create({ name, description, joinCode, isPublic, isDiscoverable },
       const serverId = uuid();
       await t.run(
         `INSERT INTO servers
-         (id, name, description, owner_id, join_code, is_public, is_discoverable, created_at, slug)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, name, description, owner_id, join_code, is_public, is_discoverable, federated, federation_since, created_at, slug)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [serverId, cleanName, String(description || '').slice(0, 500), owner.id, code,
-          isPublic ? 1 : 0, isDiscoverable === undefined ? (isPublic ? 1 : 0) : (isDiscoverable ? 1 : 0), now(),
+          isPublic ? 1 : 0, isDiscoverable === undefined ? (isPublic ? 1 : 0) : (isDiscoverable ? 1 : 0),
+          !layout && federated === true ? 1 : 0, !layout && federated === true ? now() : null, now(),
           await slugs.forServer(cleanName)]
       );
       await t.run(
@@ -102,7 +106,6 @@ async function create({ name, description, joinCode, isPublic, isDiscoverable },
       if (layout) {
         // Only the internal template service supplies this shape; the normal
         // create endpoint never passes arbitrary layouts from its request body.
-        await t.run('UPDATE servers SET federated = 0 WHERE id = ?', [serverId]);
         const cats = [];
         for (const [position, category] of layout.categories.entries()) {
           const id = uuid();
@@ -214,6 +217,22 @@ async function update(serverId, patch) {
     sets.push('description = ?');
     vals.push(String(patch.description).slice(0, 500));
   }
+  if (patch.federated === true && patch.isPublic !== undefined && patch.isPublic !== true) {
+    throw { code: 'VALIDATION_ERROR', message: 'Only public communities can federate' };
+  }
+  // Apply the eligibility decision in the same statement as visibility.
+  // Assign the timestamp before its guard columns change (MySQL reads
+  // assignments left to right). A no-op save never resets the start time.
+  if (patch.federated === true) {
+    sets.push('federation_since = CASE WHEN federated = 0 OR is_public = 0 THEN ? ELSE federation_since END');
+    vals.push(now());
+    sets.push('federated = 1');
+  } else if (patch.federated === false || patch.isPublic === false) {
+    sets.push('federated = 0');
+  } else if (patch.isPublic === true) {
+    // Older rows created while private may still carry the old default 1.
+    sets.push('federated = CASE WHEN is_public = 0 THEN 0 ELSE federated END');
+  }
   if (patch.isPublic !== undefined) {
     sets.push('is_public = ?');
     vals.push(patch.isPublic ? 1 : 0);
@@ -224,15 +243,20 @@ async function update(serverId, patch) {
   }
   if (!sets.length) throw { code: 'VALIDATION_ERROR', message: 'Nothing to update' };
   vals.push(serverId);
+  const scope = patch.federated === true && patch.isPublic === undefined ? ' AND is_public = 1' : '';
   if (patch.isPublic === false) {
     await db.transaction(async t => {
       await t.run(`UPDATE servers SET ${sets.join(', ')} WHERE id = ?`, vals);
       await t.run('DELETE FROM community_templates WHERE server_id = ?', [serverId]);
     });
   } else {
-    await db.run(`UPDATE servers SET ${sets.join(', ')} WHERE id = ?`, vals);
+    await db.run(`UPDATE servers SET ${sets.join(', ')} WHERE id = ?${scope}`, vals);
   }
-  return db.get('SELECT * FROM servers WHERE id = ?', [serverId]);
+  const current = await db.get('SELECT * FROM servers WHERE id = ?', [serverId]);
+  if (patch.federated === true && (!current || !current.is_public)) {
+    throw { code: 'VALIDATION_ERROR', message: 'Only public communities can federate' };
+  }
+  return current;
 }
 
 async function remove(serverId) {

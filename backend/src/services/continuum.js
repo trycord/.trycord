@@ -52,6 +52,7 @@ const guard = require('./continuum/guard');
 const identity = require('./continuum/identity');
 const inbound = require('./continuum/inbound');
 const ledger = require('./continuum/ledger');
+const rules = require('./continuum/rules');
 const membership = require('./continuum/membership');
 const moderation = require('./continuum/moderation');
 const outgoing = require('./continuum/outgoing');
@@ -657,6 +658,23 @@ async function readRefusal(res) {
   }
 }
 
+// A queued retry must not outlive the local community's permission to share.
+async function cancelWithdrawnEvent(event) {
+  // Replies to an already-submitted remote message contain no local content.
+  if (events.isSubjectKind(event.kind, 'decision')) return false;
+  // Join/leave requests are about a community owned by their destination.
+  if (event.kind === 'membership.joined' || event.kind === 'membership.left') return false;
+  const origin = safeParse(event.payload)?.origin;
+  if (!origin?.community_origin_id || origin.community_owner_id !== identity.getInstanceId()) return false;
+  const gate = await rules.communityMayFederate(origin.community_origin_id);
+  if (gate.ok && rules.writtenDuringFederation(gate.community, event.created_at)) return false;
+  await db.run(
+    "UPDATE continuum_events SET status = 'failed', error = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
+    [gate.ok ? 'the event predates the current community opt-in' : gate.reason, now(), event.id]
+  );
+  return true;
+}
+
 // Deliver one event to one remote instance. Returns true on success.
 async function deliverEventToInstance(event, instance) {
   const envelope = {
@@ -678,6 +696,7 @@ async function deliverEventToInstance(event, instance) {
     if (await guard.resolvesToPrivate(host)) {
       throw new Error('origin resolves to a private address at delivery time');
     }
+    if (await cancelWithdrawnEvent(event)) return 'withdrawn';
     const res = await fetch(`${instance.origin}/api/continuum/inbox`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-instance-id': identity.getInstanceId() },
@@ -717,6 +736,7 @@ async function deliverEvent(payload) {
   const event = await db.get('SELECT * FROM continuum_events WHERE id = ?', [eventId]);
   if (!event) return;
   if (event.status !== 'pending') return;
+  if (await cancelWithdrawnEvent(event)) return;
 
   // The backoff is real: an event that is not due yet is not attempted, and
   // the wait is honoured by the job that runs it.
@@ -776,6 +796,7 @@ async function deliverEvent(payload) {
   for (const target of targets) {
     if (delivered.has(String(target.id))) continue;
     const sent = await deliverEventToInstance(event, target);
+    if (sent === 'withdrawn') return;
     if (!sent) {
       const failure = await db.get(
         'SELECT error FROM continuum_deliveries WHERE event_id = ? AND instance_id = ? ORDER BY attempted_at DESC LIMIT 1',

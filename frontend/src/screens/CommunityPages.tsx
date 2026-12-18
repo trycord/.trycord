@@ -122,9 +122,10 @@ export function CommunityMembers({ serverId }: { serverId: string }) {
   </Page>;
 }
 
-function CommunityForm({ initialName = '', initialDescription = '', submit, label, publicState, preview }: {
+function CommunityForm({ initialName = '', initialDescription = '', submit, label, publicState, preview, federationState }: {
   initialName?: string; initialDescription?: string; label: string;
-  submit: (entry: { name: string; description: string; isPublic?: boolean; isDiscoverable?: boolean }) => Promise<void>;
+  submit: (entry: { name: string; description: string; isPublic?: boolean; isDiscoverable?: boolean; federated?: boolean }) => Promise<void>;
+  federationState?: boolean;
   publicState?: { isPublic: boolean; isDiscoverable: boolean };
   preview?: (draft: CommunityPreviewDraft) => ReactNode;
 }) {
@@ -132,13 +133,15 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
   const [description, setDescription] = useState(initialDescription);
   const [isPublic, setPublic] = useState(publicState?.isPublic ?? false);
   const [isDiscoverable, setDiscoverable] = useState(!!(publicState?.isPublic && publicState.isDiscoverable));
+  const [federated, setFederated] = useState(federationState === true && publicState?.isPublic === true);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const federationHelp = useId();
   const visibilityHelp = useId();
-  const values = { name: name.trim(), description: description.trim(), isPublic, isDiscoverable: isPublic && isDiscoverable };
+  const values = { name: name.trim(), description: description.trim(), isPublic, isDiscoverable: isPublic && isDiscoverable, federated: isPublic && federated };
   const [saved, setSaved] = useState<typeof values | null>(null);
   const hasSavedValues = !!saved && saved.name === values.name && saved.description === values.description
-    && saved.isPublic === values.isPublic && saved.isDiscoverable === values.isDiscoverable;
+    && saved.isPublic === values.isPublic && saved.isDiscoverable === values.isDiscoverable && saved.federated === values.federated;
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -147,7 +150,8 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
     setProblem(null);
     try {
       await submit({ name: values.name, description: values.description, ...(publicState
-        ? { isPublic: values.isPublic, isDiscoverable: values.isDiscoverable } : {}) });
+        ? { isPublic: values.isPublic, isDiscoverable: values.isDiscoverable } : {}),
+        ...(federationState !== undefined ? { federated: values.federated } : {}) });
       setSaved(values);
     } catch (error) { setProblem(readable(error)); }
     finally { setBusy(false); }
@@ -164,10 +168,17 @@ function CommunityForm({ initialName = '', initialDescription = '', submit, labe
       <label><input type="checkbox" role="switch" className="ui-switch-input" checked={isPublic} onChange={(event) => {
         const enabled = event.currentTarget.checked;
         setPublic(enabled);
-        if (!enabled) setDiscoverable(false);
+        if (!enabled) { setDiscoverable(false); setFederated(false); }
       }} /> Public community</label>
       <label><input type="checkbox" role="switch" className="ui-switch-input" checked={isDiscoverable && isPublic} disabled={!isPublic}
         onChange={(event) => setDiscoverable(event.currentTarget.checked)} /> Show this community in Trycord Discover</label>
+    </fieldset> : null}
+    {federationState !== undefined ? <fieldset className="tp-fieldset tc-settings-visibility"><legend>Federation</legend>
+      <label><input type="checkbox" role="switch" className="ui-switch-input" checked={federated && isPublic} disabled={!isPublic || busy}
+        aria-describedby={federationHelp} onChange={(event) => setFederated(event.currentTarget.checked)} /> Federate this community</label>
+      <p className="tp-meta" id={federationHelp}>{isPublic
+        ? 'Off keeps this community local, even if it is public. On shares eligible new activity when instance federation is enabled. Turning it off stops new sharing but cannot erase copies another instance already received.'
+        : 'Private communities cannot federate.'}</p>
     </fieldset> : null}
     {problem ? <Notice tone="bad">{problem}</Notice> : hasSavedValues ? <Notice tone="good">Saved.</Notice> : null}
     <div><Button type="submit" disabled={busy || name.trim().length < 2}>{busy ? 'Saving…' : label}</Button></div>
@@ -201,7 +212,7 @@ export function CommunitySettings({ serverId }: { serverId: string }) {
   return <Page group="Community settings" title="Community profile" summary="Update the community’s identity and how it can be found.">
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry} />
     {profile ? permitted ? <CommunityForm key={profile.id} initialName={profile.name} initialDescription={profile.description || ''}
-      publicState={{ isPublic: !!profile.is_public, isDiscoverable: !!profile.is_discoverable }} label="Save changes"
+      publicState={{ isPublic: !!profile.is_public, isDiscoverable: !!profile.is_discoverable }} federationState={profile.federated} label="Save changes"
       preview={draft => <CommunityProfilePreview community={profile} draft={draft} editable />}
       submit={async (entry) => {
         await PagesApi.updateCommunity(serverId, entry);

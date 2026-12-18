@@ -58,7 +58,7 @@ export interface NotificationRow {
 export interface InviteRow { id: string; code: string; uses?: number; maxUses?: number; max_uses?: number; revoked?: boolean; expiresAt?: string; expires_at?: string }
 export interface RoleRow { id: string; name: string; color?: string | null; position?: number; permissions?: string[]; is_default?: boolean | number; heldByCaller?: boolean }
 export interface CategoryRow { id: string; name: string; position?: number }
-export interface CommunityDetails extends DiscoveryRow { permissions?: string[]; is_owner?: boolean }
+export interface CommunityDetails extends DiscoveryRow { permissions?: string[]; is_owner?: boolean; federated?: boolean }
 const server = (serverId: string) => '/api/servers/' + id(serverId);
 
 export interface ChannelEdit {
@@ -97,7 +97,7 @@ export const PagesApi = {
     return request('POST', path, { body });
   },
   community: (serverId: string, signal?: AbortSignal) => request<CommunityDetails>('GET', server(serverId), { signal }),
-  updateCommunity: (serverId: string, body: { name: string; description: string; isPublic?: boolean; isDiscoverable?: boolean }) =>
+  updateCommunity: (serverId: string, body: { name: string; description: string; isPublic?: boolean; isDiscoverable?: boolean; federated?: boolean }) =>
     request<CommunityDetails>('PATCH', server(serverId), { body }),
   categories: (serverId: string, signal?: AbortSignal) =>
     request<CategoryRow[]>('GET', server(serverId) + '/categories', { signal }),
