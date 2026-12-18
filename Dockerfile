@@ -37,15 +37,18 @@ COPY backend/package.json backend/package-lock.json* ./
 RUN npm ci --omit=dev --no-audit --no-fund || npm install --omit=dev --no-audit --no-fund
 
 # ---------------------------------------------------------------------------
-# Build the web client. Backend source did not change; its existing static
-# client and portal paths receive the staged package in the final image.
+# Build the web client with the same shared modules as a checkout. Only
+# the compiled static package is copied from this stage into the runtime.
 FROM node:22-bookworm-slim AS web
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 COPY backend/package.json /build/backend/package.json
-COPY backend/src/services/voice/relay-maps.json backend/src/services/voice/relay-motion.mjs backend/src/services/voice/relay-motion.d.mts /build/backend/src/services/voice/
+# The client and its type checks import the shared simulation and Relay rules
+# from backend/src. Copy the source tree, including transitive dependencies
+# and .d.mts declarations, rather than maintaining a per-game file list.
+COPY backend/src/ /build/backend/src/
 RUN npm run build
 
 # ---------------------------------------------------------------------------
