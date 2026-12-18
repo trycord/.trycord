@@ -9,7 +9,7 @@ import { AppLoadBoundary } from './app/AppLoadBoundary';
 import { NativeInstanceGate } from './features/native/NativeInstanceGate';
 import { NativeLaunch } from './features/native/NativeLaunch';
 import { installNativeExternalLinks, instancePickerRequested, nativeInvoke, runningInNativeShell } from './features/native/instanceBridge';
-import { applyAppearancePreset, storedAppearancePreset } from './platform/appearancePreset';
+import { renderAppearancePreset, storedAppearancePreset, WINTER_FROST_START, WINTER_FROST_END } from './platform/appearancePreset';
 import { applyDensity, storedDensity } from './platform/appearance';
 import { applyPersonalPalette, readPersonalPalette } from './platform/personalPalette';
 import { applyTheme, storedTheme, watchSystemTheme } from './platform/theme';
@@ -27,14 +27,36 @@ import './styles/touch-inputs.css';
 import './styles/emberglass.css';
 
 // The reader's density and theme are on the root before the first paint.
-const initialPreset = storedAppearancePreset();
-applyAppearancePreset(initialPreset);
-applyDensity(storedDensity(undefined, initialPreset), document.documentElement, undefined, initialPreset);
-applyVisualPreferences(storedVisualPreferences());
 const systemColors = typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-color-scheme: light)') : null;
-applyTheme(storedTheme(), document.documentElement, systemColors?.matches);
+function refreshAppearancePreset() {
+  const preset = storedAppearancePreset();
+  if (document.documentElement.dataset.appearancePreset === preset) return;
+  renderAppearancePreset(preset);
+  applyDensity(storedDensity(undefined, preset), document.documentElement, undefined, preset);
+  applyTheme(storedTheme(), document.documentElement, systemColors?.matches);
+}
+refreshAppearancePreset();
+applyVisualPreferences(storedVisualPreferences());
 if (systemColors) watchSystemTheme(systemColors);
+
+// Apply both boundaries to a tab kept open over the release window. On
+// mobile a suspended timer may fire late, so also refresh on foreground.
+let appearanceBoundaryTimer: ReturnType<typeof setTimeout>;
+function scheduleAppearanceBoundary() {
+  clearTimeout(appearanceBoundaryTimer);
+  const now = Date.now();
+  const next = now < WINTER_FROST_START ? WINTER_FROST_START : now < WINTER_FROST_END ? WINTER_FROST_END : null;
+  if (next === null) return;
+  appearanceBoundaryTimer = setTimeout(() => {
+    refreshAppearancePreset();
+    scheduleAppearanceBoundary();
+  }, Math.min(next - now, 2_147_483_647));
+}
+scheduleAppearanceBoundary();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshAppearancePreset();
+});
 applyPersonalPalette(readPersonalPalette());
 
 const mount = document.getElementById('root');

@@ -78,3 +78,35 @@ describe('appearance presets', () => {
     expect(applyTheme('system', root, true)).toBe('light');
   });
 });
+
+describe('the one-time Christmas Frost default', () => {
+  it('uses the exact Bucharest calendar window without persisting the temporary preset', () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); },
+    };
+    expect(storedAppearancePreset(storage, Date.parse('2026-12-23T21:59:59.999Z'))).toBe('ember');
+    expect(storedAppearancePreset(storage, Date.parse('2026-12-23T22:00:00Z'))).toBe('frost');
+    expect(storedAppearancePreset(storage, Date.parse('2027-01-09T21:59:59.999Z'))).toBe('frost');
+    expect(storedAppearancePreset(storage, Date.parse('2027-01-09T22:00:00Z'))).toBe('ember');
+    expect(storedAppearancePreset(storage, Date.parse('2027-12-25T00:00:00Z'))).toBe('ember');
+    expect(values.size).toBe(0);
+  });
+
+  it('preserves every existing valid choice, including Ember and explicit Frost after expiry', () => {
+    const root = { dataset: {} } as unknown as HTMLElement;
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); },
+    };
+    for (const preset of ['ember', 'slate', 'paper', 'frost'] as const) {
+      applyAppearancePreset(preset, root, storage);
+      expect(storedAppearancePreset(storage, Date.parse('2026-12-25T00:00:00Z'))).toBe(preset);
+      expect(storedAppearancePreset(storage, Date.parse('2027-01-10T00:00:00Z'))).toBe(preset);
+    }
+  });
+});
