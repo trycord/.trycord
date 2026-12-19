@@ -148,22 +148,47 @@ function isLocked(row) {
   return !!(row && row.login_locked_until && new Date(row.login_locked_until).getTime() > Date.now());
 }
 
-// Called on every failed password check. Returns true if this failure caused a
-// lockout, so the caller can log it.
-async function recordFailure(userId) {
-  const row = await db.get('SELECT login_fail_count FROM users WHERE id = ?', [userId]);
-  const count = Number((row && row.login_fail_count) || 0) + 1;
-  const locked = count >= MAX_FAILURES;
-  await db.run(
-    'UPDATE users SET login_fail_count = ?, login_locked_until = ? WHERE id = ?',
-    [count, locked ? new Date(Date.now() + LOCKOUT_MS).toISOString() : null, userId]
-  );
-  return locked;
+const failureWindows = {
+  login: { failures: 'login_fail_count', deadline: 'login_locked_until' },
+  confirm: { failures: 'confirm_fail_count', deadline: 'confirm_locked_until' },
+};
+
+// Start a fresh failure window only after a recorded lock has expired.
+// Compare with the observed state so concurrent failures cannot overwrite or
+// extend a lock that another request just started.
+async function recordWindowFailure(userId, kind) {
+  const { failures, deadline } = failureWindows[kind];
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const row = await db.get(
+      `SELECT ${failures} AS failures, ${deadline} AS deadline FROM users WHERE id = ?`, [userId]
+    );
+    if (!row) return false;
+    const at = Date.now();
+    const until = row.deadline == null ? null : Date.parse(row.deadline);
+    if (until !== null && until > at) return true;
+    const previous = Number(row.failures || 0);
+    const count = (until !== null && Number.isFinite(until) && until <= at ? 0 : previous) + 1;
+    const locked = count >= MAX_FAILURES;
+    const next = locked ? new Date(at + LOCKOUT_MS).toISOString() : null;
+    const changed = await db.run(
+      `UPDATE users SET ${failures} = ?, ${deadline} = ?
+       WHERE id = ? AND COALESCE(${failures}, 0) = ?
+       AND (${deadline} = ? OR (${deadline} IS NULL AND ? IS NULL))`,
+      [count, next, userId, previous, row.deadline, row.deadline]
+    );
+    if (changed.changes === 1) return locked;
+  }
+  // The caller must not continue an authentication flow when its failure was
+  // not reliably recorded.
+  throw new Error('Authentication failure window did not settle');
+}
+
+function recordFailure(userId) {
+  return recordWindowFailure(userId, 'login');
 }
 
 async function recordSuccess(userId) {
-  // Reset on success only. Resetting on every attempt would let an attacker
-  // interleave a guess with the real password to keep the counter at zero.
+  // A successful verification clears the window; ordinary failed attempts keep counting.
   await db.run(
     'UPDATE users SET login_fail_count = 0, login_locked_until = NULL WHERE id = ?',
     [userId]
@@ -191,15 +216,8 @@ async function remainingConfirmLockMs(userId) {
   return new Date(until).getTime() - Date.now();
 }
 
-async function recordConfirmFailure(userId) {
-  const row = await db.get('SELECT confirm_fail_count FROM users WHERE id = ?', [userId]);
-  const count = Number((row && row.confirm_fail_count) || 0) + 1;
-  const locked = count >= MAX_FAILURES;
-  await db.run(
-    'UPDATE users SET confirm_fail_count = ?, confirm_locked_until = ? WHERE id = ?',
-    [count, locked ? new Date(Date.now() + LOCKOUT_MS).toISOString() : null, userId]
-  );
-  return locked;
+function recordConfirmFailure(userId) {
+  return recordWindowFailure(userId, 'confirm');
 }
 
 async function recordConfirmSuccess(userId) {
