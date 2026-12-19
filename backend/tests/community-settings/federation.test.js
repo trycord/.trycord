@@ -1,23 +1,15 @@
-// The federation flag of a community.
-//
-// A community is federated unless it says otherwise, and a community that
-// has withdrawn from federation produces no outbound event of any kind and
-// is not offered to other instances.
-//
-// The migration rule is the first thing this proves: a community that
-// existed before the flag was added is federated, so an operator gains a
-// control without having to change anything.
+// A public community stays local until a manager explicitly enables federation.
 
 'use strict';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { apiClient, registerUser } = require('../helpers/instance');
+const { registerUser } = require('../helpers/instance');
 const {
-  startFederatedInstance, startCapturePeer, waitFor, sleep, eventsAboutMessage, discoveryOf,
+  startFederatedInstance, startCapturePeer, sleep, eventsAboutMessage, discoveryOf,
 } = require('../continuum/helpers');
 
-test('a community is federated until it says otherwise', async (t) => {
+test('a public community is not federated by default and the setting round-trips', async (t) => {
   const instance = await startFederatedInstance('instance-settings');
   t.after(async () => { await instance.stop(); });
 
@@ -29,16 +21,20 @@ test('a community is federated until it says otherwise', async (t) => {
   // The flag round-trips.
   const detail = await owner.get('/api/servers/' + serverId);
   assert.equal(detail.status, 200, JSON.stringify(detail.data));
-  assert.equal(detail.data.federated, true,
-    'a community is not federated until it says otherwise');
+  assert.equal(detail.data.federated, false,
+    'a new public community stays local');
 
   const list = await owner.get('/api/servers');
   assert.equal(list.status, 200, JSON.stringify(list.data));
   const listed = (list.data || []).find((row) => row.id === serverId);
   assert.ok(listed, 'the community is not in the list of communities');
-  assert.equal(listed.federated, true, 'the list does not say whether the community is federated');
+  assert.equal(listed.federated, false, 'the list does not say whether the community is federated');
 
-  // And it can be turned off and on again.
+  // Explicit opt-in persists until the owner withdraws it.
+  const enabled = await owner.patch('/api/servers/' + serverId, { federated: true });
+  assert.equal(enabled.status, 200, JSON.stringify(enabled.data));
+  assert.equal(enabled.data.federated, true);
+
   const off = await owner.patch('/api/servers/' + serverId, { federated: false });
   assert.equal(off.status, 200, JSON.stringify(off.data));
   assert.equal(off.data.federated, false, 'the community did not stop being federated');
@@ -51,20 +47,17 @@ test('a community is federated until it says otherwise', async (t) => {
   assert.equal(on.data.federated, true, 'the community did not start being federated again');
 });
 
-test('a community that exists today is federated, so nothing changes for it', async (t) => {
-  const instance = await startFederatedInstance('instance-migration');
+test('new community opt-out is persisted in the database', async (t) => {
+  const instance = await startFederatedInstance('instance-persistence');
   t.after(async () => { await instance.stop(); });
 
   const owner = await registerUser(instance, 'operator');
   const created = await owner.post('/api/servers', { name: 'An Existing Community' });
   assert.equal(created.status, 200, JSON.stringify(created.data));
 
-  // The column's default is what an existing community gets: the migration
-  // adds the column with a default of one, so every row that was there
-  // before is federated.
   const row = await instance.db.get(
     'SELECT federated FROM servers WHERE id = ?', [created.data.serverId]);
-  assert.equal(row.federated, 1, 'a community that existed before the flag is not federated');
+  assert.equal(row.federated, 0, 'a new community must be stored as opted out');
 });
 
 test('a community that has withdrawn from federation is not offered and relays nothing', async (t) => {
@@ -80,6 +73,9 @@ test('a community that has withdrawn from federation is not offered and relays n
   assert.equal(created.status, 200, JSON.stringify(created.data));
   const serverId = created.data.serverId;
   const channelId = created.data.channelId;
+
+  const enabled = await owner.patch('/api/servers/' + serverId, { federated: true });
+  assert.equal(enabled.status, 200, JSON.stringify(enabled.data));
 
   // While it is federated, it is offered to other instances.
   const before = await discoveryOf(instance);
@@ -115,6 +111,8 @@ test('turning federation back on brings the community back', async (t) => {
   assert.equal(created.status, 200, JSON.stringify(created.data));
   const serverId = created.data.serverId;
 
+  const enabled = await owner.patch('/api/servers/' + serverId, { federated: true });
+  assert.equal(enabled.status, 200, JSON.stringify(enabled.data));
   await owner.patch('/api/servers/' + serverId, { federated: false });
   const withdrawn = await discoveryOf(instance);
   assert.ok(!withdrawn.communities.some((community) => community.id === serverId),
@@ -133,6 +131,8 @@ test('the rules refuse a community that has withdrawn, whatever the route', asyn
   const owner = await registerUser(instance, 'operator');
   const created = await owner.post('/api/servers', { name: 'A Quiet Community', isPublic: true });
   const serverId = created.data.serverId;
+  const enabled = await owner.patch('/api/servers/' + serverId, { federated: true });
+  assert.equal(enabled.status, 200, JSON.stringify(enabled.data));
   await owner.patch('/api/servers/' + serverId, { federated: false });
 
   const rules = require('../../src/services/continuum/rules');
@@ -149,7 +149,7 @@ test('the flag is not something anybody else may set', async (t) => {
   t.after(async () => { await instance.stop(); });
 
   const owner = await registerUser(instance, 'operator');
-  const created = await owner.post('/api/servers', { name: 'A Gated Community' });
+  const created = await owner.post('/api/servers', { name: 'A Gated Community', isPublic: true });
   const serverId = created.data.serverId;
 
   // A member who cannot manage the community may not change it.
@@ -159,9 +159,9 @@ test('the flag is not something anybody else may set', async (t) => {
   const joined = await member.post('/api/invites/' + invite.data.code + '/join', {});
   assert.equal(joined.status, 200, JSON.stringify(joined.data));
 
-  const refused = await member.patch('/api/servers/' + serverId, { federated: false });
+  const refused = await member.patch('/api/servers/' + serverId, { federated: true });
   assert.equal(refused.status, 403, JSON.stringify(refused.data));
 
   const still = await owner.get('/api/servers/' + serverId);
-  assert.equal(still.data.federated, true, 'a member turned federation off');
+  assert.equal(still.data.federated, false, 'a member turned federation on');
 });

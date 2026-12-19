@@ -10,3 +10,11 @@
 *.ico binary
 *.exe binary
 *.blockmap binary
+
+# Keep local development guidance out of git archive exports.
+AGENTS.md export-ignore
+AGENTS.local.md export-ignore
+CLAUDE.md export-ignore
+.cursor export-ignore
+.claude export-ignore
+.codex export-ignore

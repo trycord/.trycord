@@ -19,7 +19,8 @@
   "files": [
     "dist",
     "dist-cjs",
-    "examples",
+    "examples/command-bot.ts",
+    "examples/ping-bot.ts",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"

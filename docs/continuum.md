@@ -5,7 +5,9 @@ will**: while `continuum.enabled` is off (default), this instance is
 local-only - nothing is sent, nothing is accepted, and the discovery document
 answers 404.
 
-Continuum federates *communities*, not accounts. A community that lives on
+Community relay federates *communities*; it does not federate accounts. The
+separate [cross-instance friends feature](#cross-instance-friends-opt-in-13-slice)
+shares addressed friend requests, not accounts. A community that lives on
 another instance stays there: it is described here, it is read here, and it is
 never copied into this instance's own tables. The instance that owns a
 community remains the only authority over it.
@@ -550,7 +552,7 @@ federation-disabled instance answers 404 everywhere.
   settled waits for one more interval.
 - **Attachments are not federated**, and neither are the files behind a
   relayed message.
-- **The protocol version is `1.2`.** A peer that speaks `1.1` understands the
+- **Community relay uses protocol `1.2`.** A peer that speaks `1.1` understands the
   kinds it knows; it refuses the ones it does not, and the refusal is
   visible in the delivery log.
 
@@ -560,7 +562,10 @@ An instance still advertises 1.2 by default. Cross-instance friends are only
 advertised when Community Continuum and the separate **Cross-instance friends**
 operator setting are both enabled. The other server must be registered and
 trusted on both ends; peer capability and registered identity are rechecked
-before sending. Production social traffic requires HTTPS with the normal
+before sending. Discovery is at `GET /.well-known/trycord`; a social-capable
+instance advertises `1.3` and `cross_instance_friends`. A peer without that
+capability can still participate in compatible community relay. Production
+social traffic requires HTTPS with the normal
 certificate checks and the shared network guard. An explicit localhost setting
 allows only literal loopback for HTTP testing. No public account directory is
 introduced.
@@ -568,7 +573,8 @@ introduced.
 Go to **Friends → Add friend → Cross-instance friends** to opt in on your
 account, then share your address privately or paste someone else's full
 `instance ID / account ID`. The receiving account must have opted in and its
-existing friend-request visibility must allow incoming requests. Refresh to see
+existing friend-request visibility must be set to **Anyone**; **Friends**
+and **Nobody** do not allow cross-instance requests. Refresh to see
 requests from another instance. Accepting or removing updates the relationship
 on both servers. Turning off your social preference prevents new operations;
 it doesn't remotely erase data already shared. Local friendship lists and
@@ -580,8 +586,53 @@ presence or profile lookup across instances, or cross-instance messages. It
 has been exercised across two disposable SQLite instances, not MySQL, a remote
 production network, or the official instance.
 
-Backend: from `backend`, run
-`node --test tests/continuum/social-{protocol,friends}.test.js`.
-Mounted client QA: build `frontend`, then run
-`node frontend/scripts/qa/continuum-friends.cjs` from the repository root with
-Playwright available and Chromium selected through `CHROME_BIN` if needed.
+### Client API and troubleshooting
+
+These are Trycord session routes, not part of the versioned developer API.
+Each uses the signed-in user's session bearer token. Peer delivery is separate
+and is not a client API.
+
+| Method and path | Request | Success |
+| --- | --- | --- |
+| `GET /api/continuum/social/me` | None | `200`: `{ enabled, address }`; address is null until opted in |
+| `PUT /api/continuum/social/me` | `{ "enabled": true }` or false | `200`: updated settings |
+| `GET /api/continuum/social/friends` | None | `200`: up to 100 relationship rows for the caller and currently trusted peers |
+| `POST /api/continuum/social/friends` | `{ instanceId, userId }` | `201`: outgoing request row; retry with the same address for unconfirmed delivery |
+| `POST /api/continuum/social/friends/:id/:action` | Use `accept` or `remove` as the path action; no body | `200`: updated row |
+
+Addresses contain `instanceId` and `userId`. Relationship rows contain
+`id`, `peer` (an address), `direction` (`incoming` or `outgoing`), `state`
+(`pending`, `accepted`, or `removed`) and `delivery` (`unconfirmed`,
+`accepting`, or `confirmed`). The Friends UI hides removed rows. Acceptance
+belongs to the recipient; removal is for accepted relationships.
+
+Errors use `{ "error": { "code": "...", "message": "..." } }`.
+
+- `400 VALIDATION_ERROR`: check the address or use a JSON boolean for `enabled`.
+- `401 AUTH_REQUIRED`: sign in before calling the session routes.
+- `403 FEATURE_DISABLED`: check Community Continuum and Cross-instance friends
+  on the local instance.
+- `403 PERMISSION_DENIED`: the account, peer, or delivery is unavailable. Check
+  both instances' trust and capability, both accounts' opt-in, and recipient
+  request privacy. Do not interpret this as confirmation that a remote account
+  exists or that the other instance received the request.
+- `404 NOT_FOUND`: the requested relationship or action is unavailable.
+- `409 CONFLICT`: the current relationship state does not permit the action.
+  Refresh before acting again. Removed pairs cannot be re-requested in this slice.
+- `429 RATE_LIMITED`: wait before retrying instead of polling continuously.
+
+### Verify locally
+
+From the repository root, use disposable loopback instances only:
+
+```sh
+(cd backend && node --test tests/continuum/social-protocol.test.js tests/continuum/social-friends.test.js)
+(cd frontend && npm run build)
+node frontend/scripts/qa/continuum-friends.cjs
+```
+
+The mounted client check requires Playwright Core (set `QA_PLAYWRIGHT` if it is
+installed elsewhere) and Chromium (set `CHROME_BIN` if needed). It checks
+desktop request, acceptance in an iPhone-sized touch viewport, desktop
+removal, and remote refresh. It does not validate production HTTPS, MySQL,
+or a mixed-release deployment.

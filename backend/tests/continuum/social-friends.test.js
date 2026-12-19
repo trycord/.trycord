@@ -16,6 +16,12 @@ async function expectStatus(pending, status) {
   return response.data;
 }
 
+async function expectError(pending, status, code) {
+  const { error } = await expectStatus(pending, status);
+  assert.equal(error?.code, code);
+  assert.ok(error.message);
+}
+
 async function instance(t, id) {
   const child = fork(path.join(__dirname, 'social-instance.cjs'), [id], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
   const exit = once(child, 'exit');
@@ -47,7 +53,7 @@ test('two instances persist an explicit consent-bound request, acceptance and re
 
   await peerInstances(a, b, adminA, adminB);
   assert.equal((await discoveryOf(a)).protocol_version, '1.2');
-  await expectStatus(alice.get(base + '/me'), 403);
+  await expectError(alice.get(base + '/me'), 403, 'FEATURE_DISABLED');
   await expectStatus(adminA.put('/api/admin/settings', {'continuum.crossInstanceFriends': true, __confirm: true}), 200);
 
   const discovery = await discoveryOf(a);
@@ -55,7 +61,9 @@ test('two instances persist an explicit consent-bound request, acceptance and re
   assert.ok(discovery.capabilities.includes('cross_instance_friends'));
   assert.ok(!discovery.capabilities.includes('cross_instance_dms'));
   assert.equal(discovery.communities.length, 0);
-  assert.equal((await expectStatus(alice.get(base + '/me'), 200)).address, null);
+  assert.deepEqual(await expectStatus(alice.get(base + '/me'), 200), { enabled: false, address: null });
+  await expectError(alice.put(base + '/me', { enabled: 'true' }), 400, 'VALIDATION_ERROR');
+  assert.deepEqual(await expectStatus(alice.get(base + '/me'), 200), { enabled: false, address: null });
   await expectStatus(alice.post(base + '/friends', remote), 403);
   const own = await expectStatus(alice.put(base + '/me', { enabled: true }), 200);
   assert.deepEqual(own.address, { instanceId: 'friends-a', userId: alice.user.id });
@@ -63,6 +71,10 @@ test('two instances persist an explicit consent-bound request, acceptance and re
   await expectStatus(adminB.put('/api/admin/settings', {'continuum.crossInstanceFriends': true, __confirm: true}), 200);
   await expectStatus(alice.post(base + '/friends', remote), 403); // No recipient opt-in.
   await expectStatus(bob.put(base + '/me', { enabled: true }), 200);
+  await expectStatus(bob.patch('/api/me/privacy', { friendRequests: 'nobody' }), 200);
+  await expectError(alice.post(base + '/friends', remote), 403, 'PERMISSION_DENIED');
+  assert.deepEqual(await expectStatus(bob.get(base + '/friends'), 200), []);
+  await expectStatus(bob.patch('/api/me/privacy', { friendRequests: 'anyone' }), 200);
   await expectStatus(other.put(base + '/me', { enabled: true }), 200);
 
   const pending = await expectStatus(alice.post(base + '/friends', remote), 201);
@@ -74,7 +86,7 @@ test('two instances persist an explicit consent-bound request, acceptance and re
   assert.deepEqual(await expectStatus(other.get(base + '/friends'), 200), []);
   await expectStatus(other.post(base + '/friends/' + pending.id + '/accept'), 404);
   await expectStatus(alice.post(base + '/friends/' + pending.id + '/accept'), 409);
-  await expectStatus(apiClient(b.baseUrl).get(base + '/friends'), 401);
+  await expectError(apiClient(b.baseUrl).get(base + '/friends'), 401, 'AUTH_REQUIRED');
 
   const accepted = await expectStatus(bob.post(base + '/friends/' + pending.id + '/accept'), 200);
   assert.equal(accepted.state, 'accepted');
@@ -86,7 +98,7 @@ test('two instances persist an explicit consent-bound request, acceptance and re
   assert.equal((await expectStatus(bob.get(base + '/friends'), 200))[0].state, 'removed');
   assert.equal((await expectStatus(alice.get(base + '/friends'), 200))[0].state, 'removed');
   await expectStatus(bob.post(base + '/friends/' + pending.id + '/accept'), 409);
-  await expectStatus(alice.post(base + '/friends', remote), 409);
+  await expectError(alice.post(base + '/friends', remote), 409, 'CONFLICT');
   assert.deepEqual(await expectStatus(alice.get('/api/friends'), 200), []);
   assert.equal(persistedState(a, pending.id), 'removed');
   assert.equal(persistedState(b, pending.id), 'removed');
