@@ -4,7 +4,7 @@ import type { SceneFillLight } from './clientSceneTypes';
 import { relayBoltScreenAnchor } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import { type RelayRendererStats } from './relayRenderDiagnostics';
 import { makeRelaySurfaceRelief, packRelayMaterials, relayMaterial, relayMaterialUploadBudget, relayReliefBytes, relayReliefLayers, relayReliefSize, relayTileSize } from './relayMaterials';
-import { taggerSway, type Tagger, type TaggerMotion } from './relayModels';
+import { relayHeldPose, type Tagger, type TaggerMotion } from './relayModels';
 import type { SceneCamera, SceneFace as Face, ScenePoint as Vec } from './clientSceneTypes';
 import { relayHeldScale, relayViewModelRig } from './relayViewModelRigs';
 
@@ -510,12 +510,12 @@ function create(canvas:HTMLCanvasElement):Renderer|null {
       gl.bufferData(gl.ARRAY_BUFFER,mesh.view(),gl.STATIC_DRAW);
       lastRig=mesh;
     }
-    const sway=taggerSway(model.motion),unit=Math.min(height/300,width/245);
-    const recoil=model.motion?.reducedMotion?0:Math.min(1,Math.max(0,(model.pulse-.05)*7));
+    const sway=relayHeldPose(model.id,model.pulse,model.motion),unit=Math.min(height/300,width/245);
+    const recoil=sway.recoil;
     let x=width*rig.centerX+(sway.x+recoil*5)*unit,y=height*rig.centerY+(sway.y+recoil*6)*unit;
     const scale=relayHeldScale(width,height,rig.scale)*3.4,rollAngle=rig.restRoll+sway.roll,c=Math.cos(rollAngle),s=Math.sin(rollAngle);
     const lensX=(emitter.x*c+emitter.y*s)*scale/emitter.z,lensY=-(emitter.y*c-emitter.x*s)*scale/emitter.z;
-    if(model.anchoredLens){
+    if(model.anchoredLens&&!sway.movable&&model.id!=='arc-blade'){
       const anchor=relayBoltScreenAnchor(width,height);
       x=anchor.x-lensX;y=anchor.y-lensY;
     }

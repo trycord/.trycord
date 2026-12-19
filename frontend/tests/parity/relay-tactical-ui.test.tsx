@@ -2,8 +2,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import RelayBuyMenu from '../../src/features/activities/RelayBuyMenu';
-import { VersusHud } from '../../src/features/activities/RelayHud';
-import { nextRelayEquipment, relayEquipmentKey } from '../../src/features/activities/relayEquipmentKeys';
+import { RelayEquipmentHud, VersusHud } from '../../src/features/activities/RelayHud';
+import { nextRelayEquipment, relayEquipmentKey, nextRelayCombatSlot, relayCombatKey, RELAY_DEFAULT_KIT } from '../../src/features/activities/relayEquipmentKeys';
 
 afterEach(cleanup);
 
@@ -43,4 +43,25 @@ it('exposes round and living counts in the HUD without adding them to Team Tag',
   expect(view.getByText('1 alive')).toBeTruthy();
   view.rerender(<VersusHud score={{ember:2,frost:1,seconds:10}}/>);
   expect(view.queryByText(/alive/)).toBeNull();
+});
+
+it('separates numbered live kit slots from the original buy catalog',()=>{
+  expect(relayCombatKey('1')).toBe('primary');
+  expect(relayCombatKey('2')).toBe('secondary');
+  expect(relayCombatKey('3')).toBe('melee');
+  expect(relayCombatKey('q')).toBe('previous');
+  expect(relayCombatKey('4')).toBeUndefined();
+  expect(nextRelayCombatSlot('melee',1)).toBe('primary');
+  expect(nextRelayCombatSlot('primary',-1)).toBe('melee');
+});
+
+it('shows a real touch slot action and current slot without relying on color',()=>{
+  const pick=vi.fn();
+  const view=render(<RelayEquipmentHud name="Arc S-9" integrity={22} energy={5}
+    kit={RELAY_DEFAULT_KIT} active="arc-pistol" onPick={pick}/>);
+  const sidearm=view.getByRole('button',{name:'Sidearm: Arc S-9'});
+  expect(sidearm.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(view.getByRole('button',{name:'Melee: Rift Cleaver'}));
+  expect(pick).toHaveBeenCalledExactlyOnceWith('arc-blade');
+  expect(view.getByText('22%')).toBeTruthy();
 });

@@ -1,10 +1,10 @@
 import { request } from '../../platform/api';
 import { relayLookDelta, relayWorldMovement } from './relayLook';
 import { startClientSceneLoop } from './clientSceneLoop';
-import { useRelayTagger } from './useRelayTagger';
+import { useRelayCombatKit, useRelayTagger } from './useRelayTagger';
 import type { RelayBolt, RelayBoltImpact } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import { relayKeyAction } from './relayKeys';
-import { relayEquipmentKey, nextRelayEquipment, useRelayWheel } from './relayEquipmentKeys';
+import { relayEquipmentKey, nextRelayEquipment, relayCombatKey, relayCombatSlot, relayLegacyGear, RELAY_SLOTS, nextRelayCombatSlot, useRelayWheel } from './relayEquipmentKeys';
 import RelayBuyMenu from './RelayBuyMenu';
 import { disposeRelayWorld } from './relayWebGL';
 import { RelayImpactEffects } from './relayImpactEffects';
@@ -27,8 +27,8 @@ import RelayAudioSettings from './RelayAudioSettings';
 import './relay-practice.css';
 
 type Player = { id:string; team:number; x:number; y:number; yaw:number; pitch?:number; lift?:number; bot?:boolean; tagger?:Tagger; respawnAt:number|null };
-type Snapshot = { phase:'staging'|'playing'|'finished'; endsAt:number; winner:number|null; scores:number[]; players:Player[]; arena:Arena; physics?:'enhanced'|'lightweight'; loadoutStats?:boolean; projectileVersion?:number; bolts?:RelayBolt[]; boltImpacts?:RelayBoltImpact[]; standings?:RelayStanding[] };
-type RoundWallet={phase:'waiting'|'buy'|'active'|'intermission'|'finished';phaseEndsAt:number;round:number;credits:number;tagger:Tagger;prices:Record<Tagger,number>};
+type Snapshot = { phase:'staging'|'playing'|'finished'; endsAt:number; winner:number|null; scores:number[]; players:Player[]; arena:Arena; physics?:'enhanced'|'lightweight'; loadoutStats?:boolean; equipmentVersion?:number; projectileVersion?:number; bolts?:RelayBolt[]; boltImpacts?:RelayBoltImpact[]; standings?:RelayStanding[] };
+type RoundWallet={phase:'waiting'|'buy'|'active'|'intermission'|'finished';phaseEndsAt:number;round:number;credits:number;tagger:Tagger;prices:Partial<Record<Tagger,number>>};
 type Frame = {rounds?:RoundWallet;channelId:string; matchId:string; snapshot:Snapshot; tick?:number; serverTime?:number; inputAck?:number; integrity?:number; recharge?:{remainingMs:number;cycleMs:number}; reason?:string};
 const recapture=()=>Date.now()*32;
 const wrapAngle=(value:number)=>Math.atan2(Math.sin(value),Math.cos(value));
@@ -55,8 +55,18 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
 
   const angle=useRef<number|null>(null);
   const [tagger,setTagger]=useRelayTagger();
+  const combat=useRelayCombatKit();
+  const equipAt=useRef(-Infinity);
   const selectedTagger=useRef<Tagger>(tagger);
-  function equip(value:Tagger){selectedTagger.current=value;setTagger(value);}
+  const [modernKit,setModernKit]=useState(false);
+  const allowed=(value:Tagger,snapshot:Snapshot|null)=>snapshot?.equipmentVersion===2||relayLegacyGear(value)?value:'carbine';
+  function equip(value:Tagger){
+    const previous=allowed(selectedTagger.current,recent.current);
+    if(value===previous)return;
+    combat.select(previous,value);
+    if(playing)equipAt.current=performance.now();
+    selectedTagger.current=value;setTagger(value);
+  }
   const [loadoutStats,setLoadoutStats]=useState(false);
   const [projectiles,setProjectiles]=useState(false);
   const [frost,setFrost]=useState(false);
@@ -95,8 +105,11 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   const lessMotion=useRef(false);lessMotion.current=reduced;
   const ui=useRelayTouch();
   const playing=menu.page==='playing'&&!ui.locked;
-  const canSwitch=playing&&!wallet&&!respawning&&!disconnected&&!result;
-  useRelayWheel(node,canSwitch,direction=>equip(nextRelayEquipment(selectedTagger.current,direction)));
+  const canSwitch=playing&&loadoutStats&&!wallet&&!respawning&&!disconnected&&!result;
+  useRelayWheel(node,canSwitch,direction=>{
+    const current=allowed(selectedTagger.current,recent.current);
+    equip(modernKit?combat.resolve(nextRelayCombatSlot(relayCombatSlot(current),direction)):nextRelayEquipment(current,direction));
+  });
   const playingRef=useRef(false);playingRef.current=playing;
   const [quality,setQuality]=useRelayGraphics();
   const [tactileSurfaces,setTactileSurfaces]=useRelayPreference('surfaces.tactile',true);
@@ -187,6 +200,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       boltAnchor=new Map((previous?.bolts??[]).map(b=>[b.id,b]));
       lastSnapshotAt=receivedAt;recent.current=state;scene??=arenaScene(state.arena);
       setLoadoutStats(state.loadoutStats===true);
+      setModernKit(state.equipmentVersion===2);
       setProjectiles(state.projectileVersion===1);
       if(previous&&playingRef.current){
         if(state.scores.some((score,i)=>score>(previous.scores[i]??0)))audio.play('relay');
@@ -252,8 +266,9 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       const {x,y}=relayWorldMovement(yaw,forward,right);
       const seq=++sequence.current;
       acknowledgements.mark(seq,at);
+      const selection=allowed(selectedTagger.current,m);
       realtime.relayFrame('relay:input',{channelId,matchId,seq,x,y,yaw,tag:active&&queued.current,
-        ...(!rounds.current&&m.loadoutStats&&m.players.find(player=>player.id===viewerId)?.tagger!==selectedTagger.current?{tagger:selectedTagger.current}:{}),
+        ...(!rounds.current&&m.loadoutStats&&m.players.find(player=>player.id===viewerId)?.tagger!==selection?{tagger:selection}:{}),
         ...(m.physics==='enhanced'?{pitch:pitch.current,jump:active&&jump.current}:{})});
       jump.current=false;
       queued.current=false;
@@ -320,8 +335,8 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
         });
         render(ctx,{arena:m.arena,bolts,anchoredLens:m.projectileVersion===1,impactEffects,boltImpacts:at-lastSnapshotAt<160?m.boltImpacts:undefined,player:{x:cameraView.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:cameraView.y*arenaScale},yaw:Math.PI/2-angle.current,
           pitch:m.physics==='enhanced'?pitch.current:0,
-          taggerMotion:{timeMs:at,move:Math.min(1,speed/9),strafe:motion.right,turn,reducedMotion:lessMotion.current},
-          tagger:rounds.current?(mine.tagger??'sidearm'):selectedTagger.current,quality:currentQuality.current,tactileSurfaces:surfaceLighting.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,preview:!playingRef.current,
+          taggerMotion:{timeMs:at,swapAgeMs:at-equipAt.current,move:Math.min(1,speed/9),strafe:motion.right,turn,reducedMotion:lessMotion.current},
+          tagger:rounds.current?(mine.tagger??'sidearm'):m.loadoutStats?allowed(selectedTagger.current,m):'carbine',quality:currentQuality.current,tactileSurfaces:surfaceLighting.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,preview:!playingRef.current,
           targets:visual.filter(p=>p.id!==viewerId).map(p=>({key:p.id,x:p.x*arenaScale,y:(eyeHeight+(p.lift??0))*arenaScale,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1,modelYaw:Math.PI/2-p.yaw,tagger:p.tagger,emitterPitch:m.projectileVersion===1?p.pitch??0:undefined,pose:lessMotion.current?undefined:p.pose})),
           state:m.phase==='playing'?'playing':'ended',remaining:0,pulse:lessMotion.current?0:Math.max(0,(pulse.current-at)/1000)},canvas.width,canvas.height,scene);
       }
@@ -339,18 +354,18 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   function tag() {
     const m=recent.current;
     const now=performance.now();
-    if(joined.current&&now>=nextFire.current&&playing&&m?.phase==='playing' && m.players.find(p=>p.id===viewerId)?.respawnAt===null) {
+    if(joined.current&&now>=nextFire.current&&now-equipAt.current>=145&&playing&&m?.phase==='playing' && m.players.find(p=>p.id===viewerId)?.respawnAt===null) {
       queued.current=true;pulse.current=now+190;
-      nextFire.current=now+loadoutProfile(m.loadoutStats?selectedTagger.current:undefined).cycleMs;audio.play('tag');
+      nextFire.current=now+loadoutProfile(rounds.current?m.players.find(p=>p.id===viewerId)?.tagger:m.loadoutStats?allowed(selectedTagger.current,m):undefined).cycleMs;audio.play('tag');
     }
   }
-  const equipped=wallet?(recent.current?.players.find(p=>p.id===viewerId)?.tagger??'sidearm'):tagger;
+  const equipped=wallet?(recent.current?.players.find(p=>p.id===viewerId)?.tagger??'sidearm'):loadoutStats?allowed(tagger,recent.current):'carbine';
   return <RelayGameViewport title={mapName ? `Relay · ${mapName}` : wallet?'Relay · Round Tag':'Relay · Team Tag'} mode={wallet?'Round Tag':'Team Tag'} menu={menu} canvas={node}
     landscape={ui.locked} touch={ui.touch} retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast}
     onPlay={()=>audio.unlock()} onResume={()=>audio.unlock()} onExit={onClose} hud={<VersusHud score={scores}/>} equipment={scores&&!scores.waiting&&!disconnected?<RelayEquipmentHud name={taggerName[equipped]} range={relayRangeLabel(recent.current?.loadoutStats?equipped:undefined)}
       support={botTeams.friendly||botTeams.opposing?`${botTeams.friendly} ally AI · ${botTeams.opposing} rival AI`:undefined}
       integrity={integrity??(recent.current?.players.some(player=>player.id===viewerId)?(respawning?'down':'intact'):null)}
-      energy={energy}/>:null} disabled={!!result}
+      energy={energy} credits={wallet?.credits} kit={!wallet&&modernKit?combat.kit:undefined} active={equipped} onPick={ui.touch&&canSwitch?equip:undefined}/>:null} disabled={!!result}
     results={result?()=> <RelayRoundResults result={result} onExit={onClose} exitLabel={exitLabel}/>:undefined}
     onGameKey={key=>{
       if(key!=='b'||wallet?.phase!=='buy'||ui.locked||disconnected)return false;
@@ -364,7 +379,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       <span role="status">{disconnected||(wallet?.phase==='waiting'?'Waiting for all players to enter.':wallet?.phase==='intermission'?'Next round shortly.':wallet?'Out for this round.':'Respawning…')}</span>
       {retryAvailable?<button type="button" className="tc-game-menu-action" onClick={()=>retry.current()}>Retry connection</button>:null}
     </div>:null}
-    loadout={wallet?<p>Choose and purchase gear during the next buy window.</p>:<><RelayTaggerPicker value={tagger} useStats={loadoutStats} showDamage={integrity!==null} frost={frost} projectiles={projectiles} onChange={equip}/>
+    loadout={wallet?<p>Choose and purchase gear during the next buy window.</p>:<><RelayTaggerPicker value={equipped} available={modernKit?undefined:RELAY_SLOTS} useStats={loadoutStats} showDamage={integrity!==null} frost={frost} projectiles={projectiles} onChange={equip}/>
       {!loadoutStats?<p className="tb-muted">This match uses identical weapon stats.</p>:null}</>}
     settings={[
       {label:'Graphics',content:<><RelayGraphics value={quality} onChange={setQuality}/>
@@ -383,7 +398,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
     ]}
     help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or drag the thumbstick</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd>
       <dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd>{enhanced?<><dt>Jump</dt><dd>Space or Jump</dd></>:null}
-      {wallet?<><dt>Buy gear</dt><dd>B opens or closes the buy menu before the round. Preview with 1–5 or the wheel, then confirm.</dd></>:<><dt>Switch gear</dt><dd>Scroll or press 1–5 while playing.</dd></>}
+      {wallet?<><dt>Buy gear</dt><dd>B opens or closes the buy menu before the round. Preview with 1–5 or the wheel, then confirm.</dd></>:<><dt>Switch gear</dt><dd>{modernKit?'1 primary · 2 sidearm · 3 melee · Q previous · scroll to cycle':'Scroll or press 1–5 while playing.'}</dd></>}
       <dt>Menu</dt><dd>Escape or tap Menu. The match keeps running.</dd></dl>}
     controls={playing&&ui.touch&&!result&&!disconnected&&!respawning?<RelayTouch leftHanded={leftHanded} move={next=>{if(next.right||next.forward)node.current?.focus({preventScroll:true});stick.current=next;}} tag={()=>{node.current?.focus({preventScroll:true});tag();}}
       jump={enhanced?()=>{node.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
@@ -400,8 +415,9 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       onKeyDown={event=>{
         if(!playing||event.altKey||event.metaKey||event.ctrlKey)return;
         const key=event.key.toLowerCase();
-        const slot=canSwitch?relayEquipmentKey(key):undefined;
-        if(slot){event.preventDefault();if(!event.repeat)equip(slot);return;}
+        const slot=canSwitch&&modernKit?relayCombatKey(key):undefined;
+        const legacy=canSwitch&&!modernKit?relayEquipmentKey(key):undefined;
+        if(slot||legacy){event.preventDefault();if(!event.repeat)equip(slot?combat.resolve(slot):legacy!);return;}
         const action=relayKeyAction(key,enhanced);
         if(!action)return;
         event.preventDefault();

@@ -1,3 +1,5 @@
+import { RELAY_COMBAT_SLOTS, type RelayCombatKit } from './relayEquipmentKeys';
+import { taggerName, type Tagger } from './relayModels';
 import RelayLoading from './RelayLoading';
 
 export type MatchHud = {ember:number;frost:number;seconds:number;waiting?:boolean;round?:number;living?:readonly [number,number]};
@@ -37,20 +39,38 @@ export function rechargeSegments(remainingMs: number, cycleMs: number) {
   return Math.floor(Math.max(0, 1 - remainingMs / cycleMs) * 5);
 }
 
-export function RelayEquipmentHud({name, support, integrity, energy, range}: {
+const labels={primary:'Primary',secondary:'Sidearm',melee:'Melee'} as const;
+function SlotIcon({slot}:{slot:keyof RelayCombatKit}){
+  return <svg viewBox="0 0 32 16" aria-hidden="true" focusable="false">
+    <path d={slot==='primary'?'M2 5h23l2-1h4v3h-5l-7 2-1 5h-4l-1-5H7l-4 3H1z':slot==='secondary'?'M6 3h22v5H16l-2 6H8l1-6H6z':'m4 12 4-4 2 .3L21 2h8l-3 5-13 5-1 2-5 1z'}/>
+  </svg>;
+}
+export function RelayEquipmentHud({name,support,integrity,energy,range,kit,active,onPick,credits}:{
   name:string; support?:string; range?:string; integrity:number|'intact'|'down'|null; energy:number|null;
-}) {
-  const charge = energy===null ? 'Unavailable' : energy===5 ? 'Ready' : 'Recharging';
+  kit?:RelayCombatKit; active?:Tagger; onPick?:(item:Tagger)=>void; credits?:number;
+}){
+  const charge=energy===null?'Unavailable':energy===5?'Ready':'Recharging';
   const critical=typeof integrity==='number'&&integrity>0&&integrity<=25;
   return <section className="tc-relay-loadout-hud" aria-label="Player and equipment status">
-    <strong>{name}</strong>{support ? <small>{support}</small> : null}
-    <dl>
-      {integrity!==null ? <><dt>Integrity</dt><dd className="tc-relay-integrity" data-down={integrity==='down'||integrity===0} data-critical={critical||undefined}>{typeof integrity==='number'?(integrity===0?'Down · 0%':`${integrity}%`):integrity==='down'?'Down':'Intact'}{critical?<strong className="tc-relay-critical">Critical</strong>:null}</dd></> : null}
-      {range?<><dt>Range</dt><dd>{range}</dd></>:null}
-      <dt>Energy</dt><dd><span>{charge}</span>{energy!==null ?
-        <span className="tc-relay-energy" aria-hidden="true">
-          {Array.from({length:5},(_,i)=><i key={i} data-filled={i<energy}/>)}
-        </span> : null}</dd>
-    </dl>
+    {integrity!==null||support?<div className="tc-relay-vitals">
+      {integrity!==null?<div className="tc-relay-integrity" data-down={integrity==='down'||integrity===0} data-critical={critical||undefined}>
+        <span>Integrity</span><strong>{typeof integrity==='number'?(integrity===0?'Down · 0%':`${integrity}%`):integrity==='down'?'Down':'Intact'}</strong>
+        {critical?<small>Critical</small>:null}
+      </div>:null}
+      {support?<small>{support}</small>:null}
+    </div>:null}
+    {credits!==undefined?<span className="tc-relay-credits" aria-label={credits+' credits'}>{credits.toLocaleString()} CR</span>:null}
+    <div className="tc-relay-slot-stack">
+      {kit?<ol aria-label="Equipment slots">{RELAY_COMBAT_SLOTS.map((slot,i)=>{
+        const id=kit[slot],picked=id===active;
+        const entry=<><kbd>{i+1}</kbd><SlotIcon slot={slot}/><span><small>{labels[slot]}</small><b>{taggerName[id]}</b></span></>;
+        return <li key={slot} data-equipped={picked}>
+          {onPick?<button type="button" aria-label={labels[slot]+': '+taggerName[id]} aria-pressed={picked} onClick={()=>onPick(id)}>{entry}</button>:
+            <div aria-current={picked?'true':undefined}>{entry}</div>}
+        </li>;
+      })}</ol>:<strong className="tc-relay-single-gear">{name}</strong>}
+      <div className="tc-relay-charge"><span>{charge}</span>{range?<span>{range}</span>:null}{energy!==null?
+        <span className="tc-relay-energy" aria-hidden="true">{Array.from({length:5},(_,i)=><i key={i} data-filled={i<energy}/>)}</span>:null}</div>
+    </div>
   </section>;
 }

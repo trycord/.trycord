@@ -1,4 +1,7 @@
 import type { Tagger } from './relayModels';
+import { relayRectangularCarbine, relayRectangularKit, type RelayExtraArtId } from './relayRectangularKit';
+import { relayHeavyProps, relayHeavyGlow, type HeavyPropId } from './relayHeavyProps';
+export type RelayArtId = Tagger | RelayExtraArtId | HeavyPropId;
 
 export type MeshFace = { points:{x:number;y:number;z:number}[]; color:string; vertexNormals?:readonly {x:number;y:number;z:number}[] };
 type P = readonly [number,number];
@@ -12,6 +15,8 @@ const palettes = {
   inset:['#212832','#3b444e','#596673','#11161e'],
   amber:['#db6541','#ff9664','#ffd198','#822e28'],
   blue:['#62a6ca','#83d9ef','#d0f9ff','#325a74'],
+  red:['#e24b61','#fc6873','#ffc7bb','#8d2b4d'],
+  redFrost:['#d45679','#ef7397','#ffd0df','#7f345f'],
 } as const satisfies Record<string,Finish>;
 
 function turn(a:P,b:P,c:P) {return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);}
@@ -74,7 +79,9 @@ const faces=(skin:Skin,z:number,outline:readonly P[]):Part[]=>[[skin,z,.018,outl
 
 // Five individually drawn silhouettes. Breaks in the outline, recognizable
 // panel stacks, and positive/negative space do the work before any team tint.
-const body:Record<Tagger,Part[]>={
+const body:Record<RelayArtId,readonly Part[]>={
+  ...relayRectangularKit,
+  ...relayHeavyProps,
   sidearm:[
     one('frame',.194,[[-1.11,.20],[-.99,.04],[-.65,-.04],[-.49,-.13],[-.10,-.13],[.20,-.06],[.77,-.06],[1.10,.08],[1.11,.21],[.96,.28],[-.99,.29]]),
     one('shell',.215,[[-1.23,.22],[-1.14,.36],[-.65,.43],[.37,.37],[.89,.32],[1.10,.21],[.84,.12],[-.94,.13]]),
@@ -94,18 +101,7 @@ const body:Record<Tagger,Part[]>={
     ...faces('signal',.302,[[-.65,.18],[-.54,.223],[-.26,.209],[-.18,.18],[-.23,.164],[-.64,.159]]),
     ...faces('edge',.201,[[-1.48,.15],[-1.17,.14],[-1.09,.09],[-1.24,.059],[-1.43,.066]]),
   ],
-  carbine:[
-    one('inset',.164,[[-2.08,.06],[-1.81,.29],[-1.13,.21],[-.96,.09],[-.99,-.025],[-1.48,-.01],[-1.82,-.36],[-2.05,-.33]]),
-    one('edge',.153,[[-1.97,-.24],[-1.83,-.33],[-1.59,-.19],[-1.36,-.073],[-1.28,-.117],[-1.53,-.30],[-1.81,-.43],[-2.02,-.39]]),
-    one('frame',.236,[[-1.36,.18],[-1.06,.36],[-.32,.39],[.25,.32],[.55,.26],[1.50,.27],[1.54,.16],[2.12,.28],[2.12,.19],[1.61,.12],[1.53,.005],[.94,.026],[.63,-.04],[.21,-.11],[-.60,-.11],[-1.10,-.03],[-1.34,.035]]),
-    one('shell',.281,[[-1.18,.29],[-.87,.43],[-.30,.42],[.20,.38],[.53,.29],[.45,.14],[.19,.084],[-.54,.075],[-.90,.12]]),
-    one('inset',.156,[[-1.01,.07],[-.74,-.02],[-.52,-.13],[-.65,-.31],[-.78,-.63],[-1.02,-.61],[-1.09,-.43],[-.99,-.20]]),
-    one('edge',.170,[[-.34,.02],[.13,.023],[.25,-.16],[.18,-.46],[-.01,-.66],[-.35,-.65],[-.55,-.56],[-.32,-.36]]),
-    one('shell',.206,[[.56,.307],[.87,.347],[1.37,.353],[1.53,.297],[1.59,.204],[1.42,.185],[.91,.168],[.65,.185],[.51,.22]]),
-    ...faces('inset',.289,[[-.91,.229],[-.75,.327],[-.04,.315],[.19,.242],[.05,.184],[-.75,.173]]),
-    ...faces('signal',.310,[[-.73,.218],[-.59,.273],[-.25,.261],[-.16,.226],[-.24,.207],[-.66,.196]]),
-    ...faces('inset',.214,[[.76,.233],[.98,.275],[1.43,.276],[1.44,.245],[1.33,.219],[.76,.21]]),
-  ],
+  carbine:relayRectangularCarbine,
   bullpup:[
     one('inset',.225,[[-1.64,.32],[-1.56,.42],[-1.13,.42],[-.90,.33],[-.19,.34],[.11,.22],[.56,.19],[1.63,.285],[1.64,.171],[1.18,.11],[.87,.035],[.33,.01],[.12,-.07],[-.67,-.16],[-1.12,-.20],[-1.53,-.14],[-1.64,-.041]]),
     one('shell',.312,[[-1.44,.29],[-1.18,.47],[-.73,.51],[-.43,.495],[-.19,.38],[.26,.31],[.40,.21],[.11,.12],[-.32,.08],[-.71,.03],[-1.25,.039],[-1.44,.10]]),
@@ -131,12 +127,15 @@ const body:Record<Tagger,Part[]>={
 };
 
 type Lens=readonly [number,number,number,number,number];
-const emitters:Record<Tagger,Lens>={
+const emitters:Record<RelayArtId,Lens>={
+  ...relayHeavyGlow,
+  'arc-pistol':[1.231,.117,.072,.155,4], 'ion-pistol':[1.076,.134,.077,.155,4],
+  'arc-blade':[2.818,.017,.087,.07,4],
   sidearm:[1.12,.16,.070,.133,8], compact:[1.44,.17,.056,.136,4],
   carbine:[2.12,.25,.053,.104,6], bullpup:[1.64,.25,.061,.142,6], scout:[2.20,.31,.053,.091,6],
 };
 const lensOffset=.009;
-export function relayEmitterPoint(id:Tagger){
+export function relayEmitterPoint(id:RelayArtId){
   const [x,y]=emitters[id];return point(x+lensOffset,y,0);
 }
 function lens([x,y,h,w,sides]:Lens,ink:Finish):MeshFace[]{
@@ -152,11 +151,14 @@ function lens([x,y,h,w,sides]:Lens,ink:Finish):MeshFace[]{
   return [...rim,{points:b,color:ink[3]},{points:polygon(lensOffset,.62),color:ink[2]}];
 }
 const cache=new Map<string,readonly MeshFace[]>();
-export function weaponMesh(id:Tagger,frost=false):readonly MeshFace[]{
+export function weaponMesh(id:RelayArtId,frost=false):readonly MeshFace[]{
   const key=id+':'+frost;
   const stored=cache.get(key);if(stored)return stored;
-  const signal=frost?palettes.blue:palettes.amber;
+  const signal=id==='arc-blade'?(frost?palettes.redFrost:palettes.red):frost?palettes.blue:palettes.amber;
   const result=body[id].flatMap(([skin,z,depth,outline])=>shell(outline,z,depth,skin==='signal'?signal:palettes[skin]));
-  result.push(...lens(emitters[id],signal));
+  if(id==='arc-blade'){
+    const p=relayEmitterPoint(id);
+    result.push({points:[point(p.x,p.y-.079,-.062),point(p.x,p.y+.079,-.062),point(p.x,p.y+.079,.062),point(p.x,p.y-.079,.062)],color:signal[2]});
+  }else result.push(...lens(emitters[id],signal));
   cache.set(key,result);return result;
 }

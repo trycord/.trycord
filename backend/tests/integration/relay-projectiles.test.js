@@ -22,7 +22,7 @@ test('the actual lobby and gateway send an in-flight bolt before the authoritati
   t.after(()=>instance.stop());
   const admin=await registerUser(instance,'fixture_bolts');
   const opponent=await registerUser(instance,'fixture_bolts_peer');
-  assert.equal((await admin.put('/api/admin/settings',{'activities.relayVersus':true,'activities.relayPhysics':'lightweight'})).status,200);
+  assert.equal((await admin.put('/api/admin/settings',{'activities.relayVersus':true,'activities.relayPhysics':'lightweight','activities.relayLoadoutStats':true})).status,200);
   const community=await admin.post('/api/servers',{name:'Bolt verification'});
   assert.ok((await opponent.post('/api/servers/join/'+community.data.joinCode,{})).status<300);
   const channel=await admin.post('/api/servers/'+community.data.serverId+'/channels',{name:'Pulse range',type:'voice'});
@@ -49,6 +49,7 @@ test('the actual lobby and gateway send an in-flight bolt before the authoritati
     ws.send(JSON.stringify({type:'relay:watch',channelId,matchId}));
     const first=await awaitFrame(frames,f=>f.snapshot.projectileVersion===1);
     assert.ok(!first.snapshot.bolts);
+    assert.equal(first.snapshot.equipmentVersion,2);
     ws.send(JSON.stringify({type:'relay:input',channelId,matchId,seq:0,x:0,y:0,yaw:Math.PI,tag:true,range:100_000}));
     const launch=await awaitFrame(frames,f=>f.snapshot.bolts?.length);
     assert.deepEqual(launch.snapshot.scores,[0,0]);
@@ -63,5 +64,12 @@ test('the actual lobby and gateway send an in-flight bolt before the authoritati
     assert.equal(landed.snapshot.boltImpacts[0].kind,'cover');
     assert.equal(landed.snapshot.boltImpacts[0].x,pellet.radius);
     assert.deepEqual(landed.snapshot.scores,[0,0]);
+    const ready=await awaitFrame(frames,f=>f.tick>landed.tick&&f.recharge.remainingMs===0);
+    ws.send(JSON.stringify({type:'relay:input',channelId,matchId,seq:1,x:0,y:0,yaw:Math.PI,tag:true,tagger:'ion-pistol'}));
+    const modern=await awaitFrame(frames,f=>f.tick>ready.tick&&f.inputAck===1&&f.snapshot.bolts?.length);
+    assert.ok(Math.abs(Math.hypot(modern.snapshot.bolts[0].vx,modern.snapshot.bolts[0].vy,modern.snapshot.bolts[0].vz)-415)<.02);
+    assert.equal(modern.snapshot.bolts[0].remaining,82);
+    assert.equal(modern.recharge.cycleMs,600);
+    assert.equal(modern.snapshot.equipmentVersion,2);
   } finally {ws.close();}
 });

@@ -12,8 +12,16 @@ it('fits two finite articulated gloves without replacing or mutating the model o
     expect(relayViewModelRig(id, false)).toBe(rig);
     expect(other).not.toBe(rig);
     expect(rig.mesh.slice(0, raw.length)).toEqual(raw);
-    expect(rig.mesh.length - raw.length).toBe(400);
-    expect(new Set(rig.mesh.slice(raw.length).map(face => face.color)).size).toBeGreaterThan(10);
+    const fallback=relayViewModelRig(id,false,'fallback');
+    expect(fallback.mesh.length-raw.length).toBe(400);
+    expect(fallback.mesh.slice(0,raw.length)).toEqual(raw);
+    expect(fallback.emitter).toEqual(rig.emitter);
+    expect(rig.mesh.length-raw.length).toBeGreaterThan(16_000);
+    expect(rig.mesh.length-raw.length).toBeLessThan(18_000);
+    expect(rig.mesh.reduce((n,f)=>n+f.points.length-2,0)).toBeLessThan(38_000);
+    expect(new Set(fallback.mesh.slice(raw.length).map(face => face.color)).size).toBeGreaterThan(10);
+    expect(new Set(rig.mesh.slice(raw.length).map(face => face.color)).size).toBeGreaterThanOrEqual(4);
+    expect(rig.mesh.slice(raw.length).every(face=>face.vertexNormals?.length===face.points.length)).toBe(true);
     expect(other.mesh.slice(raw.length).map(face => face.color)).not.toEqual(rig.mesh.slice(raw.length).map(face => face.color));
     for (const item of rig.mesh.slice(raw.length)) {
       expect(item.points.length).toBeGreaterThanOrEqual(4);
@@ -28,14 +36,16 @@ it('maintains distinct framing, poses and non-identical hand geometry for every 
   const rigs = models.map(id => relayViewModelRig(id, false));
   expect(new Set(rigs.map(r => [r.aim.yaw, r.aim.pitch].join())).size).toBe(models.length);
   expect(new Set(models.map((id, i) => JSON.stringify(rigs[i]!.mesh.slice(weaponMesh(id).length)))).size).toBe(models.length);
-  for (const r of rigs) {
+  for (const [i,r] of rigs.entries()) {
+    const blade=models[i]==='arc-blade';
     expect(r.centerX).toBeGreaterThanOrEqual(.67);
     expect(r.centerX).toBeLessThanOrEqual(.79);
-    expect(r.centerY).toBeGreaterThanOrEqual(.76);
+    expect(r.centerY).toBeGreaterThanOrEqual(.67);
     expect(r.centerY).toBeLessThanOrEqual(.87);
-    expect(r.scale).toBeGreaterThanOrEqual(.50);
-    expect(r.scale).toBeLessThanOrEqual(.58);
-    expect(r.restRoll).toBeGreaterThan(-.16);
+    expect(r.scale).toBeGreaterThanOrEqual(.46);
+    expect(r.scale).toBeLessThanOrEqual(blade?.64:.58);
+    if(blade)expect(r.scale).toBeGreaterThanOrEqual(.60);
+    expect(r.restRoll).toBeGreaterThanOrEqual(-.46);
     expect(r.restRoll).toBeLessThan(-.06);
   }
 });

@@ -8,10 +8,12 @@ export function relayBoltRadius(coneDegrees=36) {
   return Math.max(1, Math.min(6, 1.5 + (coneDegrees - 20) * .13));
 }
 
-export function createRelayBolt({ id, team, x, y, z, look, range, radius, damage }) {
-  const scale=RELAY_BOLT_SPEED/Math.hypot(...look);
+export function createRelayBolt({ id, team, x, y, z, look, range, radius, damage, boltSpeed }) {
+  const validSpeed=Number.isFinite(boltSpeed)&&boltSpeed>=100&&boltSpeed<=1200;
+  const speed=validSpeed?boltSpeed:RELAY_BOLT_SPEED;
+  const scale=speed/Math.hypot(...look);
   return { id, team, x, y, z, vx:look[0]*scale, vy:look[1]*scale, vz:look[2]*scale,
-    remaining:range, radius:radius??relayBoltRadius(), ...(Number.isFinite(damage)?{damage}:{}) };
+    remaining:range, radius:radius??relayBoltRadius(), ...(validSpeed?{speed}:{}), ...(Number.isFinite(damage)?{damage}:{}) };
 }
 
 // The intervals use the same normalized time for all collision candidates.
@@ -104,23 +106,44 @@ function coverContact(arena,bolt,dx,dy,dz,r){
 
 // Establish that there is actually room to bring the virtual lens forward.
 // Do not skip solid geometry just because the camera can still see over it.
-export function launchRelayBolt(arena,{id,team,eye,yaw,pitch=0,range,radius=relayBoltRadius(),damage}) {
+export function launchRelayBolt(arena,{id,team,eye,yaw,pitch=0,range,radius=relayBoltRadius(),damage,boltSpeed}) {
   const point=relayBoltMuzzle(eye,yaw,pitch);
   const x=point.x-eye.x,y=point.y-eye.y,z=point.z-eye.z;
   const contact=coverContact(arena,eye,x,y,z,radius);
   if(contact<=1)return {bolt:null,impact:{id,team,kind:'cover',x:eye.x+x*contact,y:eye.y+y*contact,z:eye.z+z*contact}};
   const [fx,fy,fz]=sight(yaw,pitch);
   // Converge smoothly with the reticle at the tool's modeled maximum range.
-  const bolt=createRelayBolt({id,team,...point,look:[fx*range-x,fy*range-y,fz*range-z],range,radius,damage});
+  const bolt=createRelayBolt({id,team,...point,look:[fx*range-x,fy*range-y,fz*range-z],range,radius,damage,boltSpeed});
   bolt.origin=point;
   return {bolt};
+}
+
+// Immediate, short game contact. Unlike a bolt this has no independent muzzle,
+// flight object or delayed impact. Callers supply only eligible opponents.
+export function resolveRelayMelee(arena,{id,team,eye,yaw,pitch=0,range,coneDegrees},targets) {
+  const [vx,vy,vz]=sight(yaw,pitch);
+  const minimum=Math.cos(coneDegrees*Math.PI/180);
+  let nearest, nearestDistance=Infinity;
+  for(const candidate of targets){
+    const dx=candidate.x-eye.x,dy=candidate.y-eye.y,dz=candidate.z-eye.z;
+    const distance=Math.hypot(dx,dy,dz);
+    if(distance<=EPSILON||distance>range||vx*dx+vy*dy+vz*dz<distance*minimum)continue;
+    if(distance>nearestDistance+EPSILON||nearest&&Math.abs(distance-nearestDistance)<=EPSILON&&candidate.id>=nearest.id)continue;
+    // The target center itself must be visible; cover touching it wins.
+    if(coverContact(arena,eye,dx,dy,dz,0)<=1)continue;
+    nearest=candidate;
+    nearestDistance=distance;
+  }
+  if(!nearest)return {};
+  return {hitId:nearest.id,impact:{id,team,kind:'target',x:nearest.x,y:nearest.y,z:nearest.z}};
 }
 
 export function advanceRelayBolt(arena, bolt, seconds, targets) {
   if(!Number.isFinite(seconds)||seconds<=0)return {bolt};
   if(bolt.remaining<=0)return {bolt:null};
-  const travel=Math.min(bolt.remaining,RELAY_BOLT_SPEED*seconds);
-  const span=travel/RELAY_BOLT_SPEED, stepFraction=span/seconds;
+  const speed=bolt.speed??RELAY_BOLT_SPEED;
+  const travel=Math.min(bolt.remaining,speed*seconds);
+  const span=travel/speed, stepFraction=span/seconds;
   const dx=bolt.vx*span,dy=bolt.vy*span,dz=bolt.vz*span,r=bolt.radius;
   const cover=coverContact(arena,bolt,dx,dy,dz,r);
   let victim,first=Math.min(cover,1+EPSILON);

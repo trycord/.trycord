@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { loadoutProfile, relayRangeLabel } from './relayLoadouts';
 import { taggerName, type Tagger } from './relayModels';
 import { drawRelayWeaponPreview } from './relayWeaponPreviewRenderer';
-import { nextRelayEquipment, relayEquipmentKey, RELAY_SLOTS } from './relayEquipmentKeys';
+import { nextRelayEquipment, relayEquipmentKey, RELAY_SLOTS, relayLegacyGear } from './relayEquipmentKeys';
 import { RoundTime } from './RelayHud';
 import './relay-tactical.css';
 
 export default function RelayBuyMenu({round,seconds,credits,equipped,prices,pending,error,buy,collapsed,onToggle,onLeave,frost=false}:{
-  round:number;seconds:number;credits:number;equipped:Tagger;prices:Record<Tagger,number>;
+  round:number;seconds:number;credits:number;equipped:Tagger;prices:Partial<Record<Tagger,number>>;
   pending:boolean;error:string;buy:(id:Tagger)=>void;collapsed:boolean;onToggle:()=>void;onLeave:()=>void;frost?:boolean;
 }){
   const [picked,setPicked]=useState(equipped);
@@ -32,8 +32,8 @@ export default function RelayBuyMenu({round,seconds,credits,equipped,prices,pend
     return ()=>cancelAnimationFrame(frame);
   },[picked,collapsed,frost]);
   const profile=loadoutProfile(picked);
-  const change=prices[picked]-prices[equipped];
-  const canBuy=!pending&&picked!==equipped&&change<=credits;
+  const change=(prices[picked]??Infinity)-(prices[equipped]??0);
+  const canBuy=!pending&&relayLegacyGear(picked)&&picked!==equipped&&change<=credits;
   function keyboard(event:KeyboardEvent<HTMLElement>){
     if(event.ctrlKey||event.altKey||event.metaKey||event.repeat)return;
     const key=event.key;
@@ -67,7 +67,7 @@ export default function RelayBuyMenu({round,seconds,credits,equipped,prices,pend
           if(quiet)setPicked(prior=>nextRelayEquipment(prior,event.deltaY));
         }}>
         {RELAY_SLOTS.map((id,i)=>{
-          const net=prices[id]-prices[equipped];
+          const net=(prices[id]??Infinity)-(prices[equipped]??0);
           const shortage=Math.max(0,net-credits);
           return <button type="button" key={id} data-buy-choice={id} aria-pressed={id===picked} data-affordable={!shortage}
             className="tc-game-menu-action tc-tactical-choice" onClick={()=>setPicked(id)}>

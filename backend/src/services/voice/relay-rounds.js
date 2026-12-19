@@ -8,6 +8,7 @@ const WIN=600,LOSS=450,DRAW=500,MAX_ROUNDS=5;
 
 function makeRound(series,now) {
   const match=createMatch(series.teams,now,series.map,series.motion,series.elevated,true,series.projectiles);
+  match.roundTag=true; // keep the classic wallet roster, not the free-equip protocol
   for(const p of match.players.values())p.tagger='sidearm';
   match.endsAt=now+BUY_MS+ROUND_MS+1;
   series.match=match;

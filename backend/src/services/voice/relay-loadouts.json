@@ -3,5 +3,10 @@
   "sidearm": {"range":52,"coneDegrees":32,"cycleMs":395,"damage":26,"style":"Quick follow-up"},
   "compact": {"range":43,"coneDegrees":47,"cycleMs":455,"damage":28,"style":"Wide close-range pulse"},
   "bullpup": {"range":64,"coneDegrees":44,"cycleMs":690,"damage":40,"style":"Wide mid-range pulse"},
-  "scout": {"range":119,"coneDegrees":20,"cycleMs":880,"damage":52,"style":"Long-range precision"}
+  "scout": {"range":119,"coneDegrees":20,"cycleMs":880,"damage":52,"style":"Long-range precision"},
+  "arc-pistol": {"range":63,"coneDegrees":34,"cycleMs":330,"damage":23,"boltSpeed":540,"style":"Fast energy taps"},
+  "ion-pistol": {"range":82,"coneDegrees":24,"cycleMs":600,"damage":39,"boltSpeed":415,"style":"Focused ion charge"},
+  "arc-blade": {"range":56,"coneDegrees":42,"cycleMs":680,"damage":56,"delivery":"melee","style":"Short-range contact arc"},
+  "coil-lmg": {"range":76,"coneDegrees":44,"cycleMs":225,"damage":17,"boltSpeed":465,"style":"Quick support pulses"},
+  "forge-hmg": {"range":95,"coneDegrees":37,"cycleMs":360,"damage":28,"boltSpeed":425,"style":"Heavy sustained pulses"}
 }

@@ -74,7 +74,7 @@ const seenInGame=new Map<string,ReturnType<typeof project>>();
 export function drawRelayWeaponFirstPerson(ctx:CanvasRenderingContext2D,id:Tagger,width:number,height:number,
   look:{x:number;y:number;roll:number},frost=false,recoil=0,anchoredLens=false) {
   const key=id+':'+frost;
-  const rig=relayViewModelRig(id,frost);
+  const rig=relayViewModelRig(id,frost,'fallback');
   let pose=seenInGame.get(key);
   if(!pose){pose=project(rig.mesh,rig.aim,rig.emitter);seenInGame.set(key,pose);}
   const unit=Math.min(height/300,width/245);

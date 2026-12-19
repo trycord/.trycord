@@ -10,6 +10,8 @@ export type { SceneFace as Face, ScenePoint as Vec } from './clientSceneTypes';
 export const taggerName = {
   carbine:'Cinder relay', sidearm:'Flint puck', compact:'Drift loop',
   bullpup:'Arc cradle', scout:'Beacon prism',
+  'arc-pistol':'Arc S-9', 'ion-pistol':'Ion Mk. II', 'arc-blade':'Rift Cleaver',
+  'coil-lmg':'Coil LM-4', 'forge-hmg':'Forge H-12',
 } as const;
 export type Tagger = keyof typeof taggerName;
 
@@ -146,6 +148,7 @@ export type TaggerMotion = {
   strafe?: number;
   turn?: number;
   reducedMotion?: boolean;
+  swapAgeMs?: number;
 };
 
 function bounded(value: number | undefined, min: number, max: number): number {
@@ -169,8 +172,18 @@ export function taggerSway(motion?: TaggerMotion): { x: number; y: number; roll:
   };
 }
 
-export function drawTagger(ctx:CanvasRenderingContext2D,width:number,height:number,model:Tagger,pulse:number,frost:boolean,motion?:TaggerMotion,anchoredLens=false) {
+export function relayHeldPose(id:Tagger,pulse:number,motion?:TaggerMotion){
   const sway=taggerSway(motion);
-  const recoil=motion?.reducedMotion?0:bounded((pulse-.05)*7,0,1);
-  return drawRelayWeaponFirstPerson(ctx,model,width,height,sway,frost,recoil,anchoredLens);
+  if(motion?.reducedMotion)return {...sway,recoil:0,movable:false};
+  const swap=motion?.swapAgeMs!==undefined&&motion.swapAgeMs>=0&&motion.swapAgeMs<145
+    ?(1-motion.swapAgeMs/145)**2:0;
+  const swing=id==='arc-blade'&&pulse>0?Math.sin((1-bounded(pulse/.19,0,1))*Math.PI):0;
+  const recoil=id==='arc-blade'?0:bounded((pulse-.05)*7,0,1);
+  return {x:sway.x+swing*24,y:sway.y+swap*55-swing*18,
+    roll:sway.roll+swap*.23-swing*.52,recoil,movable:!!swap||id==='arc-blade'};
+}
+
+export function drawTagger(ctx:CanvasRenderingContext2D,width:number,height:number,model:Tagger,pulse:number,frost:boolean,motion?:TaggerMotion,anchoredLens=false) {
+  const pose=relayHeldPose(model,pulse,motion);
+  return drawRelayWeaponFirstPerson(ctx,model,width,height,pose,frost,pose.recoil,anchoredLens&&!pose.movable&&model!=='arc-blade');
 }

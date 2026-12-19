@@ -59,7 +59,7 @@ it('draws five distinct projected sport rigs with different Ember and Frost mate
   for (const model of models) {
     const ember = draw(model), frost = draw(model, true);
     expect(ember.length).toBeGreaterThanOrEqual(30);
-    expect(ember.length).toBeLessThan(360);
+    expect(ember.length).toBeLessThan(450);
     expect(new Set(ember.map(face => face.fill)).size).toBeGreaterThanOrEqual(8);
     expect(ember).not.toEqual(frost);
     expect(ember.map(face => face.coords)).toEqual(frost.map(face => face.coords));

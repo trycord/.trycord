@@ -162,13 +162,30 @@ function stepMatch(match, now = Date.now()) {
     const profile=loadouts[match.loadoutStats?p.tagger:'carbine'];
     p.nextTagAt=now+profile.cycleMs;
     p.tagCycleMs=profile.cycleMs;
-    const look=match.motion?match.motion.sight(p.yaw,p.pitch):[Math.cos(p.yaw),Math.sin(p.yaw),0];
+    if(profile.delivery==='melee'){
+      // Do not reinterpret a blade as an instant ranged attack if a legacy
+      // host/test did not inject the shared contact resolver.
+      if(!match.projectiles?.resolveRelayMelee)continue;
+      const eligible=players.filter(target=>p.team!==target.team&&!tagged.has(target)&&
+        target.respawnAt===null&&target.protectedUntil<=now).map(target=>({id:target.id,...tagCenter(target)}));
+      const cut=match.projectiles.resolveRelayMelee(match.arena,{
+        id:++match.nextBoltId,team:p.team,
+        eye:{x:p.x,y:p.y,z:(match.motion?.eyeHeight??62)+(p.body?.lift??0)},
+        yaw:p.yaw,pitch:match.motion?p.pitch:0,range:profile.range,coneDegrees:profile.coneDegrees,
+      },eligible);
+      if(cut.hitId!==undefined)damageTarget(match,match.players.get(cut.hitId),profile.damage,p.team,tagged,p.id);
+      if(cut.impact){
+        match.boltImpacts.push({...cut.impact,expiresAt:now+IMPACT_TTL});
+        if(match.boltImpacts.length>MAX_RECENT_IMPACTS)match.boltImpacts.shift();
+      }
+      continue;
+    }
     if(match.projectiles){
       if(!tagged.has(p)&&match.bolts.length<MAX_BOLTS){
         const shot=match.projectiles.launchRelayBolt(match.arena,{
           id:++match.nextBoltId,team:p.team,
           eye:{x:p.x,y:p.y,z:(match.motion?.eyeHeight??62)+(p.body?.lift??0)},
-          yaw:p.yaw,pitch:match.motion?p.pitch:0,range:profile.range,damage:profile.damage,radius:match.projectiles.relayBoltRadius(profile.coneDegrees),
+          yaw:p.yaw,pitch:match.motion?p.pitch:0,range:profile.range,damage:profile.damage,boltSpeed:profile.boltSpeed,radius:match.projectiles.relayBoltRadius(profile.coneDegrees),
         });
         if(shot.bolt)match.bolts.push({...shot.bolt,shooterId:p.id});
         if(shot.impact){
@@ -178,7 +195,7 @@ function stepMatch(match, now = Date.now()) {
       }
       continue;
     }
-    const [lookX,lookY,lookZ]=look;
+    const [lookX,lookY,lookZ]=match.motion?match.motion.sight(p.yaw,p.pitch):[Math.cos(p.yaw),Math.sin(p.yaw),0];
     let nearest=null,range=profile.range;
     for (const target of players) {
       if (p.team === target.team || tagged.has(target) || target.respawnAt !== null || target.protectedUntil > now) continue;
@@ -204,6 +221,7 @@ const roundBolt = n=>Math.round(n*100)/100;
 function matchSnapshot(match) {
   return { phase: match.phase, integrityVersion:1, endsAt: match.endsAt, scores: [...match.scores], winner: match.winner, arena: match.arena, physics: match.motion ? 'enhanced' : 'lightweight',
     ...(match.loadoutStats?{loadoutStats:true}:{}),
+    ...(match.loadoutStats&&!match.roundTag&&match.projectiles?.resolveRelayMelee?{equipmentVersion:2}:{}),
     ...(match.projectiles?{projectileVersion:1}:{}),
     ...(match.bolts.length?{bolts:match.bolts.map(({id,team,x,y,z,vx,vy,vz,remaining,radius,origin})=>({
       id,team,x:roundBolt(x),y:roundBolt(y),z:roundBolt(z),vx:roundBolt(vx),vy:roundBolt(vy),vz:roundBolt(vz),

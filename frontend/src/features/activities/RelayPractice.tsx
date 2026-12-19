@@ -1,9 +1,9 @@
 import { startClientSceneLoop } from './clientSceneLoop';
 import { relayLookDelta } from './relayLook';
 import type { RelayRoomPage, RelayRoomScreens } from './relayMenuTypes';
-import { useRelayTagger } from './useRelayTagger';
+import { useRelayCombatKit, useRelayTagger } from './useRelayTagger';
 import { relayKeyAction } from './relayKeys';
-import { relayEquipmentKey, nextRelayEquipment, useRelayWheel } from './relayEquipmentKeys';
+import { relayCombatKey, relayCombatSlot, nextRelayCombatSlot, useRelayWheel } from './relayEquipmentKeys';
 import { disposeRelayWorld, relayWorldDiagnostics } from './relayWebGL';
 import RelayRoundResults from './RelayRoundResults';
 import { isRelayLocalMap, relayPracticeMap } from './relayMaps';
@@ -37,6 +37,8 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   const stick=useRef(neutralTouch);
   const jump=useRef(false);
   const [tagger,setTagger]=useRelayTagger();
+  const combat=useRelayCombatKit();
+  const equipAt=useRef(-Infinity);
   const [enhanced,setEnhanced]=useRelayPreference('practice.physics',true);
   const [retro,setRetro]=useRelayPreference('retro',false);
   const [tapToTag,setTapToTag]=useRelayPreference('tap.tag',true);
@@ -73,11 +75,15 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   }
   const active=menu.page==='playing'&&!ui.locked;
   function equip(value:Tagger){
+    const previous=model.current.tagger??tagger;
+    if(value===previous)return;
+    combat.select(previous,value);
+    if(active)equipAt.current=performance.now();
     model.current.tagger=value;
     setTagger(value);
     refresh();
   }
-  useRelayWheel(canvas,active,direction=>equip(nextRelayEquipment(model.current.tagger??tagger,direction)));
+  useRelayWheel(canvas,active,direction=>equip(combat.resolve(nextRelayCombatSlot(relayCombatSlot(model.current.tagger??tagger),direction))));
   const touchLook=useTouchLook((dx,dy)=>{
     if(!active)return;
     const speed=aimAssist?relayTouchAimSpeed(model.current):1;
@@ -90,13 +96,13 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   function refresh() {
     const m=model.current;
     const next:typeof lastSummary.current={hit:m.targets.filter(t=>t.hit).length,total:m.targets.length,seconds:Math.ceil(m.remaining),finished:m.state==='ended',format:m.practice?.format??'trial',tags:m.practice?.tags??0,hits:m.practice?.hits??0,shots:m.practice?(m.nextBoltId??0):0,
-      energy:rechargeSegments((m.cooldown??0)*1000,loadoutProfile(m.tagger).cycleMs),
+      energy:rechargeSegments((m.cooldown??0)*1000,m.cooldownCycleMs??loadoutProfile(m.tagger).cycleMs),
       mission:m.mission?signalView(m.mission,m.player,m.yaw):null};
     const last=lastSummary.current;
     if(last.hit!==next.hit||last.seconds!==next.seconds||last.finished!==next.finished||last.format!==next.format||last.tags!==next.tags||last.hits!==next.hits||last.shots!==next.shots||last.energy!==next.energy||JSON.stringify(last.mission)!==JSON.stringify(next.mission)){lastSummary.current=next;setSummary(next);}
   }
   function tag(){
-    if(!active)return;
+    if(!active||performance.now()-equipAt.current<145)return;
     canvas.current?.focus({preventScroll:true});
     if(fire(model.current))audio.play('tag');
     refresh();
@@ -142,7 +148,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
         if(impact)audio.play('impact',{source:{x:impact.x*arenaScale,z:impact.y*arenaScale},
           listener:{x:model.current.player.x,z:model.current.player.z,yaw:model.current.yaw}});
         const now=model.current.player;
-        model.current.taggerMotion={timeMs:performance.now(),
+        model.current.taggerMotion={timeMs:performance.now(),swapAgeMs:performance.now()-equipAt.current,
           move:Math.min(1,Math.hypot(now.x-x,now.z-z)/Math.max(.004,dt)/3.2),
           strafe:right,turn:axis('arrowright','arrowleft'),reducedMotion:reduced};
         if(now.y>y+.035&&y<1.56)audio.play('jump');
@@ -179,7 +185,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
   return <RelayGameViewport title={mission?"Signal Recovery":"Relay"} mode={mission?"Solo mission · Ember Yard":"Main Menu"} menu={menu} canvas={canvas}
     rooms={rooms} playEnabled={practiceEnabled} playLabel={mission?"Start Signal Recovery":"Play Practice"} returnFromPause={mainMenu} landscape={ui.locked} touch={ui.touch}
     retro={retro} mouseAim={mouseAim} reducedMotion={reduced} highContrast={contrast} disabled={unsupported}
-    onPlay={start} onResume={()=>audio.unlock()} onExit={onClose} equipment={<RelayEquipmentHud name={taggerName[tagger]} range={relayRangeLabel(tagger)} integrity={summary.mission?.integrity??null} energy={summary.energy}/>}
+    onPlay={start} onResume={()=>audio.unlock()} onExit={onClose} equipment={<RelayEquipmentHud name={taggerName[tagger]} range={relayRangeLabel(tagger)} integrity={summary.mission?.integrity??null} energy={summary.energy} kit={combat.kit} active={tagger} onPick={ui.touch?equip:undefined}/>}
     practiceSetup={!mission&&practiceEnabled?<div className="tc-relay-practice-setup">
       <label className="tp-field">Drill
         <select className="ui-input" value={practiceFormat} onChange={event=>setPracticeFormat(event.currentTarget.value as RelayPracticeFormat)}>
@@ -203,7 +209,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
     results={replay=>summary.mission?<RelaySignalResults view={summary.mission} seconds={summary.seconds} replay={ui.locked?undefined:replay} exit={mainMenu}/>:<RelayRoundResults result={{kind:'practice',hit:summary.hit,total:summary.total,
       secondsLeft:summary.seconds,mapName:relayPracticeMap(mapId).name}} onReplay={ui.locked?undefined:replay} onExit={mainMenu} exitLabel="Back to main menu"/>}
     loadout={<>{!mission&&practiceEnabled?<RelayMapPicker practice value={mapId} disabled={menu.played.current&&!summary.finished} onChange={choosePracticeMap}/>:null}
-      <RelayTaggerPicker value={tagger} onChange={setTagger}/></>}
+      <RelayTaggerPicker value={tagger} onChange={equip}/></>}
     settings={[
       {label:'Graphics',content:<><RelayGraphics value={quality} onChange={value=>{setQuality(value);resetFrameMonitor();}}/>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={tactileSurfaces}
@@ -226,7 +232,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
       {label:'Accessibility',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={reduced} onChange={event=>setReduced(event.currentTarget.checked)}/> Reduce visual motion</label>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={contrast} onChange={event=>setContrast(event.currentTarget.checked)}/> Stronger HUD contrast</label></>},
     ]}
-    help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or drag the thumbstick</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd><dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd><dt>Switch gear</dt><dd>Scroll or press 1–5 while playing</dd>{mission?<><dt>Objective</dt><dd>Reach each uplink in order. Press E or tap Link station, then stay in range. Repeat at the extraction pad.</dd></>:null}<dt>Jump</dt><dd>Space or Jump with Enhanced physics</dd><dt>Menu</dt><dd>Escape or tap Menu</dd></dl>}
+    help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or drag the thumbstick</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd><dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd><dt>Switch gear</dt><dd>1 primary · 2 sidearm · 3 melee · Q previous · scroll to cycle</dd>{mission?<><dt>Objective</dt><dd>Reach each uplink in order. Press E or tap Link station, then stay in range. Repeat at the extraction pad.</dd></>:null}<dt>Jump</dt><dd>Space or Jump with Enhanced physics</dd><dt>Menu</dt><dd>Escape or tap Menu</dd></dl>}
     controls={active&&ui.touch?<RelayTouch leftHanded={leftHanded} move={next=>{if(next.right||next.forward)canvas.current?.focus({preventScroll:true});stick.current=next;}}
       tag={tag} jump={enhancedRound?()=>{canvas.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
     stage={<canvas width={width} height={height} ref={canvas} tabIndex={active?0:-1} aria-label={mission?"Signal Recovery field":"Practice field"} onBlur={clear}
@@ -242,8 +248,8 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
         if(!active||event.ctrlKey||event.metaKey||event.altKey)return;
         const key=event.key.toLowerCase();
         if(mission&&key==='e'){event.preventDefault();if(!event.repeat)arm();return;}
-        const slot=relayEquipmentKey(key);
-        if(slot){event.preventDefault();if(!event.repeat)equip(slot);return;}
+        const slot=relayCombatKey(key);
+        if(slot){event.preventDefault();if(!event.repeat)equip(combat.resolve(slot));return;}
         const action=relayKeyAction(key,enhancedRound);
         if(!action)return;
         event.preventDefault();
