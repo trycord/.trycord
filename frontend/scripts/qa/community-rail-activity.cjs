@@ -39,6 +39,9 @@ const { startInstance, registerUser } = require(root + '/backend/tests/helpers/i
         await page.locator('input[autocomplete=current-password]').fill('correct-horse-battery');
         await page.getByRole('button',{name:'Sign in',exact:true}).click();
         await page.waitForURL(/\/app\/(?!login)/);
+        // Home has global navigation, not the community rail. Open the other
+        // community so the target channel is still unread when the rail mounts.
+        await page.goto(local+'/app/server/'+second.serverId);
         if(mobile) await page.getByRole('button',{name:'Open section navigation'}).click();
         const rail=page.getByRole('navigation',{name:'Your places'});
         const token=rail.getByRole(mobile?'button':'link',{name:'Aurora Studio, unread messages',exact:true});
