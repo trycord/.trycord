@@ -656,6 +656,13 @@ const SCHEMA = [
     live: true, consequential: true,
   },
 
+  {
+    key: 'continuum.crossInstanceFriends', env: 'CONTINUUM_CROSS_INSTANCE_FRIENDS', type: 'boolean', default: false,
+    category: 'continuum', label: 'Cross-instance friends',
+    description: 'Allow direct friend requests with trusted peers, only between accounts that opt in. Does not enable cross-instance DMs.',
+    live: true, consequential: true,
+  },
+
   // Read at call time by services/mail, so these are live.
   {
     key: 'mail.mode', env: 'MAIL_MODE', type: 'string', default: 'disabled',

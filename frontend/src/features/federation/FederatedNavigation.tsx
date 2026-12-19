@@ -39,17 +39,20 @@ export function FederatedColumn({ pathname }: { pathname: string }) {
   const active = place && federatedChannel(place, where?.channel);
   return <div className="tb-column-content tc-fed-column">
     {place ? <>
-      <div className="tc-fed-identity"><strong>{place.name}</strong><span><Icon name="globe" size={14} />{place.originName || 'Remote instance'}</span></div>
+      <div className="tc-fed-identity">
+        <span className="tb-community-mark" aria-hidden="true">{Array.from(place.name.trim())[0]?.toUpperCase() || '?'}</span>
+        <div><strong>{place.name}</strong><span className="tc-fed-instance"><Icon name="globe" size={13} />{place.originName || 'Remote instance'}</span></div>
+      </div>
       <nav className="tc-fed-channels" aria-label="Federated channels">
         <p>Relayed channels</p>
         {(place.channels || []).map(channel => <Link key={channel.id} className={'tb-column-link' + (channel.id === active?.id ? ' is-current' : '')}
           to={federatedRoute(place, channel.id)} aria-current={channel.id === active?.id ? 'page' : undefined}>
           <Icon name="hash" size={16} /><span>{channel.name}</span>
-          {channel.canPost !== true ? <small>Read only</small> : null}
+          {channel.canPost !== true ? <small className="tc-fed-channel-lock" aria-label="Read only" title="Read only"><Icon name="lock" size={14} /></small> : null}
         </Link>)}
         {!place.channels?.length ? <span className="tb-muted">No channels are shared here.</span> : null}
       </nav>
     </> : null}
-    <Link className="tb-column-link" to="/federation"><Icon name="compass" size={16} />Federation directory</Link>
+    <Link className="tb-column-link tc-fed-directory-link" to="/federation"><Icon name="compass" size={16} />Federation directory</Link>
   </div>;
 }

@@ -329,6 +329,16 @@ export interface FriendRequests {
   outgoing?: FriendRequest[];
 }
 
+export type ContinuumFriendAddress = { instanceId: string; userId: string };
+export type ContinuumFriendSettings = { enabled: boolean; address: ContinuumFriendAddress | null };
+export type ContinuumFriend = {
+  id: string;
+  direction: 'incoming' | 'outgoing';
+  state: 'pending' | 'accepted' | 'removed';
+  delivery: 'confirmed' | 'unconfirmed' | 'accepting';
+  peer: ContinuumFriendAddress;
+};
+
 export interface DmAttachment {
   id?: string;
   filename?: string;
@@ -468,6 +478,17 @@ export interface DeletionRequest {
 }
 
 export const Api = {
+  continuumFriendSettings: (signal?: AbortSignal) =>
+    request<ContinuumFriendSettings>('GET', '/api/continuum/social/me', { signal, cache: 'no-store' }),
+  setContinuumFriends: (enabled: boolean) =>
+    request<ContinuumFriendSettings>('PUT', '/api/continuum/social/me', { body: { enabled } }),
+  continuumFriends: (signal?: AbortSignal) =>
+    request<ContinuumFriend[]>('GET', '/api/continuum/social/friends', { signal, cache: 'no-store' }),
+  sendContinuumFriend: (body: ContinuumFriendAddress) =>
+    request<ContinuumFriend>('POST', '/api/continuum/social/friends', { body, timeoutMs: 12000 }),
+  actContinuumFriend: (id: string, action: 'accept' | 'remove') =>
+    request<ContinuumFriend>('POST', '/api/continuum/social/friends/' + encodeURIComponent(id) + '/' + action, { timeoutMs: 12000 }),
+
   instance: () => request<InstanceSummary>('GET', '/api/instance', { auth: false }),
   health: () => request<HealthSummary>('GET', '/api/health', { auth: false }),
   localisationLocales: () =>

@@ -9,6 +9,7 @@ import { navigate } from '../platform/router';
 import { Icon } from '../ui/Icon';
 import { Link } from '../ui/Link';
 import './people-panels.css';
+import { ContinuumFriends } from './ContinuumFriends';
 import { Dialog, Menu } from '../ui/overlays';
 import { Button, Notice } from '../ui/primitives';
 
@@ -215,6 +216,8 @@ export function Friends() {
           </div>
         </section>
       ) : null}
+
+      {tab === 'add' ? <ContinuumFriends /> : null}
 
       {showing ? (
         <section aria-label={tab === 'online' ? 'Online friends' : 'All friends'}>

@@ -44,6 +44,8 @@ const crypto = require('crypto');
 const db = require('../db');
 const { now, uuid } = require('../util');
 const features = require('../features');
+const settings = require('./settings');
+const { VERSION: SOCIAL_VERSION, FRIEND_REQUESTS } = require('./continuum/social-protocol');
 const jobs = require('./jobs');
 const realtime = require('./events');
 const events = require('./continuum/events');
@@ -314,6 +316,10 @@ async function setTrust(instanceId, trustStatus) {
 // among the channels it exposes: the rules decide, and the rules are asked
 // for every community in the list. So a community that is turned off leaves
 // this document without anything else having to know about it.
+function socialEnabled() {
+  return enabled() && settings.read('continuum.crossInstanceFriends', false) === true;
+}
+
 async function discovery() {
   return {
     instance_id: identity.getInstanceId(),
@@ -322,8 +328,9 @@ async function discovery() {
     // member writes on another instance, the owner's answer about it, and
     // the owner changing a member's standing. A peer that speaks 1.1 does
     // not know those kinds and refuses them.
-    protocol_version: '1.2',
-    capabilities: ['event_delivery', 'event_receipt', 'community_relay', 'member_relay'],
+    protocol_version: socialEnabled() ? SOCIAL_VERSION : '1.2',
+    capabilities: ['event_delivery', 'event_receipt', 'community_relay', 'member_relay',
+      ...(socialEnabled() ? [FRIEND_REQUESTS] : [])],
     public_key: publicKeyPem,
     enabled: enabled(),
     communities: enabled() ? await remoteCommunities.federatedCommunities() : [],
@@ -1032,6 +1039,7 @@ async function feedStatus() {
 
 module.exports = {
   enabled,
+  socialEnabled,
   setInstanceId,
   prepareKeys,
   loadPersistedKeys,

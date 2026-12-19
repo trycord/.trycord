@@ -30,7 +30,7 @@ it('posts a scoped reply, exposes pending instead of delivered, and edits and re
   await waitFor(() => expect(post).toHaveBeenCalledWith(place, 'open', 'My response', 'origin-id'));
   expect(await screen.findByText('Sending…')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', {name: 'Edit message'}));
-  fireEvent.change(screen.getByLabelText('Edit message'), {target: {value: 'Edited'}});
+  fireEvent.change(screen.getByRole('textbox', {name: 'Edit message'}), {target: {value: 'Edited'}});
   fireEvent.click(screen.getByRole('button', {name: 'Save'}));
   await waitFor(() => expect(edit).toHaveBeenCalledWith('mine', 'Edited'));
   expect(await screen.findByText('Edited')).toBeTruthy();

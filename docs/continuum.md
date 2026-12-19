@@ -553,3 +553,35 @@ federation-disabled instance answers 404 everywhere.
 - **The protocol version is `1.2`.** A peer that speaks `1.1` understands the
   kinds it knows; it refuses the ones it does not, and the refusal is
   visible in the delivery log.
+
+## Cross-instance friends (opt-in 1.3 slice)
+
+An instance still advertises 1.2 by default. Cross-instance friends are only
+advertised when Community Continuum and the separate **Cross-instance friends**
+operator setting are both enabled. The other server must be registered and
+trusted on both ends; peer capability and registered identity are rechecked
+before sending. Production social traffic requires HTTPS with the normal
+certificate checks and the shared network guard. An explicit localhost setting
+allows only literal loopback for HTTP testing. No public account directory is
+introduced.
+
+Go to **Friends → Add friend → Cross-instance friends** to opt in on your
+account, then share your address privately or paste someone else's full
+`instance ID / account ID`. The receiving account must have opted in and its
+existing friend-request visibility must allow incoming requests. Refresh to see
+requests from another instance. Accepting or removing updates the relationship
+on both servers. Turning off your social preference prevents new operations;
+it doesn't remotely erase data already shared. Local friendship lists and
+community relay behavior are separate.
+
+A request whose delivery was not confirmed can be retried using the same address.
+This slice does not include scheduled delivery, re-requesting a removed pair,
+presence or profile lookup across instances, or cross-instance messages. It
+has been exercised across two disposable SQLite instances, not MySQL, a remote
+production network, or the official instance.
+
+Backend: from `backend`, run
+`node --test tests/continuum/social-{protocol,friends}.test.js`.
+Mounted client QA: build `frontend`, then run
+`node frontend/scripts/qa/continuum-friends.cjs` from the repository root with
+Playwright available and Chromium selected through `CHROME_BIN` if needed.

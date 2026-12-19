@@ -22,6 +22,24 @@ module.exports = (engine) => [
       created_at  VARCHAR(64) NOT NULL
     )${engine}`,
 
+  // Social relationships are separate from community relay and local friends.
+  `CREATE TABLE IF NOT EXISTS continuum_social_settings (
+      user_id VARCHAR(64) PRIMARY KEY,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )${engine}`,
+  `CREATE TABLE IF NOT EXISTS continuum_social_friends (
+      id VARCHAR(64) PRIMARY KEY,
+      local_user_id VARCHAR(64) NOT NULL,
+      peer_id VARCHAR(64) NOT NULL,
+      remote_user_id VARCHAR(64) NOT NULL,
+      direction VARCHAR(16) NOT NULL,
+      state VARCHAR(16) NOT NULL,
+      delivery VARCHAR(16) NOT NULL,
+      updated_at VARCHAR(64) NOT NULL,
+      UNIQUE (local_user_id, peer_id, remote_user_id),
+      FOREIGN KEY (local_user_id) REFERENCES users(id) ON DELETE CASCADE
+    )${engine}`,
+
   // Outbox: federation events awaiting delivery to remote instances. Each row
   // is a signed event that one or more remote instances should receive.
   `CREATE TABLE IF NOT EXISTS continuum_events (

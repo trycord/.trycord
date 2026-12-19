@@ -13,8 +13,9 @@ const express = require('express');
 const adminGuard = require('../middleware/adminGuard');
 const auth = require('../middleware/auth');
 const rateLimit = require('../middleware/ratelimit');
-const { fail, serviceError } = require('../errors');
+const { fail, serviceError, wrap } = require('../errors');
 const continuum = require('../services/continuum');
+const social = require('../services/continuum/social-friends');
 
 const router = express.Router();
 
@@ -52,6 +53,21 @@ router.post('/api/continuum/inbox', rateLimit({ windowMs: 60000, max: 120 }), as
     res.status(202).json({ ok: true, id: result.id, duplicate: !!result.duplicate });
   } catch (e) { serviceError(res, e); }
 });
+
+// Separate authenticated and peer-verified routes. No public account lookup.
+const socialWrites = rateLimit({ windowMs: 60000, max: 30 });
+router.get('/api/continuum/social/me', auth, wrap(async (req, res) =>
+  res.json(await social.ownSettings(req.user.id))));
+router.put('/api/continuum/social/me', auth, socialWrites, wrap(async (req, res) =>
+  res.json(await social.setOptIn(req.user.id, req.body?.enabled))));
+router.get('/api/continuum/social/friends', auth, wrap(async (req, res) =>
+  res.json(await social.list(req.user.id))));
+router.post('/api/continuum/social/friends', auth, socialWrites, wrap(async (req, res) =>
+  res.status(201).json(await social.create(req.user.id, req.body?.instanceId, req.body?.userId))));
+router.post('/api/continuum/social/friends/:id/:action', auth, socialWrites, wrap(async (req, res) =>
+  res.json(await social.act(req.user.id, req.params.id, req.params.action))));
+router.post('/api/continuum/social/inbox', rateLimit({ windowMs: 60000, max: 120 }), wrap(async (req, res) =>
+  res.json(await social.receive(req.body))));
 
 // ---- administration (adminGuard) -------------------------------------------
 
