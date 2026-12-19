@@ -1,143 +1,162 @@
 import type { Tagger } from './relayModels';
 
-export type MeshFace = { points: { x:number; y:number; z:number }[]; color:string };
-type Ring = [x:number, y:number, halfHeight:number, halfDepth:number];
-type Material = 'steel' | 'dark' | 'trim' | 'power' | 'ceramic';
-type Part = [Material, Ring[]];
+export type MeshFace = { points:{x:number;y:number;z:number}[]; color:string; vertexNormals?:readonly {x:number;y:number;z:number}[] };
+type P = readonly [number,number];
+type Skin = 'shell'|'frame'|'edge'|'inset'|'signal';
+type Part = readonly [Skin,number,number,readonly P[]];
+type Finish = readonly [side:string,rim:string,top:string,shadow:string];
+const palettes = {
+  shell:['#c9c7bc','#ded9c8','#f4e9d5','#858582'],
+  frame:['#394450','#57636d','#77828a','#20262e'],
+  edge:['#737d83','#9a9f9e','#b6bbb6','#454d55'],
+  inset:['#212832','#3b444e','#596673','#11161e'],
+  amber:['#db6541','#ff9664','#ffd198','#822e28'],
+  blue:['#62a6ca','#83d9ef','#d0f9ff','#325a74'],
+} as const satisfies Record<string,Finish>;
 
-const steel = ['#78878b','#617783','#3e4c57','#394852','#465964','#596f78','#849494','#9da9a5'];
-const dark = ['#42545f','#293842','#202d36','#18252d','#283741','#44555b','#54666b','#64777b'];
-const trim = ['#929e9d','#acb9b5','#586569','#48595c','#586a6d','#82918e','#adbbb5','#9dadae'];
-const ceramic = ['#929190','#b3b0a7','#b8b2a6','#9a978e','#807c74','#c4c0af','#d6cfba','#a8aba5'];
-const ember = ['#ffcc91','#eda471','#ba7255','#8c4c3e','#a86650','#e69564','#ffdba8','#f8be84'];
-const frostCell = ['#b2f6ff','#82def2','#538fa0','#366772','#4f7c8e','#6bc6d9','#d0fbff','#a2e8f2'];
-function ring([x,y,h,d]:Ring): MeshFace['points'] {
-  const shoulder=h*.34, heel=h*.52, cap=d*.42;
-  return [[-h+heel,-d],[-h,-d+cap],[-h,d-cap],[-h+heel,d],
-    [h-shoulder,d],[h,d-cap*.72],[h,-d+cap*.72],[h-shoulder,-d]]
-    .map(([dy,z])=>({x,y:y+dy!,z:z!}));
+function turn(a:P,b:P,c:P) {return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);}
+function ccw(outline:readonly P[]) {
+  const twice=outline.reduce((sum,[x,y],i)=>{const [u,v]=outline[(i+1)%outline.length]!;return sum+x*v-y*u;},0);
+  return twice>=0?[...outline]:[...outline].reverse();
 }
-function segment(rings:Ring[], colors:string[]):MeshFace[] {
-  const slices=rings.map(ring), first=slices[0]!, last=slices.at(-1)!;
-  const faces:MeshFace[]=[{ points:first,color:colors[2]! },{points:[...last].reverse(),color:colors[6]!}];
-  for(let i=1;i<slices.length;i++){
-    const a=slices[i-1]!,b=slices[i]!;
-    for(let n=0;n<8;n++){
-      const m=(n+1)%8;
-      faces.push({points:[a[n]!,b[n]!,b[m]!,a[m]!],color:colors[n]!});
+function triangulate(outline:readonly P[]) {
+  const ids=outline.map((_,i)=>i), out:number[][]=[];
+  while(ids.length>3){
+    let clipped=false;
+    for(let i=0;i<ids.length;i++){
+      const a=ids[(i+ids.length-1)%ids.length]!, b=ids[i]!, c=ids[(i+1)%ids.length]!;
+      const v=outline[a]!,w=outline[b]!,x=outline[c]!;
+      if(turn(v,w,x)<=1e-8)continue;
+      if(ids.some(j=>j!==a&&j!==b&&j!==c&&turn(v,w,outline[j]!)>=-1e-8&&turn(w,x,outline[j]!)>=-1e-8&&turn(x,v,outline[j]!)>=-1e-8))continue;
+      out.push([a,b,c]);ids.splice(i,1);clipped=true;break;
+    }
+    if(!clipped)throw new Error('Invalid Relay art contour');
+  }
+  if(ids.length===3)out.push(ids);
+  return out;
+}
+const point=(x:number,y:number,z:number)=>({x,y,z});
+
+// Extruded contour sculpture for original closed fictional game props.
+// Coordinates are stylized art-space, with no simulation or mechanical use.
+function shell(outline:readonly P[],mid:number,half:number,finish:Finish):MeshFace[]{
+  const profile=ccw(outline);
+  const x0=profile.reduce((s,p)=>s+p[0],0)/profile.length;
+  const y0=profile.reduce((s,p)=>s+p[1],0)/profile.length;
+  const width=Math.max(...profile.map(p=>p[0]))-Math.min(...profile.map(p=>p[0]));
+  const height=Math.max(...profile.map(p=>p[1]))-Math.min(...profile.map(p=>p[1]));
+  const bevel=Math.min(.025,half*.48,width*.1,height*.14);
+  const ring=(z:number,trim:boolean)=>profile.map(([x,y])=>point(
+    trim?x+(x0-x)*bevel*2/width:x,trim?y+(y0-y)*bevel*2/height:y,z,
+  ));
+  // Thin printed/inset panels do not pay for bevel bands.
+  const rings=mid ? [ring(mid-half,false),ring(mid+half,false)] :
+    [ring(mid-half,true),ring(mid-half+bevel,false),ring(mid+half-bevel,false),ring(mid+half,true)];
+  const caps=profile.every((a,i)=>turn(a,profile[(i+1)%profile.length]!,profile[(i+2)%profile.length]!)>1e-8)
+    ? [profile.map((_,i)=>i)] : triangulate(profile);
+  const faces:MeshFace[]=[];
+  for(const cap of caps){
+    faces.push({points:[...cap].reverse().map(i=>rings[0]![i]!),color:finish[0]});
+    faces.push({points:cap.map(i=>rings.at(-1)![i]!),color:finish[0]});
+  }
+  for(let level=0;level<rings.length-1;level++){
+    const a=rings[level]!,b=rings[level+1]!;
+    for(let i=0;i<a.length;i++){
+      const j=(i+1)%a.length!;
+      const dx=profile[j]![0]-profile[i]![0];
+      faces.push({points:[a[i]!,a[j]!,b[j]!,b[i]!],color:dx<-.02?finish[2]:dx>.02?finish[3]:finish[1]});
     }
   }
   return faces;
 }
-// These are closed, solid shells around invented light-field emitters. The
-// noncircular front plates and underframes are silhouette cues, not internals.
-const designs:Record<Tagger,Part[]>={
-  carbine:[
-    ['dark',[[-2.08,-.075,.14,.15],[-1.88,-.075,.185,.21],[-1.47,.02,.205,.20],[-1.13,.09,.16,.17]]],
-    ['steel',[[-1.55,.105,.23,.245],[-1.24,.15,.295,.33],[-.65,.12,.305,.338],[.61,.14,.245,.31],[.92,.17,.165,.265]]],
-    ['ceramic',[[-1.22,.25,.13,.28],[-.89,.34,.145,.32],[.55,.29,.12,.29],[.82,.25,.071,.24]]],
-    ['dark',[[.48,.13,.20,.245],[.76,.12,.19,.260],[1.61,.20,.12,.204],[1.80,.24,.135,.18]]],
-    ['power',[[1.31,.195,.037,.199],[1.70,.215,.039,.187]]],
-    ['steel',[[1.61,.235,.12,.232],[1.87,.245,.159,.26],[2.12,.25,.10,.170]]],
-    ['dark',[[-.96,-.41,.231,.135],[-.80,-.31,.213,.187],[-.46,-.20,.16,.165]]],
-  ],
+const one=(skin:Skin,depth:number,outer:readonly P[]):Part=>[skin,0,depth,outer];
+const faces=(skin:Skin,z:number,outline:readonly P[]):Part[]=>[[skin,z,.018,outline],[skin,-z,.018,outline]];
+
+// Five individually drawn silhouettes. Breaks in the outline, recognizable
+// panel stacks, and positive/negative space do the work before any team tint.
+const body:Record<Tagger,Part[]>={
   sidearm:[
-    ['dark',[[-1.02,-.26,.24,.171],[-.87,-.30,.37,.19],[-.53,-.23,.275,.188],[-.33,-.105,.145,.15]]],
-    ['steel',[[-1.23,.13,.14,.199],[-1.06,.185,.223,.261],[.55,.14,.20,.273],[.86,.14,.11,.214]]],
-    ['ceramic',[[-1.09,.255,.088,.21],[-.80,.325,.09,.245],[.37,.27,.078,.245],[.64,.225,.06,.212]]],
-    ['power',[[.16,.128,.045,.276],[.54,.133,.04,.282]]],
-    ['dark',[[.61,.13,.155,.238],[.87,.13,.188,.29],[1.12,.16,.12,.214]]],
-    ['trim',[[-1.01,-.405,.076,.16],[-.84,-.424,.108,.188],[-.67,-.369,.08,.157]]],
+    one('frame',.194,[[-1.11,.20],[-.99,.04],[-.65,-.04],[-.49,-.13],[-.10,-.13],[.20,-.06],[.77,-.06],[1.10,.08],[1.11,.21],[.96,.28],[-.99,.29]]),
+    one('shell',.215,[[-1.23,.22],[-1.14,.36],[-.65,.43],[.37,.37],[.89,.32],[1.10,.21],[.84,.12],[-.94,.13]]),
+    one('inset',.148,[[-1.00,.07],[-.67,.07],[-.45,-.05],[-.51,-.22],[-.66,-.41],[-.76,-.70],[-1.02,-.64],[-1.08,-.52],[-.98,-.19]]),
+    one('edge',.171,[[-1.08,-.51],[-.93,-.62],[-.74,-.62],[-.74,-.73],[-.96,-.76],[-1.08,-.67]]),
+    ...faces('inset',.219,[[-1.03,.22],[-.81,.30],[-.48,.29],[-.39,.23],[-.5,.18],[-.97,.18]]),
+    ...faces('signal',.241,[[-.91,.197],[-.78,.242],[-.55,.238],[-.49,.205],[-.55,.19],[-.86,.19]]),
+    ...faces('edge',.208,[[.25,.04],[.69,.06],[.85,.13],[.62,.16],[.27,.14],[.18,.09]]),
   ],
   compact:[
-    ['steel',[[-1.43,.04,.175,.21],[-1.12,.08,.255,.297],[-.51,.104,.25,.364],[.46,.13,.218,.36],[.88,.16,.164,.325]]],
-    ['dark',[[-1.13,-.22,.151,.22],[-.88,-.27,.243,.249],[-.15,-.245,.194,.232],[.25,-.16,.103,.188]]],
-    ['ceramic',[[-1.04,.265,.124,.218],[-.67,.346,.13,.311],[.35,.306,.102,.315],[.67,.252,.083,.286]]],
-    ['steel',[[.64,.16,.16,.307],[.85,.153,.212,.43],[1.22,.17,.202,.43],[1.44,.17,.121,.323]]],
-    ['power',[[.82,.16,.038,.431],[1.14,.167,.046,.437]]],
-    ['trim',[[-1.20,-.11,.064,.272],[-.96,-.13,.071,.313],[-.47,-.15,.064,.355]]],
+    one('frame',.231,[[-1.55,.17],[-1.32,.32],[-.91,.26],[-.61,.12],[.92,.17],[1.39,.23],[1.42,.09],[1.19,-.01],[.46,-.08],[-.42,-.10],[-.77,-.06],[-1.17,.03],[-1.54,-.03]]),
+    one('shell',.270,[[-1.04,.22],[-.87,.39],[-.51,.44],[.28,.36],[.57,.27],[.71,.12],[.47,-.02],[-.21,-.055],[-.67,.015],[-.91,.105]]),
+    one('inset',.18,[[-.91,.085],[-.58,.018],[-.51,-.14],[-.73,-.37],[-.81,-.65],[-1.03,-.57],[-1.11,-.45],[-1,-.17]]),
+    one('edge',.18,[[-.02,.04],[.34,.04],[.30,-.20],[.27,-.55],[.13,-.65],[-.09,-.61],[-.22,-.48],[-.11,-.28]]),
+    one('inset',.195,[[.71,.23],[1.18,.24],[1.43,.199],[1.43,.126],[1.17,.065],[.62,.073],[.65,.17]]),
+    ...faces('inset',.282,[[-.79,.215],[-.64,.286],[-.17,.26],[.08,.18],[-.08,.14],[-.68,.145]]),
+    ...faces('signal',.302,[[-.65,.18],[-.54,.223],[-.26,.209],[-.18,.18],[-.23,.164],[-.64,.159]]),
+    ...faces('edge',.201,[[-1.48,.15],[-1.17,.14],[-1.09,.09],[-1.24,.059],[-1.43,.066]]),
+  ],
+  carbine:[
+    one('inset',.164,[[-2.08,.06],[-1.81,.29],[-1.13,.21],[-.96,.09],[-.99,-.025],[-1.48,-.01],[-1.82,-.36],[-2.05,-.33]]),
+    one('edge',.153,[[-1.97,-.24],[-1.83,-.33],[-1.59,-.19],[-1.36,-.073],[-1.28,-.117],[-1.53,-.30],[-1.81,-.43],[-2.02,-.39]]),
+    one('frame',.236,[[-1.36,.18],[-1.06,.36],[-.32,.39],[.25,.32],[.55,.26],[1.50,.27],[1.54,.16],[2.12,.28],[2.12,.19],[1.61,.12],[1.53,.005],[.94,.026],[.63,-.04],[.21,-.11],[-.60,-.11],[-1.10,-.03],[-1.34,.035]]),
+    one('shell',.281,[[-1.18,.29],[-.87,.43],[-.30,.42],[.20,.38],[.53,.29],[.45,.14],[.19,.084],[-.54,.075],[-.90,.12]]),
+    one('inset',.156,[[-1.01,.07],[-.74,-.02],[-.52,-.13],[-.65,-.31],[-.78,-.63],[-1.02,-.61],[-1.09,-.43],[-.99,-.20]]),
+    one('edge',.170,[[-.34,.02],[.13,.023],[.25,-.16],[.18,-.46],[-.01,-.66],[-.35,-.65],[-.55,-.56],[-.32,-.36]]),
+    one('shell',.206,[[.56,.307],[.87,.347],[1.37,.353],[1.53,.297],[1.59,.204],[1.42,.185],[.91,.168],[.65,.185],[.51,.22]]),
+    ...faces('inset',.289,[[-.91,.229],[-.75,.327],[-.04,.315],[.19,.242],[.05,.184],[-.75,.173]]),
+    ...faces('signal',.310,[[-.73,.218],[-.59,.273],[-.25,.261],[-.16,.226],[-.24,.207],[-.66,.196]]),
+    ...faces('inset',.214,[[.76,.233],[.98,.275],[1.43,.276],[1.44,.245],[1.33,.219],[.76,.21]]),
   ],
   bullpup:[
-    ['steel',[[-1.59,.10,.252,.235],[-1.27,.12,.384,.394],[-.63,.143,.406,.409],[.24,.137,.198,.278]]],
-    ['power',[[-1.17,.155,.133,.41],[-.82,.168,.17,.429],[-.51,.15,.11,.359]]],
-    ['ceramic',[[-1.40,.31,.110,.29],[-1.15,.488,.128,.36],[-.68,.481,.106,.347],[.19,.347,.073,.267]]],
-    ['dark',[[-.30,-.421,.163,.16],[-.14,-.38,.257,.208],[.10,-.31,.215,.214],[.30,-.144,.105,.169]]],
-    ['steel',[[.13,.13,.194,.275],[.68,.176,.168,.295],[1.24,.21,.128,.244],[1.52,.221,.106,.188]]],
-    ['ceramic',[[1.02,.23,.102,.243],[1.36,.259,.156,.286],[1.64,.25,.104,.221]]],
+    one('inset',.225,[[-1.64,.32],[-1.56,.42],[-1.13,.42],[-.90,.33],[-.19,.34],[.11,.22],[.56,.19],[1.63,.285],[1.64,.171],[1.18,.11],[.87,.035],[.33,.01],[.12,-.07],[-.67,-.16],[-1.12,-.20],[-1.53,-.14],[-1.64,-.041]]),
+    one('shell',.312,[[-1.44,.29],[-1.18,.47],[-.73,.51],[-.43,.495],[-.19,.38],[.26,.31],[.40,.21],[.11,.12],[-.32,.08],[-.71,.03],[-1.25,.039],[-1.44,.10]]),
+    one('frame',.195,[[-.40,.056],[-.06,-.015],[.12,-.09],[.04,-.26],[-.14,-.38],[-.28,-.64],[-.49,-.57],[-.60,-.41],[-.45,-.24]]),
+    one('edge',.192,[[-1.23,.069],[-.77,.028],[-.62,-.11],[-.72,-.34],[-.83,-.53],[-1.11,-.46],[-1.22,-.36],[-1.20,-.2]]),
+    one('shell',.189,[[.38,.249],[.67,.305],[1.40,.356],[1.57,.31],[1.64,.27],[1.58,.188],[1.25,.148],[.85,.156],[.52,.157]]),
+    ...faces('inset',.325,[[-1.26,.21],[-1.08,.35],[-.63,.35],[-.39,.248],[-.53,.184],[-1.18,.167]]),
+    ...faces('signal',.345,[[-1.13,.219],[-1.03,.275],[-.69,.273],[-.60,.237],[-.68,.219],[-1.08,.197]]),
+    ...faces('frame',.204,[[.58,.236],[.74,.269],[1.23,.276],[1.37,.259],[1.30,.218],[.81,.189],[.59,.200]]),
   ],
   scout:[
-    ['dark',[[-2.09,-.06,.16,.16],[-1.86,-.05,.224,.255],[-1.40,.016,.143,.192],[-1.17,.085,.075,.150]]],
-    ['steel',[[-1.50,.09,.17,.236],[-1.04,.154,.217,.279],[-.10,.202,.210,.274],[.34,.235,.13,.225]]],
-    ['dark',[[-.89,.347,.078,.135],[-.58,.385,.105,.176],[.11,.383,.082,.14]]],
-    ['ceramic',[[-1.01,.429,.073,.154],[-.65,.523,.088,.199],[-.15,.495,.086,.186],[.20,.441,.058,.127]]],
-    ['steel',[[.05,.209,.118,.213],[.55,.252,.110,.197],[1.57,.283,.063,.133],[2.06,.30,.065,.127]]],
-    ['trim',[[1.66,.286,.081,.163],[1.95,.316,.137,.205],[2.20,.31,.088,.148]]],
-    ['dark',[[-1.10,-.365,.179,.125],[-.89,-.29,.214,.162],[-.58,-.16,.134,.138]]],
+    one('inset',.147,[[-2.12,.06],[-1.93,.27],[-1.44,.23],[-1.21,.11],[-1.04,.095],[-1.03,-.015],[-1.36,-.065],[-1.58,-.265],[-1.96,-.356],[-2.09,-.24]]),
+    one('shell',.215,[[-1.47,.135],[-1.18,.34],[-.25,.35],[.27,.332],[.61,.27],[.56,.15],[.31,.10],[-.20,.01],[-1.05,.06],[-1.37,.087]]),
+    one('frame',.150,[[-1.13,.085],[-.77,.06],[-.53,-.04],[-.60,-.22],[-.77,-.60],[-.96,-.64],[-1.07,-.52],[-1.01,-.31]]),
+    one('frame',.132,[[.39,.23],[.81,.30],[1.64,.358],[1.91,.39],[2.20,.34],[2.20,.27],[1.83,.245],[1.62,.259],[.72,.202],[.41,.138]]),
+    one('inset',.090,[[-1.10,.319],[-.93,.321],[-.73,.514],[-.94,.535],[-1.08,.429]]),
+    one('inset',.087,[[.10,.31],[.29,.31],[.50,.55],[.31,.56],[.19,.46]]),
+    one('edge',.148,[[-1.18,.537],[-.98,.653],[-.72,.63],[-.53,.574],[.19,.565],[.45,.625],[.67,.608],[.78,.51],[.65,.454],[.40,.454],[.21,.483],[-.65,.472],[-.95,.449],[-1.16,.48]]),
+    ...faces('frame',.226,[[-1.21,.174],[-.98,.254],[-.23,.249],[.06,.224],[.024,.166],[-.49,.135],[-1.03,.124]]),
+    ...faces('signal',.250,[[-.92,.174],[-.78,.216],[-.41,.212],[-.32,.186],[-.42,.166],[-.84,.154]]),
+    ...faces('inset',.155,[[-.94,.516],[-.75,.563],[-.55,.532],[-.61,.497],[-.90,.477]]),
   ],
 };
 
-type Lens = [x:number, y:number, h:number, w:number, sides:number];
-const emitters: Record<Tagger, Lens> = {
-  carbine:[2.12,.25,.068,.126,6],
-  sidearm:[1.12,.16,.082,.157,8],
-  compact:[1.44,.17,.069,.217,4],
-  bullpup:[1.64,.25,.082,.138,6],
-  scout:[2.20,.31,.063,.096,6],
+type Lens=readonly [number,number,number,number,number];
+const emitters:Record<Tagger,Lens>={
+  sidearm:[1.12,.16,.070,.133,8], compact:[1.44,.17,.056,.136,4],
+  carbine:[2.12,.25,.053,.104,6], bullpup:[1.64,.25,.061,.142,6], scout:[2.20,.31,.053,.091,6],
 };
 const lensOffset=.009;
-export function relayEmitterPoint(id:Tagger):MeshFace['points'][number] {
-  const [x,y]=emitters[id];
-  return {x:x+lensOffset,y,z:0};
+export function relayEmitterPoint(id:Tagger){
+  const [x,y]=emitters[id];return point(x+lensOffset,y,0);
 }
-
-function lens([x,y,h,w,sides]:Lens, powered:string[]):MeshFace[] {
-  const polygon=(depth:number,scale:number)=>Array.from({length:sides},(_,i)=>{
-    const a=-(i+.5)*Math.PI*2/sides;
-    return {x:x+depth,y:y+Math.cos(a)*h*scale,z:Math.sin(a)*w*scale};
-  }).reverse();
-  const rim=polygon(.0005,1.3), shade=polygon(.003,.92), core=polygon(lensOffset,.66);
-  const facets=rim.map((p,i)=>{
-    const next=(i+1)%sides;
-    return {points:[p,rim[next]!,shade[next]!,shade[i]!],color:i%2?dark[2]!:trim[3]!};
+function lens([x,y,h,w,sides]:Lens,ink:Finish):MeshFace[]{
+  const polygon=(shift:number,r:number)=>Array.from({length:sides},(_,i)=>{
+    const a=(i+.5)*Math.PI*2/sides;
+    return point(x+shift,y+Math.cos(a)*h*r,Math.sin(a)*w*r);
   });
-  return [...facets,{points:shade,color:powered[3]!},{points:core,color:powered[6]!}];
-}
-
-// Mirrored exterior panels only. Each plate has a clipped frame and a
-// separate raised inlay, giving the silhouettes readable accents at small size.
-type Plate = [left:number, right:number, y:number, h:number, z:number, endDepth:number, lit:boolean];
-const plates: Record<Tagger, Plate[]> = {
-  carbine: [[-1.11,-.18,.143,.067,.331,.342,false],[-.94,-.63,.146,.03,.337,.343,true],[-.50,-.24,.147,.03,.345,.344,true],[.96,1.48,.175,.034,.243,.220,false]],
-  sidearm: [[-.78,.30,.132,.065,.269,.282,false],[-.67,-.50,.135,.028,.272,.274,true],[-.40,-.22,.135,.028,.278,.279,true],[.12,.40,.124,.033,.284,.287,false]],
-  compact: [[-.92,.21,.107,.099,.322,.371,false],[-.60,-.45,.125,.043,.363,.369,true],[-.39,-.23,.125,.043,.371,.373,true],[-.17,-.01,.125,.043,.370,.372,true],[.85,1.19,.158,.062,.434,.437,false]],
-  bullpup: [[-1.15,-.57,.15,.11,.417,.430,false],[-1.04,-.70,.205,.034,.429,.434,true],[-1.04,-.70,.102,.031,.429,.434,true],[.51,.99,.183,.042,.298,.277,false]],
-  scout: [[-1.09,-.17,.173,.062,.283,.284,false],[-.86,-.60,.176,.029,.288,.287,true],[-.48,-.29,.192,.03,.288,.285,true],[.55,1.50,.26,.026,.197,.157,false],[1.79,1.98,.307,.025,.19,.209,true]],
-};
-function panel([left,right,y,h,z,endDepth,lit]: Plate, powered: string[]): MeshFace[] {
-  return [-1,1].flatMap(side => {
-    const corners = (inset: number, raise: number) => {
-      const l=left+inset, r=right-inset, ht=h-inset*.25, cut=Math.min((r-l)*.16,ht);
-      const points=[[l,y-ht*.5],[l+cut,y-ht],[r-cut,y-ht],[r,y-ht*.45],
-        [r,y+ht*.5],[r-cut,y+ht],[l+cut,y+ht],[l,y+ht*.5]].map(([x,yy])=>({
-          x:x!, y:yy!, z:side*(z+(endDepth-z)*(x!-left)/(right-left)+raise),
-        }));
-      return side === 1 ? points : points.reverse();
-    };
-    return [
-      {points:corners(0,0),color:lit ? dark[3]! : trim[2]!},
-      {points:corners((right-left)*.07,.004),color:lit ? powered[0]! : steel[4]!},
-    ];
+  const a=polygon(.0005,1.22),b=polygon(.004,.89);
+  const rim=a.map((p,i)=>{
+    const j=(i+1)%sides;
+    return {points:[p,a[j]!,b[j]!,b[i]!],color:palettes.frame[i%2?2:3]};
   });
+  return [...rim,{points:b,color:ink[3]},{points:polygon(lensOffset,.62),color:ink[2]}];
 }
-const cache = new Map<string, readonly MeshFace[]>();
-export function weaponMesh(id: Tagger, frost?: boolean): readonly MeshFace[] {
-  const key=id+(frost?' frost':' ember');
-  const existing=cache.get(key);
-  if(existing) return existing;
-  const palette={steel,dark,trim,ceramic,power:frost?frostCell:ember};
-  const faces=designs[id].flatMap(([material,rings])=>segment(rings,palette[material]));
-  for(const plate of plates[id]) faces.push(...panel(plate,palette.power));
-  faces.push(...lens(emitters[id],palette.power));
-  cache.set(key,faces);
-  return faces;
+const cache=new Map<string,readonly MeshFace[]>();
+export function weaponMesh(id:Tagger,frost=false):readonly MeshFace[]{
+  const key=id+':'+frost;
+  const stored=cache.get(key);if(stored)return stored;
+  const signal=frost?palettes.blue:palettes.amber;
+  const result=body[id].flatMap(([skin,z,depth,outline])=>shell(outline,z,depth,skin==='signal'?signal:palettes[skin]));
+  result.push(...lens(emitters[id],signal));
+  cache.set(key,result);return result;
 }

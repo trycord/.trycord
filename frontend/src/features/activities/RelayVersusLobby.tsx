@@ -9,12 +9,18 @@ import './relay-versus.css';
 import './relay-practice.css';
 
 type Team = 'ember' | 'frost';
+const difficulties = {
+  recruit: 'Recruit', regular: 'Regular', veteran: 'Veteran',
+  elite: 'Elite', master: 'Master', adaptive: 'Adaptive',
+} as const;
+type BotDifficulty = keyof typeof difficulties;
+type TeamTagRules = {durationSeconds:number;scoreLimit:number};
 type Lobby = {
-  id: string; hostId: string; teamSize: number; mapId?: string; locked: boolean; elevated?: boolean; withBots?:boolean;
+  id: string; hostId: string; teamSize: number; mapId?: string; locked: boolean; elevated?: boolean; withBots?:boolean; botDifficulty?:BotDifficulty; teamTagRules?:TeamTagRules;
   players: Array<{ id: string; name: string; team: Team }>;
 };
-type State = { allowRounds?:boolean; allowBots?:boolean; mapIds?: string[]; maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null; physics?: 'lightweight' | 'enhanced' };
-type Action = 'create' | 'join' | 'leave' | 'format' | 'map' | 'lock' | 'unlock' | 'start';
+type State = { allowRounds?:boolean; allowBots?:boolean; botDifficulties?:string[]; mapIds?: string[]; teamTagRuleOptions?:{durationSeconds:number[];scoreLimit:number[]}; maxTeamSize: number; lobby: Lobby | null; viewerId: string; matchId?: string | null; physics?: 'lightweight' | 'enhanced' };
+type Action = 'create' | 'join' | 'leave' | 'format' | 'map' | 'rules' | 'lock' | 'unlock' | 'start';
 const teams: Team[] = ['ember', 'frost'];
 
 export default function RelayVersusLobby({ channelId, onClose, onEnter }: { channelId: string; onClose: () => void; onEnter?:(seat:RelaySeat)=>void }) {
@@ -22,6 +28,8 @@ export default function RelayVersusLobby({ channelId, onClose, onEnter }: { chan
   const [state, setState] = useState<State | null>(null);
   const [size, setSize] = useState(1);
   const [mapId,setMapId] = useState(defaultRelayMap.id);
+  const [botDifficulty,setBotDifficulty]=useState<BotDifficulty>('regular');
+  const [ruleDraft,setRuleDraft]=useState<TeamTagRules>({durationSeconds:90,scoreLimit:12});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const ui=useRelayTouch();
@@ -39,6 +47,8 @@ export default function RelayVersusLobby({ channelId, onClose, onEnter }: { chan
       if (controller.signal.aborted) return;
       setState(result);
       setSize(result.lobby?.teamSize ?? 1);
+      if(result.lobby?.teamTagRules)setRuleDraft(result.lobby.teamTagRules);
+      if(result.lobby?.botDifficulty) setBotDifficulty(result.lobby.botDifficulty);
       if(result.lobby?.mapId) setMapId(result.lobby.mapId);
       else {
         const allowedMaps:readonly string[]=result.mapIds??legacyRelayMapIds;
@@ -62,6 +72,9 @@ export default function RelayVersusLobby({ channelId, onClose, onEnter }: { chan
   const mine = lobby?.players.find(player => player.id === state?.viewerId);
   const host = !!mine && !!lobby && mine.id === lobby.hostId;
   const full = !!lobby && teams.every(team => lobby.players.filter(player => player.team === team).length === lobby.teamSize);
+  const visibleDifficulties=Object.entries(difficulties).filter(([id])=>state?.botDifficulties?.includes(id));
+  const selectedBotDifficulty=visibleDifficulties.some(([id])=>id===botDifficulty)?botDifficulty:visibleDifficulties[0]?.[0];
+  const hasRuleEdits=!!lobby?.teamTagRules&&(lobby.teamTagRules.durationSeconds!==ruleDraft.durationSeconds||lobby.teamTagRules.scoreLimit!==ruleDraft.scoreLimit);
   const reservedBots=lobby?.withBots?lobby.teamSize*2-lobby.players.length:0;
   const max = Math.min(5, Math.max(1, Math.floor(state?.maxTeamSize || 1)));
   function move(action: Action, selectedMap = mapId, withBots=false, mode?:'rounds') {
@@ -69,8 +82,9 @@ export default function RelayVersusLobby({ channelId, onClose, onEnter }: { chan
     void exchange({
       action, mode,
       ...(['create','join','start'].includes(action) ? { terrainVersion: 1 } : {}),
-      ...(action === 'lock' && withBots ? { withBots:true } : {}),
+      ...(action === 'lock' && withBots ? { withBots:true, ...(selectedBotDifficulty ? {botDifficulty:selectedBotDifficulty} : {}) } : {}),
       ...(action === 'map' || action === 'create' ? { mapId:selectedMap } : {}),
+      ...(action === 'rules' ? {teamTagRules:ruleDraft} : {}),
       ...(action !== 'create' && lobby ? { lobbyId: lobby.id } : {}),
       ...(action === 'create' || action === 'format' ? { teamSize: size } : {}),
     });
@@ -90,6 +104,8 @@ export default function RelayVersusLobby({ channelId, onClose, onEnter }: { chan
             {state?.matchId ? 'Match in progress' : lobby.locked ? lobby.withBots?'Teams locked with bots':'Teams locked' : full ? 'Ready to lock' : 'Waiting for players'}
           </p>
         </header>
+        {lobby.teamTagRules && <p className="tb-muted">Team Tag: first to {lobby.teamTagRules.scoreLimit} · {lobby.teamTagRules.durationSeconds}s limit</p>}
+        {lobby.withBots && lobby.botDifficulty && <p className="tb-muted">Bot difficulty: {difficulties[lobby.botDifficulty]}</p>}
         <div className="tc-relay-teams">{teams.map(team => {
           const players = lobby.players.filter(player => player.team === team);
           return <section key={team} data-team={team}>
@@ -122,12 +138,39 @@ export default function RelayVersusLobby({ channelId, onClose, onEnter }: { chan
           {Array.from({ length: max }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} vs {i + 1}</option>)}
         </select>
       </label> : null}
+      {host && lobby && !lobby.locked && state?.teamTagRuleOptions ? <fieldset className="tc-relay-lobby-rules">
+        <legend>Team Tag rules</legend>
+        <label className="tp-field">Time limit
+          <select className="ui-input" value={ruleDraft.durationSeconds} disabled={busy}
+            onChange={event=>{const durationSeconds=Number(event.currentTarget.value);setRuleDraft(previous=>({...previous,durationSeconds}));}}>
+            {state.teamTagRuleOptions.durationSeconds.map(seconds=><option key={seconds} value={seconds}>{seconds} seconds</option>)}
+          </select>
+        </label>
+        <label className="tp-field">Score limit
+          <select className="ui-input" value={ruleDraft.scoreLimit} disabled={busy}
+            onChange={event=>{const scoreLimit=Number(event.currentTarget.value);setRuleDraft(previous=>({...previous,scoreLimit}));}}>
+            {state.teamTagRuleOptions.scoreLimit.map(score=><option key={score} value={score}>{score} tags</option>)}
+          </select>
+        </label>
+        <Button tone="quiet" disabled={busy||!hasRuleEdits}
+          onClick={()=>move('rules')}>Save Team Tag rules</Button>
+      </fieldset>:null}
+      {host && lobby && !lobby.locked && !full && state?.allowBots && selectedBotDifficulty ? <label className="tp-field">Bot difficulty
+        <select className="ui-input" value={selectedBotDifficulty} disabled={busy}
+          onChange={event => setBotDifficulty(event.currentTarget.value as BotDifficulty)}
+          aria-describedby="tc-relay-bot-difficulty-note">
+          {visibleDifficulties.map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+        <span className="tb-muted" id="tc-relay-bot-difficulty-note">{selectedBotDifficulty === 'adaptive'
+          ? 'Starts at Regular and adjusts gradually to the opposing human players.'
+          : 'Changes reaction and awareness, not damage or integrity.'}</span>
+      </label> : null}
       <div className="tc-relay-lobby-actions">
         {state && !lobby ? <Button disabled={busy} onClick={() => move('create')}>Create lobby</Button> : null}
         {lobby && !mine ? <Button disabled={busy || lobby.locked || full} onClick={() => move('join')}>Join lobby</Button> : null}
         {host && lobby && !lobby.locked ? <>
           <Button tone="quiet" disabled={busy || size === lobby.teamSize} onClick={() => move('format')}>Save team size</Button>
-          {state?.allowBots&&!full?<Button disabled={busy} onClick={()=>move('lock',mapId,true)}>Fill with bots and lock</Button>:<Button disabled={busy || !full} onClick={() => move('lock')}>Lock teams</Button>}
+          {state?.allowBots&&!full?<Button disabled={busy || hasRuleEdits} onClick={()=>move('lock',mapId,true)}>Fill with bots and lock</Button>:<Button disabled={busy || !full} onClick={() => move('lock')}>Lock teams</Button>}
         </> : null}
         {host && lobby?.locked && !state?.matchId ? <>
           <Button tone="quiet" disabled={busy} onClick={() => move('unlock')}>Unlock teams</Button>

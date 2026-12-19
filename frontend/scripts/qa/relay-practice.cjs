@@ -11,7 +11,7 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
   const instance = await startInstance({ port, env:{
     TRYCORD_APP_MOUNT:'/app', TRYCORD_CLIENT_DIR:path.join(project,'frontend/dist'),
     TRYCORD_PUBLIC_URL:local, TRYCORD_API_URL:local, ADMIN_USERNAMES:'fixture_relay',
-    VOICE_VIDEO_ENABLED:'on', VOICE_VIDEO_PROVIDER:'mesh', TRYCORD_TURN_PORT:'14031',
+    VOICE_VIDEO_ENABLED:'on', VOICE_VIDEO_PROVIDER:'mesh', TRYCORD_TURN_PORT:String(process.env.QA_TURN_PORT || 14031),
   }});
   let browser;
   try {
@@ -123,6 +123,74 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
       console.log('PASS mouse right and left rotate the actual Practice camera in the expected directions.');
       return;
     }
+    if(process.env.RELAY_EQUIPMENT_KEYS==='1'){
+      const save=await staff.put('/api/admin/settings', {'activities.relayPractice':true});
+      assert.equal(save.status,200,JSON.stringify(save.data));
+      const page=channelPage;
+      await page.addInitScript(quality=>{
+        localStorage.setItem('trycord.relay.pointer','off');
+        if(quality)localStorage.setItem('trycord.relay.graphics',quality);
+      },process.env.RELAY_ART_QUALITY||null);
+      await page.goto(url+'/relay/practice',{waitUntil:'domcontentloaded'});
+      const game=page.getByRole('region',{name:'Relay',exact:true});
+      await game.getByRole('button',{name:'Play Practice',exact:true}).click();
+      const field=game.getByLabel('Practice field');
+      const equipment=game.getByRole('region',{name:'Player and equipment status'});
+      await page.keyboard.press('1');
+      await equipment.getByText('Flint puck',{exact:true}).waitFor();
+      await field.hover();
+      await page.mouse.wheel(0,120);
+      await equipment.getByText('Drift loop',{exact:true}).waitFor();
+      await page.mouse.wheel(0,-120);
+      await equipment.getByText('Flint puck',{exact:true}).waitFor();
+      await page.keyboard.press('5');
+      await equipment.getByText('Beacon prism',{exact:true}).waitFor();
+      if(process.env.RELAY_FOUNDRY_CAPTURE){
+        await page.keyboard.press('3');
+        await equipment.getByText('Cinder relay',{exact:true}).waitFor();
+        if(process.env.RELAY_RENDERER)await page.waitForFunction(mode=>document.querySelector('canvas[aria-label="Practice field"]')?.dataset.renderer===mode,process.env.RELAY_RENDERER);
+        assert.equal(await game.getAttribute('data-retro'),'off');
+        assert.equal(await field.evaluate(canvas=>getComputedStyle(canvas).imageRendering),'auto');
+        await page.keyboard.down('ArrowLeft');
+        await page.waitForTimeout(425);
+        await page.keyboard.up('ArrowLeft');
+        await game.screenshot({path:process.env.RELAY_FOUNDRY_CAPTURE});
+      }
+      assert.deepEqual(errors,[]);
+      console.log('PASS actual Practice canvas cycles equipment with the wheel and slots 1–5.');
+      return;
+    }
+    if(process.env.RELAY_RESULTS==='1'){
+      const save=await staff.put('/api/admin/settings', {'activities.relayPractice':true});
+      assert.equal(save.status,200,JSON.stringify(save.data));
+      const page=channelPage;
+      await page.addInitScript(()=>localStorage.setItem('trycord.relay.pointer','off'));
+      await page.goto(url+'/relay/practice',{waitUntil:'domcontentloaded',timeout:15000});
+      const game=page.getByRole('region',{name:'Relay',exact:true});
+      await game.getByRole('button',{name:'Play Practice',exact:true}).click();
+      if(process.env.RELAY_RENDERER)await page.waitForFunction(mode=>document.querySelector('canvas[aria-label="Practice field"]')?.dataset.renderer===mode,process.env.RELAY_RENDERER);
+      await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Practice field');
+      console.log('Practice started; waiting for the actual round timer.');
+      const result=game.getByRole('heading',{name:'Practice complete'});
+      await result.waitFor({timeout:68000});
+      await page.waitForFunction(()=>document.activeElement?.hasAttribute('data-relay-results-heading')&&!document.pointerLockElement);
+      assert.equal(await result.getAttribute('tabindex'),'-1');
+      assert.equal(await result.evaluate(node=>document.getElementById(node.getAttribute('aria-describedby'))?.textContent),'0 of 5 targets tagged.');
+      if(process.env.RELAY_RESULTS_SCREENSHOT)await game.screenshot({path:process.env.RELAY_RESULTS_SCREENSHOT});
+      await page.keyboard.press('Tab');
+      assert.equal(await game.getByRole('button',{name:'Practice again'}).evaluate(node=>node===document.activeElement),true);
+      if(process.env.RELAY_RESULTS_ESCAPE==='1'){
+        await page.keyboard.press('Escape');
+        await game.getByRole('button',{name:'Play Practice',exact:true}).waitFor();
+        console.log('PASS natural Practice finish focuses score summary; Tab reaches replay; Escape returns to the Relay menu.');
+      }else{
+        await page.keyboard.press('Enter');
+        await game.getByText(/^0\/5 targets/).waitFor();
+        console.log('PASS natural Practice finish focuses score summary; keyboard replay resets the round.');
+      }
+      assert.deepEqual(errors,[]);
+      return;
+    }
     const flags=channelPage.waitForResponse(r=>new URL(r.url()).pathname==='/api/voice/activities');
     await channelPage.goto(url);
     assert.deepEqual(await (await flags).json(),{sketch:false,relayPractice:false,relayVersus:false});
@@ -161,15 +229,6 @@ const { startInstance, registerUser } = require(path.resolve(process.env.RELAY_L
     await channelPage.getByRole('button',{name:'Open Relay',exact:true}).click();
     const page=channelPage, game=page.getByRole('region',{name:'Relay',exact:true});
     await game.getByRole('button',{name:'Play Practice',exact:true}).waitFor();
-    if(process.env.RELAY_RESULTS==='1'){
-      await game.getByRole('button',{name:'Play Practice',exact:true}).click();
-      await game.getByRole('heading',{name:'Practice complete'}).waitFor({timeout:58000});
-      assert.ok(await game.getByText('of 5',{exact:true}).count());
-      await game.getByRole('button',{name:'Practice again',exact:true}).click();
-      await game.getByText(/^0\/5 targets/).waitFor();
-      console.log('PASS the real Practice timer ends at a results screen and replay resets the round.');
-      return;
-    }
     assert.equal(page.url(),url);
     assert.equal(ctx.pages().length,1);
     await game.getByRole('button',{name:'Fullscreen',exact:true}).click();

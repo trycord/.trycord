@@ -1,0 +1,13 @@
+.tc-relay-graphics-diagnostics {
+  position:absolute;
+  z-index:4;
+  inset:3.1rem auto auto 0;
+  padding:.42rem .55rem;
+  max-width:min(28rem, calc(100% - 1.2rem));
+  border:1px solid #8794a2;
+  border-radius:.35rem;
+  background:#101923f0;
+  color:#e4edf4;
+  font:500 .68rem/1.35 ui-monospace,monospace;
+  pointer-events:none;
+}

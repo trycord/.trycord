@@ -94,6 +94,8 @@ router.get('/capabilities', limit({ windowMs: 60000, max: 30, key: 'voice-capabi
 const sketch = require('../services/voice/sketch');
 const relayLobbies = require('../services/voice/relay-lobby').createRelayLobbyStore();
 const relayLive = require('../services/voice/relay-live');
+const {options:relayTeamTagRuleOptions}=require('../services/voice/relay-team-tag-rules');
+const {allowedDifficulties:relayBotDifficulties}=require('../services/voice/relay-bot-difficulty');
 const { physicsFor } = require('../services/voice/relay-physics');
 const quickPlay = require('../services/voice/relay-quick-play');
 const activityCatalogue = require('../services/activities/catalogue');
@@ -299,7 +301,7 @@ function relayView(channelId, userId) {
   if(view.lobby?.mapId==='signal-ring'&&physics==='enhanced'&&elevationEnabled()&&relayLobbies.snapshot(channelId)?.terrainReady){
     view.lobby.elevated=true;
   }
-  return {...view, ...(relayRounds()?{allowRounds:true}:{}), ...(relayLobbyBots()?{allowBots:true}:{}), matchId:relayLive.matchId(channelId), physics};
+  return {...view, teamTagRuleOptions:relayTeamTagRuleOptions, ...(relayRounds()?{allowRounds:true}:{}), ...(relayLobbyBots()?{allowBots:true,botDifficulties:relayBotDifficulties}:{}), matchId:relayLive.matchId(channelId), physics};
 }
 router.get(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-lobby-read'}), wrap(relayAccess), (req,res) =>
   res.json(relayView(req.relayChannel.id,req.user.id)));
@@ -352,7 +354,7 @@ router.post(relayPath, requireVerified, limit({windowMs:60000,max:30,key:'relay-
     }
     const matchId=relayLive.start(channel.id,matchLobby,id=>mayUseRelay(channel,id),()=>activities().relayVersus&&(!roundMode||relayRounds()),()=>{
       relayLobbies.change(channel.id,{id:lobby.hostId},{action:'unlock',lobbyId:lobby.id},relayTeamCap());
-    },motion,{elevated:lobby.elevated===true&&after.terrainReady&&elevationEnabled()&&input.terrainVersion===1,loadoutStats:relayLoadoutStats(),projectiles,botIds,roundMode});
+    },motion,{elevated:lobby.elevated===true&&after.terrainReady&&elevationEnabled()&&input.terrainVersion===1,loadoutStats:relayLoadoutStats(),projectiles,botIds,botDifficulty:lobby.botDifficulty,roundMode});
     if (!matchId) return fail(res,'ROOM_FULL','No room for another match right now.',409);
     return res.json(relayView(channel.id,req.user.id));
   }

@@ -24,6 +24,8 @@
 .tc-relay-timer[data-low="true"] { color:#ffc08f; }
 .tc-relay-targets { display:flex; align-items:center; justify-content:center; gap:4px; flex:1; }
 .tc-relay-targets span { width:clamp(7px,4vw,27px); height:5px; background:#4d5663; border-radius:2px; }
+.tc-relay-targets[data-many="true"] { display:grid; grid-template-columns:repeat(7,minmax(1px,1fr)); gap:3px; min-width:0; }
+.tc-relay-targets[data-many="true"] span { width:100%; min-width:0; }
 .tc-relay-targets span[data-tagged="true"] { background:#ff965e; }
 .tc-relay-weapon-info { display:grid; gap:.3rem; padding:.6rem; margin-block-start:.45rem; border:1px solid #495268; border-radius:.4rem; }
 .tc-relay-weapon-info dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr)); gap:.45rem; margin:0; }
@@ -33,3 +35,8 @@
 .tc-relay-signal-state{display:block;color:#f2d5b0;font-size:.72rem;line-height:1.28;margin-top:.17rem}
 .tc-relay-signal-act{min-height:44px;min-width:5rem;border:1px solid #d5ab83;border-radius:.32rem;background:#efc098;color:#171923;font-weight:780;pointer-events:auto}
 .tc-relay-signal-act:focus-visible{outline:2px solid #fff3da;outline-offset:2px}
+.tc-relay-integrity[data-critical="true"] {display:flex;align-items:center;gap:.35rem;color:#ffd2c6;font-weight:800}
+.tc-relay-critical {font-size:.62rem;line-height:1;text-transform:uppercase;letter-spacing:.08em;padding:.2rem .25rem;border:1px solid currentColor;border-radius:.2rem;color:#ffd2c6}
+
+.tc-relay-practice-setup { display:grid; gap:.65rem; }
+.tc-relay-practice-setup > p { margin:0; }

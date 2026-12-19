@@ -34,10 +34,17 @@ function frame(record, channel, userId, snapshot=matchSnapshot(record.game)) {
     const bot=record.bots.has(p.id);
     return {...p,...(record.anonymous&&p.id!==userId?{id:'opponent-'+p.team}:{}),...(bot?{bot:true}:{})};
   }):snapshot.players;
+  let standings;
+  if(record.bots.size && !rounds && snapshot.phase==='finished'){
+    const seats=[0,0];
+    standings=[...record.game.players.values()].map(({id,team,eliminations,defeats})=>({
+      team,slot:++seats[team],bot:record.bots.has(id),you:id===userId,eliminations,defeats,
+    }));
+  }
   return {type:'relay:state',channelId:channel,matchId:record.id,tick:record.tick,serverTime,
     ...(ownPlayer?{recharge,integrity:ownPlayer.integrity}:{}),
     ...(ack>=0?{inputAck:ack}:{}),...(rounds?{rounds:rounds.display}:{}),
-    snapshot:{...snapshot, ...(record.started ? {} : {phase:'staging'}), players}};
+    snapshot:{...snapshot, ...(record.started ? {} : {phase:'staging'}), ...(standings?{standings}:{}), players}};
 }
 
 function stop(channel, reason) {
@@ -86,7 +93,7 @@ function admitFastInput(ws,userId,data,now){
   return true;
 }
 function start(channel, lobby, canWatch, enabled, onEnd, motion = null,
-  {anonymous=false,elevated=false,loadoutStats=false,botId=null,botIds=[],projectiles=null,roundMode=false} = {}) {
+  {anonymous=false,elevated=false,loadoutStats=false,botId=null,botIds=[],botDifficulty,projectiles=null,roundMode=false} = {}) {
   const bots=new Set(botId?[botId]:botIds);
   if(active.has(channel)||roundMode&&(anonymous||bots.size))return null;
   const teams=['ember','frost'].map(team=>lobby.players.filter(row=>row.team===team).map(row=>row.id));
@@ -98,8 +105,8 @@ function start(channel, lobby, canWatch, enabled, onEnd, motion = null,
   let game,controlBots,record;
   try {
     const series=roundMode?createRoundSeries(teams,Date.now(),lobby.mapId,motion,elevated,projectiles):null;
-    game=series?.match??createMatch(teams,Date.now(),lobby.mapId,motion,elevated,loadoutStats,projectiles);
-    controlBots=[...bots].map((id,slot)=>require('./relay-bot-controller').createRelayBot(id,slot,bots));
+    game=series?.match??createMatch(teams,Date.now(),lobby.mapId,motion,elevated,loadoutStats,projectiles,lobby.teamTagRules);
+    controlBots=[...bots].map((id,slot)=>require('./relay-bot-controller').createRelayBot(id,slot,bots,botDifficulty));
     record={tick:0,anonymous,bots,series,started:!(anonymous||roundMode),id:randomUUID(),lobbyId:lobby.id,game,watchers:new Map(),canWatch,enabled,onEnd,lastViewerAt:Date.now(),reservation};
   } catch (error) {
     reservation.release();

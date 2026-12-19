@@ -63,3 +63,17 @@ it('draws a finite tapered bolt with a bright tip and a team-coloured tail',()=>
   expect(frost[0]!.color).not.toBe(faces[0]!.color);
   expect(faces.every(face=>face.emissive)).toBe(true);
 });
+
+it('keeps every close third-person Foundry prop on the same simulated emitter point',()=>{
+  const x=1.5,y=.7,z=3.5,yaw=2.3,pitch=.39,scale=.025;
+  const tip=relayBoltMuzzle({x:x/scale,y:z/scale,z:y/scale+62},Math.PI/2-yaw,pitch);
+  for(const id of ['carbine','sidearm','compact','bullpup','scout'] as const){
+    const geometry=detailedOperative(x,y,z,yaw,false,undefined,pitch,id);
+    const face=geometry.at(-1)!;
+    expect(face.emissive).toBe(true);
+    expect(face.points.reduce((sum,v)=>sum+v.x,0)/face.points.length).toBeCloseTo(tip.x*scale);
+    expect(face.points.reduce((sum,v)=>sum+v.y,0)/face.points.length).toBeCloseTo(tip.z*scale);
+    expect(face.points.reduce((sum,v)=>sum+v.z,0)/face.points.length).toBeCloseTo(tip.y*scale);
+    expect(geometry.reduce((n,f)=>n+f.points.length-2,0)).toBeLessThan(6300);
+  }
+});

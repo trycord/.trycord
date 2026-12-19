@@ -19,7 +19,9 @@ const until = async (check, name, timeout=10000) => {
   const teamSize=Number(process.env.RELAY_TEAM_SIZE||1);
   assert.ok(Number.isInteger(teamSize)&&teamSize>=1&&teamSize<=5);
   assert.ok(teamSize===1||(!olderBackend&&profiling),'larger rosters use the current backend profiling mode');
-  const large=process.env.RELAY_LARGE==='1',mapId=large?'meridian-array':'signal-ring',mapName=large?'Meridian Array':'Signal Ring';
+  const captureOperative=process.env.RELAY_OPERATIVE_CAPTURE==='1';
+  const large=process.env.RELAY_LARGE==='1',mapId=captureOperative?'ember-yard':large?'meridian-array':'signal-ring',
+    mapName=captureOperative?'Ember Yard':large?'Meridian Array':'Signal Ring';
   const electedBot=process.env.RELAY_BOT==='1';
   const reconnect=Boolean(olderBackend)||process.env.RELAY_RECONNECT==='1';
   const elevated=process.env.RELAY_ELEVATED==='1';
@@ -43,10 +45,15 @@ const until = async (check, name, timeout=10000) => {
       const ctx=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
       await ctx.route(u=>u.origin!==origin,r=>r.abort('blockedbyclient'));
       await ctx.routeWebSocket(u=>u.origin!==origin.replace('http:','ws:'),s=>s.close());
-      await ctx.addInitScript(({origin,token,mouseLook})=>{
+      await ctx.addInitScript(({origin,token,mouseLook,captureOperative})=>{
         localStorage.setItem('trycord.backendUrl',origin);localStorage.setItem('trycord.token.'+origin,token);
         if(mouseLook)localStorage.removeItem('trycord.relay.pointer');
-      },{origin,token:account.token,mouseLook});
+        if(captureOperative){
+          localStorage.setItem('trycord.relay.graphics','ultra');
+          localStorage.setItem('trycord.relay.pointer','off');
+          localStorage.setItem('trycord.relay.retro','off');
+        }
+      },{origin,token:account.token,mouseLook,captureOperative});
       if(reconnect||teamSize>1)await ctx.addInitScript(()=>{
         const sockets=[];
         window.WebSocket=class extends WebSocket{constructor(...args){super(...args);sockets.push(this);}};
@@ -92,6 +99,20 @@ const until = async (check, name, timeout=10000) => {
       assert.ok(opponent().id.startsWith('opponent-'));
       const before=opponent().x+':'+opponent().y;
       await until(()=>opponent().x+':'+opponent().y!==before,'server-simulated bot moves');
+      if(process.env.RELAY_FINISH==='1'){
+        await until(()=>a.frame?.phase==='finished','the actual bot match ends',110000);
+        const snapshot=a.frame;
+        const heading=a.page.locator('[data-relay-results-heading]');
+        await heading.waitFor();
+        await a.page.waitForFunction(()=>document.activeElement?.hasAttribute('data-relay-results-heading'));
+        const title=snapshot.winner===0?'Ember wins':snapshot.winner===1?'Frost wins':'Draw';
+        assert.equal(await heading.textContent(),title);
+        assert.equal(await heading.evaluate(node=>document.getElementById(node.getAttribute('aria-describedby'))?.textContent),
+          `Final score: Ember ${snapshot.scores[0]}, Frost ${snapshot.scores[1]}.`);
+        await a.page.keyboard.press('Tab');
+        assert.equal(await a.page.evaluate(()=>document.activeElement?.hasAttribute('data-relay-results-exit')),true);
+        console.log('PASS completed bot match focuses the server-selected winner and exposes both final scores.');
+      }
       assert.deepEqual(a.errors,[]);
       console.log('PASS Quick Play waits for a human, offers an explicitly labeled training bot, and the server simulates its movement.');
       return;
@@ -146,7 +167,16 @@ const until = async (check, name, timeout=10000) => {
       await room.getByRole('combobox',{name:'Players per team'}).selectOption('5');
       await room.getByRole('combobox',{name:'Map',exact:true}).selectOption('meridian-array');
       await room.getByRole('button',{name:'Create lobby'}).click();
+      await room.getByRole('combobox',{name:'Time limit'}).selectOption('60');
+      await room.getByRole('combobox',{name:'Score limit'}).selectOption('6');
+      await room.getByRole('button',{name:'Save Team Tag rules'}).click();
+      await room.getByText('Team Tag: first to 6 · 60s limit',{exact:true}).waitFor();
+      const difficulty=room.getByRole('combobox',{name:'Bot difficulty'});
+      await difficulty.waitFor();
+      assert.deepEqual(await difficulty.locator('option').allTextContents(),['Recruit','Regular','Veteran','Elite','Master','Adaptive']);
+      await difficulty.selectOption('veteran');
       await room.getByRole('button',{name:'Fill with bots and lock'}).click();
+      await room.getByText('Bot difficulty: Veteran',{exact:true}).waitFor();
       await room.getByText('Teams locked with bots',{exact:true}).waitFor();
       assert.equal(await room.getByText('Training bot',{exact:true}).count(),9);
       if(process.env.RELAY_ART)await room.screenshot({path:process.env.RELAY_ART.replace('.png','-lobby.png')});
@@ -163,8 +193,22 @@ const until = async (check, name, timeout=10000) => {
       await game.getByText('4 ally AI · 5 rival AI',{exact:true}).waitFor();
       await until(()=>a.frame.players.some(p=>p.bot&&bots.some(q=>q.id===p.id&&Math.hypot(p.x-q.x,p.y-q.y)>12)),'server-owned training bots move on Meridian Array');
       await until(()=>a.frame.scores.some(score=>score>0),'bots can score using authoritative gameplay',24000);
+      if(process.env.RELAY_FINISH==='1'){
+        await until(()=>a.frame?.phase==='finished','5v5 training match reaches the authoritative result',100000);
+        assert.ok(a.frame.scores.every(score=>score>0),'both teams scored');
+        assert.equal(Math.max(...a.frame.scores),6,'the customized score cap ended the match');
+        assert.equal(a.frame.standings.filter(row=>row.bot).length,9);
+        for(const [team,score] of a.frame.scores.entries()){
+          assert.equal(a.frame.standings.filter(row=>row.team===team).reduce((sum,row)=>sum+row.eliminations,0),score);
+        }
+        const scoreboard=game.getByRole('table',{name:'Match scoreboard'});
+        await scoreboard.waitFor();
+        assert.equal(await scoreboard.getByRole('row').count(),11);
+        assert.equal(await scoreboard.getByRole('rowheader',{name:/^AI /}).count(),9);
+        assert.equal(await scoreboard.getByRole('rowheader',{name:/^You\s*Ember$/}).count(),1);
+      }
       assert.deepEqual(a.errors,[]);
-      if(process.env.RELAY_ART)await game.screenshot({path:process.env.RELAY_ART});
+      if(process.env.RELAY_ART)await a.page.screenshot({path:process.env.RELAY_ART,timeout:20000,animations:'disabled'});
       console.log('PASS the host fills a private 5v5 with nine labeled, moving training bots and the simulation awards a real score.');
       return;
     }
@@ -203,9 +247,26 @@ const until = async (check, name, timeout=10000) => {
       await la.getByRole('button',{name:'Enter match'}).click();
       await lb.getByRole('button',{name:'Enter match'}).click();
       const buy=a.page.getByRole('region',{name:'Round Tag buy menu'});
-      assert.equal(await buy.getByRole('button',{name:/Buy Beacon prism/}).isDisabled(),true);
+      await buy.getByRole('heading',{name:'Buy gear',exact:true}).waitFor();
+      await a.page.keyboard.press('b');
+      await buy.getByRole('button',{name:/Open buy menu/}).waitFor();
+      await a.page.keyboard.press('b');
+      await buy.getByRole('heading',{name:'Buy gear',exact:true}).waitFor();
+      const catalog=buy.locator('.tc-tactical-catalog');
+      await catalog.hover();
+      await a.page.mouse.wheel(0,120);
+      await buy.getByRole('heading',{name:'Drift loop',exact:true}).waitFor();
+      const art=buy.getByRole('img',{name:'Drift loop preview'});
+      await art.waitFor();
+      await a.page.waitForFunction(()=>Array.from(document.querySelector('canvas[aria-label="Drift loop preview"]')?.getContext('2d')?.getImageData(0,0,480,150).data??[])
+        .some((value,index)=>index%4===3&&value>0));
+      assert.equal(a.wallet.credits,650,'Wheel previews without purchasing');
+      await a.page.keyboard.press('5');
+      assert.equal(await buy.getByRole('button',{name:'Not enough credits',exact:true}).isDisabled(),true);
+      await a.page.keyboard.press('2');
       await buy.getByRole('button',{name:/Buy Drift loop/}).click();
       await buy.getByText('300 credits · Drift loop equipped').waitFor();
+      if(process.env.RELAY_TACTICAL_CAPTURE) await buy.screenshot({path:process.env.RELAY_TACTICAL_CAPTURE});
       assert.equal(b.wallet.credits,650);
       assert.equal((await owner.post(endpoint,{action:'purchase',matchId:(await owner.get(endpoint)).data.matchId,round:2,tagger:'sidearm'})).status,409);
       await buy.waitFor({state:'hidden',timeout:14500});
@@ -214,7 +275,10 @@ const until = async (check, name, timeout=10000) => {
       assert.equal((await owner.post(endpoint,{action:'purchase',matchId:(await owner.get(endpoint)).data.matchId,round:1,tagger:'sidearm'})).status,409);
       await a.page.getByRole('button',{name:'Play',exact:true}).click();
       await b.page.getByRole('button',{name:'Play',exact:true}).click();
+      await a.page.getByText('Round 1',{exact:true}).waitFor();
+      assert.equal(await a.page.getByText('1 alive',{exact:true}).count(),2);
       assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+      console.log('PASS B toggles shop, wheel and number keys preview, and the Round Tag HUD shows living teams.');
       console.log('PASS Round Tag is admin-gated and host-owned; private wallets, purchase and active equipment are authoritative.');
       return;
     }
@@ -307,6 +371,47 @@ const until = async (check, name, timeout=10000) => {
       await a.page.waitForFunction(()=>document.pointerLockElement?.getAttribute('aria-label')==='Versus field');
       assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
       console.log('PASS default mouse capture and Resume, correct mouse look, and A/D screen-relative inputs in a real Enhanced match.');
+      return;
+    }
+    if(captureOperative){
+      function myPosition(actor){return actor.frame?.players.find(p=>p.id===actor.account.user.id);}
+      async function move(actor,key,untilMatch,message){
+        const field=actor.page.getByLabel('Versus field');
+        await actor.page.bringToFront();
+        await field.focus();
+        await actor.page.keyboard.down(key);
+        try{await until(()=>untilMatch(myPosition(actor)),message,13000);}
+        finally{await actor.page.keyboard.up(key);}
+      }
+      await move(a,'w',p=>p.x>264,'Ember approaches the west side');
+      await move(b,'w',p=>p.x<442,'Frost approaches the east side');
+      await move(a,'d',p=>p.y<152,'Ember moves into the north lane');
+      await move(b,'a',p=>p.y<152,'Frost traverses into the north lane');
+      async function capturePair(label){
+        for(const [actor,faction] of [[a,'Frost'],[b,'Ember']]){
+          await actor.page.bringToFront();
+          await actor.page.waitForFunction(()=>document.querySelector('canvas[aria-label="Versus field"]')?.dataset.operativeModels==='1',
+            null,{timeout:15000});
+          if(process.env.RELAY_ART)await actor.page.screenshot({path:process.env.RELAY_ART.replace('.png','-'+faction+'-'+label+'.png'),animations:'disabled',timeout:15000});
+          assert.deepEqual(actor.errors,[]);
+        }
+      }
+      await capturePair('Arena');
+      if(process.env.RELAY_OPERATIVE_RECORD){
+        await a.page.bringToFront();
+        const {startRelayMatchCapture}=require('./relay-match-capture.cjs');
+        const endCapture=await startRelayMatchCapture(a.page,process.env.RELAY_OPERATIVE_RECORD);
+        try{
+          await a.page.waitForTimeout(1400);
+          await move(a,'w',p=>p.x>355,'Ember closes the distance');
+          await a.page.waitForTimeout(1500);
+          await a.page.keyboard.down('ArrowLeft');
+          try{await a.page.waitForTimeout(140);}finally{await a.page.keyboard.up('ArrowLeft');}
+          await a.page.waitForTimeout(1500);
+        }finally{console.log('Real Chromium compositor capture:',await endCapture());}
+      } else await move(a,'w',p=>p.x>355,'Ember closes the distance');
+      await capturePair('Close');
+      console.log('PASS actual two-seat WebGL match loaded each faction onto the arena depth buffer from an authoritative player position.');
       return;
     }
     if(large){

@@ -1,6 +1,6 @@
 import { relayBoltScreenAnchor } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import type { Tagger } from './relayModels';
-import { relayViewModelRig } from './relayViewModelRigs';
+import { relayHeldScale, relayViewModelRig } from './relayViewModelRigs';
 import { weaponMesh, type MeshFace } from './relayWeaponMeshes';
 
 type Point=MeshFace['points'][number];
@@ -79,7 +79,7 @@ export function drawRelayWeaponFirstPerson(ctx:CanvasRenderingContext2D,id:Tagge
   if(!pose){pose=project(rig.mesh,rig.aim,rig.emitter);seenInGame.set(key,pose);}
   const unit=Math.min(height/300,width/245);
   let x=width*rig.centerX+(look.x+recoil*5)*unit,y=height*rig.centerY+(look.y+recoil*6)*unit;
-  const size=Math.min(width*.28,height*rig.scale);
+  const size=relayHeldScale(width,height,rig.scale);
   const roll=rig.restRoll+look.roll;
   const {x:ex,y:ey}=pose.emitter??{x:0,y:0},c=Math.cos(roll),s=Math.sin(roll);
   const lensX=(ex*c-ey*s)*size,lensY=(ex*s+ey*c)*size;

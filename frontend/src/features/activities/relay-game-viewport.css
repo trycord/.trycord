@@ -1,6 +1,7 @@
 .tc-game-viewport { position:relative; isolation:isolate; display:grid; overflow:hidden; width:100%; min-width:0; height:clamp(290px,calc(100dvh - 190px),720px); max-height:76dvh; border:1px solid #444753; border-radius:12px; background:#131721; color:#f6f7fb; }
 .tc-game-canvas { position:absolute; inset:0; display:grid; place-items:center; overflow:hidden; }
-.tc-game-canvas canvas { display:block; image-rendering:pixelated; width:100%; height:100%; object-fit:fill; touch-action:none; }
+.tc-game-canvas canvas { display:block; width:100%; height:100%; object-fit:fill; touch-action:none; }
+.tc-game-viewport[data-retro="on"] .tc-game-canvas canvas { image-rendering:pixelated; }
 .tc-game-canvas canvas:focus-visible { outline:2px solid #ff9562; outline-offset:-2px; }
 .tc-game-viewport[data-retro="on"]::after { content:""; position:absolute; inset:0; pointer-events:none; z-index:1; opacity:.34; background:radial-gradient(circle,#11162255 .7px,transparent 1px) 0 0/3px 3px; }
 .tc-game-hud { position:absolute; z-index:2; inset:10px 12px auto; display:grid; place-items:center; pointer-events:none; }
@@ -175,3 +176,15 @@ body:has(.tc-game-viewport[data-display="expanded"]) { overflow:hidden; overscro
 .tc-round-buy { position:absolute; z-index:6; inset:0; overflow:auto; overscroll-behavior:contain; background:#0d1017ed; }
 .tc-round-buy-content { max-width:620px; padding:clamp(12px,4vw,36px); }
 .tc-round-buy-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:.45rem; }
+
+/* Keep the controls readout out of the first-person hand silhouette on
+   desktop; the two existing mobile arrangements stay above touch buttons. */
+.tc-game-viewport[data-input-mode="mouse"] .tc-game-equipment{
+  inset-inline-start:max(12px,env(safe-area-inset-left));
+  inset-inline-end:auto;
+  transform-origin:bottom left;
+}
+.tc-game-viewport[data-input-mode="mouse"] .tc-relay-loadout-hud{
+  border-inline-end:1px solid #495268;
+  border-inline-start:3px solid #ff9664;
+}

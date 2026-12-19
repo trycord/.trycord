@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject, type CSSProperties } from 'react';
 import { DEFAULT_HUD, normalizeRelayHud, readRelayHud, saveRelayHud, type RelayHudPreferences } from './relayHudPreferences';
 import { LandscapePrompt } from './RelayTouch';
 import type { RelayRoomPage, RelayRoomScreens } from './relayMenuTypes';
 import './relay-game-viewport.css';
 
-type Page=RelayRoomPage|'main'|'paused'|'playing'|'settings'|'loadout'|'help'|'results';
+const RelayOperativeInspector=lazy(()=>import('./RelayOperativeInspector'));
+
+type Page=RelayRoomPage|'main'|'paused'|'playing'|'settings'|'loadout'|'help'|'results'|'practice-setup'|'operatives';
 type SettingGroup={label:string;content:ReactNode};
 export function useRelayMenu(initial:Page='main'){
   const [page,setPage]=useState<Page>(initial);
@@ -56,11 +58,11 @@ function HudControls({ value, change }: { value: RelayHudPreferences; change: (n
 }
 
 export default function RelayGameViewport({title,mode,menu,canvas,stage,settings,loadout,help,hud,notice,overlay,landscape,touch,retro,mouseAim,
-  onPlay,onResume,onExit,controls,reducedMotion,highContrast,equipment,results,disabled=false,rooms,playEnabled=true,playLabel,exitLabel,returnFromPause}:{
+  onPlay,onResume,onExit,onGameKey,controls,reducedMotion,highContrast,equipment,results,disabled=false,rooms,playEnabled=true,playLabel,exitLabel,returnFromPause,practiceSetup}:{
   title:string;mode:string;menu:ReturnType<typeof useRelayMenu>;canvas:RefObject<HTMLCanvasElement|null>;
-  stage:ReactNode;settings:SettingGroup[];rooms?:RelayRoomScreens;playEnabled?:boolean;playLabel?:string;exitLabel?:string;returnFromPause?:()=>void;loadout?:ReactNode;help:ReactNode;hud:ReactNode;notice?:ReactNode;overlay?:ReactNode;
+  stage:ReactNode;settings:SettingGroup[];rooms?:RelayRoomScreens;playEnabled?:boolean;playLabel?:string;exitLabel?:string;returnFromPause?:()=>void;loadout?:ReactNode;practiceSetup?:ReactNode;help:ReactNode;hud:ReactNode;notice?:ReactNode;overlay?:ReactNode;
   landscape:boolean;touch:boolean;retro:boolean;mouseAim:boolean;reducedMotion:boolean;highContrast:boolean;
-  onPlay:()=>void;onResume?:()=>void;onExit:()=>void;controls?:ReactNode;equipment?:ReactNode;results?:(replay:()=>void)=>ReactNode;disabled?:boolean;
+  onPlay:()=>void;onResume?:()=>void;onExit:()=>void;onGameKey?:(key:string)=>boolean;controls?:ReactNode;equipment?:ReactNode;results?:(replay:()=>void)=>ReactNode;disabled?:boolean;
 }){
   const {page,setPage,played}=menu;
   const [group,setGroup]=useState(0);
@@ -122,7 +124,11 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
   useEffect(()=>{
     if(playing)return;
     const frame=requestAnimationFrame(()=>{
-      const target = hasOverlay ? view.current?.querySelector<HTMLButtonElement>('.tc-round-buy button:not(:disabled)') : first.current&&!first.current.disabled ? first.current : menuContent.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+      const resultTitle = visiblePage === 'results'
+        ? menuContent.current?.querySelector<HTMLElement>('[data-relay-results-heading]') : null;
+      const target = hasOverlay ? view.current?.querySelector<HTMLButtonElement>('.tc-round-buy button:not(:disabled)')
+        : resultTitle ?? (first.current&&!first.current.disabled ? first.current
+          : menuContent.current?.querySelector<HTMLButtonElement>('button:not(:disabled)'));
       target?.focus({preventScroll:true});
     });
     return ()=>cancelAnimationFrame(frame);
@@ -164,16 +170,21 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
   const goBack=()=>setPage(played.current?'paused':'main');
   const nav=(name:string,run:()=>void)=><button type="button" className="tc-game-menu-action" onClick={run}>{name}</button>;
   const settingsPage=visiblePage==='settings', loadoutPage=visiblePage==='loadout', helpPage=visiblePage==='help';
+  const operativesPage=visiblePage==='operatives';
+  const setupPage=visiblePage==='practice-setup'&&!!practiceSetup;
   const roomPage=visiblePage==='versus'||visiblePage==='quick' ? rooms?.[visiblePage] : undefined;
   const resultsPage=visiblePage==='results'&&!!results;
   const liveMatch = mode === 'Team Tag' || mode === 'Round Tag';
   const heading = roomPage ? roomPage.title : visiblePage === 'main' ? title : visiblePage === 'paused'
-    ? (liveMatch ? 'Controls paused' : 'Paused') : settingsPage ? 'Settings' : loadoutPage ? 'Loadout' : 'Controls';
+    ? (liveMatch ? 'Controls paused' : 'Paused') : settingsPage ? 'Settings' : loadoutPage ? 'Loadout' : setupPage ? 'Practice setup' : operativesPage ? 'Operative Lab' : 'Controls';
   return <section className="tc-game-viewport" ref={view} data-display={display} data-input-mode={touch?"touch":"mouse"} data-game-viewport data-no-interface-sound aria-label={title} data-retro={retro?'on':'off'}
     data-motion={reducedMotion?'still':'normal'} data-contrast={highContrast?'high':'normal'}
     onContextMenu={event=>event.preventDefault()}
     onDragStart={event=>event.preventDefault()}
     onKeyDownCapture={event=>{
+      const target=event.target as HTMLElement;
+      if(!event.repeat&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!target.closest('input,textarea,select,[contenteditable="true"]')&&
+        onGameKey?.(event.key.toLowerCase())){event.preventDefault();event.stopPropagation();return;}
       if(event.key==='Tab'&&display!=='embedded'){
         const items=[...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled), [tabindex="0"]')];
         if(items.length&&event.shiftKey&&document.activeElement===items[0]){event.preventDefault();items.at(-1)?.focus();}
@@ -186,9 +197,13 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
       else if(roomPage){
         menuContent.current?.querySelector<HTMLButtonElement>('[data-relay-menu-back]:not(:disabled)')?.click();
       }
-      else if(settingsPage||loadoutPage||helpPage)goBack();
+      else if(settingsPage||loadoutPage||helpPage||setupPage||operativesPage)goBack();
       else if(display!=='embedded')void toggleFullscreen();
-      else if(resultsPage)onExit();
+      else if(resultsPage){
+        const back = menuContent.current?.querySelector<HTMLButtonElement>('[data-relay-results-exit]:not(:disabled)');
+        if(back) back.click();
+        else onExit();
+      }
       else if(visiblePage==='paused')play(true);
     }}>
     <div className="tc-game-canvas">{stage}</div>
@@ -220,6 +235,15 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
             {activeSetting.label === 'Interface' ? <HudControls value={hudPreferences} change={changeHud} /> : null}
           </section> : <p>No settings are available here.</p>}
           <button ref={first} type="button" className="tc-game-menu-action" onClick={goBack}>Back</button>
+        </>:operativesPage ? <>
+          <Suspense fallback={<p role="status">Opening Operative Lab…</p>}><RelayOperativeInspector /></Suspense>
+          <button ref={first} type="button" className="tc-game-menu-action" onClick={goBack}>Back</button>
+        </>:setupPage ? <>
+          <div className="tc-game-settings">{practiceSetup}</div>
+          <div className="tc-game-menu-nav">
+            <button type="button" className="tc-game-menu-action is-primary" disabled={landscape||disabled} onClick={()=>play(false)} ref={first}>Start session</button>
+            <button type="button" className="tc-game-menu-action" onClick={goBack}>Back</button>
+          </div>
         </>:loadoutPage||helpPage ? <>
           <div className="tc-game-settings">{loadoutPage?loadout:help}</div>
           <button ref={first} type="button" className="tc-game-menu-action" onClick={goBack}>Back</button>
@@ -227,9 +251,11 @@ export default function RelayGameViewport({title,mode,menu,canvas,stage,settings
           {playEnabled?<button ref={first} type="button" className="tc-game-menu-action is-primary" disabled={landscape||disabled} onClick={()=>play(visiblePage==='paused')}>
             {visiblePage==='paused'?'Resume':playLabel??'Play'}
           </button>:null}
+          {visiblePage==='main'&&practiceSetup?nav('Practice setup',()=>setPage('practice-setup')):null}
           {visiblePage==='main'&&rooms?.versus?nav(rooms.versus.label,()=>setPage('versus')):null}
           {visiblePage==='main'&&rooms?.quick?nav(rooms.quick.label,()=>setPage('quick')):null}
           {loadout?nav('Loadout',()=>setPage('loadout')):null}
+          {visiblePage==='main'?nav('Operative Lab',()=>setPage('operatives')):null}
           {nav('Settings',()=>{setGroup(0);setPage('settings');})}
           {nav(visiblePage==='paused'?'Controls':'How to Play',()=>setPage('help'))}
           {nav(display==='embedded'?'Fullscreen':'Exit fullscreen',()=>void toggleFullscreen())}

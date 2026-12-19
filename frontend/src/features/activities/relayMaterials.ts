@@ -1,6 +1,6 @@
 // Original repeating albedo/oxide masks. Every finish has its own layer so
 // mipmaps cannot borrow pixels from neighboring materials.
-export const relayMaterial={concrete:1,steel:2,tread:3,alloy:4} as const;
+export const relayMaterial={concrete:1,steel:2,tread:3,alloy:4,ceramic:5,rubber:6,wetConcrete:7} as const;
 export type RelayMaterial=typeof relayMaterial[keyof typeof relayMaterial];
 export const relayTileSize=128;
 export const relayTileLayers=5;
@@ -74,6 +74,90 @@ export function makeRelayTiles() {
     }
     const offset=((layer*size+y)*size+x)*4;
     pixels[offset]=byte(shade);pixels[offset+1]=oxide;pixels[offset+3]=255;
+  }
+  return pixels;
+}
+
+// Layer zero was never sampled by the arena shader. Each other layer needs
+// one full-resolution shade byte; only concrete and steel have an oxide mask,
+// and each mask has exactly two original values. Retain every close texel as
+// one bit and keep real filterable coverage at smaller mip levels.
+const shadeLayers=relayTileLayers-1;
+const oxideLayers=2;
+const bitsWidth=relayTileSize/8;
+const oxideMipSize=relayTileSize/2;
+const oxideLevel=(layer:number)=>layer===relayMaterial.concrete?32:96;
+const mipBytes=(size:number,layers:number)=>{
+  let bytes=0;
+  for(let n=size;n>=1;n>>=1)bytes+=n*n*layers;
+  return bytes;
+};
+export function packRelayMaterials(source=makeRelayTiles()){
+  const size=relayTileSize,pixels=size*size;
+  if(source.length!==pixels*4*relayTileLayers)throw new RangeError('Unexpected Relay material interleave');
+  const shade=new Uint8Array(pixels*shadeLayers);
+  const oxideBits=new Uint8Array(bitsWidth*size*oxideLayers);
+  const oxideCoverage=new Uint8Array(oxideMipSize*oxideMipSize*oxideLayers);
+  for(let layer=1;layer<=shadeLayers;layer++)for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const texel=(layer*pixels+y*size+x)*4;
+    shade[(layer-1)*pixels+y*size+x]=source[texel]!;
+    if(layer>oxideLayers)continue;
+    const oxide=source[texel+1]!;
+    if(oxide!==0&&oxide!==oxideLevel(layer))throw new RangeError('Relay oxide mask must remain binary');
+    if(oxide)oxideBits[((layer-1)*size+y)*bitsWidth+(x>>3)]!|=1<<(x&7);
+    if((x&1)||(y&1))continue;
+    const a=source[texel+1]!+source[texel+5]!+source[texel+size*4+1]!+source[texel+size*4+5]!;
+    oxideCoverage[((layer-1)*oxideMipSize+(y>>1))*oxideMipSize+(x>>1)]=Math.round(a/4);
+  }
+  return {shade,oxideBits,oxideCoverage};
+}
+export const relayMaterialUploadBudget={
+  shadeLayers,oxideLayers,bitsWidth,oxideMipSize,
+  baseBytes:relayTileSize**2*shadeLayers+bitsWidth*relayTileSize*oxideLayers+oxideMipSize**2*oxideLayers,
+  mipBytes:mipBytes(relayTileSize,shadeLayers)+bitsWidth*relayTileSize*oxideLayers+mipBytes(oxideMipSize,oxideLayers),
+} as const;
+
+
+// Optional per-finish relief. The 64px height planes run alongside the original
+// 128px shade/oxide atlas; both stay within 96 KiB of base GPU relief+material
+// uploads. Fine optical qualities are derived from material response below.
+export const relayReliefSize=64;
+export const relayReliefLayers=4;
+export const relayReliefBytes={base:relayReliefSize**2*relayReliefLayers,mips:mipBytes(relayReliefSize,relayReliefLayers)} as const;
+export function makeRelaySurfaceRelief(){
+  const n=relayReliefSize, pixels=new Uint8Array(n*n*relayReliefLayers);
+  for(let layer=1;layer<=relayReliefLayers;layer++)for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const u=x*2+1,v=y*2+1, fleck=noise(u,v,150+layer), wobble=grain(u,v,16,16,96+layer);
+    let z=128;
+    if(layer===relayMaterial.concrete){
+      const ySlab=v%64,xSlab=wrap(u+(v>=64?32:0),64);
+      const joint=Math.min(xSlab,ySlab,64-xSlab,64-ySlab);
+      const crack=23+Math.floor(ySlab*.21)+(ySlab>23?3:0)+Math.floor(ySlab/8)%3;
+      z+=((wobble-.5)*18+(fleck-.5)*31);
+      if(joint<2)z-=54;
+      else if(joint<5)z+=8;
+      if(ySlab>11&&ySlab<54&&Math.abs(xSlab-crack)<=1.4)z-=36;
+      if(fleck>.92)z-=23;
+    }else if(layer===relayMaterial.steel){
+      const seam=Math.min(u,128-u,v%64,64-v%64);
+      const rivetX=Math.min(Math.abs(u-10),Math.abs(u-117));
+      const rivetY=Math.min(Math.abs(v%64-9),Math.abs(v%64-53));
+      z+=(wobble-.5)*8+(fleck-.5)*6;
+      if(seam<2)z-=55;
+      else if(seam<5)z+=22;
+      const rivet=rivetX*rivetX+rivetY*rivetY;
+      if(rivet<18)z+=49-rivet*2.35;
+    }else if(layer===relayMaterial.tread){
+      const row=Math.floor(v/16),cx=wrap(u+(row%2?8:0),16)-8,cy=v%16-8;
+      const lug=Math.abs((row%2?cx:-cx)+cy*.83)*.6+Math.abs(cy);
+      z+=Math.max(0,1-lug/6.1)*102+(wobble-.5)*7;
+    }else{
+      const seam=Math.min(v%64,64-v%64);
+      z+=(grain(u,v,32,2,109)-.5)*29+(fleck-.5)*4;
+      if(seam<2)z-=39;
+      else if(seam<4)z+=18;
+    }
+    pixels[((layer-1)*n+y)*n+x]=byte(z);
   }
   return pixels;
 }

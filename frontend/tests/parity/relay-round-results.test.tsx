@@ -11,6 +11,9 @@ it('shows actual practice score and remaining time and delegates replay/exit', (
     onExit={exit} onReplay={replay} exitLabel="Close practice" />);
   const region = within(view.getByRole('region',{name:'Practice complete'}));
   expect(region.getByText('Targets tagged')).toBeTruthy();
+  const heading = region.getByRole('heading', { name: 'Practice complete', description: '4 of 7 targets tagged.' });
+  expect(heading.tabIndex).toBe(-1);
+  expect(region.getByRole('button',{name:'Close practice'}).hasAttribute('data-relay-results-exit')).toBe(true);
   expect(region.getByText('of 7').parentElement?.textContent).toBe('4 of 7');
   expect(region.getByText('0:08')).toBeTruthy();
   fireEvent.click(region.getByRole('button',{name:'Practice again'}));
@@ -23,7 +26,7 @@ it('does not infer the result from team totals when the server does not report i
   const replay = vi.fn(), exit = vi.fn();
   const base = {kind:'versus' as const,ember:3,frost:8};
   const view = render(<RelayRoundResults result={{...base,winner:null}} onExit={exit} onReplay={replay}/>);
-  expect(view.getByRole('heading',{name:'Match ended'})).toBeTruthy();
+  expect(view.getByRole('heading',{name:'Match ended',description:'Final score: Ember 3, Frost 8.'})).toBeTruthy();
   expect(view.getByText('Ember score').nextElementSibling?.textContent).toBe('3');
   expect(view.getByText('Frost score').nextElementSibling?.textContent).toBe('8');
   expect(view.queryByText('Time remaining')).toBeNull();

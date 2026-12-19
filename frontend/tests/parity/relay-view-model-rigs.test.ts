@@ -33,9 +33,9 @@ it('maintains distinct framing, poses and non-identical hand geometry for every 
     expect(r.centerX).toBeLessThanOrEqual(.79);
     expect(r.centerY).toBeGreaterThanOrEqual(.76);
     expect(r.centerY).toBeLessThanOrEqual(.87);
-    expect(r.scale).toBeGreaterThanOrEqual(.25);
-    expect(r.scale).toBeLessThanOrEqual(.35);
-    expect(r.restRoll).toBeGreaterThan(-.55);
-    expect(r.restRoll).toBeLessThan(-.30);
+    expect(r.scale).toBeGreaterThanOrEqual(.50);
+    expect(r.scale).toBeLessThanOrEqual(.58);
+    expect(r.restRoll).toBeGreaterThan(-.16);
+    expect(r.restRoll).toBeLessThan(-.06);
   }
 });

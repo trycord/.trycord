@@ -223,3 +223,20 @@ test('a projectile uses launch-time profile damage, ignores client damage and ca
   stepMatch(match,2400);
   assert.equal(b.integrity,100);
 });
+
+test('private Team Tag time and score caps are server-owned and remain bounded',()=>{
+  const roster=[['ally'],['rival']];
+  const m=createMatch(roster,100,'ember-yard',null,false,false,null,{durationSeconds:60,scoreLimit:6});
+  assert.equal(m.endsAt,60100);
+  m.scores[0]=5;
+  stepMatch(m,200);
+  assert.equal(m.phase,'playing');
+  m.scores[0]=6;
+  stepMatch(m,300);
+  assert.equal(m.phase,'finished');
+  assert.equal(m.winner,0);
+  assert.throws(()=>createMatch(roster,0,'ember-yard',null,false,false,null,{durationSeconds:10000,scoreLimit:6}),TypeError);
+  const standard=createMatch(roster,0);
+  assert.equal(standard.endsAt,90000);
+  assert.equal(standard.scoreLimit,12);
+});

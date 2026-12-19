@@ -33,3 +33,7 @@
   .tc-relay-teams > section { padding:.55rem; }
   .tc-relay-lobby-arena .tc-relay-map { grid-template-columns:minmax(0,1fr); }
 }
+
+.tc-relay-lobby-rules { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.65rem; min-width:0; margin:0; padding:.6rem; border:1px solid var(--edge); border-radius:var(--radius-md); }
+.tc-relay-lobby-rules legend { padding-inline:.25rem; font-size:.8rem; color:var(--text-dim); }
+.tc-relay-lobby-rules .tp-field { flex:1 1 7rem; }

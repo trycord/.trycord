@@ -1,12 +1,10 @@
 'use strict';
 
 const { setInput } = require('./relay-match');
+const { DEFAULT_BOT_DIFFICULTY, profiles, isBotDifficulty, createAdaptiveProfile } = require('./relay-bot-difficulty');
 
 const CLEARANCE = 12; // Match player radius in fictional arena units.
 const CORNER_OFFSET = 20;
-const PLAN_MS = 650;
-const REACTION_MS = 450;
-const TAG_MS = 960;
 const MIN_TAG_DISTANCE = 4;
 const MAX_TAG_DISTANCE = 66; // Bot uses the default Relay equipment.
 const COMFORT_DISTANCE = 51;
@@ -91,8 +89,6 @@ function waypoint(arena, bot, target) {
 }
 
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
-const MEMORY_MS = 1400;
-const VIEW_DISTANCE = 240;
 
 // Fixed arena checkpoints, mirrored per team. They are never chosen from
 // hidden opponent positions.
@@ -105,16 +101,19 @@ function patrolPoint(arena, bot, index) {
   }
   return bot.spawn;
 }
-function sees(arena,match,bot,enemy) {
+function sees(arena,match,bot,enemy,profile) {
   const gap=distance(bot,enemy);
   const bearing=Math.atan2(enemy.y-bot.y,enemy.x-bot.x);
   const eye=p=>({x:p.x,y:p.y,z:match.motion.eyeHeight+(p.body?.lift??0)});
-  return gap<=VIEW_DISTANCE && (gap<36||Math.abs(wrap(bearing-bot.yaw))<Math.PI*.57)
+  return gap<=profile.view && (gap<36||Math.abs(wrap(bearing-bot.yaw))<Math.PI*profile.cone)
     && segmentOpen(arena,bot,enemy,0)
     && (!arena.relief||!match.motion?.terrainOccludes(arena.relief,eye(bot),eye(enemy)));
 }
-function createRelayBot(virtualId, slot=0, botIds=new Set([virtualId])) {
+function createRelayBot(virtualId, slot=0, botIds=new Set([virtualId]), difficulty=DEFAULT_BOT_DIFFICULTY) {
   if (typeof virtualId !== 'string' || !virtualId) throw new TypeError('Expected a virtual Relay player.');
+  if (!isBotDifficulty(difficulty)) throw new TypeError('Expected a supported Relay bot difficulty.');
+  const adaptive=difficulty==='adaptive'?createAdaptiveProfile(botIds):null;
+  let shots=0;
   let current=null, goal=null, waypointAt=null, memory=null, visibleSince=null;
   let planAt=0,nextTag=0,patrol=slot%5;
   return (match, now) => {
@@ -122,9 +121,9 @@ function createRelayBot(virtualId, slot=0, botIds=new Set([virtualId])) {
     const bot=match.players.get(virtualId);
     if(!bot)return;
     if(current!==match){
-      current=match;goal=waypointAt=memory=visibleSince=null;planAt=now+slot*57;nextTag=now;
+      current=match;goal=waypointAt=memory=visibleSince=null;planAt=now+slot*57;nextTag=now;shots=0;
     }
-    const arena=match.arena;
+    const arena=match.arena, profile=adaptive ? adaptive(match,bot,now) : profiles[difficulty];
     let target=null, ally=null, rank=Infinity, threats=0;
     for(const player of match.players.values()){
       if(player===bot||player.respawnAt!==null)continue;
@@ -134,7 +133,7 @@ function createRelayBot(virtualId, slot=0, botIds=new Set([virtualId])) {
       }
       if(player.protectedUntil>now)continue;
       threats++;
-      if(!sees(arena,match,bot,player))continue;
+      if(!sees(arena,match,bot,player,profile))continue;
       const cost=distance(bot,player)-(player.id===memory?.id?23:0);
       if(cost<rank){rank=cost;target=player;}
     }
@@ -142,7 +141,7 @@ function createRelayBot(virtualId, slot=0, botIds=new Set([virtualId])) {
     if(target&&bot.respawnAt===null){
       if(memory?.id!==target.id)visibleSince=null;
       memory={id:target.id,at:now,point:{x:target.x,y:target.y}};
-    }else if(memory&&now-memory.at>MEMORY_MS)memory=null;
+    }else if(memory&&now-memory.at>profile.memory)memory=null;
     const gap=target?distance(bot,target):Infinity;
     if(target&&gap>=MIN_TAG_DISTANCE&&gap<=MAX_TAG_DISTANCE)visibleSince??=now;
     else visibleSince=null;
@@ -156,26 +155,30 @@ function createRelayBot(virtualId, slot=0, botIds=new Set([virtualId])) {
     if(goal!==key){goal=key;waypointAt=null;planAt=Math.min(planAt,now+87);}
     if(now>=planAt){
       waypointAt=segmentOpen(arena,bot,desired)?desired:waypoint(arena,bot,desired);
-      planAt=now+PLAN_MS;
+      planAt=now+profile.plan;
     }
     const destination=segmentOpen(arena,bot,desired)?desired:waypointAt;
     const journey=destination?distance(bot,destination):0;
     const advance=bot.respawnAt===null&&journey>1&&!(target&&gap<=COMFORT_DISTANCE);
     const direction=target||destination;
     const desiredYaw=direction?Math.atan2(direction.y-bot.y,direction.x-bot.x):bot.yaw;
-    const yaw=wrap(bot.yaw+Math.max(-.32,Math.min(.32,wrap(desiredYaw-bot.yaw))));
-    const ready=bot.respawnAt===null&&!!target&&visibleSince!==null&&now-visibleSince>=REACTION_MS+slot%4*55
+    const yaw=wrap(bot.yaw+Math.max(-profile.turn,Math.min(profile.turn,wrap(desiredYaw-bot.yaw))));
+    const error=profile.error*Math.sin((slot+1)*1.17+(shots+1)*2.39996323);
+    const ready=bot.respawnAt===null&&!!target&&visibleSince!==null&&now-visibleSince>=profile.reaction+slot%4*55
       && now>=nextTag&&Math.abs(wrap(desiredYaw-yaw))<.20;
     const speed=advance?Math.min(.61,journey/26)/journey:0;
     let x=advance?speed*(destination.x-bot.x):0, y=advance?speed*(destination.y-bot.y):0;
     if(bot.respawnAt===null&&threats)for(const peer of match.players.values()){
       if(peer===bot||peer.team!==bot.team||peer.respawnAt!==null)continue;
       const d=distance(bot,peer);
-      if(d>0&&d<28){const separate=.17*(1-d/28)/d;x+=(bot.x-peer.x)*separate;y+=(bot.y-peer.y)*separate;}
+      if(d>0&&d<28){const separate=profile.spacing*(1-d/28)/d;x+=(bot.x-peer.x)*separate;y+=(bot.y-peer.y)*separate;}
     }
     const scale=Math.max(1,Math.hypot(x,y)/.68);
     const pitch=match.motion&&target?Math.max(-1.15,Math.min(1.15,Math.atan2((target.body?.lift??0)-(bot.body?.lift??0),Math.max(1,gap)))):undefined;
-    if(setInput(match,virtualId,{seq:bot.seq+1,x:x/scale,y:y/scale,yaw,pitch,tag:ready})&&ready)nextTag=now+TAG_MS;
+    if(setInput(match,virtualId,{seq:bot.seq+1,x:x/scale,y:y/scale,yaw:ready?wrap(yaw+error):yaw,pitch,tag:ready})&&ready){
+      nextTag=now+profile.cycle;
+      shots++;
+    }
   };
 }
 

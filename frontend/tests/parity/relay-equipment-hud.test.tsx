@@ -32,3 +32,12 @@ it('renders confirmed integrity without turning partial damage into a downed sta
   expect(down).toContain('Down · 0%');
   expect(down).toContain('data-down="true"');
 });
+
+it('communicates critical integrity with text, not color alone', () => {
+  const critical=renderToStaticMarkup(<RelayEquipmentHud name="Scout" integrity={25} energy={2}/>);
+  const above=renderToStaticMarkup(<RelayEquipmentHud name="Scout" integrity={26} energy={5}/>);
+  expect(critical).toContain('25%');
+  expect(critical).toContain('Critical');
+  expect(critical).toContain('data-down="false"');
+  expect(above).not.toContain('Critical');
+});

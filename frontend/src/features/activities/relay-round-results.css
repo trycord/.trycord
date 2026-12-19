@@ -20,3 +20,17 @@
   .tc-relay-results { padding:.65rem; gap:.55rem; }
   .tc-relay-results header h2 { font-size:1.4rem; }
 }
+
+.tc-relay-results-summary { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+
+.tc-relay-standing-scroll { max-block-size:min(11.25rem,29vh); overflow:auto; scrollbar-width:thin; }
+.tc-relay-standings { width:100%; min-width:0; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.tc-relay-standings caption { text-align:start; font-weight:650; padding-block-end:.35rem; }
+.tc-relay-standings thead { position:sticky; inset-block-start:0; background:var(--surface); }
+.tc-relay-standings th,.tc-relay-standings td { padding:.28rem .4rem; border-block-end:1px solid var(--edge); }
+.tc-relay-standings th { text-align:start; font-weight:600; }
+.tc-relay-standings thead th { color:var(--text-dim); font-size:.75rem; }
+.tc-relay-standings :is(td,thead th):not(:first-child) { text-align:end; }
+.tc-relay-standings tbody tr[data-team="ember"] { border-inline-start:2px solid #e67b55; }
+.tc-relay-standings tbody tr[data-team="frost"] { border-inline-start:2px solid #83b9e6; }
+.tc-relay-standings tbody th span { padding-inline-start:.5rem; color:var(--text-dim); font-size:.73rem; font-weight:500; }

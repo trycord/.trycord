@@ -1,3 +1,5 @@
+import { paintFrostline } from './relayFrostlinePaint';
+import { paintTerminal } from './relayTerminalPaint';
 import { relayMaterial as material } from './relayMaterials';
 import type { Arena } from './relayMaps';
 import type { Face, Vec } from './relayModels';
@@ -5,13 +7,16 @@ import type { Face, Vec } from './relayModels';
 export type SetBox = {x:number;z:number;w:number;d:number;h:number;kind?:string;name?:string;base?:number};
 const p=(x:number,y:number,z:number):Vec=>({x,y,z});
 const themes={
+  'frostline-local':{sky:['#2c425c','#9bb6cb'],floor:['#a5b5c1','#9cacb9'],path:'#85dbe9',edge:'#365364',name:'FROSTLINE / 11',zone:'POLAR RESEARCH',fog:'#5e7c91'},
+  'terminal-local':{sky:['#233547','#8e9ba1'],floor:['#696e69','#70756f'],path:'#74c7db',edge:'#263e49',name:'TERMINAL / NORTH',zone:'TRANSFER / 02',fog:'#687883'},
+  'foundry-local':{sky:['#242731','#8b6453'],floor:['#47494b','#505153'],path:'#ffac70',edge:'#262e35',name:'FOUNDRY / 07',zone:'07 / CASTING PLANT',fog:'#64574f'},
   'ember-yard':{sky:['#303544','#b17964'],floor:['#454344','#51494a'],path:'#e5a667',edge:'#251f26',name:'FREIGHT 01',zone:'01 / FREIGHT',fog:'#41404c'},
   switchback:{sky:['#181f28','#2f454a'],floor:['#34484c','#3d5152'],path:'#72baa9',edge:'#253339',name:'MAINTENANCE',zone:'02 / PUMP WORKS',fog:'#263a40'},
   'meridian-array':{sky:['#253a4a','#aa9b80'],floor:['#46595c','#4d6162'],path:'#efb46f',edge:'#26373d',name:'MERIDIAN',zone:'04 / ARRAY',fog:'#526773'},
   'signal-ring':{sky:['#131727','#49516d'],floor:['#414962','#4a5269'],path:'#a8a6f1',edge:'#272c46',name:'RELAY LAB',zone:'03 / SIGNAL LAB',fog:'#353b58'},
 } as const;
 export function arenaTheme(id?:string){
-  return id==='switchback'||id==='signal-ring'||id==='meridian-array'?themes[id]:themes['ember-yard'];
+  return id==='switchback'||id==='signal-ring'||id==='meridian-array'||id==='foundry-local'||id==='terminal-local'||id==='frostline-local'?themes[id]:themes['ember-yard'];
 }
 
 export function paintBox(b:SetBox,accent:string,surface:string):Face[]{
@@ -128,23 +133,39 @@ function meridianDish(x:number,z:number,side:number):Face[]{
   return faces;
 }
 export function arenaPaint(arena:Arena,scale:number):Face[]{
-  const w=arena.width*scale,d=arena.height*scale,theme=arenaTheme(arena.id),meridian=arena.id==='meridian-array';
+  if(arena.id==='frostline-local')return paintFrostline();
+  if(arena.id==='terminal-local')return paintTerminal();
+  const w=arena.width*scale,d=arena.height*scale,theme=arenaTheme(arena.id),meridian=arena.id==='meridian-array',foundry=arena.id==='foundry-local';
   const accent=arena.accent??'#fa8b4e',surface=arena.surface??'#535963';
   const walls:SetBox[]=[
     {x:w/2,z:-.2,w,d:.4,h:3.2,name:theme.name},{x:w/2,z:d+.2,w,d:.4,h:3.2,name:theme.name},
     {x:-.2,z:d/2,w:.4,d,h:3.2,name:theme.name},{x:w+.2,z:d/2,w:.4,d,h:3.2,name:theme.name},
     ...arena.walls.map((r,i)=>({x:(r.x+r.w/2)*scale,z:(r.y+r.h/2)*scale,w:r.w*scale,d:r.h*scale,h:2.55,
-      kind:r.kind,name:meridian?(r.kind==='shield'?(r.x<arena.width/2?'WEST GATE':'EAST GATE'):
+      kind:r.kind,name:foundry?(r.kind==='machine'?'FURNACE / HOT':r.kind==='battery'?'COOLANT / FEED':r.x*scale<17?'STOCK / INTAKE':r.x*scale>43?'DISPATCH / QA':'CASTING / 07'):meridian?(r.kind==='shield'?(r.x<arena.width/2?'WEST GATE':'EAST GATE'):
         r.kind==='blade'?(r.y<arena.height/2?'NORTH LINK':'SOUTH LINK'):
         r.kind==='mast'?'ANTENNA RELAY':'POWER CELL'):r.kind==='core'?'SIGNAL CORE':r.kind==='container'?'FRT / 0'+(i+1):r.kind==='bulkhead'?'SERVICE '+(i+1):r.kind==='loading'?'LOAD '+(i+1):undefined})),
   ];
-  const overhead:SetBox[]=meridian?[.27,.73].map(x=>({x:w*x,z:d*.5,w:.26,d:d*.64,h:.28,base:3.47,kind:'array-steel'})):arena.id==='switchback'?
+  const overhead:SetBox[]=foundry?[
+    // The accessible halls use 3.25 m roof ties and clear openings;
+    // the 5 m central runway carries an overhead foundry crane.
+    ...[4.2,15.8,44.2,55.8].map(x=>({x,z:20,w:.26,d:15.5,h:.23,base:3.25,kind:'beam'})),
+    ...[10.8,29.3].flatMap(z=>[22,30,38].map(x=>({x,z,w:.32,d:3.4,h:.23,base:3.25,kind:'beam'}))),
+    ...[16.85,23.15].map(z=>({x:30,z,w:29.2,d:.36,h:.36,base:5.0,kind:'conduit'})),
+    {x:30,z:20,w:.78,d:7.3,h:.48,base:5.2,kind:'beam'},
+    {x:30,z:20,w:1.55,d:1.55,h:.5,base:4.7,kind:'mast',name:'GANTRY 07'},
+    {x:30,z:20,w:.12,d:.14,h:.75,base:3.95,kind:'array-steel'},
+  ]:meridian?[.27,.73].map(x=>({x:w*x,z:d*.5,w:.26,d:d*.64,h:.28,base:3.47,kind:'array-steel'})):arena.id==='switchback'?
     [1.35,d-.8].map(z=>({x:w/2,z,w,d:.34,h:.3,base:2.88,kind:'beam'})):
     arena.id==='signal-ring'?[{x:w/2,z:d/2,w:3.55,d:2.6,h:.33,base:2.57,kind:'core'}]:
     [1.6,w-1.6].map(x=>({x,z:d/2,w:.28,d,h:.24,base:3.1,kind:'beam'}));
   // The skyline is outside the authoritative play rectangle. Within it,
   // decorative fittings are wall-mounted or above the maximum jump height.
-  const skyline:SetBox[]=meridian?[
+  const skyline:SetBox[]=foundry?[
+    ...[11,22,33,44,55].map((x,i)=>({x,z:-2.2,w:1.7,d:1.45,h:6.5+i%2,kind:'mast',name:'VENT / EXHAUST'})),
+    {x:33,z:-2.2,w:44,d:.48,h:.52,base:5.1,kind:'conduit'},
+    {x:30,z:42.25,w:28,d:2.5,h:5.6,kind:'array-steel',name:'CASTING / LINE 07'},
+    ...[16,30,44].map(x=>({x,z:42.25,w:.72,d:.84,h:2.1,base:5.5,kind:'conduit'})),
+  ]:meridian?[
     ...[w*.17,w*.38,w*.62,w*.83].flatMap(x=>[-1.45,d+1.45].map(z=>
       ({x,z,w:.55,d:.62,h:5.25,kind:'array-steel'}))),
     ...[-1.45,d+1.45].map(z=>({x:w*.50,z,w:w*.67,d:.36,h:.33,base:4.85,kind:'array-steel'})),
@@ -188,7 +209,7 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
       result.push({points:points(x,X-.018,z,Z-.018),normal:p(0,-1,0),color:theme.edge,material:material.alloy,details:detail});
     }
   }
-  const tile=meridian?1.52:1.2;
+  const tile=foundry?2:meridian?1.52:1.2;
   for(let z=0,j=0;z<d;z+=tile,j++)for(let x=0,i=0;x<w;x+=tile,i++){
     const X=Math.min(w,x+tile),Z=Math.min(d,z+tile);
     const floor:Face={points:[p(x,0,z),p(X-.013,0,z),p(X-.013,0,Z-.013),p(x,0,Z-.013)],normal:p(0,1,0),color:theme.floor[(i+j)%2]!,material:arena.id==='ember-yard'?material.concrete:material.tread};
@@ -197,10 +218,10 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
       stripe(.09,.08,.89,.105,theme.edge),stripe(.09,.105,.115,.85,theme.edge),
       stripe(.16,.19,.3,.22,theme.path),stripe(.33,.19,.42,.22,theme.path),
     ];
-    const track=meridian?[2,Math.floor(d/tile/2),Math.floor(d/tile)-3].includes(j):arena.id==='signal-ring'?j===1||j===Math.floor(d/tile)-2:arena.id==='switchback'?j===0||j===Math.floor(d/tile)-1:j===Math.floor(d/tile/2);
+    const track=foundry?[3,9,10,16].includes(j):meridian?[2,Math.floor(d/tile/2),Math.floor(d/tile)-3].includes(j):arena.id==='signal-ring'?j===1||j===Math.floor(d/tile)-2:arena.id==='switchback'?j===0||j===Math.floor(d/tile)-1:j===Math.floor(d/tile/2);
     if(track&&Z-z>.68&&X-x>.15){
-      const offset=meridian ? .53:arena.id==='signal-ring' ? .43 : .18;
-      const laneColor=meridian&&j!==Math.floor(d/tile/2)?'#83b6bd':theme.path;
+      const offset=foundry ? .62 : meridian ? .53:arena.id==='signal-ring' ? .43 : .18;
+      const laneColor=foundry?(j===3?'#7ea9cf':j===16?'#8dc1b0':theme.path):meridian&&j!==Math.floor(d/tile/2)?'#83b6bd':theme.path;
       floor.details=[...(floor.details??[]),
         {points:[p(x,.001,z+offset),p(x+Math.min(arena.id==='ember-yard' ? .63 : tile,X-x),.001,z+offset),
           p(x+Math.min(arena.id==='ember-yard' ? .63 : tile,X-x),.001,z+offset+.076),p(x,.001,z+offset+.076)],color:laneColor},

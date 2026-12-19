@@ -3,6 +3,8 @@ import { relayBoltMuzzle } from '../../../../backend/src/services/voice/relay-pr
 import type { SceneFace as Face, ScenePoint as Vec } from './clientSceneTypes';
 import { neutralRelayPose, type RelayPose } from './relayLocomotion';
 import { drawRelayWeaponFirstPerson } from './relayWeaponPreviewRenderer';
+import { relayEmitterPoint, weaponMesh } from './relayWeaponMeshes';
+import { relayLoopNormals } from './relaySmoothSurface';
 
 export type { SceneFace as Face, ScenePoint as Vec } from './clientSceneTypes';
 export const taggerName = {
@@ -16,40 +18,42 @@ const teams={
   ember:{base:'#634b43',bright:'#a77056',visor:'#ffe2a0'},
   frost:{base:'#405566',bright:'#688da5',visor:'#c9f9ff'},
 };
-// Original low-poly robot head: 0.225 m high on a 1.71 m body
-// (about 7.6 head lengths). Profile rings sculpt the jaw, cheekbones and cap.
+// Sealed android helmet. Ember has a broad charcoal dome and Frost a pale,
+// faceted ridgeline. Their visor forms are readable without the team color.
 function operatorHead(position:(x:number,y:number,z:number)=>Vec,frost:boolean,detail:boolean):Face[] {
-  const tones:readonly [string,string,string]=frost?['#425a68','#768d9a','#a0b6bc']:['#514a44','#76645b','#a89178'];
-  const scalp=frost?'#303d48':'#3c322e',rim=frost?'#58778a':'#693d34';
+  const tones=frost?['#647d85','#a1b4bb','#d8e1de']:['#25292e','#3f474b','#585a56'];
+  const rim=frost?'#405964':'#714134';
   const rings=[
-    [1.476,.046,.054,.018], [1.498,.061,.070,.013],
-    [1.535,.079,.086,.004], [1.567,.082,.087,0],
-    [1.599,.083,.086,-.005], [1.660,.078,.075,-.010],
-    [1.691,.058,.063,-.012], [1.708,.025,.032,-.012]
+    [1.435,.053,.058,.018], [1.470,.077,.081,.013], [1.512,.095,.102,.004],
+    [1.556,.103,.112,0], [1.604,.107,.116,-.005], [1.654,.104,.104,-.010],
+    [1.687,frost?.088:.071,.082,-.012], [1.708,frost?.054:.027,.040,-.012]
   ] as const;
-  const count=detail?10:8;
+  const count=detail?20:8;
   const loops=rings.map(([y,w,d,z])=>Array.from({length:count},(_,i)=>{
     const a=2*Math.PI*i/count;
     return position(Math.sin(a)*w,y,z+Math.cos(a)*d);
   }));
   const out:Face[]=[];
+  const smooth=detail?relayLoopNormals(loops):null;
   for(let r=1;r<loops.length;r++)for(let i=0;i<count;i++){
     const j=(i+1)%count,back=i/count>.24&&i/count<.76;
-    const color=r>=6?scalp:r===5?rim:back?tones[0]:tones[1+(i%3===0?1:0)]!;
-    out.push({points:[loops[r-1]![i]!,loops[r-1]![j]!,loops[r]![j]!,loops[r]![i]!],color});
+    const color=r===5?rim:detail?tones[1]!:back?tones[0]!:tones[1]!;
+    out.push({points:[loops[r-1]![i]!,loops[r-1]![j]!,loops[r]![j]!,loops[r]![i]!],color,
+      vertexNormals:smooth?[smooth[r-1]![i]!,smooth[r-1]![j]!,smooth[r]![j]!,smooth[r]![i]!]:undefined});
   }
-  out.push({points:loops.at(-1)!,color:scalp});
-  const feature=(color:string,points:readonly (readonly [number,number,number])[])=>out.push({color,points:points.map(p=>position(...p))});
-  feature(tones[2]!,[[0,1.570,.088],[-.016,1.536,.090],[0,1.531,.117]]);
-  feature(tones[1]!,[[0,1.570,.088],[0,1.531,.117],[.016,1.536,.090]]);
-  feature('#2b3134',[[-.018,1.514,.081],[.018,1.514,.081],[.010,1.509,.082],[-.010,1.509,.082]]);
+  out.push({points:loops.at(-1)!,color:tones[1]!});
+  const plate=(color:string,points:readonly (readonly [number,number,number])[])=>out.push({color,points:points.map(p=>position(...p))});
+  const sill=frost?1.535:1.503, top=frost?1.596:1.607;
+  // The pane follows the front envelope; a pale shell frames a narrow
+  // angular Frost slit, while Ember keeps a full-width wraparound shield.
+  plate('#0d151c',[[-.090,sill+.020,.073],[-.061,sill,.117],[-.062,top,.122],[-.096,top-.014,.080]]);
+  plate('#111b24',[[-.061,sill,.117],[.061,sill,.117],[.062,top,.122],[-.062,top,.122]]);
+  plate('#101820',[[.061,sill,.117],[.090,sill+.020,.073],[.096,top-.014,.080],[.062,top,.122]]);
+  plate(frost?'#8eb6bf':'#b38b70',[[-.059,top-.012,.124],[.059,top-.012,.124],[.050,top-.018,.124],[-.055,top-.017,.124]]);
   for(const side of [-1,1]){
-    feature('#252b30',[[side*.018,1.565,.087],[side*.054,1.566,.076],[side*.053,1.561,.078],[side*.020,1.559,.088]]);
-    feature(frost?'#b8f5fc':'#ffce98',[[side*.020,1.556,.088],[side*.043,1.557,.083],[side*.047,1.552,.081],[side*.023,1.552,.089]]);
-    feature('#273035',[[side*.029,1.556,.090],[side*.038,1.556,.087],[side*.038,1.552,.087],[side*.029,1.552,.091]]);
-    feature(tones[1]!,[[side*.075,1.575,.007],[side*.091,1.564,-.001],[side*.089,1.539,.003],[side*.072,1.529,.011]]);
+    plate(rim,[[side*.086,1.595,.063],[side*.111,1.581,.018],[side*.101,1.486,.031],[side*.074,1.476,.077]]);
+    if(detail)plate(frost?'#96d9de':'#df794d',[[side*.099,1.562,.051],[side*.106,1.548,.035],[side*.102,1.528,.038],[side*.096,1.540,.053]]);
   }
-  if(frost) feature('#6fb6c9',[[-.073,1.598,.041],[-.086,1.589,.025],[-.084,1.569,.019],[-.073,1.579,.045]]);
   return out;
 }
 
@@ -77,6 +81,24 @@ function remoteEmitter(x:number,ground:number,z:number,yaw:number,frost:boolean,
   return mesh;
 }
 
+// Only the already budgeted near/detailed actors render their selected art
+// model. Distant players retain the lightweight prop and both paths keep the
+// authoritative effect origin from the simulation.
+function remoteFoundry(x:number,ground:number,z:number,yaw:number,frost:boolean,pitch:number,tagger:Tagger):Face[] {
+  const scale=.025;
+  const tip=relayBoltMuzzle({x:x/scale,y:z/scale,z:ground/scale+62},Math.PI/2-yaw,pitch);
+  const lens=relayEmitterPoint(tagger), mesh=weaponMesh(tagger,frost);
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  const artPitch=pitch+.21,sp=Math.sin(artPitch),cp=Math.cos(artPitch);
+  const artScale=tagger==='sidearm'?.196:tagger==='compact'?.183:.155;
+  const convert=(v:Vec)=>{
+    const dx=(v.x-lens.x)*artScale,dy=(v.y-lens.y)*artScale,lat=(lens.z-v.z)*artScale;
+    const depth=dx*cp-dy*sp;
+    return point(tip.x*scale+s*depth+c*lat,tip.z*scale+dx*sp+dy*cp,tip.y*scale+c*depth-s*lat);
+  };
+  return mesh.map((face,i)=>({color:face.color,points:face.points.map(convert),emissive:i===mesh.length-1||undefined}));
+}
+
 function legacyHeldTagger(position:(x:number,y:number,z:number)=>Vec,visor:string):Face[]{
   const cross=(z:number,width:number,low:number,high:number)=>[
     position(.24-width,low,z),position(.24+width,low,z),position(.24+width,high,z),position(.24-width,high,z)];
@@ -101,13 +123,20 @@ export function operative(x:number, ground:number, z:number, yaw:number, frost:b
 
 // Rendering-only shell. The coarse version and the detailed version use the
 // same height, aim point and team markings; neither changes the server hitbox.
-export function detailedOperative(x:number, ground:number, z:number, yaw:number, frost:boolean, pose:RelayPose=neutralRelayPose,emitterPitch?:number):Face[] {
+export function relayRemoteEquipment(x:number,ground:number,z:number,yaw:number,frost:boolean,emitterPitch?:number,tagger?:Tagger):Face[]{
+  if(tagger!==undefined&&Object.hasOwn(taggerName,tagger))return remoteFoundry(x,ground,z,yaw,frost,emitterPitch??0,tagger);
+  if(emitterPitch!==undefined)return remoteEmitter(x,ground,z,yaw,frost,emitterPitch);
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  return legacyHeldTagger((a,b,d)=>point(x+a*c+d*s,ground+b,z+d*c-a*s),teams[frost?'frost':'ember'].visor);
+}
+
+export function detailedOperative(x:number, ground:number, z:number, yaw:number, frost:boolean, pose:RelayPose=neutralRelayPose,emitterPitch?:number,tagger?:Tagger):Face[] {
   const c=Math.cos(yaw),s=Math.sin(yaw);
   const position=(a:number,b:number,d:number)=>point(x+a*c+d*s,ground+b-Math.min(1,b/.68)*pose.crouch,z+d*c-a*s);
-  const mesh=relayAndroidSurface(pose,frost,position);
+  const mesh=relayAndroidSurface(pose,frost,position,false,tagger===undefined?undefined:emitterPitch??0);
   mesh.push(...operatorHead(position,frost,true));
-  if(emitterPitch!==undefined)mesh.push(...remoteEmitter(x,ground,z,yaw,frost,emitterPitch));
-  else mesh.push(...legacyHeldTagger(position,teams[frost?'frost':'ember'].visor));
+  if(tagger===undefined&&emitterPitch===undefined)mesh.push(...legacyHeldTagger(position,teams[frost?'frost':'ember'].visor));
+  else mesh.push(...relayRemoteEquipment(x,ground,z,yaw,frost,emitterPitch,tagger));
   return mesh;
 }
 

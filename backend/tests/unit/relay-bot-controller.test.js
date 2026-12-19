@@ -131,3 +131,81 @@ test('mixed 5v5 stays playable on the large arena while the human remains at spa
   }
   assert.ok(match.scores.every(score=>score>0),'both teams reach and score through ordinary simulation');
 });
+
+test('named profiles change reaction and aim without changing live rules or firing through cover',async()=>{
+  const projectiles=await import('../../src/services/voice/relay-projectiles.mjs');
+  const results=[];
+  for(const name of ['recruit','regular','veteran','elite','master']){
+    const m=createMatch(teams,0,'ember-yard',null,false,true,projectiles);
+    const c=createRelayBot('virtual',0,new Set(['virtual']),name);
+    const p=m.players.get('virtual'), who=m.players.get('human');
+    Object.assign(p,{x:103,y:216,yaw:0});
+    Object.assign(who,{x:154,y:216});
+    let first=null,yaw=null;
+    for(let now=25;now<=1400;now+=25){
+      c(m,now);
+      if(p.tag&&first===null){first=now;yaw=p.yaw;}
+      stepMatch(m,now);
+      for(const bolt of m.bolts)assert.equal(bolt.damage,34);
+    }
+    assert.ok(first>=195);
+    assert.equal(p.integrity,100);
+    assert.equal(p.tagger,'carbine');
+    assert.ok(m.bolts.every(bolt=>bolt.remaining<=75));
+    results.push({first,yaw:Math.abs(yaw)});
+  }
+  for(let i=1;i<results.length;i++){
+    assert.ok(results[i].first<results[i-1].first,JSON.stringify(results));
+    assert.ok(results[i].yaw<results[i-1].yaw,JSON.stringify(results));
+  }
+  const m=createMatch(teams,0,'ember-yard');
+  const p=m.players.get('virtual'), who=m.players.get('human');
+  Object.assign(p,{x:189,y:120,yaw:0});
+  Object.assign(who,{x:224,y:120});
+  const c=createRelayBot('virtual',0,new Set(['virtual']),'master');
+  for(let now=50;now<=1000;now+=50){c(m,now);assert.equal(p.tag,false);}
+});
+
+test('Adaptive starts at Regular, ignores bot stats, changes slowly from human data, and resets per match',()=>{
+  const {createAdaptiveProfile,profiles,isBotDifficulty}=require('../../src/services/voice/relay-bot-difficulty');
+  assert.equal(isBotDifficulty('constructor'),false);
+  assert.throws(()=>createRelayBot('virtual',0,new Set(['virtual']),'constructor'),TypeError);
+  const m=createMatch([['human','ally'],['virtual','rival']],0,'ember-yard');
+  const get=createAdaptiveProfile(new Set(['ally','virtual','rival']));
+  const bot=m.players.get('virtual'), human=m.players.get('human');
+  assert.equal(get(m,bot,0),profiles.regular);
+  m.players.get('ally').eliminations=80;
+  assert.equal(get(m,bot,12000),profiles.regular);
+  human.eliminations=3;
+  assert.equal(get(m,bot,23999),profiles.regular);
+  const harder=get(m,bot,24000);
+  assert.ok(harder.reaction<profiles.regular.reaction && harder.reaction>profiles.veteran.reaction);
+  assert.equal(get(m,bot,36000),harder);
+  human.defeats=8;
+  assert.equal(get(m,bot,48000).reaction,profiles.regular.reaction);
+  human.defeats++;
+  const easier=get(m,bot,60000);
+  assert.ok(easier.reaction>profiles.regular.reaction && easier.reaction<profiles.recruit.reaction);
+  for(let i=6;i<=20;i++){human.defeats++;assert.ok(get(m,bot,i*12000).reaction<=profiles.recruit.reaction);}
+  const next=createMatch(teams,0,'ember-yard');
+  assert.equal(get(next,next.players.get('virtual'),0),profiles.regular);
+});
+
+test('personal stats count real projectile eliminations but stay private', async()=>{
+  const projectiles=await import('../../src/services/voice/relay-projectiles.mjs');
+  const {setInput}=require('../../src/services/voice/relay-match');
+  const m=createMatch(teams,0,'ember-yard',null,false,true,projectiles);
+  const bot=m.players.get('virtual'),human=m.players.get('human');
+  Object.assign(human,{x:103,y:216,yaw:0});
+  Object.assign(bot,{x:153,y:216,integrity:34});
+  assert.equal(setInput(m,'human',{seq:0,x:0,y:0,yaw:0,tag:true}),true);
+  for(let now=25;now<=400;now+=25)stepMatch(m,now);
+  assert.deepEqual(m.scores,[1,0]);
+  assert.equal(human.eliminations,1);
+  assert.equal(bot.defeats,1);
+  for(const p of matchSnapshot(m).players){
+    assert.equal(Object.hasOwn(p,'eliminations'),false);
+    assert.equal(Object.hasOwn(p,'defeats'),false);
+  }
+  assert.ok(!JSON.stringify(matchSnapshot(m)).includes('shooterId'));
+});

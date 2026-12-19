@@ -17,7 +17,7 @@ export function renderSize(quality:RelayQuality){
 }
 export function graphicsProfile(quality:RelayQuality|undefined){return presets[quality??'balanced'];}
 
-export function useRelayResolution(canvas:RefObject<HTMLCanvasElement|null>,quality:RelayQuality){
+export function useRelayResolution(canvas:RefObject<HTMLCanvasElement|null>,quality:RelayQuality,scale=1){
   const [aspect,setAspect]=useState(16/9);
   useEffect(()=>{
     const box=canvas.current?.parentElement;
@@ -32,7 +32,7 @@ export function useRelayResolution(canvas:RefObject<HTMLCanvasElement|null>,qual
     observer.observe(box);update();
     return ()=>observer.disconnect();
   },[canvas]);
-  const preset=renderSize(quality), pixels=preset.width*preset.height;
+  const preset=renderSize(quality), pixels=preset.width*preset.height*scale*scale;
   const width=Math.round(Math.sqrt(pixels*aspect));
   return {width,height:Math.round(width/aspect)};
 }

@@ -4,12 +4,14 @@ import { startClientSceneLoop } from './clientSceneLoop';
 import { useRelayTagger } from './useRelayTagger';
 import type { RelayBolt, RelayBoltImpact } from '../../../../backend/src/services/voice/relay-projectiles.mjs';
 import { relayKeyAction } from './relayKeys';
+import { relayEquipmentKey, nextRelayEquipment, useRelayWheel } from './relayEquipmentKeys';
+import RelayBuyMenu from './RelayBuyMenu';
 import { disposeRelayWorld } from './relayWebGL';
 import { RelayImpactEffects } from './relayImpactEffects';
 import { advanceRelayGait, initialRelayGait, type RelayGait } from './relayLocomotion';
 import { projectRelayCamera } from './relayPrediction';
 import { RelayInputAcks } from './relayInputAcks';
-import RelayRoundResults, { type RelayRoundResult } from './RelayRoundResults';
+import RelayRoundResults, { type RelayRoundResult, type RelayStanding } from './RelayRoundResults';
 import { loadoutProfile, relayRangeLabel } from './relayLoadouts';
 import { useEffect, useRef, useState } from 'react';
 import { realtime } from '../../platform/legacy';
@@ -25,7 +27,7 @@ import RelayAudioSettings from './RelayAudioSettings';
 import './relay-practice.css';
 
 type Player = { id:string; team:number; x:number; y:number; yaw:number; pitch?:number; lift?:number; bot?:boolean; tagger?:Tagger; respawnAt:number|null };
-type Snapshot = { phase:'staging'|'playing'|'finished'; endsAt:number; winner:number|null; scores:number[]; players:Player[]; arena:Arena; physics?:'enhanced'|'lightweight'; loadoutStats?:boolean; projectileVersion?:number; bolts?:RelayBolt[]; boltImpacts?:RelayBoltImpact[] };
+type Snapshot = { phase:'staging'|'playing'|'finished'; endsAt:number; winner:number|null; scores:number[]; players:Player[]; arena:Arena; physics?:'enhanced'|'lightweight'; loadoutStats?:boolean; projectileVersion?:number; bolts?:RelayBolt[]; boltImpacts?:RelayBoltImpact[]; standings?:RelayStanding[] };
 type RoundWallet={phase:'waiting'|'buy'|'active'|'intermission'|'finished';phaseEndsAt:number;round:number;credits:number;tagger:Tagger;prices:Record<Tagger,number>};
 type Frame = {rounds?:RoundWallet;channelId:string; matchId:string; snapshot:Snapshot; tick?:number; serverTime?:number; inputAck?:number; integrity?:number; recharge?:{remainingMs:number;cycleMs:number}; reason?:string};
 const recapture=()=>Date.now()*32;
@@ -40,6 +42,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   const rounds=useRef<RoundWallet|undefined>(undefined);
   const [wallet,setWallet]=useState<RoundWallet>();
   const [purchasePending,setPurchasePending]=useState(false);
+  const [buyCollapsed,setBuyCollapsed]=useState(false);
   const [purchaseError,setPurchaseError]=useState('');
   async function buy(value:Tagger){
     if(purchasePending||wallet?.phase!=='buy')return;
@@ -53,6 +56,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   const angle=useRef<number|null>(null);
   const [tagger,setTagger]=useRelayTagger();
   const selectedTagger=useRef<Tagger>(tagger);
+  function equip(value:Tagger){selectedTagger.current=value;setTagger(value);}
   const [loadoutStats,setLoadoutStats]=useState(false);
   const [projectiles,setProjectiles]=useState(false);
   const [frost,setFrost]=useState(false);
@@ -77,7 +81,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   const [inputResponse,setInputResponse]=useState<number|null>(null);
   const joined=useRef(false);
   const retry=useRef<()=>void>(()=>{});
-  const [retro,setRetro]=useRelayPreference('retro',true);
+  const [retro,setRetro]=useRelayPreference('retro',false);
   const [tapToTag,setTapToTag]=useRelayPreference('tap.tag',true);
   const [leftHanded,setLeftHanded]=useRelayPreference('touch.leftHanded',false);
   const [mouseAim,setMouseAim]=useRelayPreference('pointer',true);
@@ -91,8 +95,12 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
   const lessMotion=useRef(false);lessMotion.current=reduced;
   const ui=useRelayTouch();
   const playing=menu.page==='playing'&&!ui.locked;
+  const canSwitch=playing&&!wallet&&!respawning&&!disconnected&&!result;
+  useRelayWheel(node,canSwitch,direction=>equip(nextRelayEquipment(selectedTagger.current,direction)));
   const playingRef=useRef(false);playingRef.current=playing;
   const [quality,setQuality]=useRelayGraphics();
+  const [tactileSurfaces,setTactileSurfaces]=useRelayPreference('surfaces.tactile',true);
+  const surfaceLighting=useRef(tactileSurfaces);surfaceLighting.current=tactileSurfaces;
   const currentQuality=useRef(quality);currentQuality.current=quality;
   const {width,height}=useRelayResolution(node,quality);
   const touchLook=useTouchLook((dx,dy)=>{
@@ -170,7 +178,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
         if(!previousRound||previousRound.phase!==frame.rounds.phase||previousRound.round!==frame.rounds.round||
           previousRound.tagger!==frame.rounds.tagger||previousRound.credits!==frame.rounds.credits)setWallet(frame.rounds);
         if(frame.rounds.phase==='buy'&&previousRound?.phase!=='buy'){
-          clear();setPurchaseError('');
+          clear();setPurchaseError('');setBuyCollapsed(false);
           if(playingRef.current)setPage('paused');
         }
       }
@@ -208,13 +216,20 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       setIntegrity(mine&&Number.isInteger(frame.integrity)&&frame.integrity!>=0&&frame.integrity!<=100?frame.integrity!:null);
       setEnergy(mine&&state.phase==='playing'&&frame.recharge
         ? rechargeSegments(frame.recharge.remainingMs,frame.recharge.cycleMs) : null);
-      const nextScore={ember:state.scores[0]??0,frost:state.scores[1]??0,
-        seconds:Math.max(0,Math.ceil((state.endsAt-(Number.isFinite(frame.serverTime)?frame.serverTime!:Date.now()))/1000)),waiting:state.phase==='staging'};
+      const living = frame.rounds ? state.players.reduce<readonly [number,number]>(
+        (counts,p)=>p.respawnAt!==null?counts:p.team===0?[counts[0]+1,counts[1]]:p.team===1?[counts[0],counts[1]+1]:counts,[0,0]) : undefined;
+      const nextScore={
+        ember:state.scores[0]??0,frost:state.scores[1]??0,
+        seconds:Math.max(0,Math.ceil(((frame.rounds?.phaseEndsAt??state.endsAt)-(Number.isFinite(frame.serverTime)?frame.serverTime!:Date.now()))/1000)),
+        waiting:state.phase==='staging',
+        round:frame.rounds?.round,living,
+      };
       setScores(prev=>prev&&prev.ember===nextScore.ember&&prev.frost===nextScore.frost&&
-        prev.seconds===nextScore.seconds&&prev.waiting===nextScore.waiting?prev:nextScore);
+        prev.seconds===nextScore.seconds&&prev.waiting===nextScore.waiting&&prev.round===nextScore.round&&
+        prev.living?.[0]===nextScore.living?.[0]&&prev.living?.[1]===nextScore.living?.[1]?prev:nextScore);
       if(state.phase==='finished'){
         setResult({kind:'versus',mapName:state.arena.name,ember:nextScore.ember,frost:nextScore.frost,
-          winner:state.winner===null?'draw':state.winner===0?'ember':state.winner===1?'frost':null,secondsLeft:nextScore.seconds});
+          winner:state.winner===null?'draw':state.winner===0?'ember':state.winner===1?'frost':null,secondsLeft:nextScore.seconds,standings:state.standings});
         setPage('results');
         if(document.pointerLockElement===canvas)document.exitPointerLock();
       }
@@ -306,8 +321,8 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
         render(ctx,{arena:m.arena,bolts,anchoredLens:m.projectileVersion===1,impactEffects,boltImpacts:at-lastSnapshotAt<160?m.boltImpacts:undefined,player:{x:cameraView.x*arenaScale,y:(eyeHeight+(camera.lift??0))*arenaScale,z:cameraView.y*arenaScale},yaw:Math.PI/2-angle.current,
           pitch:m.physics==='enhanced'?pitch.current:0,
           taggerMotion:{timeMs:at,move:Math.min(1,speed/9),strafe:motion.right,turn,reducedMotion:lessMotion.current},
-          tagger:rounds.current?(mine.tagger??'sidearm'):selectedTagger.current,quality:currentQuality.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,preview:!playingRef.current,
-          targets:visual.filter(p=>p.id!==viewerId).map(p=>({x:p.x*arenaScale,y:(eyeHeight+(p.lift??0))*arenaScale,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1,modelYaw:Math.PI/2-p.yaw,emitterPitch:m.projectileVersion===1?p.pitch??0:undefined,pose:lessMotion.current?undefined:p.pose})),
+          tagger:rounds.current?(mine.tagger??'sidearm'):selectedTagger.current,quality:currentQuality.current,tactileSurfaces:surfaceLighting.current,frost:mine.team===1,hideTagger:mine.respawnAt!==null,hideMinimap:!showMap.current,suppressFlash:lessMotion.current,preview:!playingRef.current,
+          targets:visual.filter(p=>p.id!==viewerId).map(p=>({key:p.id,x:p.x*arenaScale,y:(eyeHeight+(p.lift??0))*arenaScale,z:p.y*arenaScale,hit:p.respawnAt!==null,frost:p.team===1,modelYaw:Math.PI/2-p.yaw,tagger:p.tagger,emitterPitch:m.projectileVersion===1?p.pitch??0:undefined,pose:lessMotion.current?undefined:p.pose})),
           state:m.phase==='playing'?'playing':'ended',remaining:0,pulse:lessMotion.current?0:Math.max(0,(pulse.current-at)/1000)},canvas.width,canvas.height,scene);
       }
       return !closed;
@@ -337,27 +352,24 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       integrity={integrity??(recent.current?.players.some(player=>player.id===viewerId)?(respawning?'down':'intact'):null)}
       energy={energy}/>:null} disabled={!!result}
     results={result?()=> <RelayRoundResults result={result} onExit={onClose} exitLabel={exitLabel}/>:undefined}
-    overlay={wallet?.phase==='buy'&&!ui.locked&&!disconnected?<section className="tc-round-buy" aria-label="Round Tag buy menu">
-      <div className="tc-round-buy-content"><h2>Round {wallet.round} · Buy gear</h2>
-      <p role="status">{wallet.credits} credits · {taggerName[wallet.tagger]} equipped</p>
-      <div className="tc-round-buy-grid">{(Object.entries(wallet.prices) as [Tagger,number][]).map(([item,price])=>
-        <button key={item} className="tc-game-menu-action" type="button" disabled={purchasePending||item===wallet.tagger||
-          price>wallet.credits+wallet.prices[wallet.tagger]} onClick={()=>void buy(item)}>
-          {item===wallet.tagger?'Equipped: ':'Buy '}{taggerName[item]} · {price}
-        </button>)}</div>
-      {purchaseError?<p role="alert">{purchaseError}</p>:null}
-      <p>Buy window: {scores?.seconds??0}s remaining</p>
-      <p>Purchases are confirmed by the server before combat begins. Changing gear refunds the previous selection.</p>
-      <button type="button" className="tc-game-menu-action" onClick={onClose}>Back to Relay lobby</button></div>
-    </section>:null}
+    onGameKey={key=>{
+      if(key!=='b'||wallet?.phase!=='buy'||ui.locked||disconnected)return false;
+      setBuyCollapsed(value=>!value);return true;
+    }}
+    overlay={wallet?.phase==='buy'&&!ui.locked&&!disconnected?<RelayBuyMenu key={wallet.round} round={wallet.round}
+      seconds={scores?.seconds??0} credits={wallet.credits} equipped={wallet.tagger} prices={wallet.prices}
+      pending={purchasePending} error={purchaseError} buy={value=>void buy(value)} collapsed={buyCollapsed} frost={frost}
+      onToggle={()=>setBuyCollapsed(value=>!value)} onLeave={onClose}/>:null}
     notice={disconnected||respawning||wallet?.phase==='intermission'||wallet?.phase==='waiting'?<div className="tc-relay-connection">
       <span role="status">{disconnected||(wallet?.phase==='waiting'?'Waiting for all players to enter.':wallet?.phase==='intermission'?'Next round shortly.':wallet?'Out for this round.':'Respawning…')}</span>
       {retryAvailable?<button type="button" className="tc-game-menu-action" onClick={()=>retry.current()}>Retry connection</button>:null}
     </div>:null}
-    loadout={wallet?<p>Choose and purchase gear during the next buy window.</p>:<><RelayTaggerPicker value={tagger} useStats={loadoutStats} showDamage={integrity!==null} frost={frost} projectiles={projectiles} onChange={value=>{selectedTagger.current=value;setTagger(value);}}/>
+    loadout={wallet?<p>Choose and purchase gear during the next buy window.</p>:<><RelayTaggerPicker value={tagger} useStats={loadoutStats} showDamage={integrity!==null} frost={frost} projectiles={projectiles} onChange={equip}/>
       {!loadoutStats?<p className="tb-muted">This match uses identical weapon stats.</p>:null}</>}
     settings={[
       {label:'Graphics',content:<><RelayGraphics value={quality} onChange={setQuality}/>
+        <label className="tc-game-setting-toggle"><input type="checkbox" checked={tactileSurfaces}
+          onChange={event=>setTactileSurfaces(event.currentTarget.checked)}/> Detailed surface lighting (High / Ultra)</label>
         <label className="tc-game-setting-toggle"><input type="checkbox" checked={retro} onChange={event=>setRetro(event.currentTarget.checked)}/> Retro filter</label></>},
       {label:'Controls',content:<><label className="tc-game-setting-toggle"><input type="checkbox" checked={mouseAim} onChange={event=>setMouseAim(event.currentTarget.checked)}/> Capture mouse on Play or Resume</label>
         {ui.touch?<><label className="tc-game-setting-toggle"><input type="checkbox" checked={tapToTag}
@@ -371,6 +383,7 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
     ]}
     help={<dl className="tc-game-help"><dt>Move</dt><dd>WASD or drag the thumbstick</dd><dt>Aim</dt><dd>Arrow keys, captured mouse, or drag</dd>
       <dt>Fire</dt><dd>F, Enter, click, or the Fire button</dd>{enhanced?<><dt>Jump</dt><dd>Space or Jump</dd></>:null}
+      {wallet?<><dt>Buy gear</dt><dd>B opens or closes the buy menu before the round. Preview with 1–5 or the wheel, then confirm.</dd></>:<><dt>Switch gear</dt><dd>Scroll or press 1–5 while playing.</dd></>}
       <dt>Menu</dt><dd>Escape or tap Menu. The match keeps running.</dd></dl>}
     controls={playing&&ui.touch&&!result&&!disconnected&&!respawning?<RelayTouch leftHanded={leftHanded} move={next=>{if(next.right||next.forward)node.current?.focus({preventScroll:true});stick.current=next;}} tag={()=>{node.current?.focus({preventScroll:true});tag();}}
       jump={enhanced?()=>{node.current?.focus({preventScroll:true});jump.current=true;}:undefined}/>:null}
@@ -387,6 +400,8 @@ export default function RelayMatchView({channelId, matchId, viewerId, onClose, e
       onKeyDown={event=>{
         if(!playing||event.altKey||event.metaKey||event.ctrlKey)return;
         const key=event.key.toLowerCase();
+        const slot=canSwitch?relayEquipmentKey(key):undefined;
+        if(slot){event.preventDefault();if(!event.repeat)equip(slot);return;}
         const action=relayKeyAction(key,enhanced);
         if(!action)return;
         event.preventDefault();

@@ -1,0 +1,31 @@
+.tc-round-buy .tc-round-buy-content{width:min(100%,61rem);max-width:61rem;margin:auto;padding:clamp(.65rem,3vw,2rem);position:relative}
+.tc-round-buy.is-collapsed{background:#0d10175e;display:grid;align-items:end;pointer-events:none}
+.tc-round-buy.is-collapsed .tc-round-buy-content{pointer-events:auto;background:var(--surface);width:min(100%,34rem);border:1px solid var(--edge);border-radius:.7rem;margin:0 auto .65rem}
+.tc-tactical-buy-head{display:flex;align-items:center;justify-content:space-between;gap:.55rem;margin:0 0 .45rem}
+.tc-tactical-buy-head h2,.tc-tactical-preview h3{margin:.12rem 0 0;letter-spacing:-.03em}
+.tc-tactical-kicker{font-size:.72rem;text-transform:uppercase;letter-spacing:.13em;color:var(--text-dim);margin:0}
+.tc-tactical-buy-count{display:flex;gap:.75rem;align-items:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tc-tactical-toggle{margin:0 0 .55rem}
+.tc-tactical-buy-layout{display:grid;grid-template-columns:1.04fr 1fr;gap:.6rem;align-items:start}
+.tc-tactical-catalog{display:grid;gap:.28rem}
+.tc-tactical-choice{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.5rem;text-align:start;padding:.4rem .55rem;min-height:44px}
+.tc-tactical-choice[aria-pressed=true]{border-color:#ff7354;background:#ff4d2423}
+.tc-tactical-choice small{display:block;color:var(--text-dim);font-size:.66rem}
+.tc-tactical-choice b{font-size:.74rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tc-tactical-preview{padding:clamp(.5rem,2vw,1.05rem);border:1px solid var(--edge);border-radius:.7rem;background:var(--surface)}
+.tc-tactical-preview dl{display:flex;gap:.8rem;flex-wrap:wrap;margin:.6rem 0}
+.tc-tactical-preview dt{font-size:.72rem;color:var(--text-dim)}
+.tc-tactical-preview dd{margin:0;font-variant-numeric:tabular-nums}
+.tc-tactical-preview p[role=status]{font-size:.78rem}
+.tc-round-buy footer{display:flex;justify-content:space-between;align-items:center;gap:.45rem;margin-top:.55rem;color:var(--text-dim);font-size:.75rem}
+.tc-round-buy kbd{font:inherit;font-size:.7rem;border:1px solid var(--edge);border-radius:.3rem;padding:.1rem .25rem;background:#11141c}
+.tc-relay-score-round{font-size:.68rem;color:var(--text-dim);display:block;text-align:center;white-space:nowrap}
+.tc-relay-round-clock{text-align:center}
+.tc-relay-alive{font-size:.69rem;color:var(--text-dim);display:block;white-space:nowrap}
+@media(max-width:460px){
+ .tc-tactical-buy-layout{grid-template-columns:1fr}
+ .tc-tactical-catalog{grid-template-columns:1fr 1fr}
+ .tc-tactical-choice b{font-size:.65rem}
+}
+.tc-tactical-gear-image{display:block;width:100%;height:auto;max-height:138px;object-fit:contain;margin:.4rem 0;border-radius:.45rem;background:radial-gradient(ellipse at 48% 62%,#383849,#171c28 72%);border:1px solid #343947}
+.tc-tactical-choice[data-affordable="false"] b{color:#d5a99c}

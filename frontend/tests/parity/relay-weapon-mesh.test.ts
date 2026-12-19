@@ -8,7 +8,8 @@ it('builds bounded, original three-dimensional skins with distinct topology and 
     const mesh=weaponMesh(id), frost=weaponMesh(id,true);
     expect(weaponMesh(id)).toBe(mesh);
     expect(mesh.length).toBeGreaterThan(70);
-    expect(mesh.length).toBeLessThan(230);
+    expect(mesh.length).toBeLessThan(430);
+    expect(mesh.reduce((n,f)=>n+f.points.length-2,0)).toBeLessThan(740);
     const pts=mesh.flatMap(face=>face.points);
     const span=(axis:'x'|'y'|'z')=>Math.max(...pts.map(p=>p[axis]))-Math.min(...pts.map(p=>p[axis]));
     expect(span('x')).toBeGreaterThan(2); expect(span('x')).toBeLessThan(5);
@@ -27,7 +28,9 @@ it('adds distinct paired accent panels without moving the first-person envelope'
   const layouts = new Set<string>();
   for (const id of Object.keys(taggerName) as Tagger[]) {
     const asset = weaponMesh(id);
-    const accents = asset.filter(face => face.color === '#ffcc91' && face.points.length === 8);
+    const accents = asset.filter(face => face.color === '#db6541');
+    expect(accents.some(face=>face.points.every(point=>point.z>0))).toBe(true);
+    expect(accents.some(face=>face.points.every(point=>point.z<0))).toBe(true);
     expect(accents.length).toBeGreaterThanOrEqual(2);
     expect(accents.length % 2).toBe(0);
     layouts.add(accents.map(face => face.points.map(p => p.x.toFixed(3)).join(',')).join('|'));
