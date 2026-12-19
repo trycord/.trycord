@@ -12,58 +12,58 @@ export type RelayViewModelRig = {
 };
 
 // Stances authored against the new props. Both sleeves exit the lower frame;
-// the forward glove is brought up into view and the rear glove follows the
-// handle. A smaller roll presents the distinct top silhouette while aiming.
+// ranged support forearms sweep in from the lower center, with the right
+// hand underneath the receiver. The blade keeps a separate offhand guard.
 const fit:Record<RelayArtId,Fitting>={
   'coil-lmg':{
-    aim:{yaw:-2.06,pitch:-.16},centerX:.76,centerY:.78,scale:.51,restRoll:-.11,
+    aim:{yaw:-2.27,pitch:-.030},centerX:.755,centerY:.78,scale:.54,restRoll:.045,
     near:{palm:[-.75,-.39,.18],wrist:[-1.10,-.58,.42],cuff:[-1.72,-1.62,.84],reach:.30,span:.36,curl:.14},
-    far:{palm:[.68,-.174,.033],wrist:[.32,-.41,-.19],cuff:[-.27,-1.57,-.52],reach:.36,span:.36,curl:.17},
+    far:{palm:[.68,-.174,.17],wrist:[.41,-.35,.27],cuff:[.68,-1.74,.61],reach:.36,span:.36,curl:.17},
   },
   'forge-hmg':{
-    aim:{yaw:-2.08,pitch:-.18},centerX:.76,centerY:.78,scale:.49,restRoll:-.12,
+    aim:{yaw:-2.24,pitch:-.015},centerX:.755,centerY:.79,scale:.52,restRoll:.041,
     near:{palm:[-.80,-.42,.19],wrist:[-1.10,-.60,.45],cuff:[-1.76,-1.67,.88],reach:.31,span:.37,curl:.15},
-    far:{palm:[.70,-.31,.048],wrist:[.45,-.60,-.18],cuff:[-.21,-1.65,-.48],reach:.39,span:.37,curl:.18},
+    far:{palm:[.70,-.31,.16],wrist:[.50,-.49,.29],cuff:[.72,-1.76,.66],reach:.39,span:.38,curl:.18},
   },
   'arc-pistol':{
-    aim:{yaw:-1.96,pitch:-.13},centerX:.72,centerY:.76,scale:.46,restRoll:-.082,
+    aim:{yaw:-2.13,pitch:-.035},centerX:.71,centerY:.77,scale:.50,restRoll:.033,
     near:{palm:[-.89,-.39,.148],wrist:[-1.10,-.62,.31],cuff:[-1.63,-1.69,.67],reach:.23,span:.31,curl:.15},
-    far:{palm:[-.52,-.30,-.017],wrist:[-.66,-.67,-.18],cuff:[-1.08,-1.60,-.48],reach:.23,span:.31,curl:.15},
+    far:{palm:[-.56,-.34,.075],wrist:[-.58,-.54,.12],cuff:[-.22,-1.61,.39],reach:.23,span:.33,curl:.15},
   },
   'ion-pistol':{
-    aim:{yaw:-1.92,pitch:-.13},centerX:.72,centerY:.76,scale:.46,restRoll:-.093,
+    aim:{yaw:-2.10,pitch:-.021},centerX:.72,centerY:.77,scale:.50,restRoll:.034,
     near:{palm:[-.85,-.37,.153],wrist:[-1.08,-.63,.32],cuff:[-1.64,-1.68,.67],reach:.23,span:.31,curl:.15},
-    far:{palm:[-.53,-.32,-.011],wrist:[-.66,-.67,-.18],cuff:[-1.08,-1.60,-.48],reach:.23,span:.31,curl:.15},
+    far:{palm:[-.55,-.33,.059],wrist:[-.58,-.52,.14],cuff:[-.16,-1.60,.43],reach:.23,span:.33,curl:.15},
   },
   'arc-blade':{
-    aim:{yaw:-.82,pitch:-.18},centerX:.727,centerY:.710,scale:.64,restRoll:-.46,
+    aim:{yaw:-.98,pitch:-.12},centerX:.695,centerY:.72,scale:.67,restRoll:-.39,
     near:{palm:[-.68,-.076,.160],wrist:[-1.00,-.31,.43],cuff:[-1.74,-1.79,.65],reach:.29,span:.39,curl:.16},
-    far:{palm:[-1.91,-.29,1.18],wrist:[-2.17,-.47,1.31],cuff:[-2.91,-1.74,1.44],reach:.35,span:.42,curl:.035,open:true},
+    far:{palm:[-2.47,.18,1.30],wrist:[-2.73,-.16,1.44],cuff:[-3.16,-1.76,1.62],reach:.42,span:.48,curl:.04,open:true},
   },
   carbine:{
-    aim:{yaw:-2.06,pitch:-.17},centerX:.76,centerY:.80,scale:.53,restRoll:-.11,
+    aim:{yaw:-2.26,pitch:-.029},centerX:.75,centerY:.79,scale:.56,restRoll:.049,
     near:{palm:[-.84,-.36,.176],wrist:[-1.10,-.58,.42],cuff:[-1.76,-1.71,.85],reach:.32,span:.37,curl:.14},
-    far:{palm:[.75,-.175,.028],wrist:[.34,-.42,-.19],cuff:[-.27,-1.62,-.52],reach:.39,span:.36,curl:.18},
+    far:{palm:[.75,-.175,.17],wrist:[.50,-.34,.26],cuff:[.72,-1.70,.63],reach:.39,span:.37,curl:.18},
   },
   sidearm:{
-    aim:{yaw:-1.96,pitch:-.27},centerX:.72,centerY:.79,scale:.52,restRoll:-.082,
+    aim:{yaw:-2.11,pitch:-.013},centerX:.72,centerY:.79,scale:.52,restRoll:.038,
     near:{palm:[-.85,-.37,.153],wrist:[-1.08,-.63,.32],cuff:[-1.64,-1.68,.67],reach:.23,span:.31,curl:.15},
-    far:{palm:[-.48,-.314,-.011],wrist:[-.66,-.67,-.18],cuff:[-1.08,-1.60,-.48],reach:.23,span:.31,curl:.15},
+    far:{palm:[-.49,-.33,.066],wrist:[-.54,-.54,.132],cuff:[-.20,-1.61,.42],reach:.23,span:.33,curl:.15},
   },
   compact:{
-    aim:{yaw:-2.09,pitch:-.30},centerX:.75,centerY:.80,scale:.54,restRoll:-.13,
+    aim:{yaw:-2.25,pitch:-.027},centerX:.75,centerY:.80,scale:.54,restRoll:.043,
     near:{palm:[-.84,-.38,.197],wrist:[-1.13,-.62,.39],cuff:[-1.72,-1.66,.83],reach:.29,span:.35,curl:.15},
-    far:{palm:[.70,-.16,.024],wrist:[.38,-.40,-.21],cuff:[-.34,-1.61,-.51],reach:.29,span:.33,curl:.15},
+    far:{palm:[.70,-.16,.155],wrist:[.39,-.35,.263],cuff:[.63,-1.72,.60],reach:.29,span:.34,curl:.15},
   },
   bullpup:{
-    aim:{yaw:-1.99,pitch:-.31},centerX:.765,centerY:.80,scale:.55,restRoll:-.102,
+    aim:{yaw:-2.21,pitch:-.024},centerX:.76,centerY:.80,scale:.55,restRoll:.048,
     near:{palm:[-.28,-.38,.210],wrist:[-.48,-.64,.42],cuff:[-1.15,-1.72,.84],reach:.28,span:.36,curl:.15},
-    far:{palm:[.64,-.135,.018],wrist:[.36,-.43,-.21],cuff:[-.27,-1.59,-.48],reach:.34,span:.34,curl:.17},
+    far:{palm:[.64,-.135,.166],wrist:[.46,-.35,.27],cuff:[.66,-1.69,.58],reach:.34,span:.35,curl:.17},
   },
   scout:{
-    aim:{yaw:-2.15,pitch:-.29},centerX:.77,centerY:.81,scale:.57,restRoll:-.14,
+    aim:{yaw:-2.31,pitch:-.039},centerX:.77,centerY:.81,scale:.57,restRoll:.054,
     near:{palm:[-.86,-.35,.17],wrist:[-1.15,-.59,.41],cuff:[-1.80,-1.71,.84],reach:.29,span:.34,curl:.14},
-    far:{palm:[.68,-.085,.020],wrist:[.37,-.43,-.22],cuff:[-.34,-1.65,-.48],reach:.35,span:.33,curl:.17},
+    far:{palm:[.68,-.085,.134],wrist:[.44,-.35,.27],cuff:[.72,-1.73,.65],reach:.35,span:.34,curl:.17},
   },
 };
 
