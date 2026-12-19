@@ -26,6 +26,9 @@ const SovereignEntry = lazy(() => import('../features/activities/SovereignEntry'
 const VelocityEntry = lazy(() => import('../features/activities/VelocityEntry'));
 const ContainmentEntry = lazy(() => import('../features/activities/ContainmentEntry'));
 const AndromedaEntry = lazy(() => import('../features/activities/AndromedaEntry'));
+// This preview is local and deliberately excludes the production bundle/catalog.
+const TerraforgePreview = import.meta.env.DEV && import.meta.env.VITE_TERRAFORGE_PREVIEW === '1'
+  ? lazy(() => import('../features/activities/terraforge/TerraforgePreview')) : null;
 const BridgeCrew = lazy(() => import('../features/activities/BridgeCrew'));
 const BridgeEntry = lazy(() => import('../features/activities/BridgeEntry'));
 const RelayWindow = lazy(() => import('../features/activities/RelayWindow'));
@@ -226,6 +229,11 @@ export function App() {
   if (signedIn && path === '/home/velocity') return inside(activityViewport('Velocity',<VelocityEntry />));
   if (signedIn && path === '/home/containment') return inside(activityViewport('Containment',<ContainmentEntry />));
   if (signedIn && path === '/home/andromeda') return inside(activityViewport('Andromeda',<AndromedaEntry />));
+  if (signedIn && state.user && TerraforgePreview && canonical === '/home/terraforge') {
+    const scope = encodeURIComponent(backendUrl()) + ':' + state.user.id;
+    return inside(activityViewport('Terraforge', <TerraforgePreview key={scope} storageScope={scope}
+      onExit={() => navigate('/home/activities')} />));
+  }
   if (signedIn && path === '/home/bridge') return inside(activityViewport('Bridge',<BridgeEntry />));
   if (signedIn && path === '/home/activities') return inside(<ActivitiesDirectory />);
   if (!signedIn) return <SignIn sessionIssue={state.error || undefined} />;

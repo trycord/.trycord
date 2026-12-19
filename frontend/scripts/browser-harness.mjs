@@ -578,7 +578,8 @@ export async function harness(port, options) {
   const chrome = spawn(CHROME, [
     '--headless=new',
     '--no-sandbox',
-    '--disable-gpu',
+    ...(opts.softwareWebGL ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+      : ['--disable-gpu']),
     '--disable-dev-shm-usage',
     '--disable-extensions',
     '--no-first-run',
@@ -613,13 +614,15 @@ export async function harness(port, options) {
   const page = new Page(socket);
   await page.send('Page.enable');
   await page.send('Runtime.enable');
-  const registration = await page.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: (opts.signedOut ? 'window.__trycordSignedOut = true;' : '') + STUB,
-  });
-  if (!registration || !registration.identifier) {
-    chrome.kill('SIGKILL');
-    throw new Error('the browser would not take the stub, so the harness would be '
-      + 'talking to the real instance instead of the answers');
+  if (!opts.liveBackend) {
+    const registration = await page.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: (opts.signedOut ? 'window.__trycordSignedOut = true;' : '') + STUB,
+    });
+    if (!registration || !registration.identifier) {
+      chrome.kill('SIGKILL');
+      throw new Error('the browser would not take the stub, so the harness would be '
+        + 'talking to the real instance instead of the answers');
+    }
   }
 
   // The route is named before the client boots: a document off disk has no

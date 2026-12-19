@@ -1,0 +1,10 @@
+export const CHUNK_SIZE: 16;
+export const CHUNK_VOLUME: 4096;
+export const TERRAIN_REVISION: 1;
+export const BLOCK: Readonly<{AIR: 0; STONE: 1; LOAM: 2; GRASS: 3; SAND: 4; ORE: 5}>;
+export function splitVoxel(value: number): {chunk: number; local: number};
+export function voxelIndex(x: number, y: number, z: number): number;
+export function assertChunk(cells: unknown): asserts cells is Uint16Array;
+export function generateChunk(seed: number, cx: number, cy: number, cz: number): Uint16Array;
+export function encodeChunk(cells: Uint16Array): Uint8Array;
+export function decodeChunk(bytes: Uint8Array): Uint16Array;

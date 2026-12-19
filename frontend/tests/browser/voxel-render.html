@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Aether Voxel Render QA</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{margin:0;padding:24px;font:16px/1.5 system-ui;background:#101114;color:#eee}
+h1{margin-top:0;font-size:clamp(20px,4vw,36px)} p{color:#aaa}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:16px;max-width:560px}
+figure{margin:0;padding:12px;background:#1c1e23;border-radius:12px}
+img{display:block;width:100%;margin-bottom:8px} #viewport{position:fixed;left:-1000px;width:256px;height:256px}
+#result{max-width:560px;white-space:pre-wrap;color:#9ce3b9}
+</style>
+<h1>Aether voxel render check</h1>
+<p>Chromium WebGL2 · One indexed mesh · Real worker</p>
+<div id="viewport" aria-hidden="true"></div>
+<main id="evidence"></main>
+<pre id="result">Starting Aether voxel render smoke</pre>
+<script type="module" src="./voxel-render.ts"></script>
+</html>
