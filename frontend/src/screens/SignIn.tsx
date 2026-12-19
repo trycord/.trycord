@@ -8,6 +8,8 @@ import { federatedLocation } from '../platform/federatedRoutes';
 import { signIn } from '../platform/session';
 import { appealTicketPath } from '../platform/supportLinks';
 import { Button, Notice, TextField } from '../ui/primitives';
+import { scraplinePath } from '../features/activities/activityCatalog';
+import { scraplineAuthRoute, scraplineSignInReturn } from '../features/activities/scraplineAuthEntry';
 import { ConnectionSelector } from '../features/connection/ConnectionSelector';
 import { AuthFrame } from './AuthFrame';
 import { AuthPasswordField } from './AuthPasswordField';
@@ -54,17 +56,21 @@ export function SignIn({ sessionIssue }: { sessionIssue?: string } = {}) {
 
   const consent = consentReturn();
   const botInstall = Boolean(consent?.startsWith('/bot-install/'));
+  const gameReturn = currentPath() === '/login' ? scraplineSignInReturn(location.search) : null;
   function finish(answer: SessionAnswer): void {
     signIn(answer);
     const current = currentPath();
     // Old public sign-in links may name an in-app destination, never an origin.
-    const requested = current === '/login' ? loginReturnPath(new URLSearchParams(location.search).get('next') || '') : null;
-    const safeRequested = requested === '/invite' || requested?.startsWith('/invite/') ? consent : requested;
+    const next = new URLSearchParams(location.search).getAll('next');
+    const requested = current === '/login' && next.length===1 ? loginReturnPath(next[0]!) : null;
+    const safeRequested = requested === '/invite' || requested?.startsWith('/invite/') ? consent
+      : requested===scraplinePath ? gameReturn : scraplineAuthRoute(requested) ? scraplinePath : requested;
+    const directGame = scraplineAuthRoute(current) ? scraplinePath : null;
     const setup = current.replace(/\/$/, '') === TWO_STEP_ENTRY || safeRequested === TWO_STEP_ENTRY ? TWO_STEP_SETTINGS : null;
-    const resume = current === '/home/activities' || current === '/home/relay' || current === '/home/relay/missions' || current === '/home/bridge' || /^\/home\/bridge\/crew\/[A-Za-z0-9_-]+$/.test(current) || /^\/server\/[A-Za-z0-9_-]+\/channel\/[A-Za-z0-9_-]+\/bridge$/.test(current) || current === '/home/andromeda' || current === '/home/containment' || current === '/home/velocity' || current === '/home/sovereign' || current === '/home/blackout' || /^\/server\/[A-Za-z0-9_-]+\/channel\/[A-Za-z0-9_-]+\/relay\/(?:practice|versus|defense)$/.test(current) || current === '/federation' || !!federatedLocation(current)
+    const resume = current === '/home/activities' || current === '/home/relay' || current === '/home/relay/missions' || current === '/home/bridge' || /^\/home\/bridge\/crew\/[A-Za-z0-9_-]+$/.test(current) || /^\/server\/[A-Za-z0-9_-]+\/channel\/[A-Za-z0-9_-]+\/bridge$/.test(current) || current === '/home/andromeda' || current === '/home/containment' || current === '/home/velocity' || current === '/home/velocity/workshop' || current === '/home/sovereign' || current === '/home/blackout' || /^\/server\/[A-Za-z0-9_-]+\/channel\/[A-Za-z0-9_-]+\/relay\/(?:practice|versus|defense)$/.test(current) || current === '/federation' || !!federatedLocation(current)
       || /^\/(?:developer|portal)(?:\/(?:keys|applications|webhooks))?$/.test(current);
     const adminReturn = /^\/admin(?:\/|$)/.test(current) ? loginReturnPath(current) : null;
-    navigate(consent || setup || safeRequested || encryptionReturnPath(current, location.hash) || adminReturn || (resume ? current : '/'), { replace: true });
+    navigate(consent || setup || safeRequested || directGame || encryptionReturnPath(current, location.hash) || adminReturn || (resume ? current : '/'), { replace: true });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -89,7 +95,8 @@ export function SignIn({ sessionIssue }: { sessionIssue?: string } = {}) {
 
   return <AuthFrame title={challenge ? 'Two-step sign-in' : 'Sign in'}
     summary={challenge ? 'Confirm it’s you to finish signing in.' : botInstall
-      ? 'Sign in on this instance to review the bot, its permissions, and where to install it.' : 'Use your account on this instance.'}
+      ? 'Sign in on this instance to review the bot, its permissions, and where to install it.'
+      : gameReturn ? 'Use your Trycord account on this instance to continue to Scrapline.' : 'Use your account on this instance.'}
     phase={challenge ? 'challenge' : 'login'}
     tools={!challenge && !botInstall ? <ConnectionSelector disabled={busy} recoveringSession={Boolean(sessionIssue)} /> : undefined}
     foot={!challenge ? <><p>New to this instance?</p><Link to={consentAuthLink('/register', consent)}>Create account</Link></> : undefined}>

@@ -7,6 +7,8 @@ import { backendUrl } from '../platform/config';
 import { session } from '../platform/session';
 import { Link } from '../ui/Link';
 import { Icon } from '../ui/Icon';
+import { activityCatalog as catalog, activityPlatforms, activityAvailabilityFlag, canLaunchOnInput, type ActivityGame as Game } from '../features/activities/activityCatalog';
+import { useTouchOnlyActivityInput } from '../features/activities/ActivityPlatformGate';
 import './activities-directory.css';
 import { LoadState, PageLink, useRead } from './PageDirectory';
 
@@ -16,17 +18,6 @@ const launchers = [
   { key: 'relayVersus', mode: 'versus' },
 ] as const;
 
-const catalog = [
-  { id: 'relayQuickPlay', title: 'Relay Quick Play', category: 'Multiplayer', genre: 'Team Tag', art: 'relay', url: '/home/relay', description: 'Anonymous one-on-one Team Tag. No voice call or shared chat.' },
-  { id: 'andromedaSolo', title: 'Andromeda', category: 'Solo', genre: 'Space strategy', art: 'andromeda', url: '/home/andromeda', description: 'Survey and colonize a seeded galaxy in the early solo campaign.' },
-  { id: 'velocitySolo', title: 'Velocity', category: 'Solo', genre: 'Racing', art: 'velocity', url: '/home/velocity', description: 'Race Meridian Loop solo or with AI rivals.' },
-  { id: 'bridgeSolo', title: 'Bridge', category: 'Solo', genre: 'Starship simulator', art: 'bridge', url: '/home/bridge', description: 'Pilot a rescue ship or take over engineering in a solo mission.' },
-  { id: 'blackoutSolo', title: 'Blackout', category: 'Solo', genre: 'Survival', art: 'blackout', url: '/home/blackout', description: 'Explore the Nightglass Observatory and get back to the dock with its lens.' },
-  { id: 'sovereignSolo', title: 'Sovereign', category: 'Solo', genre: 'Strategy', art: 'sovereign', url: '/home/sovereign', description: 'Build infrastructure, provision Ivesh and negotiate accords in Common Ground.' },
-  { id: 'containmentSolo', title: 'Containment', category: 'Solo', genre: 'Facility simulation', art: 'containment', url: '/home/containment', description: 'Run Prism and Echo to stabilize the Shattered Refrain signal.' },
-  { id: 'relayMissions', title: 'Relay Missions', category: 'Solo', genre: 'Signal Recovery', art: 'relay', url: '/home/relay/missions', description: 'Complete a solo Signal Recovery operation.' },
-] as const;
-type Game = typeof catalog[number];
 type Filter = 'All' | Game['category'];
 
 // These are promotional illustrations, not screenshots of the games.
@@ -37,8 +28,9 @@ const covers = import.meta.glob<string>('../assets/activity-covers/*.webp', {
 function GameArtwork({ game, featured = false }: { game: Game; featured?: boolean }) {
   const cover = covers['../assets/activity-covers/' + game.art + '.webp'];
   return <div className="ef-activity-art" data-title={game.art}>
-    <img src={cover} alt="" width={624} height={312}
-      loading={featured ? 'eager' : 'lazy'} decoding="async" fetchPriority={featured ? 'high' : undefined} />
+        {cover ? <img src={cover} alt="" width={624} height={312}
+      loading={featured ? 'eager' : 'lazy'} decoding="async" fetchPriority={featured ? 'high' : undefined} /> :
+      <span className="ef-activity-art-type" aria-hidden="true">{game.title}</span>}
     {featured ? <span className="ef-activity-art-caption">Illustrated cover</span> : null}
   </div>;
 }
@@ -68,15 +60,17 @@ export function ActivitiesDirectory() {
   }, []);
   const [server, setServer] = useState('');
   const [channel, setChannel] = useState('');
+  const touchOnly = useTouchOnlyActivityInput();
   const [filter, setFilter] = useState<Filter>('All');
   const local = communities.servers.find(row => row.id === server);
   const data = flags.data;
   const roomActivities = !!(data?.sketch || data?.relayDefense || data?.relayPractice || data?.relayVersus || data?.bridgeMultiplayer);
-  const games = catalog.filter(game => data?.[game.id] === true);
-  const featured = games[0];
+  const games = catalog.filter(game => data?.[activityAvailabilityFlag(game)] === true);
+  const featured = games.find(game => canLaunchOnInput(game.platform,touchOnly));
   const visible = filter === 'All' ? games : games.filter(game => game.category === filter);
   const recent = recentKey ? recentGames(recentKey).flatMap(id => games.filter(game => game.id === id)) : [];
-  const play = (game: Game, context: 'featured' | 'recent' | 'library' = 'library') => <Link
+  const play = (game: Game, context: 'featured' | 'recent' | 'library' = 'library') => !canLaunchOnInput(game.platform,touchOnly)
+    ? <span className="ef-activity-platform-note">{game.title} requires desktop controls.</span> : <Link
     className={'ui-button ui-button--' + (context === 'featured' ? 'primary' : 'quiet')} to={game.url}
     onClick={event => rememberGame(event,recentKey,game.id)}>
     {context === 'featured' ? 'Play ' + game.title : context === 'recent' ? 'Reopen ' + game.title
@@ -105,10 +99,21 @@ export function ActivitiesDirectory() {
             aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>)}
         </div>
       </div>
-      {visible.length ? <ul className="ef-activity-grid">{visible.map(game => <li key={game.id} className="ef-activity-card">
-        <GameArtwork game={game} /><div className="ef-activity-card-copy"><p className="tb-kicker">{game.category} · {game.genre}</p>
-          <h3>{game.title}</h3><p>{game.description}</p>{play(game)}</div>
-      </li>)}</ul> : <p className="tb-muted" role="status">No {filter.toLowerCase()} titles are enabled for direct launch.{filter === 'Multiplayer' && roomActivities ? ' You can check voice channel activities below.' : ''}</p>}
+      {activityPlatforms.map(platform => {
+        const group = visible.filter(game => game.platform === platform.id);
+        return <section className="ef-activity-platform" key={platform.id} aria-labelledby={'ef-games-'+platform.id}>
+          <div className="ef-activity-platform-head">
+            <h3 id={'ef-games-'+platform.id}>{platform.label}</h3>
+            {platform.id === 'desktop-only' && touchOnly ? <p className="ef-activity-platform-note">Desktop-only games need a mouse or trackpad.</p> : null}
+          </div>
+          {group.length ? <ul className="ef-activity-grid">{group.map(game => <li key={game.id} className="ef-activity-card">
+            <GameArtwork game={game} /><div className="ef-activity-card-copy"><p className="tb-kicker">{game.category} · {game.genre}</p>
+              <h4>{game.title}</h4><p>{game.description}</p>{play(game)}</div>
+          </li>)}</ul> : <p className="tb-muted">{platform.id==='desktop-only'
+            ? 'No desktop-only games match this view.'
+            : 'No mobile and desktop games match this view.'}</p>}
+        </section>;
+      })}
     </section> : null}
     {roomActivities && data ? <section id="ef-room-activities" className="ef-activity-room" data-eg-material="solid" aria-labelledby="ef-room-title">
       <h2 id="ef-room-title">Play in a voice channel</h2>

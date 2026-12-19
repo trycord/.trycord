@@ -1,6 +1,7 @@
 import type { MeshDetail } from './clientMeshLod';
 import type { SceneCamera, SceneFillLight, SceneFace as Face, ScenePoint as Vec } from './clientSceneTypes';
 import type { Assignment, Ship, Station } from './bridgeSimulation';
+import { bridgeCoolingReading,initialBridgeCoolingPose,type BridgeCoolingPose } from './bridgeCoolingMotion';
 import { relayMaterial } from './relayMaterials';
 
 const v=(x:number,y:number,z:number):Vec=>({x,y,z});
@@ -180,7 +181,38 @@ export function bridgeVesselPlacement(ship:Pick<Ship,'phase'|'leg'|'course'>){
 const emergencyFill:SceneFillLight={position:v(0,2.38,4.1),radius:5.7,color:[1,.19,.075],strength:.34};
 export const bridgeOnEmergency=(ship:Pick<Ship,'heat'|'hull'>)=>ship.hull<35||ship.heat>88;
 export const bridgeFill=(ship:Pick<Ship,'heat'|'hull'>)=>bridgeOnEmergency(ship)?emergencyFill:undefined;
-export function bridgeActors(ship:Ship, assignments:Assignment, detail:MeshDetail=1):Face[]{
+function coolingBayFaces(ship:Ship, pose:BridgeCoolingPose):Face[]{
+  const {units,hot}=bridgeCoolingReading(ship);
+  const x=.33,z=.205,rad=.245;
+  const surface=(xi:number,zi:number,raise=0)=>v(xi,1.215+(zi-z)*.64+raise,zi);
+  const slab=(color:string,a:number,b:number,c:number,d:number,raise:number,emit=false):Face=>
+    ({...quad(color,[surface(a,c,raise),surface(b,c,raise),surface(b,d,raise),surface(a,d,raise)]),emissive:emit});
+  const polar=(angle:number,r:number,raise:number)=>surface(x+Math.cos(angle)*r,z+Math.sin(angle)*r,raise);
+  const hex=(color:string,r:number,raise:number,count:number)=>quad(color,Array.from({length:count},(_,i)=>
+    polar(i*Math.PI*2/count,r,raise)));
+  const faces=[
+    slab('#263743',.025,.635,-.101,.511,.014),slab('#74828a',.040,.620,-.086,.496,.022),
+    slab('#16232a',.058,.602,-.069,.477,.026),hex('#0d1720',rad,.034,12),
+  ];
+  for (let k=0;k<8;k++){
+    const a=pose.rotation+k*Math.PI/4;
+    faces.push(quad(k%2===0?'#99a9ab':'#69868b',[
+      polar(a-.17,.057,.044),polar(a+.10,rad*.86,.047),
+      polar(a+.32,rad*.86,.047),polar(a+.19,.064,.044),
+    ]));
+  }
+  faces.push(hex('#686e6c',.060,.056,8),hex('#24333a',.033,.061,6));
+  const opening=rad*pose.opening;
+  // Twin flush shutters uncover the fan as cooling is allocated to the bus.
+  faces.push(slab('#4d6270',x-rad,x-opening,z-rad,z+rad,.08),
+    slab('#3e5061',x+opening,x+rad,z-rad,z+rad,.08));
+  for (let i=0;i<4;i++){
+    const left=.081+i*.082;
+    faces.push(slab(i<units?(hot?'#ff8b67':'#75d9cb'):'#405260',left,left+.054,.421,.45,.087,i<units));
+  }
+  return faces;
+}
+export function bridgeActors(ship:Ship, assignments:Assignment, detail:MeshDetail=1,cooling=initialBridgeCoolingPose(ship)):Face[]{
   const {harbor,at}=bridgeVesselPlacement(ship);
   const mesh=(harbor?harborMeshes:distressMeshes)[detail]!;
   const all=transformFaces(mesh,p=>v(p.x+at.x,p.y+at.y,p.z+at.z));
@@ -206,6 +238,7 @@ export function bridgeActors(ship:Ship, assignments:Assignment, detail:MeshDetai
       ...Array.from({length:6},(_,i)=>bank(i%3===0?status:'#344e62',
         -.54+(i%3)*.10,-.48+(i%3)*.10,-.02+Math.floor(i/3)*.11,.02+Math.floor(i/3)*.11,.026,powered&&i%3===0)),
     ],p=>stationTransform(s,p)));
+    if(s.id==='engineering')all.push(...transformFaces(coolingBayFaces(ship,cooling),p=>stationTransform(s,p)));
     if(assignments[s.id]==='crew'){
       all.push(...transformFaces([
         ...box(-.26,.71,-.53,.52,.52,.30,['#263949','#475b6d','#627582']),

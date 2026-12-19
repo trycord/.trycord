@@ -3,7 +3,8 @@
 // or a static web server configured with an HTML-history fallback.
 import { cpSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
+import { isPrivateDevelopmentPath } from './private-development-path.mjs';
 
 const pkg = fileURLToPath(new URL('..', import.meta.url));
 const out = join(pkg, 'dist');
@@ -14,7 +15,11 @@ if (!existsSync(builtEntry)) throw new Error('Run Vite build before staging the 
 // the canonical image and token trees. The standalone mobile client still
 // imports packages and shared modules by URL.
 for (const name of ['assets', 'css', 'js', 'mobile', 'packages', 'backend.json', 'app.webmanifest']) {
-  cpSync(join(pkg, name), join(out, name), { recursive: true, force: false });
+  cpSync(join(pkg, name), join(out, name), {
+    recursive: true,
+    force: false,
+    filter: source => !isPrivateDevelopmentPath(relative(pkg, source)),
+  });
 }
 renameSync(builtEntry, join(out, 'index.html'));
 

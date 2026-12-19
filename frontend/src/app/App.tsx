@@ -1,3 +1,6 @@
+import { ActivityPlatformGate } from '../features/activities/ActivityPlatformGate';
+import { directActivityPlatform, scraplinePath, velocityWorkshopPath, velocityWorkshopPreview } from '../features/activities/activityCatalog';
+import { scraplineAuthRoute, scraplineSignInReturn } from '../features/activities/scraplineAuthEntry';
 import { AetherGameBoot } from '../features/activities/AetherGameStage';
 import { useWorkspaceRegions } from './WorkspaceRegions';
 import { WorkspaceError } from './WorkspaceError';
@@ -23,6 +26,8 @@ import { Page, PageLink, Discover, Search, Inbox, PlacesDirectory, ServiceStatus
 
 const BlackoutEntry = lazy(() => import('../features/activities/BlackoutEntry'));
 const SovereignEntry = lazy(() => import('../features/activities/SovereignEntry'));
+const ScraplineSignInEntry = lazy(() => import('../features/activities/ScraplineSignInEntry'));
+const ScraplineEntry = lazy(() => import('../features/activities/ScraplineEntry'));
 const VelocityEntry = lazy(() => import('../features/activities/VelocityEntry'));
 const ContainmentEntry = lazy(() => import('../features/activities/ContainmentEntry'));
 const AndromedaEntry = lazy(() => import('../features/activities/AndromedaEntry'));
@@ -101,7 +106,7 @@ const ROUTES = [TWO_STEP_ENTRY, '/login', '/register', '/forgot', '/reset-passwo
   '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/portal', '/portal/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/bot-install/:code', '/servers/new',
   '/server/:id/members', '/server/:id/memory', '/server/:id/emojis', '/server/:id/onboarding', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
-  '/home/activities', '/home/relay', '/home/relay/missions', '/home/bridge', '/home/bridge/crew/:session', '/server/:id/channel/:channel/bridge', '/home/andromeda', '/home/containment', '/home/velocity', '/home/sovereign', '/home/blackout', '/server/:id/channel/:channel/relay/:mode', '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
+  '/home/activities', '/home/relay', '/home/relay/missions', '/home/bridge', '/home/bridge/crew/:session', '/server/:id/channel/:channel/bridge', '/home/andromeda', '/home/containment', '/home/velocity', velocityWorkshopPath, scraplinePath, '/home/sovereign', '/home/blackout', '/server/:id/channel/:channel/relay/:mode', '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
   '/c/:slug', '/settings/profile', '/settings/profile/studio', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
   '/settings/encryption', '/settings/themes', '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
 
@@ -179,9 +184,15 @@ export function App() {
     const content = <Suspense fallback={<RouteLoading pathname={canonical} view={view} />}>{screen}</Suspense>;
     return signedIn ? content : <main className="tp-public-page">{content}</main>;
   };
-  const activityViewport=(title:string, game:ReactNode)=><ActivityViewport title={title}>
-    <Suspense fallback={<AetherGameBoot title={title} />}>{game}</Suspense>
-  </ActivityViewport>;
+  const activityViewport=(title:string, game:ReactNode)=>{
+    const platform = path ? directActivityPlatform(path) : undefined;
+    const viewport = <ActivityViewport title={title}>
+      <Suspense fallback={<AetherGameBoot title={title} />}>{game}</Suspense>
+    </ActivityViewport>;
+    return platform === 'desktop-only'
+      ? <ActivityPlatformGate key={canonical} title={title} platform={platform}>{viewport}</ActivityPlatformGate>
+      : viewport;
+  };
   const render = () => {
   if (path === '/discover' || path === '/discover/templates') {
     return inside(<Discover key={path} signedIn={signedIn} section={path !== '/discover' ? 'templates' : 'communities'} />);
@@ -223,6 +234,9 @@ export function App() {
       onClose={() => navigate(match.params.channel ? '/server/'+match.params.id+'/channel/'+match.params.channel : '/home/activities')} />));
   if (signedIn && path === '/home/blackout') return inside(activityViewport('Blackout',<BlackoutEntry />));
   if (signedIn && path === '/home/sovereign') return inside(activityViewport('Sovereign',<SovereignEntry />));
+  if (scraplineAuthRoute(path)) return inside(activityViewport('Scrapline',signedIn
+    ? <ScraplineEntry /> : <ScraplineSignInEntry sessionIssue={state.error || undefined} />));
+  if (signedIn && path === velocityWorkshopPath && velocityWorkshopPreview) return inside(activityViewport('Velocity Workshop',<VelocityEntry workshop />));
   if (signedIn && path === '/home/velocity') return inside(activityViewport('Velocity',<VelocityEntry />));
   if (signedIn && path === '/home/containment') return inside(activityViewport('Containment',<ContainmentEntry />));
   if (signedIn && path === '/home/andromeda') return inside(activityViewport('Andromeda',<AndromedaEntry />));
@@ -230,7 +244,11 @@ export function App() {
   if (signedIn && path === '/home/activities') return inside(<ActivitiesDirectory />);
   if (!signedIn) return <SignIn sessionIssue={state.error || undefined} />;
   if (path === TWO_STEP_ENTRY) return <TwoStepSetupEntry />;
-  if (path === '/login') return inside(<Home user={state.user} />, 'home');
+  if (path === '/login') {
+    const gameReturn=scraplineSignInReturn(location.search);
+    if(gameReturn)return <ReturnToGameSignIn path={gameReturn} />;
+    return inside(<Home user={state.user} />, 'home');
+  }
   const settingsScreen = (screen: ReactNode, settingsPath = path || canonical) => (
     <SettingsSurface path={settingsPath}>
       <Suspense fallback={<RouteLoading pathname={settingsPath} view="settings" />}>{screen}</Suspense>
@@ -336,4 +354,9 @@ function OpenDeveloperPortal({ section }: { section: 'keys' | 'applications' | '
   const to = '/portal/' + section;
   useEffect(() => { navigate(to, { replace: true }); }, [to]);
   return <RouteLoading pathname={to} frame />;
+}
+
+function ReturnToGameSignIn({path}:{path:string}){
+  useEffect(()=>{navigate(path,{replace:true});},[path]);
+  return <RouteLoading pathname={path} frame />;
 }

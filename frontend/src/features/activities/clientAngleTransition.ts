@@ -1,13 +1,13 @@
 export type CameraAngles = { yaw: number; pitch: number };
 const tau = Math.PI * 2;
-const shortArc = (delta: number) => ((delta + Math.PI) % tau + tau) % tau - Math.PI;
+export const shortestAetherArc = (delta: number) => ((delta + Math.PI) % tau + tau) % tau - Math.PI;
 
 // Presentation only. Callers own camera position and decide how to render
 // and interrupt this transition. No timers or keyboard handling live here.
 export function createClientAngleTransition(from: CameraAngles, target: CameraAngles, durationMs: number) {
   const end = { ...target };
   const origin = { ...from };
-  const arc = shortArc(end.yaw - origin.yaw);
+  const arc = shortestAetherArc(end.yaw - origin.yaw);
   const duration = Number.isFinite(durationMs) && (arc !== 0 || origin.pitch !== end.pitch) ? Math.max(0, durationMs) : 0;
   let elapsed = 0;
   return {

@@ -1,0 +1,7 @@
+.ef-activity-platform-gate {
+  display:grid;justify-items:start;gap:12px;width:min(100%,36rem);
+  margin:auto;padding:clamp(20px,5vw,48px);background:var(--eg-solid,var(--surface));
+  border:1px solid var(--eg-edge,var(--edge));border-radius:var(--eg-radius-floating,16px);
+}
+.ef-activity-platform-gate :is(h2,p) {margin:0}
+.ef-activity-platform-gate .ui-button {min-height:44px}

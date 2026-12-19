@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scrapline construction scale comparison</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #101923; color: #eaf3fa; font: 16px system-ui, sans-serif }
+    header { padding: 18px 26px 15px; border-bottom: 1px solid #334956 }
+    h1 { margin: 0 0 4px; font-size: 22px }
+    h2 { margin: 0; padding: 0 18px; font-size: 16px }
+    p { margin: 0; padding: 4px 18px 7px; color: #a7c2d1; font-size: 14px }
+    header p { padding: 0 }
+    main { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 2px; background: #334956 }
+    section { padding-top: 12px; min-width: 0; background: #152431 }
+    .surface { height: min(72vh,640px); position: relative; overflow: hidden }
+    .surface:after { content: ''; position: absolute; width: 10px; height: 10px; top: 50%; left: 50%; border: 1px solid #e8f7ff; border-radius: 50%; transform: translate(-50%,-50%); pointer-events: none }
+    @media (max-width: 700px) { main { grid-template-columns: 1fr } }
+  </style>
+</head>
+<body>
+  <header><h1>Scrapline · Construction scale</h1><p id="status" role="status">Opening the assembly bay…</p></header>
+  <main>
+    <section aria-labelledby="legacy-heading">
+      <h2 id="legacy-heading">Original grid · 0.65 m</h2><p id="legacy-count"></p>
+      <div id="legacy" class="surface" aria-label="Original vehicle in the workshop"></div>
+    </section>
+    <section aria-labelledby="fine-heading">
+      <h2 id="fine-heading">Half-grid preview · 0.325 m</h2><p id="fine-count"></p>
+      <div id="fine" class="surface" aria-label="Same vehicle with smaller structural blocks"></div>
+    </section>
+  </main>
+  <script type="module" src="./scrapline-half-grid.ts"></script>
+</body>
+</html>

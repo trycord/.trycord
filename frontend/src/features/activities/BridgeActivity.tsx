@@ -2,6 +2,7 @@ import { AetherGameStage } from './AetherGameStage';
 import { ActivityNativeDisplayButton } from './ActivityViewport';
 import {useEffect,useRef,useState} from 'react';
 import {availablePower,bridgeAction,bridgeField,bridgeMission,defaults,MISSION_SECONDS,rescueDuration,stations,terminal,tickBridge,usedPower,type Action,type Assignment,type Order,type Ship,type Station} from './bridgeSimulation';
+import { bridgeCoolingReading } from './bridgeCoolingMotion';
 import BridgeViewport from './BridgeViewport';
 import { BridgeGraphicsSelect, useBridgeGraphics } from './BridgeGraphics';
 import './bridge-activity.css';
@@ -50,8 +51,10 @@ export function RoleConsole({station,ship,apply,editable,commitThrottle=false}:{
     <ThrottleControl ship={ship} editable={editable} apply={apply} commit={commitThrottle}/>
     {ship.phase==='docking'?<p>Docking: aim for 15–30% throttle, with drive power available.</p>:null}
   </div>;
+  const coolant=bridgeCoolingReading(ship);
   if(station==='engineering')return <div>
     <p>Reactor capacity: {usedPower(ship)} / {availablePower} units</p>
+    <p>Coolant circulation: {coolant.units===0?'Offline':coolant.units===1?'Low':coolant.units<=3?'Active':'Full'}{coolant.hot?' · Reactor hot':''}</p>
     <p>Sensors {Math.ceil(ship.sensorIntegrity)}% · Shield systems {Math.ceil(ship.shieldIntegrity)}% · Repair kits {ship.repairKits}</p>
     {button('Repair equipment',{type:'repair'},bridgeAction(ship,{type:'repair'})!==ship)}
     <div className="tc-bridge-buses">{(Object.keys(ship.power) as Array<keyof Ship['power']>).map(bus=><div key={bus}>

@@ -8,6 +8,7 @@ import type { SceneFace as Face } from './clientSceneTypes';
 import { startClientSceneLoop } from './clientSceneLoop';
 import { createClientAngleTransition } from './clientAngleTransition';
 import { bridgeFixedScales, type BridgeQuality } from './BridgeGraphics';
+import { advanceBridgeCoolingPose,initialBridgeCoolingPose } from './bridgeCoolingMotion';
 import { createClientRenderQuality } from './clientRenderQuality';
 import type { Assignment, Ship, Station } from './bridgeSimulation';
 
@@ -37,8 +38,9 @@ export default function BridgeViewport({ship,assignments,active,focus,select,qua
     motionPreference.current=preference;
     const change=()=>{
       if(preference.matches&&focusMotion.current){
-        camera.current=focusMotion.current.destination;focusMotion.current=null;invalidate.current();
+        camera.current=focusMotion.current.destination;focusMotion.current=null;
       }
+      invalidate.current();
     };
     preference.addEventListener?.('change',change);
     return ()=>{preference.removeEventListener?.('change',change);motionPreference.current=null;};
@@ -68,6 +70,8 @@ export default function BridgeViewport({ship,assignments,active,focus,select,qua
     const node=canvas.current,ctx=node?.getContext('2d',{alpha:false});
     if(!node||!ctx)return;
     let lastShip:Ship|undefined,lastAssignments:Assignment|undefined,lastLod:MeshDetail|undefined,lastHarbor:boolean|undefined;
+    let lastReduced:boolean|undefined,lastActive:boolean|undefined;
+    let cooling=initialBridgeCoolingPose(options.current.ship);
     const vesselLod=createMeshLod({near:25,mid:36,hysteresis:1.75});
     let actors:Face[]=[],previousFrame='',previousQuality:BridgeQuality|undefined,advancing=false;
     let qualityGovernor=createClientRenderQuality();
@@ -93,9 +97,12 @@ export default function BridgeViewport({ship,assignments,active,focus,select,qua
       const {harbor,at}=bridgeVesselPlacement(o.ship), eye=camera.current.player;
       if(harbor!==lastHarbor){vesselLod.reset();lastHarbor=harbor;}
       const lod=vesselLod.select(Math.hypot(at.x-eye.x,at.y-eye.y,at.z-eye.z),o.quality);
-      const actorsChanged=o.ship!==lastShip||o.assignments!==lastAssignments||lod!==lastLod;
+      const reduced=motionPreference.current?.matches??false;
+      const actorsChanged=o.ship!==lastShip||o.assignments!==lastAssignments||lod!==lastLod||reduced!==lastReduced||o.active!==lastActive;
       if(actorsChanged){
-        actors=bridgeActors(o.ship,o.assignments,lod);lastShip=o.ship;lastAssignments=o.assignments;lastLod=lod;
+        cooling=advanceBridgeCoolingPose(cooling,o.ship,o.active&&!reduced);
+        lastReduced=reduced;lastActive=o.active;
+        actors=bridgeActors(o.ship,o.assignments,lod,cooling);lastShip=o.ship;lastAssignments=o.assignments;lastLod=lod;
       }
       const tier=o.quality==='adaptive'?'medium':o.quality;
       const scale=(adaptiveScale??bridgeFixedScales[tier])*Math.min(1.35,window.devicePixelRatio||1);

@@ -1,0 +1,17 @@
+name: Repository hygiene
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  private-development-paths:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node frontend/scripts/check-private-development-paths.mjs
+      - run: node --test frontend/tests/release/private-development-paths.test.mjs

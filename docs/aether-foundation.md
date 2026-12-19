@@ -291,3 +291,29 @@ full Practice and multiplayer gate is not established by those checks.
 Containment and Sovereign each resolved turns with opt-in sound and released
 their audio context on returning to the menu. A physical phone, hardware
 WebGPU, long-running performance and production deployment were not tested.
+
+### Local Three renderer profiler
+
+An Activity or local fixture can opt a viewport into profiling by passing
+`profile: true` to `openAetherThreeRenderer` in a Vite **development** build.
+Read it on demand with `getProfileSnapshot()`. The method returns `null` for
+normal viewports, production, disposal, or a temporarily unavailable backend.
+No Activity turns it on by default and the data never leaves the browser.
+
+- **Render call wall time** brackets the synchronous JS submission. It includes
+  any time blocked inside the call, but does not measure asynchronous GPU work.
+- **Submit interval** measures gaps between visible profiled calls, not display
+  FPS. Idle gaps above 250 ms are excluded and counted; on-demand renderers can
+  have sparse interval samples. Both windows retain the latest 180 values with
+  nearest-rank p50 and p95. Resizing or replacing a backend resets the window.
+- **Drawing buffer** is the actual WebGL pixel buffer or WebGPU canvas backing
+  dimensions. **Counters** describe the last submission, including renderer
+  passes, and Three's active geometry/texture object counts. Missing counters
+  are `null`, not zero. GPU timing, hardware VRAM and asset-load latency are
+  unmeasured and are always `null`. These numbers do not benchmark a Pi server.
+
+From `frontend/`, run `node scripts/qa/aether-three-profile.mjs` with
+`CHROME_BIN` and Playwright installed. The fixture verifies render counts,
+backing dimensions, idle accounting, resize reset, and explicit production
+disablement. It attempts both WebGL2 and automatic backend selection, and
+reports the backend actually used.

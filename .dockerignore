@@ -73,3 +73,11 @@ frontend/shots/
 .DS_Store
 Thumbs.db
 *.log
+
+# Private development guidance is not runtime content.
+**/AGENTS.md
+**/AGENTS.local.md
+**/CLAUDE.md
+**/.cursor
+**/.claude
+**/.codex

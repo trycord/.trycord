@@ -1,4 +1,11 @@
+import {createAetherWebGlGpuTimer} from './clientWebGlGpuTimer';
 import type { Camera, Scene } from 'three';
+import type { AetherKeyLight, AetherKeyLightOptions, AetherKeyShadowProfile, mountAetherKeyLight } from './clientThreeKeyLight';
+import type { AetherBloomOptions, AetherBloomStatus } from './clientThreeBloom';
+import {
+  AetherThreeProfileWindow, aetherRenderCounters, aetherWebGpuSubmission,
+  type AetherDrawingBuffer, type AetherRenderCounters, type AetherThreeProfile,
+} from './clientThreeProfiler';
 
 type Backend = 'webgpu' | 'webgl2';
 type BrowserGPU = {
@@ -9,6 +16,12 @@ type Options = {
   backend?: 'auto' | 'webgl2';
   signal?: AbortSignal;
   maxPixelRatio?: number;
+  /** Opt in per viewport, only in a local Vite development build. */
+  profile?: boolean;
+  /** Optional linear HDR bloom pipeline; older viewports remain direct. */
+  bloom?: AetherBloomOptions;
+  /** Single explicitly mounted, bounded WebGL2 key light; off by default. */
+  keyShadows?: AetherKeyShadowProfile;
   /** Called after a replacement canvas is mounted, including WebGL-to-WebGL recovery. */
   onBackendChange?: (backend: Backend) => void;
   onError?: (error: unknown) => void;
@@ -18,6 +31,12 @@ type Active = {
   canvas: HTMLCanvasElement;
   setDrawingBufferSize(width: number, height: number, pixelRatio: number): void;
   render(scene: Scene, camera: Camera): void;
+  bloomStatus?: () => AetherBloomStatus;
+  shadowTextureLimit?: number;
+  readCounters?: () => AetherRenderCounters;
+  readBuffer?: () => AetherDrawingBuffer;
+  readGpuTime?:()=>number|null;
+  resetGpuTime?:()=>void;
   dispose(): void;
 };
 export type AetherThreeRenderer = {
@@ -25,6 +44,10 @@ export type AetherThreeRenderer = {
   readonly canvas: HTMLCanvasElement;
   resize(width: number, height: number, pixelRatio?: number): void;
   render(scene: Scene, camera: Camera): void;
+  /** Null unless profiling was explicitly enabled in development. */
+  getProfileSnapshot(): AetherThreeProfile|null;
+  getBloomStatus(): AetherBloomStatus;
+  mountKeyLight(scene: Scene, options: AetherKeyLightOptions): Promise<AetherKeyLight>;
   dispose(): void;
 };
 
@@ -33,11 +56,13 @@ export async function openAetherThreeRenderer(container: HTMLElement, options: O
   const doc = container.ownerDocument, win = doc.defaultView;
   if (!win) throw new Error('Aether requires a browser viewport');
   const browser = win;
+  const profile=import.meta.env.DEV&&options.profile===true?new AetherThreeProfileWindow():null;
   const signal = options.signal;
   const abortError = () => signal?.reason ?? new DOMException('Aether renderer closed', 'AbortError');
   signal?.throwIfAborted();
   const cap = Number.isFinite(options.maxPixelRatio) ? Math.min(2, Math.max(.5, options.maxPixelRatio!)) : 1.75;
   let active: Active | undefined;
+  let keyLight: ReturnType<typeof mountAetherKeyLight> | undefined;
   let width = 1, height = 1, pixelRatio = 1, disposed = false, recovering = false, webglRetries = 0, failed = false;
   const rememberCanvas = () => {
     const canvas = doc.createElement('canvas');
@@ -51,7 +76,7 @@ export async function openAetherThreeRenderer(container: HTMLElement, options: O
     finally { entry.canvas.remove(); }
   };
   async function webgl(): Promise<Active> {
-    const { WebGLRenderer } = await import('three');
+    const [{ WebGLRenderer, PCFShadowMap }, post] = await Promise.all([import('three'), options.bloom ? import('./clientThreeBloom') : undefined]);
     if (disposed || signal?.aborted) throw abortError();
     const canvas = rememberCanvas();
     const context = canvas.getContext('webgl2', { alpha: false, antialias: true, depth: true });
@@ -59,12 +84,29 @@ export async function openAetherThreeRenderer(container: HTMLElement, options: O
     let renderer: InstanceType<typeof WebGLRenderer>;
     try { renderer = new WebGLRenderer({ canvas, context }); }
     catch (error) { context.getExtension('WEBGL_lose_context')?.loseContext(); throw error; }
+    const bloom=post&&options.bloom?post.createAetherThreeBloom(renderer,{
+      ...options.bloom,reducedMotion:options.bloom.reducedMotion??browser.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches??false,
+    }):undefined;
+    const shadowOptions=options.keyShadows&&options.keyShadows!=='off' ? renderer.shadowMap : undefined;
+    if(shadowOptions)shadowOptions.type=PCFShadowMap;
+    const gpuTimer=profile?createAetherWebGlGpuTimer(context):null;
+    const renderFrame=bloom?.render??renderer.render.bind(renderer);
     const entry: Active = {
-      backend: 'webgl2', canvas, setDrawingBufferSize: renderer.setDrawingBufferSize.bind(renderer),
-      render: renderer.render.bind(renderer),
+      backend: 'webgl2', canvas, shadowTextureLimit:shadowOptions ? renderer.capabilities.maxTextureSize : undefined, setDrawingBufferSize: renderer.setDrawingBufferSize.bind(renderer),
+      render(scene,camera){
+        if(shadowOptions)shadowOptions.enabled=keyLight?.scene===scene&&keyLight.shadowing;
+        if(!gpuTimer||doc.visibilityState==='hidden'){renderFrame(scene,camera);return;}
+        gpuTimer.begin();
+        try{renderFrame(scene,camera);}finally{gpuTimer.end();}
+      }, bloomStatus:bloom?.status,
+      ...(profile?{
+        readGpuTime:()=>gpuTimer?.lastMs??null,resetGpuTime:()=>gpuTimer?.reset(),
+        readCounters:()=>aetherRenderCounters(renderer.info,'webgl2'),
+        readBuffer:()=>({width:context.drawingBufferWidth,height:context.drawingBufferHeight}),
+      }:{}),
       dispose() {
         canvas.removeEventListener('webglcontextlost', onLost);
-        renderer.dispose(); renderer.forceContextLoss();
+        gpuTimer?.dispose(); bloom?.dispose(); renderer.dispose(); renderer.forceContextLoss();
       },
     };
     function onLost(event: Event) {
@@ -115,7 +157,12 @@ export async function openAetherThreeRenderer(container: HTMLElement, options: O
     }
     const result: Active = {
       backend: 'webgpu', canvas, setDrawingBufferSize: renderer.setDrawingBufferSize.bind(renderer),
-      render: renderer.render.bind(renderer), dispose,
+      render: renderer.render.bind(renderer),
+      ...(profile?{
+        readCounters:()=>aetherRenderCounters(renderer.info,'webgpu'),
+        readBuffer:()=>({width:canvas.width,height:canvas.height}),
+      }:{}),
+      dispose,
     };
     renderer.onDeviceLost = () => {
       if (!disposed && !failed && !recovering && active === result) void recover(result);
@@ -139,6 +186,8 @@ export async function openAetherThreeRenderer(container: HTMLElement, options: O
     }
     const prior = active;
     active = entry;
+    keyLight?.configure(entry.shadowTextureLimit);
+    profile?.reset();
     disposeActive(prior);
   }
   function fail(error: unknown) {
@@ -164,8 +213,11 @@ export async function openAetherThreeRenderer(container: HTMLElement, options: O
     if (disposed) return;
     disposed = true;
     signal?.removeEventListener('abort', dispose);
+    keyLight?.dispose();
+    keyLight=undefined;
     disposeActive(active);
     active = undefined;
+    profile?.reset();
   }
   signal?.addEventListener('abort', dispose, { once: true });
   const initialize = async () => {
@@ -223,9 +275,38 @@ export async function openAetherThreeRenderer(container: HTMLElement, options: O
       const nextRatio = Number.isFinite(ratio) ? Math.max(.5, Math.min(cap, ratio)) : 1;
       if (width === nextWidth && height === nextHeight && pixelRatio === nextRatio) return;
       width = nextWidth; height = nextHeight; pixelRatio = nextRatio;
-      if (!recovering && !failed) fit(active);
+      if (!recovering && !failed) { fit(active); profile?.reset();active.resetGpuTime?.(); }
     },
-    render(scene, camera) { if (active && !recovering && !failed) active.render(scene, camera); },
+    render(scene, camera) {
+      if(!active||recovering||failed)return;
+      if(!profile){active.render(scene,camera);return;}
+      if(doc.visibilityState==='hidden'){profile.markGap();active.render(scene,camera);return;}
+      const before=active.backend==='webgpu'?active.readCounters?.():undefined;
+      const start=browser.performance.now();
+      try{active.render(scene,camera);}
+      catch(error){profile.markGap();throw error;}
+      const end=browser.performance.now(),after=active.readCounters?.();
+      profile.record(start,end,before&&after?aetherWebGpuSubmission(before,after):after??null);
+    },
+    async mountKeyLight(scene, lightOptions) {
+      const {mountAetherKeyLight}=await import('./clientThreeKeyLight');
+      if(!active||disposed)throw abortError();
+      const mounted=mountAetherKeyLight(scene,lightOptions,options.keyShadows??'off');
+      keyLight?.dispose();
+      keyLight=mounted;
+      mounted.configure(active.shadowTextureLimit);
+      return {
+        markDirty:mounted.markDirty, retarget:mounted.retarget, getStatus:mounted.getStatus,
+        dispose(){mounted.dispose();if(keyLight===mounted)keyLight=undefined;},
+      };
+    },
+    getBloomStatus(){
+      return active?.bloomStatus?.()??{mode:'direct',reason:disposed?'disposed':options.bloom?'backend':'not-requested'};
+    },
+    getProfileSnapshot(){
+      if(!profile||!active||recovering||failed)return null;
+      return profile.snapshot(active.backend,active.readBuffer?.()??null,active.readGpuTime?.()??null);
+    },
     dispose,
   };
 }

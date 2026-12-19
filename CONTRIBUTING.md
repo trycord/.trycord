@@ -7,6 +7,7 @@ Thanks for stopping by. Trycord is open source, and contributions are welcome. A
 - **Keep changes small and focused.** One concern per pull request. Don't bundle unrelated changes.
 - **Don't break what works.** If you're unsure whether a refactor is safe, discuss it in an issue first or keep the change minimal.
 - **No fabricated content.** Don't add fake contributors, metrics, testimonials, history, or other misleading project information. Commit messages should describe real changes.
+- **Write for the next maintainer.** Use domain names and small modules with clear ownership. Explain non-obvious constraints and tradeoffs, not what the next line of code already says.
 - **Match the existing style.** The current web app is React and TypeScript, built with Vite. Extend its existing components and keep compatibility changes in the retained plain-module clients scoped.
 - **Keep the tree tidy.** Update the canonical document rather than adding a second copy. Remove superseded notes after moving anything still useful; leave scratch logs, screenshots and one-off local scripts out of commits.
 - **Don't add unnecessary dependencies.** If something can be implemented cleanly using the existing stack, prefer that over introducing another package.
@@ -16,13 +17,15 @@ Thanks for stopping by. Trycord is open source, and contributions are welcome. A
 
 ## The shape of the repository
 
-Three trees, and the boundaries between them are the first thing to learn.
+Start with the product boundary that owns the behavior you want to change.
 
 | Tree | What it is | The rule |
 |---|---|---|
 | `backend/` | The API, the realtime gateway, the WebSocket server, the public site server | CommonJS, Express, one database module (`src/db/index.js`) that is the only place that speaks SQL dialect |
 | `frontend/` | Current web app and legacy clients | `frontend/src/` is the current React app. `packages/` contains shared browser modules; `js/` and `mobile/` hold legacy clients. |
 | `public/` | The public website and the legal documents | Plain HTML and CSS with no build step, apart from the generated stylesheet |
+| `native/` and `trycord-desktop/` | Native client projects and Electron desktop distribution | Build and test each with its documented toolchain; do not assume web verification covers the native shell. |
+| `sdk/trycord-botjs/` | Published bot SDK | Check the package exports and both module builds when changing the public SDK contract. |
 
 The backend's subsystems are one directory each under `backend/src/services/`, and
 `backend/src/db/tables/` holds the data model — one module per concern. A new
@@ -54,6 +57,26 @@ The repository uses these branches:
 - `release/*` carries a release line while it is being prepared.
 
 When contributing, branch from `main` unless a different base branch is explicitly requested.
+
+## Local tooling and source provenance
+
+Shared engineering guidance belongs in this document or the relevant project
+documentation. Machine-specific settings and coding-tool instructions are not
+project policy and must not go into source, commits or release packages.
+Git ignores the local paths; a pull request check also catches accidental staging
+with `git add -f`. Run the check locally:
+
+```sh
+node frontend/scripts/check-private-development-paths.mjs
+```
+
+Adding an ignore rule does not remove a file already tracked. For a confirmed
+private file, remove only its index entry with `git rm --cached -- <path>` and
+verify the working copy is still there. Do not rewrite shared history. Treat
+previously published credentials as exposed and follow [SECURITY.md](SECURITY.md).
+Do not strip licenses, citations, attribution, or provenance to hide the tooling
+used. Contributors are responsible for understanding and validating their changes
+regardless of how the code was written.
 
 ## Commit messages
 
@@ -156,7 +179,12 @@ Make sure:
 - [ ] The changed functionality has been exercised against a running instance, and
       `docs/verification-matrix.md` says how.
 - [ ] There is a test for the new behaviour, and for the defect if this is a fix.
-- [ ] The changed functionality works as expected.
+- [ ] For UI changes, keyboard navigation, focus, accessible labels and applicable
+      reduced-motion behavior were checked in the affected entry point.
+- [ ] For data or permission changes, check both allowed and denied behavior and
+      keep private data out of logs, error responses and public artifacts.
+- [ ] For deployment changes, verify the self-hosted path and describe what operators
+      must configure, how to check readiness and what rollback does or does not preserve.
 - [ ] You haven't introduced unnecessary dependencies.
 - [ ] You haven't added unrelated formatting or refactoring.
 - [ ] If you changed the schema, the change is in `db/tables/` and the tables are
@@ -181,6 +209,7 @@ matter most, and what each is for:
 | `docs/extensions.md` | The extension model, the capability grants, and what the sandbox does and does not do |
 | `docs/api/` | The developer platform: the versioned surface, the scopes, the events |
 | `docs/audit/` | The security, licensing and performance reviews, each finding marked verified or read |
+| [Aether and Activities](docs/aether-maintainers.md) | Engine boundaries, asset provenance, staged-build and title review gates |
 | `docs/verification-matrix.md` | Test coverage, verified workflows, and remaining gaps |
 
 ## Deployment

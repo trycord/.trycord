@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scrapline · Native workshop proof</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#111b26;color:#e3f2fb;font:15px system-ui,sans-serif}
+    header{padding:18px 26px 15px;border-bottom:1px solid #334956;background:#15232f}
+    h1{margin:0 0 4px;font-size:23px}
+    p{margin:0;color:#a8c9dc;line-height:1.55}
+    #stage{position:relative;width:100%;height:min(72vh,720px);min-height:290px;overflow:hidden}
+    #surface{position:absolute;inset:0}
+    #crosshair{width:12px;height:12px;position:absolute;top:50%;left:50%;border:1px solid #f6feff;box-shadow:0 0 4px #152b3d;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none}
+    #state{position:absolute;top:14px;left:14px;padding:8px 12px;border:1px solid #456070;border-radius:4px;background:#0e1726e6;color:#e3f2fb;pointer-events:none;max-width:calc(100% - 28px)}
+    #state[data-phase=failed]{color:#ffb6b4}
+    #tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 24px}
+    fieldset{margin:0;padding:5px 8px 7px;border:1px solid #456070;display:flex;gap:7px;min-width:0}
+    legend{padding:0 5px;color:#a8c9dc;font-size:12px}
+    button{border:1px solid #4d667a;background:#192a3d;color:#eaf6ff;border-radius:4px;padding:7px 10px;font:inherit;cursor:pointer}
+    button[aria-pressed=true]{border-color:#72e8f7;background:#1a495f}
+    button:disabled{opacity:.55;cursor:not-allowed}
+    #files{padding:0 25px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    #files label{color:#bad2e0}
+    #meta{padding:0 24px 12px;font-variant-numeric:tabular-nums}
+    #notice{color:#9fe0f0}
+    .key{color:#f6cb90}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Scrapline · Native 0.325 m workshop</h1>
+    <p>Developer proof · editable v2 construction only · no physics, combat or production saves</p>
+  </header>
+  <main>
+    <section id="stage" aria-label="First-person assembly bay">
+      <div id="surface"></div>
+      <span id="crosshair" aria-hidden="true"></span>
+      <output id="state" role="status">Opening the assembly bay…</output>
+    </section>
+    <section id="tools" aria-label="Native workspace controls">
+      <button id="capture" type="button" disabled>Enter first-person edit</button>
+      <fieldset id="palette" disabled>
+        <legend>Fine parts</legend>
+        <button data-part="cube" type="button" aria-pressed="true">1 · Cube</button>
+        <button data-part="wedge" type="button" aria-pressed="false">2 · Wedge</button>
+        <button data-part="corner" type="button" aria-pressed="false">3 · Corner</button>
+      </fieldset>
+      <button id="undo" type="button" disabled>Undo</button>
+      <button id="redo" type="button" disabled>Redo</button>
+    </section>
+    <p id="meta"><span class="key">WASD</span> move · <span class="key">LMB</span> place · <span class="key">RMB</span> remove · <span class="key">R</span> rotate aimed part · <span class="key">Esc</span> release cursor · <output id="notice"></output></p>
+    <section id="files" aria-label="Separate review archive">
+      <button id="export" type="button" disabled>Export v2 file</button>
+      <label for="import">Import v2 file</label>
+      <input id="import" type="file" accept=".json,application/json" disabled>
+      <label for="import-v1">Copy legacy v1 file into v2</label>
+      <input id="import-v1" type="file" accept=".json,application/json" disabled>
+    </section>
+  </main>
+  <script type="module" src="./scrapline-native-workshop.ts"></script>
+</body>
+</html>

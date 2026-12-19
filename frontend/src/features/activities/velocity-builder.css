@@ -1,0 +1,29 @@
+.tc-velocity-lab { min-height: min(660px,100vh); background:#101723; color:#e7ecf2; }
+.tc-velocity-lab-build { max-width:32rem; margin:auto; padding:1.5rem; }
+.tc-velocity-lab-build h1 { margin:.25rem 0; }
+.tc-velocity-lab-build header p:first-child { color:#ffa678; font-size:.75rem; letter-spacing:.12em; }
+.tc-velocity-lab button { cursor:pointer; padding:.45rem .72rem; color:#eaf0f6; background:#243748; border:1px solid #6c8499; border-radius:.3rem; margin:.1rem; }
+.tc-velocity-lab button[aria-pressed=true] { border-color:#ffa678; outline:1px solid #ffa678; }
+.tc-velocity-lab button:disabled { opacity:.65; cursor:default; }
+.tc-velocity-lab-grid { display:grid; grid-template-columns:repeat(7,minmax(1.7rem,2.4rem)); margin:1rem 0; }
+.tc-velocity-lab-grid button { aspect-ratio:1; padding:0; color:white; text-shadow:0 1px 2px #08121a; }
+.tc-velocity-lab canvas { width:100%;height:100%;object-fit:contain;display:block; }
+.tc-velocity-lab-hud { pointer-events:auto;display:flex;flex-wrap:wrap;gap:.7rem;align-items:center;padding:.7rem;background:#101723dc; }
+
+.tc-velocity-lab-grid button:focus-visible { outline:2px solid #ffc5a3;outline-offset:1px; }
+.tc-velocity-lab-shortcuts { color:#bfccd9;font-size:.81rem; }
+.tc-velocity-lab-build { max-width:76rem; min-width:0; }
+.tc-velocity-lab-workshop { display:grid;grid-template-columns:minmax(16rem,23rem) minmax(0,1fr);gap:clamp(16px,2.4vw,36px);align-items:start; }
+.tc-velocity-lab-instruments {min-width:0;}
+.tc-velocity-lab-garage { min-width:0; background:#141c28;border:1px solid #3c5266;border-radius:12px;overflow:hidden; }
+.tc-velocity-lab-garage header { display:flex; flex-wrap:wrap; justify-content:space-between;align-items:center;gap:8px;padding:12px 14px; }
+.tc-velocity-lab-garage h2,.tc-velocity-lab-garage p { margin:0; }
+.tc-velocity-lab-garage small { color:#b0d1db;font-size:.68rem;letter-spacing:.13em; }
+.tc-velocity-lab-garage p { padding:9px 14px 12px;color:#b9c9d6;font-size:.82rem; }
+.tc-velocity-lab-garage-window {height:clamp(245px,44vh,480px);background:#121923;}
+.tc-velocity-lab-garage[data-renderer="fallback"] .tc-velocity-lab-garage-window {display:none;}
+@media (max-width:760px){.tc-velocity-lab-workshop{grid-template-columns:minmax(0,1fr);}}
+.tc-velocity-lab-field {position:absolute;inset:0;min-width:0;}
+.tc-velocity-lab-arena-3d {position:absolute;inset:0;pointer-events:none;visibility:hidden;}
+.tc-velocity-lab-arena-3d[data-renderer="webgl2"] {visibility:visible;}
+.tc-velocity-lab-arena-3d[data-renderer="webgl2"] + canvas {opacity:0;}
