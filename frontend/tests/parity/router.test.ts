@@ -45,7 +45,9 @@ describe('installed mount and compatibility links', () => {
   });
 
   it('keeps the portal outside the app mount and only resumes known clean portal paths', () => {
-    expect(routeHref('/portal/applications', '/app', true)).toBe('/developers/console/applications');
+    expect(routeHref('/portal/applications', '/app', true)).toBe('/developers/');
+    expect(logicalPath('/developers/', '/app')).toBe('/portal/applications');
+    expect(loginReturnPath('/developers/')).toBe('/portal/applications');
     expect(logicalPath('/developers/console/keys', '/app')).toBe('/portal/keys');
     expect(loginReturnPath('/developers/console/webhooks')).toBe('/portal/webhooks');
     expect(loginReturnPath('/developers/console/unknown')).toBeNull();

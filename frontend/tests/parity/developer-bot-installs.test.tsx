@@ -55,7 +55,7 @@ it('issues only selected scopes, copies a mounted URL once and revokes a link wi
   const uninstall = vi.spyOn(Installs, 'uninstall').mockResolvedValue({ ok: true });
   await selectAs('owner', 'home');
   fireEvent.click(screen.getByRole("button", { name: "Manage Weather" }));
-  fireEvent.click(screen.getByRole('button', { name: 'Bot installs' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Installation' }));
   const submit = await screen.findByRole('button', { name: 'Create bot install link' });
   expect(submit.hasAttribute('disabled')).toBe(true);
   fireEvent.click(screen.getByRole('checkbox', { name: /messages:write/ }));
@@ -84,7 +84,7 @@ it('shows rotated installation tokens to owners once, not as part of the list', 
   const rotate = vi.spyOn(Installs, 'rotate').mockResolvedValue({ installation: install, token: 'fixture-only-new-secret' });
   await selectAs('owner', 'home');
   fireEvent.click(screen.getByRole("button", { name: "Manage Weather" }));
-  fireEvent.click(screen.getByRole('button', { name: 'Bot installs' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Installation' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Rotate installation token' }));
   expect(rotate).not.toHaveBeenCalled();
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Rotate installation token?' })).getByRole('button', { name: 'Rotate installation token' }));
@@ -99,7 +99,7 @@ it('permits a target manager to remove a clone without exposing owner token or l
   const remove = vi.spyOn(Installs, 'uninstall').mockResolvedValue({ ok: true });
   const ownerRead = vi.spyOn(Installs, 'invites');
   await selectAs('target-manager', 'target');
-  expect(screen.queryByRole('button', { name: 'Bot installs' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Installation' })).toBeNull();
   expect(screen.queryByRole('button', { name: /Rotate.*token/i })).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: 'Remove installation' }));
   expect(remove).not.toHaveBeenCalled();
@@ -119,7 +119,7 @@ it('preserves local bot management without querying a backend that does not adve
   const ownerRead = vi.spyOn(Installs, 'invites');
   await selectAs('owner', 'home');
   expect(await screen.findByText(/does not currently offer bot install links/)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Bot installs' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Installation' })).toBeNull();
   expect(screen.getByRole('button', { name: 'New application' })).toBeTruthy();
   expect(ownerRead).not.toHaveBeenCalled();
   expect(Installs.community).not.toHaveBeenCalled();
@@ -129,7 +129,7 @@ it('does not expose source link tools to a manager who did not own the original 
   const ownerRead = vi.spyOn(Installs, 'invites');
   await selectAs('other-manager', 'home');
   fireEvent.click(screen.getByRole('button', { name: 'Manage Weather' }));
-  expect(screen.queryByRole('button', { name: 'Bot installs' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Installation' })).toBeNull();
   expect(screen.getByRole('button', { name: /^Edit$/ })).toBeTruthy();
   expect(ownerRead).not.toHaveBeenCalled();
 });

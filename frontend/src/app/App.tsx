@@ -192,6 +192,15 @@ export function App() {
   const activityViewport=(title:string, game:ReactNode)=><ActivityViewport title={title}>
     <Suspense fallback={<AetherGameBoot title={title} />}>{game}</Suspense>
   </ActivityViewport>;
+  if (path === '/portal/:section') {
+    const section = match?.params.section;
+    if (section === 'keys' || section === 'applications' || section === 'webhooks') {
+      if (!signedIn) return <SignIn sessionIssue={state.error || undefined} />;
+      return <Suspense fallback={<RouteLoading pathname={canonical} frame />}>
+        <DeveloperConsole key={section} section={section} />
+      </Suspense>;
+    }
+  }
   const render = () => {
   if (path === '/discover' || path === '/discover/templates') {
     return inside(<Discover key={path} signedIn={signedIn} section={path !== '/discover' ? 'templates' : 'communities'} />);
@@ -211,14 +220,6 @@ export function App() {
   if (path === '/developer' || path === '/developer/:section' || path === '/portal') {
     const section = match?.params.section;
     return <OpenDeveloperPortal section={section === 'keys' || section === 'webhooks' ? section : 'applications'} />;
-  }
-  if (path === '/portal/:section' && signedIn) {
-    const section = match?.params.section;
-    if (section === 'keys' || section === 'applications' || section === 'webhooks') {
-      return <Suspense fallback={<RouteLoading pathname={canonical} frame />}>
-        <DeveloperConsole key={section} section={section} />
-      </Suspense>;
-    }
   }
   if(signedIn && match && (path==='/home/relay' || path==='/home/relay/missions' || path==='/server/:id/channel/:channel/relay/:mode')) {
     const popout=new URLSearchParams(location.search).get('popout')==='1';

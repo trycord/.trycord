@@ -112,7 +112,7 @@ function Applications({server, actions, scopes, installsEnabled}: {server: strin
   const [description, setDescription] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [activeId, setActiveId] = useState('');
-  const [tab, setTab] = useState<'general' | 'bot' | 'installation'>('general');
+  const [tab, setTab] = useState<'general' | 'bot' | 'commands' | 'installation'>('general');
   const viewer = useStore(session).user;
   const owns = (bot: Bot) => !!viewer && viewer.id === bot.ownerUserId;
   const managesLinks = (bot: Bot) => installsEnabled && !bot.installationId && owns(bot);
@@ -140,28 +140,35 @@ function Applications({server, actions, scopes, installsEnabled}: {server: strin
       </button>)}
     </Card> : <>
       <Button tone="quiet" onClick={() => {setActiveId(''); setEditing(undefined);}}>All applications</Button>
-      <Card title={active.name}>
-        <nav className="tp-actions" aria-label="Application sections">
-          <Button tone="quiet" aria-pressed={tab === 'general'} onClick={() => setTab('general')}>General</Button>
+      <header className="td-application-heading">
+        <p>Application workspace</p><h2>{active.name}</h2>
+      </header>
+      <div className="td-application-layout">
+        <nav className="td-application-nav" aria-label="Application sections">
+          <Button tone="quiet" aria-pressed={tab === 'general'} onClick={() => setTab('general')}>General information</Button>
           <Button tone="quiet" aria-pressed={tab === 'bot'} onClick={() => {setTab('bot'); setEditing(undefined);}}>Bot</Button>
-          {managesLinks(active) ? <Button tone="quiet" aria-pressed={tab === 'installation'} onClick={() => {setTab('installation'); setEditing(undefined);}}>Bot installs</Button> : null}
+          <Button tone="quiet" aria-pressed={tab === 'commands'} onClick={() => {setTab('commands'); setEditing(undefined);}}>Commands</Button>
+          {managesLinks(active) ? <Button tone="quiet" aria-pressed={tab === 'installation'} onClick={() => {setTab('installation'); setEditing(undefined);}}>Installation</Button> : null}
         </nav>
-        {tab === 'general' ? <>
+        <div className="tp-stack td-application-content">
+        {tab === 'general' ? <Card title="General information">
           <p className="tp-description">{active.description || 'No description'} · {active.status}</p>
           <p className="tp-description">Application ID <code>{active.id}</code></p>
           {active.status === 'active' ? <Button tone="quiet" onClick={() => form(active)}>Edit</Button> : null}
-        </> : null}
-        {tab === 'bot' ? <>
-          <p className="tp-description">{active.credential?.scopes.join(', ') || 'No scopes listed'}</p>
+        </Card> : null}
+        {tab === 'bot' ? <Card title="Bot credentials">
+          <p className="tp-description">Keep the bot token in your server environment. A rotated token is shown only once.</p>
+          <p className="tp-description"><strong>Granted scopes</strong> · {active.credential?.scopes.join(', ') || 'No scopes listed'}</p>
           {active.status === 'active' ? <div className="tp-actions">
             <Button tone="quiet" disabled={actions.busy} onClick={() => actions.ask({title: 'Rotate bot token?', description: 'The current token will no longer authenticate.', label: 'Rotate token', action: async () => {actions.show((await Dev.rotateBot(server, active.id)).token); list.retry();}})}>Rotate token</Button>
             <Button tone="danger" disabled={actions.busy} onClick={() => actions.ask({title: 'Revoke bot?', description: 'The application credential will stop working.', label: 'Revoke application', danger: true, action: async () => {await Dev.revokeBot(server, active.id); list.retry();}})}>Revoke</Button>
           </div> : null}
-        </> : null}
-      </Card>
-      {tab === 'bot' ? <Commands key={active.id} server={server} bot={active} actions={actions} /> : null}
-      {tab === 'installation' && managesLinks(active) ? <ApplicationInstallManagement key={active.id} appId={active.id}
-        appName={active.name} active={active.status === 'active'} actions={actions} /> : null}
+        </Card> : null}
+        {tab === 'commands' ? <Commands key={active.id} server={server} bot={active} actions={actions} /> : null}
+        {tab === 'installation' && managesLinks(active) ? <ApplicationInstallManagement key={active.id} appId={active.id}
+          appName={active.name} active={active.status === 'active'} actions={actions} /> : null}
+        </div>
+      </div>
     </>}
     {editing !== undefined ? <Card title={editing ? 'Edit application' : 'Create application'}>
       <form className="tp-stack" onSubmit={submit}>
@@ -293,9 +300,9 @@ export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection
   </>;
   return <div className="td-portal">
     <header className="td-portal-header">
-      <Link to="/portal/applications" className="td-portal-brand">Trycord <span>Developers</span></Link>
+      <Link to="/portal/applications" className="td-portal-brand">Trycord <span>App Portal</span></Link>
       <div>{viewer ? <span>{viewer.displayName || viewer.username}</span> : null}
-        <a href="/developers/">Docs</a><Link to="/">Open Trycord</Link>
+        <a href="/developers/docs/">Docs</a><Link to="/">Open Trycord</Link>
       </div>
     </header>
     <div className="td-portal-layout">
@@ -304,6 +311,7 @@ export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection
         <Link key={id} to={'/portal/' + id} aria-current={section === id ? 'page' : undefined}>{label}</Link>)}
     </nav>
     <main className="td-portal-main"><h1>{section === 'applications' ? 'Applications' : section === 'keys' ? 'API keys' : 'Webhooks'}</h1>
+    {section === 'applications' ? <p className="tp-description">Register apps, manage credentials, scopes, installs and commands here. Run your bot code on your own host.</p> : null}
     <Card title="API contract">
       <LoadState {...instance} />
       {instance.data ? <p>{instance.data.name} · API {instance.data.apiVersion} · Event envelope {instance.data.eventVersion}</p> : null}

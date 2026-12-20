@@ -71,7 +71,8 @@ function compatHistory(doc: Document | undefined = globalThis.document): boolean
 }
 
 export function routeHref(to: string, mount = clientMount(), compatibility = compatHistory()): string {
-  if (/^\/portal(?:\/(?:applications|keys|webhooks))?$/.test(to)) return '/developers/console' + to.slice('/portal'.length);
+  if (to === '/portal' || to === '/portal/applications') return '/developers/';
+  if (/^\/portal\/(?:keys|webhooks)$/.test(to)) return '/developers/console' + to.slice('/portal'.length);
   if (!to.startsWith('/') || to.startsWith('//')) return to;
   if (mount && (to === mount || to.startsWith(mount + '/'))) return to;
   const first = to.slice(1).split(/[/?#]/, 1)[0] || '';
@@ -81,6 +82,7 @@ export function routeHref(to: string, mount = clientMount(), compatibility = com
 export function logicalPath(pathname: string, mount = clientMount()): string {
   const withoutMount = mount && (pathname === mount || pathname.startsWith(mount + '/'))
     ? pathname.slice(mount.length) || '/' : pathname;
+  if (/^\/developers\/?$/.test(withoutMount)) return '/portal/applications';
   if (/^\/developers\/console(?:\/(?:applications|keys|webhooks))?\/?$/.test(withoutMount)) {
     return '/portal' + withoutMount.slice('/developers/console'.length).replace(/\/$/, '');
   }

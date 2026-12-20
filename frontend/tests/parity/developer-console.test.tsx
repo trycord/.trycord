@@ -63,6 +63,30 @@ describe('Developer console', () => {
     } finally {cleanup(); places.set(original);}
   });
 
+  it('keeps command registration independent from bot credentials', async () => {
+    const original = places.get();
+    places.set({...original, servers: [{id: 'c', name: 'Community'}]});
+    try {
+      vi.spyOn(Dev, 'apps').mockResolvedValue({applications: [{id: 'b', name: 'Harbor Guide', status: 'active'}]});
+      vi.spyOn(Dev, 'commands').mockResolvedValue({commands: []});
+      const register = vi.spyOn(Dev, 'registerCommand').mockResolvedValue({command: {id: 'hello', name: 'hello', response: 'Hello!'}});
+      render(<DeveloperConsole section="applications" />);
+      fireEvent.change(screen.getByLabelText('Community', {selector: 'select'}), {target: {value: 'c'}});
+      fireEvent.click(await screen.findByRole('button', {name: 'Manage Harbor Guide'}));
+      const sections = screen.getByRole('navigation', {name: 'Application sections'});
+      expect(within(sections).getByRole('button', {name: 'General information'}).getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(within(sections).getByRole('button', {name: 'Bot'}));
+      expect(screen.getByRole('button', {name: 'Rotate token'})).toBeTruthy();
+      expect(screen.queryByRole('button', {name: 'Register command'})).toBeNull();
+      fireEvent.click(within(sections).getByRole('button', {name: 'Commands'}));
+      expect(screen.queryByRole('button', {name: 'Rotate token'})).toBeNull();
+      fireEvent.change(await screen.findByLabelText('Command name'), {target: {value: 'hello'}});
+      fireEvent.change(screen.getByLabelText('Command response'), {target: {value: 'Hello!'}});
+      fireEvent.click(screen.getByRole('button', {name: 'Register command'}));
+      await waitFor(() => expect(register).toHaveBeenCalledWith('c', 'b', {name: 'hello', description: '', response: 'Hello!'}));
+    } finally {cleanup(); places.set(original);}
+  });
+
   it('uses the instance event vocabulary and confirms external event sharing before saving a webhook', async () => {
     const original = places.get();
     places.set({...original, servers: [{id: 'c', name: 'Community'}]});

@@ -1,7 +1,7 @@
 // Finalize the front-end package without changing the source legacy entry.
 // The resulting tree works with TRYCORD_CLIENT_DIR, Docker's existing mount,
 // or a static web server configured with an HTML-history fallback.
-import { cpSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -35,6 +35,18 @@ const document = readFileSync(index, 'utf8')
     '</head>',
   ].join('\n'));
 writeFileSync(index, document);
+
+// Static hosts copy these entry documents to site-root /developers, beside
+// (not inside) the client asset mount. All share the same hashed app assets.
+const portalDocument = document
+  .replace('<title>Trycord</title>', '<title>Trycord App Portal</title>')
+  .replace('</head>', '  <meta name="robots" content="noindex">\n</head>');
+for (const relative of ['developers', 'developers/console', 'developers/console/applications', 'developers/console/keys', 'developers/console/webhooks']) {
+  const dir = join(out, relative);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'index.html'), portalDocument);
+}
+
 
 const named = process.env.TRYCORD_STATIC_API_URL;
 if (named) {

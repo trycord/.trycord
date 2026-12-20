@@ -254,7 +254,7 @@ function mountClient(app, opts) {
       });
     };
     app.get(['/', '/index.html'], (req, res, next) => sendIndex(appMount, res, next));
-    app.get(['/developers/console', '/developers/console/applications', '/developers/console/keys', '/developers/console/webhooks'],
+    app.get(['/developers', '/developers/console', '/developers/console/applications', '/developers/console/keys', '/developers/console/webhooks'],
       (_req, res, next) => {
         setAuthEntryHeaders(res);
         sendIndex(appMount, res, next);
@@ -262,7 +262,7 @@ function mountClient(app, opts) {
 
     app.get(['/applications', '/applications/', '/applications/index.html'], (_req, res) => {
       res.setHeader('Cache-Control', 'no-store');
-      res.redirect(302, '/developers/console/applications');
+      res.redirect(302, '/developers/');
     });
 
     // The Mobile module's front door, beside the desktop one. Registered before
@@ -652,8 +652,9 @@ function mountPublicSite(app, opts) {
       });
     };
   };
+  app.get('/developers/docs', publicPage('developers.html', '/developers/docs/'));
   for (const p of CLEAN_PAGES) {
-    app.get(p.route, AUTH_ENTRY_PREFIXES.has(p.route.slice(1)) ? gate(p.file, p.route)
+    app.get(p.route, p.route === '/developers' || AUTH_ENTRY_PREFIXES.has(p.route.slice(1)) ? gate(p.file, p.route)
       : p.editable ? editablePage(p.file, p.route.replace(/^\//, '')) : publicPage(p.file));
   }
   app.get('/reset-password/:token', gate('reset-password.html', '/reset-password'));
