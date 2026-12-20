@@ -44,7 +44,9 @@ it('app chrome is seasonal by default without a community setting and expires in
   const decor = container.querySelector('.tc-app-winter');
   expect(decor?.getAttribute('aria-hidden')).toBe('true');
   expect(decor?.querySelectorAll('button, a, input')).toHaveLength(0);
-  expect(decor?.querySelectorAll('.tc-app-winter-ornaments i')).toHaveLength(3);
+  expect(decor?.querySelector('svg')?.getAttribute('focusable')).toBe('false');
+  expect(decor?.querySelectorAll('.tc-app-winter-bulb')).toHaveLength(5);
+  expect(decor?.querySelectorAll('.tc-app-winter-flake')).toHaveLength(10);
   vi.setSystemTime(new Date('2027-01-09T22:00:00Z'));
   act(() => document.dispatchEvent(new Event('visibilitychange')));
   expect(container.firstChild).toBeNull();
