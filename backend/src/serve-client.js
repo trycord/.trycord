@@ -494,7 +494,7 @@ function mountPublicSite(app, opts) {
       // used a hardcoded '/app/', which 404s on a deployment that serves the
       // client from the origin root, and on a static site with no app at all.
       // The file names the address; the server rewrites it to its own mount.
-      if (json.appUrl === undefined) json.appUrl = (process.env.TRYCORD_APP_MOUNT || '').replace(/\/+$/, '');
+      if (json.appUrl === undefined) json.appUrl = !authClient || authClient() ? (appMount || '') : '';
       res.set('Cache-Control', 'no-store')
         .type('json')
         .send(JSON.stringify(json, null, 2) + '\n');

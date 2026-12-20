@@ -20,6 +20,7 @@ const cors = require('cors');
 const db = require('./db');
 const createGateway = require('./ws');
 const serveClient = require('./serve-client');
+const { environmentAppMount, normalizeAppMount, requestAppMount } = require('./app-mount');
 const { corsOptions, corsDelegate, originCovers, DESKTOP_ORIGIN } = require('./origins');
 const inviteRoutes = require('./routes/invites');
 const enforcement = require('./services/enforcement');
@@ -52,7 +53,7 @@ const cspOriginOf = headers.cspOriginOf;
 // the environment's seed values, which is what the dashboard shows before anything
 // is saved and what an instance with no saved value uses.
 const ENV_PORT = parseInt(process.env.PORT || '9971', 10);
-const ENV_APP_MOUNT = (process.env.TRYCORD_APP_MOUNT || '').trim().replace(/\/+$/, '');
+const ENV_APP_MOUNT = environmentAppMount();
 const ENV_HOST_TYPE = String(process.env.SERVER_HOST_TYPE || '').trim().toLowerCase();
 const isLoopbackHost = (h) => h === '127.0.0.1' || h === '::1' || h === '[::1]' || h === 'localhost' || /^127\./.test(h);
 
@@ -146,8 +147,7 @@ function resolveListenSettings() {
   // the deployment explicitly requires another interface. In express mode the
   // server is the public listener, so it binds every interface by default.
   const host = savedHost || (nginx ? '127.0.0.1' : '0.0.0.0');
-  const mount = String((settings.isLoaded() ? settings.get('app.mount') : ENV_APP_MOUNT) || '')
-    .trim().replace(/\/+$/, '');
+  const mount = normalizeAppMount(loaded ? settings.get('app.mount') : ENV_APP_MOUNT);
   return { port, host, hostType, nginx, mount };
 }
 
@@ -257,6 +257,9 @@ async function boot(options = {}) {
   // administrator changes them in the dashboard and the change takes effect at the
   // next start. This is where a saved value replaces the environment's seed.
   const listen = resolveListenSettings();
+  // API-only deployments keep their old unmounted default. An explicitly
+  // configured mount still applies to their separate dashboard redirect.
+  if (deploymentRole === 'backend' && settings.source('app.mount') === 'default') listen.mount = '';
   // A caller that started the process deliberately - a verification instance on
   // an ephemeral port, a second instance on the same host - may say which port
   // to bind. The saved setting is the operator's choice and wins over nothing;
@@ -700,19 +703,6 @@ async function boot(options = {}) {
   // its handler is registered first it takes the path regardless of what is
   // listed here. Claiming it would have been a lie. The in-app support view is
   // reached by navigation, which never asks the server for the document.
-  // The mount this instance serves the application from, derived from the
-  // request rather than configured. A deployment that serves the app from the
-  // origin root has no mount; one that serves it from /app claims the first
-  // segment only when it is not itself an application route. Returns '' when
-  // there is no mount, '' meaning "the base is the origin root".
-  function appMount(reqPath) {
-    if (listen.mount) {
-      const seg = reqPath.split('/').filter(Boolean)[0] || '';
-      return seg === listen.mount.replace(/^\//, '') ? listen.mount : '';
-    }
-    return '';
-  }
-
   // The application claims a prefix when a deep link on it has to survive a
   // refresh. Anything not listed is a document belonging to the public site and
   // falls through to it.
@@ -726,7 +716,7 @@ async function boot(options = {}) {
     clientDir,
     publicDir,
     appMount: listen.mount,
-    mountOf: appMount,
+    mountOf: (reqPath) => requestAppMount(listen.mount, reqPath),
   });
 
 

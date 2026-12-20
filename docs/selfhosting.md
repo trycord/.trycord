@@ -767,10 +767,14 @@ TRYCORD_PUBLIC_URL=https://chat.example.com
 TRYCORD_APP_MOUNT=/app
 ```
 
-`TRYCORD_APP_MOUNT` is only needed if a proxy strips a prefix before the
-request arrives, or you want B to serve the app under a prefix itself. The
-public site is served from the same tree as always; if B has no `frontend/dist`
-build alongside it, it says so at boot instead of serving 404s silently.
+Both the unified server and the standalone frontend server serve the built
+client at `/app/` by default, alongside the public site. Set
+`TRYCORD_APP_MOUNT` only to select another prefix or explicitly set it to
+`/` (or blank) for root-only app routes. The existing `/login` route still
+works without a redirect. A source checkout needs the web build above; the
+Docker image ships it, and the server never downloads or builds on startup.
+If the bundle is missing, startup logs the directories it tried and the app
+route returns not found rather than serving an old client.
 
 `/health` answers there too, and reports `role: frontend`. There is no
 `/ready`, because there is nothing to become ready for: no database, no

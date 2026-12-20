@@ -44,6 +44,7 @@ require('dotenv').config(process.env.DOTENV_CONFIG_PATH
 const express = require('express');
 const http = require('http');
 const serveClient = require('./serve-client');
+const { environmentAppMount, requestAppMount } = require('./app-mount');
 const headers = require('./headers');
 const { currentFrontendRole } = require('./deployment-role');
 const { VERSION } = require('./version');
@@ -93,7 +94,7 @@ async function bootFrontend(options = {}) {
   const publicUrl = String(process.env.TRYCORD_PUBLIC_URL || '').trim();
   const globalUrl = String(process.env.GLOBAL_TRYCORD_URL || '').trim();
   const instanceId = String(process.env.TRYCORD_INSTANCE_ID || '').trim();
-  const appMount = String(process.env.TRYCORD_APP_MOUNT || '').trim().replace(/\/+$/, '');
+  const appMount = environmentAppMount();
   const port = options.port || parseInt(process.env.PORT || '9971', 10);
   const host = options.host || process.env.HOST || '0.0.0.0';
 
@@ -167,23 +168,11 @@ async function bootFrontend(options = {}) {
       + 'index.html, or this server answers with 404s.');
   }
 
-  // The first path segment of every application route, derived from the
-  // request rather than configured - the same function boot() uses, so a
-  // deep link on the mount survives a refresh here exactly as it does on
-  // the API server.
-  function mountOf(reqPath) {
-    if (appMount) {
-      const seg = reqPath.split('/').filter(Boolean)[0] || '';
-      return seg === appMount.replace(/^\//, '') ? appMount : '';
-    }
-    return '';
-  }
-
   serveClient.mountSpaFallback(app, {
     clientDir,
     publicDir,
     appMount,
-    mountOf,
+    mountOf: (reqPath) => requestAppMount(appMount, reqPath),
   });
 
   // An unmatched /api path is answered in the same envelope as every API

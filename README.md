@@ -50,7 +50,7 @@ Open [localhost:9971/app/](http://localhost:9971/app/) and register an account. 
 | Run multiple instances | [Instances](docs/instances.md) |
 | Monitor your instance | [Status monitor](docs/status-monitor.md) |
 
-The server normally serves the built app from `frontend/dist`. Set `TRYCORD_CLIENT_DIR` to point to a different directory containing the built `index.html`. Relative paths are resolved from `backend/`. Rebuild the web app when you update its source.
+The unified server serves the bundled app at `/app/` by default, with no mount or client-directory setting needed. The checkout install above builds it into `frontend/dist`; the Docker image includes it. If the build is missing, build it once and restart. Set `TRYCORD_CLIENT_DIR` only for another built directory (relative to `backend/`), or `TRYCORD_APP_MOUNT` to choose another prefix. Rebuild the web app after updating its source.
 
 ## Repository
 

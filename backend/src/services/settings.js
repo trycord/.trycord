@@ -38,6 +38,7 @@ const db = require('../db');
 // settings before util.
 const { now, uuid } = require('../clock');
 const secrets = require('./secrets');
+const { DEFAULT_APP_MOUNT } = require('../app-mount');
 
 // Every secret's stored (encrypted) value, kept alongside the other loaded state so
 // the catalogue can report whether one is set without a query per key. Never exposed
@@ -922,9 +923,9 @@ const SCHEMA = [
     live: false,
   },
   {
-    key: 'app.mount', env: 'TRYCORD_APP_MOUNT', type: 'string', default: '',
+    key: 'app.mount', env: 'TRYCORD_APP_MOUNT', type: 'string', default: DEFAULT_APP_MOUNT, allowEmpty: true,
     category: 'deployment', label: 'Mount prefix',
-    description: 'Serve the application under a path such as /app. Blank serves it from the site root. Applied when the process next starts.',
+    description: 'Serve the application under a path prefix (default /app). An explicit blank or / removes the prefix. Applied when the process next starts.',
     live: false,
   },
   {
@@ -1194,7 +1195,8 @@ function validate(entry, raw) {
   // A setting declared trim:false keeps its surrounding whitespace. The auth prefix
   // is the reason: "Bearer" and "Bearer " are different header values, and trimming
   // turned the default into a header of "Bearer" glued to the key.
-  const parsed = parse(raw, entry.type, entry.default, entry.trim === false);
+  const explicitEmpty = entry.allowEmpty && typeof raw === 'string' && !raw.trim();
+  const parsed = parse(raw, entry.type, explicitEmpty ? '' : entry.default, entry.trim === false);
   if (!parsed.ok) return { ok: false, error: parsed.error };
   const value = parsed.value;
 
@@ -1215,7 +1217,9 @@ function validate(entry, raw) {
 function envValueOf(entry) {
   if (!entry.env || process.env[entry.env] === undefined) return undefined;
   const text = String(process.env[entry.env]).trim();
-  if (text === '') return undefined;
+  // app.mount is the one setting where an explicit empty deployment value
+  // preserves origin-root behavior rather than asking for the schema default.
+  if (text === '' && !entry.allowEmpty) return undefined;
   return text;
 }
 
