@@ -42,7 +42,7 @@ describe('appearance presets', () => {
   it('defaults to Ember, has independent spacing, and does not erase the existing Ember choice', () => {
     const storage = memoryStorage();
     const root = { dataset: {} } as unknown as HTMLElement;
-    expect(storedAppearancePreset(storage)).toBe('ember');
+    expect(storedAppearancePreset(storage, Date.parse('2026-11-30T12:00:00Z'))).toBe('ember');
     expect(storedDensity(storage, 'slate')).toBe('compact');
     expect(storedDensity(storage, 'paper')).toBe('spacious');
     applyDensity('compact', root, storage);
@@ -87,8 +87,8 @@ describe('the one-time Christmas Frost default', () => {
       setItem: (key: string, value: string) => { values.set(key, value); },
       removeItem: (key: string) => { values.delete(key); },
     };
-    expect(storedAppearancePreset(storage, Date.parse('2026-12-23T21:59:59.999Z'))).toBe('ember');
-    expect(storedAppearancePreset(storage, Date.parse('2026-12-23T22:00:00Z'))).toBe('frost');
+    expect(storedAppearancePreset(storage, Date.parse('2026-12-19T21:59:59.999Z'))).toBe('ember');
+    expect(storedAppearancePreset(storage, Date.parse('2026-12-19T22:00:00Z'))).toBe('frost');
     expect(storedAppearancePreset(storage, Date.parse('2027-01-09T21:59:59.999Z'))).toBe('frost');
     expect(storedAppearancePreset(storage, Date.parse('2027-01-09T22:00:00Z'))).toBe('ember');
     expect(storedAppearancePreset(storage, Date.parse('2027-12-25T00:00:00Z'))).toBe('ember');

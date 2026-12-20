@@ -25,7 +25,7 @@ it('shows only opted-in live decoration and removes it across the last instant',
 
 it('allows managers to preview before Christmas but not after expiry', () => {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date('2026-12-23T21:59:59Z'));
+  vi.setSystemTime(new Date('2026-12-19T21:59:59Z'));
   const { container, rerender } = render(<WinterCommunityGlass enabled />);
   expect(container.firstChild).toBeNull();
   rerender(<WinterCommunityGlass enabled preview />);
@@ -37,7 +37,7 @@ it('allows managers to preview before Christmas but not after expiry', () => {
 
 it('app chrome is seasonal by default without a community setting and expires in an open tab', () => {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date('2026-12-23T21:59:59Z'));
+  vi.setSystemTime(new Date('2026-12-19T21:59:59Z'));
   const { container } = render(<WinterAppDecor />);
   expect(container.firstChild).toBeNull();
   act(() => vi.advanceTimersByTime(1000));

@@ -13,7 +13,7 @@ const KEY = 'trycord.appearance.preset';
 // Christmas Eve through January 9, inclusive, on the Europe/Bucharest
 // calendar (both boundaries fall in EET). This is one release, not an
 // annually recurring theme change.
-export const WINTER_FROST_START = Date.parse('2026-12-24T00:00:00+02:00');
+export const WINTER_FROST_START = Date.parse('2026-12-20T00:00:00+02:00');
 export const WINTER_FROST_END = Date.parse('2027-01-10T00:00:00+02:00');
 
 export function winterFrostActive(now = Date.now()): boolean {
