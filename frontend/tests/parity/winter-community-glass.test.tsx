@@ -2,6 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { WinterCommunityGlass } from '../../src/features/community/WinterCommunityGlass';
+import { WinterAppDecor } from '../../src/features/appearance/WinterAppDecor';
 
 afterEach(() => {
   cleanup();
@@ -31,5 +32,20 @@ it('allows managers to preview before Christmas but not after expiry', () => {
   expect(container.querySelector('.tc-winter-baubles i')).not.toBeNull();
   vi.setSystemTime(new Date('2027-01-09T22:00:00Z'));
   rerender(<WinterCommunityGlass enabled preview />);
+  expect(container.firstChild).toBeNull();
+});
+
+it('app chrome is seasonal by default without a community setting and expires in an open tab', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-23T21:59:59Z'));
+  const { container } = render(<WinterAppDecor />);
+  expect(container.firstChild).toBeNull();
+  act(() => vi.advanceTimersByTime(1000));
+  const decor = container.querySelector('.tc-app-winter');
+  expect(decor?.getAttribute('aria-hidden')).toBe('true');
+  expect(decor?.querySelectorAll('button, a, input')).toHaveLength(0);
+  expect(decor?.querySelectorAll('.tc-app-winter-ornaments i')).toHaveLength(3);
+  vi.setSystemTime(new Date('2027-01-09T22:00:00Z'));
+  act(() => document.dispatchEvent(new Event('visibilitychange')));
   expect(container.firstChild).toBeNull();
 });

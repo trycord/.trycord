@@ -1,0 +1,61 @@
+/* A narrow, purely decorative frost line. No extra layout boxes or click targets. */
+.tc-app-winter {
+  position: fixed;
+  inset: env(safe-area-inset-top, 0px) 0 auto;
+  z-index: 14;
+  block-size: 24px;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background:
+    linear-gradient(90deg, transparent, #bddfff6b 23%, #e0f3ffb0 52%, #91c6fd66 78%, transparent) top / 100% 1px no-repeat,
+    radial-gradient(ellipse at 50% 0, #9bd6ff38, transparent 75%);
+}
+.tc-app-winter-ornaments {
+  position: absolute;
+  inset-inline-start: clamp(94px, 16vw, 260px);
+  inset-block-start: 0;
+  display: flex;
+  gap: 7px;
+}
+.tc-app-winter-ornaments i {
+  --ornament: #80c4ee;
+  --drop: 7px;
+  position: relative;
+  inline-size: 5px;
+  block-size: 5px;
+  margin-block-start: var(--drop);
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, #fff8, transparent 55%), var(--ornament);
+  box-shadow: 0 0 4px var(--ornament);
+}
+.tc-app-winter-ornaments i:nth-child(2) { --ornament: #dfa06d; --drop: 12px; }
+.tc-app-winter-ornaments i:nth-child(3) { --ornament: #b7ddfb; --drop: 6px; }
+.tc-app-winter-ornaments i::before {
+  content: '';
+  position: absolute;
+  block-size: var(--drop);
+  inline-size: 1px;
+  inset-inline-start: calc(50% - .5px);
+  inset-block-end: 100%;
+  background: #d3ecf998;
+}
+.tc-app-winter-flake {
+  position: absolute;
+  inset-block-start: 0;
+  inline-size: 2px;
+  block-size: 2px;
+  border-radius: 50%;
+  background: #dff3ff;
+  opacity: .7;
+  animation: tc-app-winter-snow 14s linear infinite;
+}
+.tc-app-winter-flake--one { inset-inline-start: 28%; animation-delay: -1s; }
+.tc-app-winter-flake--two { inset-inline-start: 45%; animation-delay: -8s; }
+.tc-app-winter-flake--three { inset-inline-start: 63%; animation-delay: -4s; }
+.tc-app-winter-flake--four { inset-inline-start: 83%; animation-delay: -11s; }
+@keyframes tc-app-winter-snow { from { transform: translate(-2px, -4px); } to { transform: translate(4px, 24px); } }
+@media (prefers-reduced-motion: reduce) { .tc-app-winter-flake { display: none; } }
+@media (forced-colors: active) { .tc-app-winter { display: none; } }
+:root:is([data-visual-effects="minimal"], [data-visual-contrast="high"]) .tc-app-winter { display: none; }
+:root:is([data-visual-motion="reduced"], [data-visual-glass-quality="low"]) .tc-app-winter-flake { display: none; }

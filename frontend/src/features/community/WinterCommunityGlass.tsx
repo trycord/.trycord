@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { winterFrostActive, WINTER_FROST_END, WINTER_FROST_START } from '../../platform/appearancePreset';
+import { WINTER_FROST_END } from '../../platform/appearancePreset';
+import { useWinterSeason } from '../../platform/useWinterSeason';
 import './winter-community-glass.css';
 
 const flakes = [
@@ -8,21 +8,7 @@ const flakes = [
 ];
 
 export function WinterCommunityGlass({ enabled, preview = false }: { enabled?: boolean; preview?: boolean }) {
-  const [active, setActive] = useState(winterFrostActive);
-  useEffect(() => {
-    if (!enabled || preview) return;
-    let timer: ReturnType<typeof setTimeout>;
-    function sync() {
-      clearTimeout(timer);
-      const now = Date.now();
-      setActive(winterFrostActive(now));
-      const next = now < WINTER_FROST_START ? WINTER_FROST_START : now < WINTER_FROST_END ? WINTER_FROST_END : null;
-      if (next !== null) timer = setTimeout(sync, Math.min(next - now, 2_147_483_647));
-    }
-    sync();
-    document.addEventListener('visibilitychange', sync);
-    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', sync); };
-  }, [enabled, preview]);
+  const active = useWinterSeason(!!enabled && !preview);
   if (!enabled || (!preview && !active) || Date.now() >= WINTER_FROST_END) return null;
   return <div className="tc-winter-glass" aria-hidden="true" data-eg-material="frosted-glass">
     <div className="tc-winter-snow">{flakes.map(([x, y], i) => <i key={x}

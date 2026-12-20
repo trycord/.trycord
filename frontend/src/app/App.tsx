@@ -1,3 +1,4 @@
+import { WinterAppDecor } from '../features/appearance/WinterAppDecor';
 import { AetherGameBoot } from '../features/activities/AetherGameStage';
 import { useWorkspaceRegions } from './WorkspaceRegions';
 import { WorkspaceError } from './WorkspaceError';
@@ -330,7 +331,7 @@ export function App() {
   return <NotPorted />;
   };
   const screen = <WorkspaceError path={canonical}>{render()}</WorkspaceError>;
-  return signedIn ? <Shell pathname={canonical}>{screen}</Shell> : screen;
+  return signedIn ? <><WinterAppDecor /><Shell pathname={canonical}>{screen}</Shell></> : screen;
 }
 
 
