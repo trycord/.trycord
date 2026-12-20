@@ -19,7 +19,9 @@ const host = (address: string) => {
   try { return new URL(address).host; } catch { return address; }
 };
 
-export function ConnectionSelector({ disabled = false, recoveringSession = false }: { disabled?: boolean; recoveringSession?: boolean }) {
+export function ConnectionSelector({ disabled = false, recoveringSession = false, placement = 'settings' }: {
+  disabled?: boolean; recoveringSession?: boolean; placement?: 'settings' | 'sign-in';
+}) {
   const [error, setError] = useState(false);
   const [address, setAddress] = useState('');
   const [visited, setVisited] = useState(false);
@@ -36,28 +38,8 @@ export function ConnectionSelector({ disabled = false, recoveringSession = false
     </button>
   </div>;
 
-  if (!endpoints.length) {
-    const destination = instanceSignIn(address);
-    return <details className="tc-instance-switch" onToggle={(event) => {
-      if (!event.currentTarget.open) { setAddress(''); setVisited(false); }
-    }}>
-      <summary className="tc-instance-trigger">Switch instance <span aria-hidden="true">→</span></summary>
-      <div className="tc-auth-switch">
-        <p>Open another instance’s own sign-in page. Your account information stays here.</p>
-        <label htmlFor={addressId}>Instance address</label>
-        <input id={addressId} value={address} disabled={disabled} className="ui-input" type="url" inputMode="url"
-          autoComplete="url" autoCapitalize="off" spellCheck={false} placeholder="https://chat.example.com"
-          aria-invalid={visited && !!address.trim() && !destination ? true : undefined}
-          aria-describedby={addressId + '-hint'}
-          onChange={event => setAddress(event.currentTarget.value)} onBlur={() => setVisited(true)} />
-        <p id={addressId + '-hint'}>Use an HTTPS address with no path. Localhost can use HTTP.</p>
-        {destination && !disabled ? <a href={destination} rel="noreferrer" referrerPolicy="no-referrer">Open {host(destination)} sign-in <span aria-hidden="true">→</span></a> : null}
-      </div>
-    </details>;
-  }
-
   const chosen = readStored() || '';
-  return <div className="tc-endpoint-field">
+  const hostedPicker = endpoints.length ? <div className="tc-endpoint-field">
     <label>
       Connection endpoint{' '}
       <select value={chosen} disabled={disabled} onChange={(event) => {
@@ -75,5 +57,31 @@ export function ConnectionSelector({ disabled = false, recoveringSession = false
       </select>
     </label>
     {error ? <p role="alert">This browser couldn’t save your endpoint choice.</p> : null}
-  </div>;
+  </div> : null;
+
+  if (placement === 'settings' && hostedPicker) return hostedPicker;
+  const destination = instanceSignIn(address);
+  return <details className={'tc-instance-switch' + (placement === 'sign-in' ? ' tc-instance-switch--signin' : '')}
+    onToggle={event => {
+      if (!event.currentTarget.open) { setAddress(''); setVisited(false); }
+    }}>
+    <summary className="tc-instance-trigger">
+      {placement === 'sign-in' ? 'Connecting to another instance?' : 'Switch instance'}
+      <span aria-hidden="true">→</span>
+    </summary>
+    <div className="tc-auth-switch">
+      <label htmlFor={addressId}>{placement === 'sign-in' ? 'Instance URL' : 'Instance address'}</label>
+      <input id={addressId} value={address} disabled={disabled} className="ui-input" type="url" inputMode="url"
+        autoComplete="url" autoCapitalize="off" spellCheck={false} placeholder="https://chat.example.com"
+        aria-invalid={visited && !!address.trim() && !destination ? true : undefined}
+        aria-describedby={addressId + '-hint'}
+        onChange={event => setAddress(event.currentTarget.value)} onBlur={() => setVisited(true)} />
+      <p id={addressId + '-hint'}>Enter the instance’s HTTPS address with no path. Localhost can use HTTP.</p>
+      <p>Opens that instance’s own sign-in page. Your password and session stay here.</p>
+      {destination && !disabled ? <a href={destination} rel="noreferrer" referrerPolicy="no-referrer">
+        Open {host(destination)} sign-in <span aria-hidden="true">→</span>
+      </a> : null}
+      {hostedPicker ? <div className="tc-auth-switch-hosted">{hostedPicker}</div> : null}
+    </div>
+  </details>;
 }

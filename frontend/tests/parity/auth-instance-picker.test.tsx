@@ -30,6 +30,36 @@ describe('authentication instance selection', () => {
     expect(localStorage.getItem('trycord.backendUrl')).toBeNull();
   });
 
+  it.each([false, true])('collapses the sign-in picker by default and offers a custom URL (hosted=%s)', async (hosted) => {
+    if (hosted) {
+      const config = document.createElement('script');
+      config.id = 'trycord-hosted-endpoints';
+      config.type = 'application/json';
+      config.textContent = JSON.stringify({ connectionSelector: true, backendUrl: 'https://api.example.test',
+        fallbackUrls: ['https://backup.example.test'] });
+      document.body.append(config);
+      await loadStaticConfig();
+    }
+    const view = render(<ConnectionSelector placement="sign-in" />);
+    const summary = screen.getByText('Connecting to another instance?');
+    expect(summary.closest('details')?.open).toBe(false);
+    fireEvent.click(summary);
+    expect(summary.closest('details')?.open).toBe(true);
+    const input = screen.getByLabelText('Instance URL');
+    fireEvent.change(input, { target: { value: 'https://example.test/?password=abc' } });
+    fireEvent.blur(input);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.queryByRole('link', {name: /open .* sign-in/i})).toBeNull();
+    fireEvent.change(input, { target: { value: 'https://club.example.test' } });
+    const destination = screen.getByRole('link', { name: 'Open club.example.test sign-in' });
+    expect(destination.getAttribute('href')).toBe('https://club.example.test/login');
+    expect(destination.getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(localStorage.getItem('trycord.backendUrl')).toBeNull();
+    expect(screen.queryByRole('combobox', { name: /connection endpoint/i }) !== null).toBe(hosted);
+    view.rerender(<ConnectionSelector placement="sign-in" disabled />);
+    expect(screen.queryByRole('link', { name: 'Open club.example.test sign-in' })).toBeNull();
+  });
+
   it('uses the hosted configuration embedded in the application document and hides switching with a token', async () => {
     const config = document.createElement('script');
     config.id = 'trycord-hosted-endpoints';

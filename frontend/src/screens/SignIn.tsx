@@ -91,11 +91,10 @@ export function SignIn({ sessionIssue }: { sessionIssue?: string } = {}) {
     summary={challenge ? 'Confirm it’s you to finish signing in.' : botInstall
       ? 'Sign in on this instance to review the bot, its permissions, and where to install it.' : 'Use your account on this instance.'}
     phase={challenge ? 'challenge' : 'login'}
-    tools={!challenge && !botInstall ? <ConnectionSelector disabled={busy} recoveringSession={Boolean(sessionIssue)} /> : undefined}
     foot={!challenge ? <><p>New to this instance?</p><Link to={consentAuthLink('/register', consent)}>Create account</Link></> : undefined}>
     {challenge ? <AuthChallenge challenge={challenge} onSuccess={finish} onBack={() => {
       returnFocus.current = true; setChallenge(null); setError(null);
-    }} /> : <form className="tc-auth-form" ref={form} onSubmit={(event) => void submit(event)} aria-busy={busy}>
+    }} /> : <><form className="tc-auth-form" ref={form} onSubmit={(event) => void submit(event)} aria-busy={busy}>
       {!error && sessionIssue ? <Notice>{sessionIssue}</Notice> : null}
       {error ? <Notice tone="bad">{error}{appealLink ? <> <Link to={appealLink}>Think we got it wrong? Submit an appeal ticket.</Link></> : null}</Notice> : null}
       <TextField label="Username or email" value={username}
@@ -110,6 +109,8 @@ export function SignIn({ sessionIssue }: { sessionIssue?: string } = {}) {
       <Button className="tc-auth-submit" type="submit" disabled={busy || !username.trim() || !password}>
         {busy ? 'Signing in…' : 'Sign in'}
       </Button>
-    </form>}
+    </form>
+    {!botInstall ? <ConnectionSelector placement="sign-in" disabled={busy} recoveringSession={Boolean(sessionIssue)} /> : null}
+    </>}
   </AuthFrame>;
 }

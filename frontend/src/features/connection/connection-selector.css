@@ -18,3 +18,28 @@
 .tc-auth-switch p { margin: 0; color: var(--auth-muted, var(--text-dim)); font-size: .79rem; }
 .tc-auth-switch label { font-weight: 650; }
 .tc-auth-switch a { min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+
+.tc-instance-switch--signin > .tc-instance-trigger {
+  width: fit-content;
+  max-width: 100%;
+  padding-inline: 0;
+  border-color: transparent;
+  color: var(--auth-muted, var(--text-dim));
+  font-size: .88rem;
+}
+.tc-instance-switch--signin > .tc-instance-trigger:is(:hover, :focus-visible) {
+  color: var(--auth-ink, var(--text));
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.tc-instance-switch--signin > .tc-auth-switch {
+  padding: .8rem;
+  border: 1px solid var(--auth-rim, var(--edge));
+  border-radius: 12px;
+}
+.tc-instance-switch--signin > .tc-auth-switch > a { overflow-wrap: anywhere; }
+.tc-auth-switch-hosted {
+  display: grid;
+  padding-top: .65rem;
+  border-top: 1px solid var(--auth-rim, var(--edge));
+}
