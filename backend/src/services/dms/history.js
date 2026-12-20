@@ -22,8 +22,8 @@ const { visibleConversation } = require('./conversation');
 // (conversation_id, seq) is the authority: if two writers race onto the same value, one
 // insert loses with a constraint violation and retries against the new maximum, so an
 // ambiguous order can never be written.
-async function nextSeq(conversationId) {
-  const row = await db.get('SELECT COALESCE(MAX(seq), 0) AS m FROM dm_messages WHERE conversation_id = ?', [conversationId]);
+async function nextSeq(conversationId, connection = db) {
+  const row = await connection.get('SELECT COALESCE(MAX(seq), 0) AS m FROM dm_messages WHERE conversation_id = ?', [conversationId]);
   return (row ? Number(row.m) : 0) + 1;
 }
 

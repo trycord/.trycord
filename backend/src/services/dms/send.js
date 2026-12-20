@@ -19,6 +19,7 @@
 //   holds the envelope; in one that is not, it is text and the row holds the text. Which
 //   of the two applies is the status service's answer, never the client's.
 
+const { setTimeout: delay } = require('node:timers/promises');
 const db = require('../../db');
 const { now, uuid } = require('../../util');
 const uploads = require('../uploads');
@@ -108,27 +109,41 @@ async function send(userId, username, conversationId, body) {
 
   let inserted = false;
   for (let attempt = 0; attempt < 5 && !inserted; attempt++) {
-    const seq = await nextSeq(conversationId);
     try {
-      await db.transaction(async (t) => {
+      const seq = await db.transaction(async (t) => {
+        // Acquire the parent write lock before the message insert takes its
+        // foreign-key lock. Concurrent sends for this DM use the same order.
+        if (t.dialect === 'mysql') {
+          const parent = await t.get('SELECT id FROM dm_conversations WHERE id = ? FOR UPDATE', [conversationId]);
+          if (!parent) throw { code: 'NOT_A_MEMBER', message: 'Conversation not found' };
+        }
+        const seq = await nextSeq(conversationId, t);
         await t.run(
           'INSERT INTO dm_messages (id, conversation_id, author_id, content, created_at, seq, client_nonce, thread_root_id)'
           + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
           [msg.id, msg.conversation_id, msg.author_id, msg.content, msg.created_at, seq, nonce, threadRootId]
         );
         await t.run('UPDATE dm_conversations SET updated_at = ? WHERE id = ?', [msg.created_at, conversationId]);
+        return seq;
       });
       msg.seq = seq;
       inserted = true;
     } catch (e) {
-      const dup = /unique/i.test(String(e && e.message)) || (e && e.code === 'SQLITE_CONSTRAINT');
+      // A MySQL deadlock has rolled back this transaction. Retry only the
+      // database write, using the exact same validated encrypted body and
+      // message identity. Never retry timeouts or unknown commit outcomes.
+      if (e && (e.code === 'ER_LOCK_DEADLOCK' || e.errno === 1213) && attempt < 4) {
+        await delay(10 * (2 ** attempt) + Math.floor(Math.random() * 10));
+        continue;
+      }
+      const dup = /unique/i.test(String(e && e.message)) || (e && (e.code === 'SQLITE_CONSTRAINT' || e.code === 'ER_DUP_ENTRY'));
       if (!dup || attempt === 4) throw e;
       // A unique violation on the nonce means a concurrent duplicate won, so the message
       // does exist - it just is not ours to create twice.
       if (nonce) {
         const again = await db.get(
-          'SELECT id, seq FROM dm_messages WHERE conversation_id = ? AND client_nonce = ?',
-          [conversationId, nonce]
+          'SELECT id, seq FROM dm_messages WHERE conversation_id = ? AND client_nonce = ? AND author_id = ?',
+          [conversationId, nonce, userId]
         );
         if (again) { msg.id = again.id; msg.seq = again.seq; inserted = true; }
       }
