@@ -325,3 +325,24 @@ test('the errors', async (t) => {
     assert.equal(new HttpError(429, 'X', 'no').retryable, true);
   });
 });
+
+test('invalid slash command declarations stop before an authenticated request', async () => {
+  const { fetchImpl, calls } = stubFetch([]);
+  const client = new Client({ baseUrl: 'https://example.test', token: 'fixture' });
+  client.rest.fetchImpl = fetchImpl as never;
+  const valid = { name: 'status', response: '{state}', options: [{name:'state',type:'choice',choices:['ready','busy']}] };
+  for (const command of [
+    {...valid,name:'/status'}, {...valid,response:''}, {...valid,response:'z'.repeat(2001)},
+    {...valid,options:[{name:'count',type:'integer'}]},
+    {...valid,options:[{name:'state',type:'choice'}]},
+    {...valid,options:[{name:'state',type:'choice',choices:[]}]},
+    {...valid,options:[{name:'state',type:'choice',choices:['not ready']}]},
+    {...valid,options:[{name:'state',type:'choice',choices:['ready','ready']}]},
+    {...valid,options:[{name:'state',type:'string',choices:['ready']}]},
+    {...valid,options:[{name:'state',type:'boolean',required:'no'}]},
+    {...valid,options:[{name:' State ',type:'number'},{name:'state',type:'boolean'}]},
+  ]) {
+    await assert.rejects(client.registerCommand('s1','a1',command as never), UsageError);
+  }
+  assert.equal(calls.length,0);
+});

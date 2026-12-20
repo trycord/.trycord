@@ -10,6 +10,7 @@
 // `login` is the name it has because that is what it reads like. What it
 // does is open the gateway and say which events the program wants.
 
+import { validateCommandDeclaration } from './commands.js';
 import { Events, type EventName, type GatewayEnvelope } from './events.js';
 import { Gateway, type GatewayOptions } from './gateway.js';
 import { UsageError } from './errors.js';
@@ -29,6 +30,7 @@ import type {
   Application,
   Channel,
   Command,
+  CommandDeclaration,
   CommandOption,
   Community,
   CursorPage,
@@ -300,11 +302,18 @@ export class Client {
    * @param applicationId The application's id.
    * @param command What to declare.
    */
+  async registerCommand(communityId: string, applicationId: string, command: CommandDeclaration): Promise<Command>;
+  // Preserve source compatibility for callers who previously annotated
+  // option arrays as CommandOption[]. Such input is still checked at runtime.
+  async registerCommand(communityId: string, applicationId: string, command: {
+    name: string; description?: string; response: string; options?: CommandOption[];
+  }): Promise<Command>;
   async registerCommand(
     communityId: string,
     applicationId: string,
-    command: { name: string; description?: string; response: string; options?: CommandOption[] },
+    command: { name: string; description?: string; response: string; options?: readonly CommandOption[] },
   ): Promise<Command> {
+    validateCommandDeclaration(command);
     const data = await this.rest.request<{ command?: Command } | Command>({
       method: 'PUT',
       path: `/communities/${encodeURIComponent(communityId)}`

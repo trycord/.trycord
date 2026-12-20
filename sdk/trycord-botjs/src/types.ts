@@ -203,7 +203,28 @@ export interface CommandOption {
   type: 'string' | 'integer' | 'boolean' | string;
   required?: boolean;
   description?: string | null;
+  choices?: readonly string[] | null;
   default?: unknown;
+}
+
+type CommandOptionFields = {
+  name: string;
+  required?: boolean;
+  description?: string | null;
+};
+
+/** An option declaration for the types the current server accepts. */
+export type CommandOptionDeclaration = CommandOptionFields & (
+  | { type: 'string' | 'number' | 'boolean'; choices?: never }
+  | { type: 'choice'; choices: readonly [string, ...string[]] }
+);
+
+/** Input for Client.registerCommand. Read-side Command stays tolerant of older servers. */
+export interface CommandDeclaration {
+  name: string;
+  description?: string;
+  response: string;
+  options?: readonly CommandOptionDeclaration[];
 }
 
 /** A page of results, as the server sends it. */

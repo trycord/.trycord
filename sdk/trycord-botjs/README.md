@@ -99,6 +99,14 @@ await client.registerCommand(communityId, applicationId, {
 });
 ```
 
+Supported option types are `string`, `number`, `boolean`, and `choice`.
+Use `number`, not `integer`. A choice declares a nonempty `choices` list
+(e.g. `['ready', 'busy']`); use single-token values because each argument is
+written as `name=value`. The client rejects malformed declarations with
+`UsageError` without sending them. The instance still checks credentials and
+community permissions. In TypeScript, use `satisfies CommandDeclaration` to
+check your declaration at compile time too.
+
 `{name}` in the response is filled in with the argument of that name, and
 `{name:something}` with the argument or with `something` when the member
 left it out. Nothing else is substituted: a response cannot reach into

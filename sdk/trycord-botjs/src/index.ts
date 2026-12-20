@@ -82,6 +82,8 @@ export type {
   Channel,
   Command,
   CommandOption,
+  CommandOptionDeclaration,
+  CommandDeclaration,
   Community,
   Credential,
   CursorPage,

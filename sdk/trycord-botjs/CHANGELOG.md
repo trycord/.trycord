@@ -4,6 +4,17 @@ All notable changes to `trycord-botjs` are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.2.1
+
+### Fixed
+
+- `Client.registerCommand` now validates command and option declarations,
+  including number and nonempty choice options. Invalid input raises
+  `UsageError` before an authenticated request. The server still authorizes
+  every write.
+- Exported `CommandDeclaration` and `CommandOptionDeclaration` for strict
+  TypeScript checking, while retaining the existing option-array signature.
+
 ## 0.2.0
 
 ### Added
