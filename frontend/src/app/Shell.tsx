@@ -17,6 +17,7 @@ import { loadPlaces, places } from '../platform/places';
 import { matchRoute, navigate, routeHref } from '../platform/router';
 import { session, signOut } from '../platform/session';
 import { useStore } from '../platform/useStore';
+import { useTranslation } from '../platform/useTranslation';
 import { useDirectionalSwipe } from '../ui/useDirectionalSwipe';
 import { Link } from '../ui/Link';
 import { Dialog, Menu, type MenuItem } from '../ui/overlays';
@@ -76,6 +77,7 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, openLayout, onOpenCol
   pathname: string; menuOpen: boolean; columnVisible: boolean; openLayout: boolean; workspaceTitle: string; roomLink?: string; desktop: boolean; communityReturn: boolean; showDestinations: boolean;
   onOpenColumn: () => void; onToggleColumn: () => void; stageTarget: (target: HTMLDivElement | null) => void;
 }) {
+  const { t } = useTranslation();
   const state = useStore(places);
   const { user } = useStore(session);
   const [destinations,setDestinations] = useState<ContextAnchor|null>(null);
@@ -98,10 +100,10 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, openLayout, onOpenCol
         <img src={mark} alt="" width="22" height="22" /><span>Trycord</span>
       </Link>
       {openLayout && desktop ? <nav className="tb-open-destinations" aria-label="Workspace destinations">
-        <Link to="/dms">Messages</Link><Link data-secondary-destination to="/communities" aria-current={pathname === '/communities' || pathname === '/menu' ? 'page' : undefined}>Communities</Link>
-        <Link to="/discover" aria-current={pathname === '/discover' ? 'page' : undefined}>Discover</Link>
-        <Link data-secondary-destination to="/discover/templates" aria-current={pathname === '/discover/templates' ? 'page' : undefined}>Marketplace</Link>
-        <Link to={activitiesPath} aria-current={isActivities ? 'page' : undefined}>Activities</Link>
+        <Link to="/dms">{t('nav.messages', 'Messages')}</Link><Link data-secondary-destination to="/communities" aria-current={pathname === '/communities' || pathname === '/menu' ? 'page' : undefined}>{t('nav.communities', 'Communities')}</Link>
+        <Link to="/discover" aria-current={pathname === '/discover' ? 'page' : undefined}>{t('nav.discover', 'Discover')}</Link>
+        <Link data-secondary-destination to="/discover/templates" aria-current={pathname === '/discover/templates' ? 'page' : undefined}>{t('nav.marketplace', 'Marketplace')}</Link>
+        <Link to={activitiesPath} aria-current={isActivities ? 'page' : undefined}>{t('nav.activities', 'Activities')}</Link>
       </nav> : null}
       <div className="tb-command-center">
         <div className="tb-page-toolbar" ref={stageTarget} />
@@ -134,7 +136,7 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, openLayout, onOpenCol
         returnFocus={destinations.origin} onClose={()=>setDestinations(null)} items={[
           { label:'Messages', icon:<Icon name="message"/>, onSelect:()=>navigate('/dms') },
           { label:'Activities', icon:<Icon name="gamepad"/>, onSelect:()=>navigate(activitiesPath) },
-          ...HOME_LINKS.map(entry => ({ label:entry.title, icon:<Icon name={entry.icon}/>, onSelect:()=>navigate(entry.to) })),
+          ...HOME_LINKS.map(entry => ({ label:t(entry.localeKey, entry.title), icon:<Icon name={entry.icon}/>, onSelect:()=>navigate(entry.to) })),
           ...(user?.isAdmin ? [{ label:'Administration', icon:<Icon name="shield"/>, onSelect:()=>navigate('/admin') }] : []),
         ]}/> : null}
     </header>
@@ -244,29 +246,30 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
 }
 
 const HOME_LINKS = [
-  { to: '/', title: 'Home', icon: 'home', aliases: ['/home'] },
-  { to: '/communities', title: 'Communities', icon: 'layers', aliases: ['/menu'] },
-  { to: '/discover', title: 'Discover', icon: 'compass' },
-  { to: '/discover/templates', title: 'Marketplace', icon: 'grid' },
-  { to: '/search', title: 'Search', icon: 'search' },
-  { to: '/notifications', title: 'Notifications', icon: 'bell' },
-  { to: '/collections', title: 'Collections', icon: 'bookmark' },
-  { to: '/you', title: 'You', icon: 'users' },
-  { to: '/settings', title: 'Settings', icon: 'settings' },
-  { to: '/federation', title: 'Federation', icon: 'globe', aliases: ['/instances'] },
+  { to: '/', title: 'Home', localeKey: 'nav.home', icon: 'home', aliases: ['/home'] },
+  { to: '/communities', title: 'Communities', localeKey: 'nav.communities', icon: 'layers', aliases: ['/menu'] },
+  { to: '/discover', title: 'Discover', localeKey: 'nav.discover', icon: 'compass' },
+  { to: '/discover/templates', title: 'Marketplace', localeKey: 'nav.marketplace', icon: 'grid' },
+  { to: '/search', title: 'Search', localeKey: 'action.search', icon: 'search' },
+  { to: '/notifications', title: 'Notifications', localeKey: 'nav.notifications', icon: 'bell' },
+  { to: '/collections', title: 'Collections', localeKey: 'nav.collections', icon: 'bookmark' },
+  { to: '/you', title: 'You', localeKey: 'nav.you', icon: 'users' },
+  { to: '/settings', title: 'Settings', localeKey: 'nav.settings', icon: 'settings' },
+  { to: '/federation', title: 'Federation', localeKey: 'nav.federation', icon: 'globe', aliases: ['/instances'] },
 ];
 function HomeColumn({ pathname, adminShortcut = true }: { pathname: string; adminShortcut?: boolean }) {
+  const { t } = useTranslation();
   const { user } = useStore(session);
   return (
     <>
-      <p className="tb-column-title">Your places</p>
+      <p className="tb-column-title">{t('nav.places', 'Your places')}</p>
       {HOME_LINKS.map((entry) => {
         const active = pathname === entry.to || (entry.aliases || []).includes(pathname)
           || (entry.to === '/collections' && pathname.startsWith('/collections/'));
         return <Link key={entry.to} className={'tb-column-link' + (active ? ' is-current' : '')}
           to={entry.to} aria-current={active ? 'page' : undefined}>
           <Icon name={entry.icon} size={15} />
-          <span>{entry.title}</span>
+          <span>{t(entry.localeKey, entry.title)}</span>
         </Link>;
       })}
       {adminShortcut && user?.isAdmin === true ? <Link className={'tb-column-link' + (pathname.startsWith('/admin') ? ' is-current' : '')}
@@ -717,6 +720,7 @@ function Column({ pathname, visible = true, adminShortcut = true }: { pathname: 
 }
 
 export function Shell({ children, pathname }: { children: ReactNode; pathname: string }) {
+  const { t } = useTranslation();
   const [registered, setRegistered] = useState<{ path: string; regions: ContextualRegions } | null>(null);
   const register = useCallback((regions: ContextualRegions) => {
     const next = { path: pathname, regions };
@@ -889,10 +893,10 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
       {inspector ? <aside className="tb-inspector" aria-label="Details"><PanelDivider label="Inspector width" value={inspectorWidth} min={212} max={348} onChange={setInspectorWidth} reverse />{inspector}</aside> : null}
       {!desktop ? <nav className="tb-thumb-dock" aria-label="Mobile shortcuts">
         <Link to="/dms" aria-current={/^\/(dms|friends)(\/|$)/.test(pathname) ? 'location' : undefined}>
-          <Icon name="message" size={19} /><span>Messages</span>
+          <Icon name="message" size={19} /><span>{t('nav.messages', 'Messages')}</span>
         </Link>
         <Link to="/notifications" aria-current={pathname === '/notifications' ? 'page' : undefined}>
-          <Icon name="bell" size={19} /><span>Alerts</span>
+          <Icon name="bell" size={19} /><span>{t('nav.alerts', 'Alerts')}</span>
         </Link>
         <button type="button" className="tb-atlas-launch" aria-haspopup="dialog" aria-expanded={drawerOpen}
           aria-label="Open Atlas" style={{ '--atlas-lift': -atlasLift.offset + 'px' } as CSSProperties}
@@ -901,10 +905,10 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
           <Icon name="compass" size={20} /><span>Atlas</span>
         </button>
         <Link to="/search" aria-current={pathname === '/search' ? 'page' : undefined}>
-          <Icon name="search" size={19} /><span>Search</span>
+          <Icon name="search" size={19} /><span>{t('action.search', 'Search')}</span>
         </Link>
         <Link to="/settings" aria-current={/^\/(settings|account)(\/|$)/.test(pathname) ? 'location' : undefined}>
-          <Icon name="settings" size={19} /><span>Settings</span>
+          <Icon name="settings" size={19} /><span>{t('nav.settings', 'Settings')}</span>
         </Link>
       </nav> : null}
       {!desktop && drawerOpen ? <Dialog open navigation title="Atlas" onClose={closeAtlas}

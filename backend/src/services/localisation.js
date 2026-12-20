@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const db = require('../db');
 const { now, uuid } = require('../clock');
 const settings = require('./settings');
+const { builtins, english } = require('./localisation-builtins');
 
 // The source catalogue.
 //
@@ -51,6 +52,7 @@ const SOURCE_STRINGS = {
   'notification.newMessage': '{name} sent a message',
   'date.today': 'Today',
   'date.yesterday': 'Yesterday',
+  ...english,
 };
 
 // The pack formats this build understands. A pack that declares another one
@@ -306,12 +308,17 @@ async function effectivePacks(options) {
     `SELECT id, locale, version, strings, review_state AS reviewState, server_id AS serverId
        FROM localisation_packs
       WHERE review_state = 'approved'
-        AND (server_id IS NULL ${opts.serverId ? 'OR server_id = ?' : ''})`,
+        AND (server_id IS NULL ${opts.serverId ? 'OR server_id = ?' : ''})
+      ORDER BY CASE WHEN server_id IS NULL THEN 0 ELSE 1 END`,
     opts.serverId ? [opts.serverId] : []
   );
 
-  const out = new Map();
+  const allowed = settings.read('localisation.allowedLocales', []);
+  const selected = (locale) => !Array.isArray(allowed) || !allowed.length
+    || allowed.some(entry => String(entry).toLowerCase() === String(locale).toLowerCase());
+  const out = new Map(builtins.filter(pack => selected(pack.locale)).map(pack => [pack.locale, pack]));
   for (const row of rows) {
+    if (!selected(row.locale)) continue;
     const key = String(row.locale).toLowerCase();
     const existing = out.get(key);
     // The community's pack wins over the instance's for the same locale.
@@ -321,7 +328,8 @@ async function effectivePacks(options) {
       locale: row.locale,
       version: row.version,
       serverId: row.serverId,
-      strings: parseStrings(row.strings),
+      label: existing?.label,
+      strings: { ...(existing?.strings || {}), ...parseStrings(row.strings) },
     });
   }
   return out;

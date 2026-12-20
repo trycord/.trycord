@@ -1,3 +1,4 @@
+import { useTranslation } from '../../platform/useTranslation';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CommunityEmojiPicker, useCommunityEmojis } from '../community/CommunityEmoji';
 import { EmberNotice, type EmberNoticeData } from '../../ui/EmberNotice';
@@ -38,6 +39,7 @@ export function MessageComposer({
   mentionServerId?: string;
   mentionViewerId?: string;
 }) {
+  const { t } = useTranslation();
   const input = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const emojis = useCommunityEmojis();
@@ -103,9 +105,13 @@ export function MessageComposer({
   useLayoutEffect(() => { measureInput.current?.(); }, [value]);
 
   useEffect(() => { if (editing || focusRequest) input.current?.focus(); }, [editing, focusRequest]);
-  const placeholder = editing ? 'Edit message' : label;
   const reply = label === 'Reply in thread';
-  const submitLabel = editing ? (busy ? 'Saving…' : 'Save') : busy ? 'Sending…' : reply ? 'Reply' : 'Send';
+  const placeholder = editing ? t('composer.edit', 'Edit message') :
+    reply ? t('composer.reply', 'Reply in thread') :
+    label.startsWith('Message ') ? t('composer.recipient', 'Message {name}').replace('{name}', () => label.slice(8)) :
+    label.startsWith('Start a topic in ') ? t('composer.topic', 'Start a topic in {name}').replace('{name}', () => label.slice(17)) : label;
+  const submitLabel = editing ? (busy ? t('action.saving', 'Saving…') : t('action.save', 'Save'))
+    : busy ? t('action.sending', 'Sending…') : reply ? t('action.reply', 'Reply') : t('action.send', 'Send');
   return (
     <form className="tb-message-composer tb-message-composer--compact" onSubmit={(event) => {
       event.preventDefault();
@@ -117,8 +123,8 @@ export function MessageComposer({
         {notice.detail}
       </EmberNotice> : null}
       {editing ? <div className="tb-editing">
-        <span><Icon name="edit" size={14} /> Editing message</span>
-        <Button tone="quiet" onClick={onCancel} disabled={busy}>Cancel</Button>
+        <span><Icon name="edit" size={14} /> {t('composer.editing', 'Editing message')}</span>
+        <Button tone="quiet" onClick={onCancel} disabled={busy}>{t('action.cancel', 'Cancel')}</Button>
       </div> : null}
       {!editing && onSkipPreview && hasPreviewLink(value)
         ? <div className="tb-composer-previews">
@@ -139,7 +145,7 @@ export function MessageComposer({
             event.target.value = '';
           }} />
           <Button tone="quiet" className="tb-composer-attach" onClick={() => files.current?.click()} disabled={busy}
-            aria-label="Attach a file" title="Attach a file"><Icon name="plus" size={16} /></Button>
+            aria-label={t('composer.attach', 'Attach a file')} title={t('composer.attach', 'Attach a file')}><Icon name="plus" size={16} /></Button>
         </> : null}
         <textarea ref={input} className="tb-composer-input" rows={reply ? 2 : 1} enterKeyHint="enter"
           maxLength={maxLength} value={value} onChange={(event) => { syncSelection(event.currentTarget); onChange(event.target.value); }}

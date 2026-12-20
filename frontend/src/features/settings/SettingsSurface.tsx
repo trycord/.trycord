@@ -1,3 +1,4 @@
+import { useTranslation } from '../../platform/useTranslation';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Icon } from '../../ui/Icon';
 import { Link } from '../../ui/Link';
@@ -26,13 +27,15 @@ export function AdvancedSettings({ title, children }: { title: string; children:
 }
 
 export function SettingsNavigation({ pathname }: { pathname: string }) {
+  const { t } = useTranslation();
+  const names: Record<string, string> = { '/settings/language': 'language.title', '/settings/appearance': 'settings.appearance', '/settings/notifications': 'nav.notifications' };
   const mode = useSettingsPresentation();
   const extra = SETTINGS_ENTRIES.filter(entry => !isBasicSettingsPath(entry.to));
   const link = (entry: { to: string; title: string; icon: string }) => <Link key={entry.to} to={entry.to}
     className="ts-settings-nav-link" aria-current={pathname === entry.to ? 'page' : undefined}>
-    <Icon name={entry.icon} size={16} /><span>{entry.title}</span>
+    <Icon name={entry.icon} size={16} /><span>{names[entry.to] ? t(names[entry.to]!, entry.title) : entry.title}</span>
   </Link>;
-  return <nav className="ts-settings-navigation" aria-label="Settings sections">
+  return <nav className="ts-settings-navigation" aria-label={t('settings.sections', 'Settings sections')}>
     <Link to={SETTINGS_OVERVIEW.to} className="ts-settings-nav-link ts-settings-nav-overview"
       aria-current={pathname === SETTINGS_OVERVIEW.to ? 'page' : undefined}>
       <Icon name={SETTINGS_OVERVIEW.icon} size={16} /><span>{SETTINGS_OVERVIEW.title}</span>

@@ -178,7 +178,8 @@ export interface HealthSummary {
 }
 
 export interface LocalisationLocale {
-  code: string;
+  code?: string;
+  locale?: string;
   label?: string;
   name?: string;
   nativeName?: string;

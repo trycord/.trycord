@@ -227,3 +227,28 @@ test('a community pack overrides the instance\'s for that community', async (t) 
     assert.equal(res.status, 403);
   });
 });
+
+test('Romanian and German are built in, negotiable, and private per reader', async t => {
+  const ws = await startRouted();
+  t.after(() => ws.stop());
+  const a = await registerUser(ws, 'language_reader_a');
+  const b = await registerUser(ws, 'language_reader_b');
+  const list = (await a.get('/api/localisation/locales')).data;
+  for (const [locale, label] of [['en','English'],['ro','Română'],['de','Deutsch']]) {
+    assert.equal(list.find(pack => pack.locale === locale)?.label, label);
+  }
+  for (const [locale, messages, send] of [['ro','Mesaje','Trimite'],['de','Nachrichten','Senden']]) {
+    assert.equal((await a.put('/api/localisation/preference', { locale })).status, 200);
+    const chosen = await a.get('/api/localisation');
+    assert.equal(chosen.data.locale, locale);
+    assert.equal(chosen.data.strings['nav.messages'], messages);
+    assert.equal(chosen.data.strings['action.send'], send);
+    assert.match(chosen.headers.get('cache-control'), /no-store/);
+    assert.equal((await b.get('/api/localisation/preference')).data.locale, null);
+  }
+  assert.equal((await a.put('/api/localisation/preference', { locale: 'en' })).status, 200);
+  assert.equal((await a.get('/api/localisation')).data.strings['nav.messages'], 'Messages');
+  await setSetting(ws, 'localisation.allowedLocales', 'en,ro');
+  const allowed = (await a.get('/api/localisation/locales')).data;
+  assert.deepEqual(allowed.map(pack => pack.locale), ['en', 'ro']);
+});

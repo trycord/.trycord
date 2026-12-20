@@ -1,3 +1,4 @@
+import { loadLocale, resetLocale } from '../../packages/locale.js';
 import { WinterAppDecor } from '../features/appearance/WinterAppDecor';
 import { AetherGameBoot } from '../features/activities/AetherGameStage';
 import { useWorkspaceRegions } from './WorkspaceRegions';
@@ -161,6 +162,13 @@ export function App() {
   const state = useStore(session);
 
   useEffect(() => { void boot(); }, []);
+  useEffect(() => {
+    if (state.status !== 'loading') {
+      resetLocale();
+      void loadLocale().catch(() => { /* English remains usable offline. */ });
+    }
+  }, [state.status, state.user?.id]);
+
 
   const canonical = pathname === '/account' || pathname.startsWith('/account/')
     ? '/settings' + pathname.slice('/account'.length) : pathname;

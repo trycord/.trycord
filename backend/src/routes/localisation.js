@@ -33,12 +33,13 @@ router.get('/', optionalAuth, rateLimit({ windowMs: 60000, max: 120 }), async (r
       acceptLanguage: req.headers['accept-language'],
       available,
     });
-    res.json({
+    res.vary('Accept-Language').vary('Authorization').set('Cache-Control', 'private, no-store').json({
       locale: answer.locale,
       source: answer.source,
       pack: answer.pack ? { locale: answer.pack.locale, version: answer.pack.version } : null,
       locales: [...available.values()].map((pack) => ({
         locale: pack.locale,
+        label: pack.label,
         version: pack.version,
         scope: pack.serverId ? 'community' : 'instance',
       })),
@@ -54,6 +55,7 @@ router.get('/locales', rateLimit({ windowMs: 60000, max: 120 }), async (req, res
     const available = await localisation.effectivePacks({ serverId });
     res.json([...available.values()].map((pack) => ({
       locale: pack.locale,
+      label: pack.label,
       version: pack.version,
       scope: pack.serverId ? 'community' : 'instance',
     })));
