@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
 import { communityTemplatesApi as templates, type ListedTemplate, type PublicTemplateLabels, type TemplateImportPreview, type TemplateDocument, type TemplateLayout } from '../../platform/communityTemplatesApi';
 import { ApiError } from '../../platform/api';
 import { communityRoute } from '../../platform/pagesApi';
@@ -10,6 +10,7 @@ import { LoadState, PageLink, readable, useRead } from '../../screens/PageDirect
 
 import { LayoutPreview } from './CommunityTemplateLayoutPreview';
 import { CommunityTemplateBuilder } from './CommunityTemplateBuilder';
+import './community-template-browse.css';
 
 const MAX_IMPORT_BYTES = 24 * 1024;
 export function CommunityTemplateMarket({ signedIn }: { signedIn: boolean }) {
@@ -24,22 +25,33 @@ export function CommunityTemplateMarket({ signedIn }: { signedIn: boolean }) {
   const [choosing, setChoosing] = useState<ListedTemplate | null>(null);
   const [importing, setImporting] = useState(false);
   const [building, setBuilding] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const searchHint = useId();
+  const page = result.waiting || result.error ? null : result.data;
+  const empty = page?.available === true && page.items.length === 0;
+  const noMatches = empty && search.page === 1 && !!search.query;
+  function clearSearch() {
+    setDraft('');
+    setSearch({ query: '', page: 1 });
+    input.current?.focus();
+  }
   return <div className="tb-stack">
     <Card>
-      {result.data?.available !== false ? <form className="tp-form-row tp-directory-form" onSubmit={(event) => {
+      {result.data?.available !== false ? <form className="tp-form-row tp-directory-form" role="search" aria-label="Template search" onSubmit={(event) => {
         event.preventDefault();
         const query = draft.trim();
         if (search.page === 1 && search.query === query) result.retry();
         else setSearch({ query, page: 1 });
       }}>
         <div className="tp-directory-search">
-          <label className="tp-field">Find a template<input className="ui-input" type="search" value={draft} maxLength={100}
-            onChange={event => setDraft(event.currentTarget.value)} placeholder="Name or topic" /></label>
+          <label className="tp-field">Find a template<input ref={input} className="ui-input" type="search" value={draft} maxLength={100} aria-describedby={searchHint}
+            onChange={event => setDraft(event.currentTarget.value)} placeholder="Name or description" /></label>
           <Button type="submit" aria-label="Search templates">Search</Button>
         </div>
-        {search.query ? <Button type="button" tone="quiet" onClick={() => { setDraft(''); setSearch({ query: '', page: 1 }); }}>
+        {search.query && !noMatches ? <Button type="button" tone="quiet" onClick={clearSearch}>
           Clear search
         </Button> : null}
+        <span id={searchHint} className="tp-meta tp-template-search-hint">Search names and descriptions of publicly listed templates.</span>
       </form> : <Notice>Public templates are disabled on this instance.</Notice>}
       {signedIn ? <div className="tp-template-import">
         <p className="tp-meta">Build a layout or import a template to create a new private community.</p>
@@ -49,11 +61,22 @@ export function CommunityTemplateMarket({ signedIn }: { signedIn: boolean }) {
         </div>
       </div> : null}
     </Card>
-    <LoadState waiting={result.waiting} error={result.error} retry={result.retry}
-      empty={result.data?.available && result.data.items.length === 0
-        ? (search.query ? 'No published templates match this search.' : 'No templates have been published on this instance yet.') : undefined} />
-    {result.data?.items.length ? <div className="tp-card-grid">
-      {result.data.items.map((row) => <Card key={row.id} footer={<div className="tp-actions">
+    <LoadState waiting={result.waiting && 'Loading templates…'} error={result.error} retry={result.retry} />
+    {empty ? <Card title={search.page > 1 ? 'No templates on this page' : noMatches ? 'No matching templates' : 'No templates published yet'}>
+      <p className="tp-description" role="status">{search.page > 1
+        ? 'Go back a page to keep browsing.'
+        : noMatches ? <>No published templates match <strong>{search.query}</strong>.</>
+          : 'Templates shared on this instance will appear here.'}</p>
+      {noMatches ? <Button type="button" tone="quiet" onClick={clearSearch}>Show all templates</Button>
+        : search.page === 1 && signedIn ? <Button type="button" tone="quiet" onClick={() => setBuilding(true)}>Build a private layout</Button>
+          : null}
+    </Card> : null}
+    {page?.items.length ? <p className="tp-meta tp-template-result-count" role="status">
+      Showing {page.items.length} {page.items.length === 1 ? 'template' : 'templates'} on page {search.page}
+      {search.query ? <> for <strong>{search.query}</strong></> : null}.
+    </p> : null}
+    {page?.items.length ? <div className="tp-card-grid">
+      {page.items.map((row) => <Card key={row.id} footer={<div className="tp-actions">
         <a className="ui-button ui-button--quiet tp-link" href={templates.downloadUrl(row.id)}
           download="trycord-community-template.json" aria-label={'Download JSON: ' + row.document.title}>Download JSON</a>
         {signedIn ? <Button onClick={() => setChoosing(row)} aria-label={'Use template: ' + row.document.title}>Use template</Button>

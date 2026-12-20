@@ -35,6 +35,7 @@ import './workspace-navigation.css';
 import './iphone-web-app.css';
 import './iphone-communities.css';
 import { workspaceLight } from './workspaceLight';
+import { IPhoneVoicePill } from '../features/voice/IPhoneVoicePill';
 import { ChannelOccupants, observeChannelOccupants } from '../features/voice/ChannelOccupants';
 import { isVoiceRoomDoubleClick, joinVoiceRoom } from '../features/voice/roomEntry';
 import { SettingsNavigation } from '../features/settings/SettingsSurface';
@@ -783,6 +784,7 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
   const personalProfile = useMemo(() => viewerId ? openProfile : null, [viewerId, pathname]);
   const roomLink = seat.joined && seat.channel?.serverId && seat.channel.id
     ? '/server/' + encodeURIComponent(seat.channel.serverId) + '/channel/' + encodeURIComponent(seat.channel.id) : undefined;
+  const pillRoomLink = iphoneWebApp && roomLink !== pathname ? roomLink : undefined;
   const [leaving, setLeaving] = useState(false);
   const advancedSettings = useSettingsPresentation() === 'advanced';
   const [accountMenu, setAccountMenu] = useState<{ x: number; y: number } | null>(null);
@@ -814,7 +816,7 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
       data-workspace-width={workspace.width} data-workspace-light={workspaceLight(pathname)}
       style={{'--tf-navigation': navigationWidth + 'px', '--tf-inspector': inspectorWidth + 'px'} as CSSProperties} className={'tb-workspace' + (inspector ? ' has-inspector' : '') + (columnVisible ? '' : ' hides-column')}>
       <WorkspaceBar pathname={pathname} menuOpen={drawerOpen} columnVisible={columnVisible} openLayout={openLayout}
-        workspaceTitle={workspace.title} roomLink={roomLink} desktop={desktop} communityReturn={workspace.kind === "voice"} showDestinations={openLayout || deck}
+        workspaceTitle={workspace.title} roomLink={pillRoomLink ? undefined : roomLink} desktop={desktop} communityReturn={workspace.kind === "voice"} showDestinations={openLayout || deck}
         onOpenColumn={openAtlas} onToggleColumn={() => setCollapsed(value => ({...value,[columnKey]:!value[columnKey]}))} stageTarget={setStageTarget} />
       {/* Do not mount invisible desktop navigation on phones. Its data reads,
           realtime subscriptions and community artwork belong to the open Atlas. */}
@@ -902,6 +904,7 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
           ) : null}
       </footer> : null}
       <main className="tb-stage" id="stage"><span className="tc-workspace-seam" aria-hidden="true" />
+      {pillRoomLink ? <IPhoneVoicePill key={pillRoomLink} seat={seat} roomLink={pillRoomLink} /> : null}
       <StageToolbarTarget.Provider value={desktop && !openLayout ? stageTarget : null}>
         {children}
       </StageToolbarTarget.Provider></main>

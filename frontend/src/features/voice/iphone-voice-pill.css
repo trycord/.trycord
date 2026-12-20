@@ -1,0 +1,91 @@
+/* A normal-flow app control beneath the shell header, never over iOS chrome
+   or route controls. Only stages with an active community seat change layout. */
+.tb-workspace[data-shell-mode="iphone-web-app"] > .tb-stage:has(> .tb-iphone-voice-strip) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.tb-iphone-voice-strip {
+  min-inline-size: 0;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding: 6px max(10px, var(--tb-ios-safe-right)) 6px max(10px, var(--tb-ios-safe-left));
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] > .tb-stage:has(> .tb-dm-chat) > .tb-iphone-voice-strip {
+  padding-block-start: max(6px, var(--tb-ios-safe-top));
+}
+.tb-iphone-voice-pill {
+  inline-size: min(100%, 24rem);
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 44px 44px;
+  padding-inline: 5px;
+  border: 1px solid var(--edge);
+  border-radius: 28px;
+  background: var(--surface-2);
+}
+.tb-iphone-voice-pill :is(a,button) {
+  min-inline-size: 0;
+  min-block-size: 44px;
+  border-radius: 24px;
+  color: var(--text);
+  touch-action: manipulation;
+}
+.tb-iphone-voice-pill :is(a,button):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.tb-iphone-voice-return {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 8px 4px;
+  text-decoration: none;
+}
+.tb-iphone-voice-return > .ui-icon { flex: 0 0 auto; color: var(--brand); }
+.tb-iphone-voice-return > span {
+  min-inline-size: 0;
+  display: grid;
+  gap: 2px;
+}
+.tb-iphone-voice-return :is(strong,small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-iphone-voice-return strong { font-size: .86rem; }
+.tb-iphone-voice-return small { font-size: .68rem; color: var(--text-dim); }
+.tb-iphone-voice-action {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+}
+.tb-iphone-voice-action[aria-pressed="true"], .tb-iphone-voice-action[data-action="leave"] { color: var(--danger, #f87171); }
+.tb-iphone-voice-action[aria-pressed="true"] { background: var(--surface); }
+.tb-iphone-voice-action:disabled { opacity: .48; }
+.tb-iphone-voice-error { margin: 4px 0 0; color: var(--text); font-size: .8rem; }
+@media (max-height: 520px) {
+  .tb-iphone-voice-strip { padding-block: 3px; }
+}
+
+/* On full-bleed DMs, the first control owns the inset and seasonal trim. */
+@media (max-width: 900px) {
+  .tb-workspace[data-shell-mode="iphone-web-app"] > .tb-stage:has(> .tb-iphone-voice-strip) > .tb-dm-chat {
+    --tb-iphone-dm-content-top: 0px;
+    --tb-iphone-dm-trim: 0px;
+  }
+}
+@media (max-width: 900px) and (forced-colors: none) {
+  :root:not([data-visual-effects="minimal"], [data-visual-contrast="high"]):has(.tc-app-winter)
+    .tb-workspace[data-shell-mode="iphone-web-app"] > .tb-stage:has(> .tb-dm-chat) > .tb-iphone-voice-strip {
+    --tb-iphone-voice-trim: 30px;
+    padding-block-start: calc(var(--tb-iphone-voice-trim) + max(6px, var(--tb-ios-safe-top)));
+  }
+}
+@media (max-width: 520px) and (forced-colors: none) {
+  :root:not([data-visual-effects="minimal"], [data-visual-contrast="high"]):has(.tc-app-winter)
+    .tb-workspace[data-shell-mode="iphone-web-app"] > .tb-stage:has(> .tb-dm-chat) > .tb-iphone-voice-strip {
+    --tb-iphone-voice-trim: 24px;
+  }
+}

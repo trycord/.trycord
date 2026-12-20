@@ -1,0 +1,8 @@
+.tp-template-search-hint {
+  flex: 0 0 100%;
+  margin: 0;
+}
+
+.tp-template-result-count {
+  overflow-wrap: anywhere;
+}

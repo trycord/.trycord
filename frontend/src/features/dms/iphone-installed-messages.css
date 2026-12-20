@@ -36,30 +36,50 @@
     border-radius: 15px;
   }
 
-  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-inbox-filter {
-    position: sticky;
-    inset-block-start: 4px;
-    isolation: isolate;
-    z-index: 2;
-    margin: 10px 12px 8px;
-    border-radius: 14px;
-    background: var(--surface-2);
+  /* Inbox content scrolls independently; the search is an action above,
+     not a peer inside, the shared destination dock. */
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-inbox.tb-page {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-installed-search {
+    position: relative;
+    margin: 4px max(14px, env(safe-area-inset-right)) 6px max(14px, env(safe-area-inset-left));
+    padding-inline: 14px 4px;
+    border-radius: 24px;
+    background: var(--tb-iphone-dm-raised);
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-installed-search input::placeholder {
+    color: var(--text-dim);
+    opacity: 1;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-installed-search input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-installed-search :focus-visible {
+    outline-offset: -2px;
   }
   .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-inbox {
-    padding: 3px 10px 14px;
+    padding: 3px 14px 14px;
   }
   .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-inbox li {
     position: relative;
-    border-radius: 15px;
-    border-bottom-color: var(--tb-iphone-dm-border);
+    border-bottom: 0;
   }
-  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-inbox li.is-unread {
-    background: var(--tb-iphone-dm-raised);
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-inbox li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    inset-inline: 62px 0;
+    inset-block-end: 0;
+    border-block-end: 1px solid var(--tb-iphone-dm-border);
+    pointer-events: none;
   }
   .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-inbox li > a {
     min-block-size: 70px;
-    padding-inline-start: 9px;
-    border-radius: inherit;
+    padding-inline-start: 5px;
+    border-radius: 12px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-inbox li.is-unread .tb-dm-mobile-copy > strong {
+    font-weight: 780;
   }
   .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-copy strong {
     font-size: 15px;
@@ -76,7 +96,8 @@
     --tb-stream-gutter: 14px;
   }
   .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat > .tb-convo-head {
-    padding-inline-start: max(5px, env(safe-area-inset-left));
+    padding-block-start: max(4px, var(--tb-iphone-dm-content-top, var(--tb-ios-safe-top)));
+    padding-inline: max(5px, var(--tb-ios-safe-left)) max(8px, var(--tb-ios-safe-right));
     background: var(--surface);
     border-block-end: 1px solid var(--tb-iphone-dm-border);
   }
@@ -100,11 +121,16 @@
     background: var(--surface);
     border-block-start: 1px solid var(--tb-iphone-dm-border);
     padding-block-start: 7px;
+    padding-block-end: var(--tb-ios-safe-bottom);
   }
   .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat > .tb-message-composer > .tb-composer {
     width: auto;
-    margin-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+    margin-inline: max(10px, var(--tb-ios-safe-left)) max(10px, var(--tb-ios-safe-right));
     border-radius: 19px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat > .tb-convo-history > .tb-convo-scroll {
+    padding-inline: max(var(--tb-stream-gutter), var(--tb-ios-safe-left))
+      max(var(--tb-stream-gutter), var(--tb-ios-safe-right));
   }
   .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat .tb-message-composer :is(.tb-composer-attach, .tb-composer-submit) {
     border-radius: 14px;
@@ -144,12 +170,77 @@
   }
   :root:not([data-visual-effects="minimal"],[data-visual-contrast="high"]):has(.tc-app-winter)
     .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat > .tb-convo-head {
-    padding-block-start: calc(var(--tb-iphone-dm-trim) + env(safe-area-inset-top));
+    padding-block-start: calc(var(--tb-iphone-dm-trim) + var(--tb-iphone-dm-content-top, var(--tb-ios-safe-top)));
   }
 }
 @media (max-width: 900px) and (orientation: landscape) and (forced-colors: none) {
   :root:not([data-visual-effects="minimal"],[data-visual-contrast="high"]):has(.tc-app-winter)
     .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat {
     --tb-iphone-dm-trim: 30px;
+  }
+}
+
+
+@media (max-width: 900px) and (max-height: 520px) {
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-inbox .tb-dm-mobile-bar {
+    align-items: center;
+    padding-block: 4px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-inbox .tb-iphone-messages-eyebrow {
+    display: none;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-inbox .tb-dm-mobile-bar h1 {
+    font-size: 22px;
+  }
+}
+
+/* Recent iPhones can cross the desktop-width threshold in landscape. Keep
+   the wide conversation list, but keep the installed-only search visible. */
+@media (width > 900px) {
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-inbox.tb-page {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    align-content: stretch;
+    box-sizing: border-box;
+    block-size: 100%;
+    min-block-size: 0;
+    margin-block: 0;
+    padding-block: 10px 6px;
+    overflow: hidden;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-inbox .tb-dm-inbox-scroll {
+    display: block;
+    overflow-y: auto;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-installed-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 14px 4px;
+    color: var(--text-dim);
+    background: var(--surface-2);
+    border: 1px solid var(--edge);
+    border-radius: 24px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-installed-search input {
+    flex: 1;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    background: transparent;
+    border: 0;
+    color: var(--text);
+    font-size: 16px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-installed-search input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-installed-search button {
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    background: transparent;
+    color: var(--text);
+    border: 0;
+    border-radius: 24px;
   }
 }

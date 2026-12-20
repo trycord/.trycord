@@ -10,18 +10,34 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
   const [available,setAvailable]=useState(false),[call,setCall]=useState<Call|null>(null);
   const [busy,setBusy]=useState(false),[note,setNote]=useState(''),[connected,setConnected]=useState(false),[mediaReady,setMediaReady]=useState(false);
   const [remoteVideo,setRemoteVideo]=useState(false);
+  const [audioBlocked,setAudioBlocked]=useState(false);
   const [sending,setSending]=useState({video:false,audio:false});
   const session=useRef<Call|null>(null),peer=useRef<RTCPeerConnection|null>(null),generation=useRef(0);
   const tracks=useRef<Partial<Record<Kind,MediaStreamTrack>>>({});
   const senders=useRef<Partial<Record<Kind,RTCRtpSender>>>({});
   const remoteRef=useRef<HTMLVideoElement>(null),localRef=useRef<HTMLVideoElement>(null);
-  const remoteStream=useRef<MediaStream|null>(null);
+  const audioRef=useRef<HTMLAudioElement>(null);
+  const remoteVideoStream=useRef<MediaStream|null>(null);
+  const remoteAudioStream=useRef<MediaStream|null>(null);
   const endpoint='/api/dms/'+encodeURIComponent(conversationId)+'/call';
   const action=(act:string,id?:string,sdp?:string)=>request<{call:Call|null}>('POST',endpoint,{body:{action:act,id,sdp}});
+  function playRemoteAudio(){
+    const audio=audioRef.current, stream=remoteAudioStream.current;
+    if(!audio||!stream?.getAudioTracks().some(track=>!track.muted&&track.readyState==='live'))return;
+    if(audio.srcObject!==stream)audio.srcObject=stream;
+    const epoch=generation.current;
+    void audio.play().then(()=>{
+      if(generation.current===epoch&&audioRef.current===audio&&audio.srcObject===stream)setAudioBlocked(false);
+    }).catch(()=>{
+      if(generation.current===epoch&&audioRef.current===audio&&audio.srcObject===stream)setAudioBlocked(true);
+    });
+  }
   function reset(){
     generation.current++;peer.current?.close();peer.current=null;senders.current={};
     for(const track of Object.values(tracks.current))track.stop();
-    tracks.current={};remoteStream.current=null;
+    tracks.current={};remoteVideoStream.current=null;remoteAudioStream.current=null;
+    if(audioRef.current){audioRef.current.pause();audioRef.current.srcObject=null;}
+    setAudioBlocked(false);
     if(localRef.current)localRef.current.srcObject=null;
     if(remoteRef.current)remoteRef.current.srcObject=null;
     setConnected(false);setMediaReady(false);setRemoteVideo(false);setSending({video:false,audio:false});
@@ -62,13 +78,19 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
               };
               pc.ontrack=({track})=>{
                 if(peer.current!==pc)return;
-                (remoteStream.current??=new MediaStream()).addTrack(track);
-                if(track.kind==='video'){
-                  track.onmute=()=>setRemoteVideo(false);
-                  track.onended=()=>setRemoteVideo(false);
-                  track.onunmute=()=>setRemoteVideo(true);
+                if(track.kind==='audio'){
+                  (remoteAudioStream.current??=new MediaStream()).addTrack(track);
+                  track.onunmute=()=>{if(peer.current===pc)playRemoteAudio();};
+                  track.onended=()=>{if(peer.current===pc)setAudioBlocked(false);};
+                  if(!track.muted)playRemoteAudio();
+                  return;
                 }
-                if(remoteRef.current)remoteRef.current.srcObject=remoteStream.current;
+                if(track.kind!=='video')return;
+                (remoteVideoStream.current??=new MediaStream()).addTrack(track);
+                track.onmute=()=>{if(peer.current===pc)setRemoteVideo(false);};
+                track.onended=()=>{if(peer.current===pc)setRemoteVideo(false);};
+                track.onunmute=()=>{if(peer.current===pc)setRemoteVideo(true);};
+                if(remoteRef.current)remoteRef.current.srcObject=remoteVideoStream.current;
               };
               if(info.role==='caller'){
                 senders.current.audio=pc.addTransceiver('audio',{direction:'sendrecv'}).sender;
@@ -120,7 +142,10 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[endpoint]);
   useEffect(()=>{
-    if(remoteRef.current&&remoteStream.current)remoteRef.current.srcObject=remoteStream.current;
+    if(remoteRef.current&&remoteVideoStream.current)remoteRef.current.srcObject=remoteVideoStream.current;
+    if(call?.phase==='active')playRemoteAudio();
+    // Media elements can mount after ontrack, so attach received streams again here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   },[call?.phase]);
   async function run(act:string){
     setBusy(true);setNote('');
@@ -166,13 +191,15 @@ export default function DmVideoCall({conversationId}:{conversationId:string}){
       </>:<span className="tc-dm-call-status" role="status">Waiting for the other person…</span>:null}
       {call?.phase==='active'?<>
         <span className="tc-dm-call-status" role="status">{connected?'Video call connected':'Connecting video call…'}</span>
+        {audioBlocked?<Button tone="quiet" onClick={playRemoteAudio}>Play call audio</Button>:null}
         <Button tone="quiet" aria-pressed={sending.video} disabled={!mediaReady||busy} onClick={()=>void toggle('video')}>{sending.video?'Turn camera off':'Turn camera on'}</Button>
         <Button tone="quiet" aria-pressed={sending.audio} disabled={!mediaReady||busy} onClick={()=>void toggle('audio')}>{sending.audio?'Mute microphone':'Turn microphone on'}</Button>
       </>:null}
       {call?<Button tone="danger" disabled={busy} onClick={()=>void run('end')}>{call.phase==='ringing'&&call.role==='recipient'?'Decline':'End call'}</Button>:null}
     </div>
+    <audio className="tc-dm-call-audio" ref={audioRef} aria-hidden="true" />
     {call?.phase==='active'?<div className="tc-dm-call-stage" hidden={!remoteVideo&&!sending.video}>
-      <video hidden={!remoteVideo} ref={remoteRef} aria-label="Remote participant" autoPlay playsInline controls
+      <video hidden={!remoteVideo} ref={remoteRef} aria-label="Remote participant" autoPlay playsInline controls muted
         onLoadedData={event=>{if(event.currentTarget.videoWidth>0)setRemoteVideo(true);}} />
       <video hidden={!sending.video} ref={localRef} aria-label="Local camera preview" autoPlay playsInline muted />
     </div>:null}
