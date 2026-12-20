@@ -29,17 +29,10 @@ const catalog = [
 type Game = typeof catalog[number];
 type Filter = 'All' | Game['category'];
 
-// These are promotional illustrations, not screenshots of the games.
-const covers = import.meta.glob<string>('../assets/activity-covers/*.webp', {
-  eager: true, import: 'default', query: '?url',
-});
-
-function GameArtwork({ game, featured = false }: { game: Game; featured?: boolean }) {
-  const cover = covers['../assets/activity-covers/' + game.art + '.webp'];
-  return <div className="ef-activity-art" data-title={game.art}>
-    <img src={cover} alt="" width={624} height={312}
-      loading={featured ? 'eager' : 'lazy'} decoding="async" fetchPriority={featured ? 'high' : undefined} />
-    {featured ? <span className="ef-activity-art-caption">Illustrated cover</span> : null}
+// Keep the game names as text, not promotional images or unapproved footage.
+function GameTitlePlate({ game }: { game: Game }) {
+  return <div className="ef-activity-title-plate" data-title={game.art} aria-hidden="true">
+    <span>{game.title}</span>
   </div>;
 }
 
@@ -93,7 +86,7 @@ export function ActivitiesDirectory() {
     {featured ? <section className="ef-activity-feature" aria-labelledby="ef-featured-title">
       <div className="ef-activity-feature-copy"><p className="tb-kicker">Featured · {featured.genre}</p>
         <h2 id="ef-featured-title">{featured.title}</h2><p>{featured.description}</p>{play(featured, 'featured')}</div>
-      <GameArtwork game={featured} featured />
+      <GameTitlePlate game={featured} />
     </section> : null}
     {recent.length ? <section className="ef-activity-recent" aria-labelledby="ef-recent-title"><h2 id="ef-recent-title">Recently opened</h2>
       <ul>{recent.map(game => <li key={game.id}>{play(game, 'recent')}</li>)}</ul>
@@ -106,7 +99,7 @@ export function ActivitiesDirectory() {
         </div>
       </div>
       {visible.length ? <ul className="ef-activity-grid">{visible.map(game => <li key={game.id} className="ef-activity-card">
-        <GameArtwork game={game} /><div className="ef-activity-card-copy"><p className="tb-kicker">{game.category} · {game.genre}</p>
+        <GameTitlePlate game={game} /><div className="ef-activity-card-copy"><p className="tb-kicker">{game.category} · {game.genre}</p>
           <h3>{game.title}</h3><p>{game.description}</p>{play(game)}</div>
       </li>)}</ul> : <p className="tb-muted" role="status">No {filter.toLowerCase()} titles are enabled for direct launch.{filter === 'Multiplayer' && roomActivities ? ' You can check voice channel activities below.' : ''}</p>}
     </section> : null}

@@ -40,3 +40,16 @@ it.each([true, false])('uses one Relay entry only when a permitted mode is avail
   }
   expect(screen.queryByRole('link', { name: /Relay Practice|Relay Versus/ })).toBeNull();
 });
+
+it('renders featured and library title plates without requesting artwork', async () => {
+  vi.mocked(request).mockResolvedValue({
+    relayQuickPlay: true, relayMissions: true, andromedaSolo: true, velocitySolo: true,
+    bridgeSolo: true, blackoutSolo: true, sovereignSolo: true, containmentSolo: true,
+  } as never);
+  const {container} = render(<ActivitiesDirectory />);
+  await screen.findByRole('link', {name: 'Play Relay Quick Play'});
+  expect(screen.getByRole('link', {name: 'Open Containment'}).getAttribute('href')).toBe('/home/containment');
+  expect(container.querySelectorAll('.ef-activity-title-plate')).toHaveLength(9);
+  expect(container.querySelector('.ef-activity-library img')).toBeNull();
+  expect(screen.queryByText('Illustrated cover')).toBeNull();
+});
