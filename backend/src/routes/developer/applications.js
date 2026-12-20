@@ -7,6 +7,7 @@
 
 const { ref, pathParam, queryParam, requestBody, ok, ERRORS } = require('./metadata');
 const bots = require('../../services/bots');
+const botCards = require('../../services/botCards');
 const apiKeys = require('../../services/apiKeys');
 const developerBots = require('../../services/developer/bots');
 const events = require('../../services/developer/events');
@@ -216,6 +217,10 @@ async function listMessages(req, res) {
   );
   const hasMore = rows.length > limit;
   const messages = rows.slice(0, limit).reverse();
+  const cards = await botCards.listForMessages(messages.map(row => row.id));
+  for (const row of messages) {
+    if (cards.has(row.id)) row.embeds = cards.get(row.id);
+  }
   res.json({
     messages,
     limit,
@@ -247,11 +252,18 @@ async function postMessage(req, res) {
   if (!(await hasChannelPermission(author, channel.server_id, channel.id, 'SEND_MESSAGES'))) {
     return fail(res, 'PERMISSION_DENIED', 'the application cannot post in this channel');
   }
-  const content = String((req.body || {}).content || '').trim().slice(0, 2000);
-  if (!content) return fail(res, 'VALIDATION_ERROR', 'content is required');
-
-  const posted = await bots.postAsApp(app, channel, content);
-  if (!posted) return fail(res, 'VALIDATION_ERROR', 'content is required');
+  const body = req.body || {};
+  const content = String(body.content || '').trim().slice(0, 2000);
+  let posted;
+  try {
+    const cards = botCards.normalize(body.embeds);
+    if (!content && !cards.length) return fail(res, 'VALIDATION_ERROR', 'content or an embed is required', 400);
+    posted = await bots.postAsApp(app, channel, content, { cards });
+  } catch (error) {
+    if (!['VALIDATION_ERROR','BLOCKED_TERM','SLOW_MODE','E2EE_VALIDATION_ERROR'].includes(error.code)) throw error;
+    return fail(res, error.code, error.message, error.status || 400);
+  }
+  if (!posted) return fail(res, 'VALIDATION_ERROR', 'content or an embed is required', 400);
 
   events.dispatchInBackground({
     communityId: channel.server_id,
@@ -273,6 +285,7 @@ async function postMessage(req, res) {
     created_at: posted.created_at,
     seq: posted.seq,
     attachments: [],
+    ...(posted.embeds.length ? { embeds: posted.embeds } : {}),
   });
 }
 
@@ -836,9 +849,23 @@ const definitions = [
     ],
     requestBody: requestBody({
       type: 'object',
-      required: ['content'],
-      properties: { content: { type: 'string' } },
-    }, 'The message.'),
+      anyOf: [{ required: ['content'] }, { required: ['embeds'] }],
+      properties: {
+        content: { type: 'string', maxLength: 2000 },
+        embeds: { type: 'array', minItems: 1, maxItems: 3, items: {
+          type: 'object', additionalProperties: false, properties: {
+            title: { type: 'string', minLength: 1, maxLength: 128 },
+            description: { type: 'string', minLength: 1, maxLength: 1000 },
+            fields: { type: 'array', maxItems: 6, items: {
+              type: 'object', required: ['name', 'value'], additionalProperties: false, properties: {
+                name: { type: 'string', minLength: 1, maxLength: 80 },
+                value: { type: 'string', minLength: 1, maxLength: 240 },
+              },
+            } },
+          },
+        } },
+      },
+    }, 'Plain message content and/or structured bot cards. At least one nonempty element per card; at most 2,500 characters across all cards.'),
     responses: {
       201: ok('The message.', ref('Message')),
       400: ERRORS.badRequest,

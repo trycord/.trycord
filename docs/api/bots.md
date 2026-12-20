@@ -150,6 +150,36 @@ argument of that name, and `{name:something}` with the argument or with
 response cannot reach into anything the declaration did not name, and there
 is no expression evaluation anywhere on this path.
 
+## Bot cards
+
+Applications with `messages:write` and permission to post in the channel can
+attach a plain-text card to a message in an unencrypted text channel. Use the existing message route:
+
+```text
+POST /api/v1/communities/{communityId}/channels/{channelId}/messages
+```
+
+```json
+{
+  "embeds": [
+    {
+      "title": "Status Bot is online",
+      "description": "Scheduled maintenance is complete.",
+      "fields": [{ "name": "Mode", "value": "Normal" }]
+    }
+  ]
+}
+```
+
+A message can also include `content`, or be card-only. A request can contain
+one to three cards. Limits per card: 128 characters for the title, 1,000 for
+the description, and six fields with names of at most 80 characters and
+values of at most 240 characters. The combined card text limit is 2,500
+characters. Each card must contain text. Card text is not HTML, and the API
+does not fetch URLs or accept images or other remote media for these cards.
+The returned message distinguishes bot cards from link previews with
+`kind: "bot-card"`.
+
 ## Taking one away
 
 ```

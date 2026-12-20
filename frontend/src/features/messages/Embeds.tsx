@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { DmMessage, MessageEmbed } from '../../platform/api';
+import type { BotMessageEmbed, DmMessage, MessageLinkEmbed } from '../../platform/api';
 import { Icon } from '../../ui/Icon';
 
 const LINK = /\bhttps?:\/\/[^\s<>"']+/gi;
@@ -44,12 +44,12 @@ export function LinkedText({ text, renderPlain }: { text: string; renderPlain?: 
 
 // A stored card is useful only for a URL still in the displayed message.
 // A delayed preview for an edited-away link is not a trusted destination.
-export function messageEmbeds(message: DmMessage): MessageEmbed[] {
+export function messageEmbeds(message: DmMessage): MessageLinkEmbed[] {
   if (message.encrypted || message.unreadable || !Array.isArray(message.embeds)) return [];
   const allowed = new Set(tokens(message.content || '').map(({ address }) => normalized(address)));
   const seen = new Set<string>();
-  return message.embeds.filter((card) => {
-    if (card?.status !== 'ok') return false;
+  return message.embeds.filter((card): card is MessageLinkEmbed => {
+    if (!card || card.kind === 'bot-card' || card.status !== 'ok') return false;
     const url = externalUrl(card.url);
     if (!url) return false;
     const key = normalized(url);
@@ -91,7 +91,7 @@ function InlineGif({ url, title }: { url: URL; title: string }) {
   </div>;
 }
 
-function EmbedCard({ card }: { card: MessageEmbed }) {
+function EmbedCard({ card }: { card: MessageLinkEmbed }) {
   const url = externalUrl(card.url)!;
   const title = copy(card.title, 220) || url.hostname;
   const site = copy(card.siteName, 80);
@@ -139,10 +139,34 @@ function EmbedCard({ card }: { card: MessageEmbed }) {
   );
 }
 
+function BotEmbedCard({ card }: { card: BotMessageEmbed }) {
+  // Plain React text only: never reuse preview URLs, linkification, Markdown,
+  // formatted HTML, media, or embeds-as-action controls from this payload.
+  const title = copy(card.title, 128);
+  const description = copy(card.description, 1000);
+  const fields = Array.isArray(card.fields) ? card.fields.slice(0, 6).flatMap(field => {
+    const name = copy(field?.name, 80), value = copy(field?.value, 240);
+    return name && value ? [{ name, value }] : [];
+  }) : [];
+  if (!title && !description && !fields.length) return null;
+  return <article className="tb-embed tb-bot-card" aria-label="Bot card">
+    {title ? <strong className="tb-bot-card-title">{title}</strong> : null}
+    {description ? <p className="tb-embed-description">{description}</p> : null}
+    {fields.length ? <dl className="tb-bot-card-fields">{fields.map((field, index) => (
+      <div key={index}><dt>{field.name}</dt><dd>{field.value}</dd></div>
+    ))}</dl> : null}
+  </article>;
+}
+
 export function MessageEmbeds({ message }: { message: DmMessage }) {
-  const cards = messageEmbeds(message);
-  if (!cards.length) return null;
-  return <div className="tb-embeds">{cards.map((card) => <EmbedCard key={card.url + '|' + card.imageUrl + '|' + card.videoUrl} card={card} />)}</div>;
+  const links = messageEmbeds(message);
+  const authored = message.authorIsBot === true && !message.encrypted && !message.unreadable && Array.isArray(message.embeds)
+    ? message.embeds.filter((card): card is BotMessageEmbed => card?.kind === 'bot-card').slice(0, 3) : [];
+  if (!authored.length && !links.length) return null;
+  return <div className="tb-embeds">
+    {authored.map((card, index) => <BotEmbedCard key={'bot-card-' + index} card={card} />)}
+    {links.map(card => <EmbedCard key={card.url + '|' + card.imageUrl + '|' + card.videoUrl} card={card} />)}
+  </div>;
 }
 
 export function PreviewOption({ disabled, checked, onChange }: {

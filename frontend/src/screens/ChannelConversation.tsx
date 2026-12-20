@@ -224,8 +224,10 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
         if (!keep(event)) return;
         const frame = event as { messageId?: string; embeds?: DmMessage['embeds'] };
         if (!frame.messageId || !Array.isArray(frame.embeds)) return;
-        setMessages((previous) => previous?.map((row) =>
-          row.id === frame.messageId ? { ...row, embeds: frame.embeds } : row) ?? null);
+        const links = frame.embeds.filter(card => card?.kind !== 'bot-card');
+        setMessages((previous) => previous?.map(row => row.id === frame.messageId
+          ? { ...row, embeds: [...(row.embeds || []).filter(card => card?.kind === 'bot-card'), ...links] }
+          : row) ?? null);
       }),
       realtime.on(channelEvents.reaction, (event) => {
         if (!keep(event)) return;

@@ -359,7 +359,8 @@ export interface DmReaction {
   users?: string[];
 }
 
-export interface MessageEmbed {
+export interface MessageLinkEmbed {
+  kind?: 'link' | 'image' | 'video' | 'code';
   url: string;
   siteName?: string | null;
   title?: string | null;
@@ -368,6 +369,15 @@ export interface MessageEmbed {
   videoUrl?: string | null;
   status?: string;
 }
+
+export interface BotMessageEmbed {
+  kind: 'bot-card';
+  title?: string;
+  description?: string;
+  fields?: ReadonlyArray<{ name: string; value: string }>;
+}
+
+export type MessageEmbed = MessageLinkEmbed | BotMessageEmbed;
 
 export interface DmMessage {
   id: string;

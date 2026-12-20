@@ -181,6 +181,13 @@ module.exports = (engine) => [
       FOREIGN KEY (conversation_id) REFERENCES dm_conversations(id) ON DELETE CASCADE
     )${engine}`,
 
+  // Structured bot cards are message data, not cached link previews.
+  `CREATE TABLE IF NOT EXISTS message_bot_cards (
+      message_id VARCHAR(64) PRIMARY KEY,
+      cards      TEXT NOT NULL,
+      FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE
+    )${engine}`,
+
   `CREATE TABLE IF NOT EXISTS message_embeds (
       id          VARCHAR(64) PRIMARY KEY,
       message_id  VARCHAR(64),

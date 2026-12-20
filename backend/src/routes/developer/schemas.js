@@ -243,6 +243,14 @@ const message = {
     content: { type: 'string' },
     created_at: { type: 'string', format: 'date-time' },
     seq: { type: 'integer' },
+    embeds: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['kind'], properties: {
+      kind: { type: 'string', const: 'bot-card' },
+      title: { type: 'string' },
+      description: { type: 'string' },
+      fields: { type: 'array', items: { type: 'object', required: ['name', 'value'], properties: {
+        name: { type: 'string' }, value: { type: 'string' },
+      } } },
+    } } },
     attachments: { type: 'array', items: { type: 'object', additionalProperties: true } },
   },
 };

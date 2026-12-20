@@ -7,7 +7,7 @@ import type { DmMessage } from '../../src/platform/api';
 
 afterEach(cleanup);
 
-const base: DmMessage = {
+const base = {
   id: 'm1',
   content: 'Read https://example.com/launch/#install.',
   embeds: [{
@@ -15,7 +15,7 @@ const base: DmMessage = {
     title: 'Release notes', siteName: 'Example Docs', description: '<i>Text only</i>',
     imageUrl: 'https://example.com/cover.png',
   }],
-};
+} satisfies DmMessage;
 
 describe('link previews', () => {
   it('uses the normalized link in this message and hides unavailable, stale or unreadable cards', () => {
@@ -98,5 +98,37 @@ describe('link previews', () => {
       .toEqual({ content: 'https://example.com/', replyToId: 'root', suppressEmbeds: true });
     const envelope = { envelopes: [{ ciphertext: 'sealed' }], replyToId: 'root' };
     expect(previewPreference(envelope, true)).toBe(envelope);
+  });
+});
+
+describe('structured bot cards', () => {
+  const authored: DmMessage = {
+    id: 'authored', authorIsBot: true, content: '', embeds: [
+      { kind: 'bot-card', title: '<em>Status</em>', description: 'Read https://example.test/a.gif',
+        fields: [{ name: 'Health', value: 'All good' }] },
+    ],
+  };
+
+  it('renders literal text from an embed-only bot message without making links or requests', () => {
+    const view = render(<MessageEmbeds message={authored} />);
+    const card = view.getByRole('article', { name: 'Bot card' });
+    expect(card.textContent).toContain('<em>Status</em>');
+    expect(card.textContent).toContain('Read https://example.test/a.gif');
+    expect(card.textContent).toContain('HealthAll good');
+    expect(card.querySelector('a,img,video,iframe,em')).toBeNull();
+  });
+
+  it('fails closed for encrypted, unreadable and non-bot messages', () => {
+    for (const patch of [{ encrypted: true }, { unreadable: true }, { authorIsBot: false }]) {
+      const view = render(<MessageEmbeds message={{ ...authored, ...patch }} />);
+      expect(view.queryByRole('article', { name: 'Bot card' })).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it('does not replace verified previews when bot text carries a link too', () => {
+    const view = render(<MessageEmbeds message={{ ...authored, ...base, embeds: [...authored.embeds!, ...base.embeds] }} />);
+    expect(view.getByRole('article', { name: 'Bot card' })).toBeTruthy();
+    expect(view.getByRole('article', { name: 'Link preview' })).toBeTruthy();
   });
 });

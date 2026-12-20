@@ -27,6 +27,7 @@ const reactions = require('../services/reactions');
 const threads = require('../services/threads');
 const replies = require('../services/replies');
 const embeds = require('../services/embeds');
+const botCards = require('../services/botCards');
 const webhooks = require('../services/webhooks');
 const bots = require('../services/bots');
 const mentions = require('../services/mentions');
@@ -165,8 +166,10 @@ router.get('/', async (req, res, next) => {
     rows.forEach((r) => { r.reply_count = counts[r.id] || 0; });
     // Previews are resolved after the fact, so a reload is the other way the
     // reader gets them.
-    const cards = await embeds.listForMessages(rows.map((r) => r.id));
-    rows.forEach((r) => { r.embeds = cards[r.id] || []; });
+    const ids = rows.map(r => r.id);
+    const cards = await embeds.listForMessages(ids);
+    const authored = await botCards.listForMessages(rows.filter(r => r.author_is_bot).map(r => r.id));
+    rows.forEach(r => { r.embeds = [...(authored.get(r.id) || []), ...(cards[r.id] || [])]; });
     await attachEngagement(rows, req.user.id);
     res.json(rows);
   } catch (e) { next(e); }
@@ -185,6 +188,9 @@ router.get('/:messageId/thread', async (req, res, next) => {
     // applies: an envelope row says it is one.
     e2ee.shapeMessage(thread.root);
     for (const reply of thread.replies) e2ee.shapeMessage(reply);
+    const rows = [thread.root, ...thread.replies].filter(Boolean);
+    const cards = await botCards.listForMessages(rows.filter(row => row.author_is_bot).map(row => row.id));
+    for (const row of rows) if (cards.has(row.id)) row.embeds = cards.get(row.id);
     res.json(thread);
   } catch (e) {
     if (e && e.code === 'NOT_FOUND') return fail(res, 'NOT_FOUND', 'message not found');

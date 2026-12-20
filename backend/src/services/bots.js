@@ -526,31 +526,41 @@ async function botAccountOf(app) {
   return { id: row.id, username: row.username, displayName: row.displayName, isBot: true };
 }
 
-async function postAsApp(app, channelRow, content, { kind } = {}) {
+async function postAsApp(app, channelRow, content, { kind, cards = [] } = {}) {
   const text = String(content || '').trim().slice(0, 2000);
-  if (!text) return null;
-  await refuseIfEncrypted(channelRow, 'an application cannot post into an encrypted conversation');
+  if (!text && !cards.length) return null;
+  const botCards = require('./botCards');
+  if (cards.length) await botCards.checkPost(channelRow, botUserIdOf(app), text, cards);
+  else await refuseIfEncrypted(channelRow, 'an application cannot post into an encrypted conversation');
   const id = uuid();
   const ts = now();
-  const seqRow = await db.get('SELECT COALESCE(MAX(seq), 0) AS m FROM messages WHERE channel_id = ?', [channelRow.id]);
-  const seq = (seqRow ? Number(seqRow.m) : 0) + 1;
-  // The author is the bot, not the developer who made it. A message that
-  // says "the bot said this" has to be attributable to the bot.
+  // Commit an authored message and its cards together before sending either
+  // to websocket readers. Plain bot sends retain their existing write path.
   const authorId = botUserIdOf(app);
-  await db.run(
-    'INSERT INTO messages (id, channel_id, author_id, content, created_at, seq) VALUES (?, ?, ?, ?, ?, ?)',
-    [id, channelRow.id, authorId, text, ts, seq]
-  );
+  async function write(conn) {
+    if (cards.length) await botCards.checkEncryption(conn, channelRow.id);
+    const seqRow = await conn.get('SELECT COALESCE(MAX(seq), 0) AS m FROM messages WHERE channel_id = ?', [channelRow.id]);
+    const seq = (seqRow ? Number(seqRow.m) : 0) + 1;
+    await conn.run(
+      'INSERT INTO messages (id, channel_id, author_id, content, created_at, seq) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, channelRow.id, authorId, text, ts, seq]
+    );
+    if (cards.length) await botCards.insert(conn, id, cards);
+    return seq;
+  }
+  const seq = cards.length ? await db.transaction(write) : await write(db);
+  const embeds = botCards.shape(cards);
   events.emitChannel(channelRow.server_id, channelRow.id, {
     type: EVENTS.MESSAGE,
     id, channel_id: channelRow.id, server_id: channelRow.server_id,
     author_id: authorId,
+    ...(embeds.length ? { author_is_bot: true } : {}),
     content: text, created_at: ts, edited_at: null, seq,
     attachments: [], reactions: [], pinned: false, reply_count: 0, thread_root_id: null,
-    embeds: [],
+    embeds,
     bot: { applicationId: app.id, name: app.name, kind: kind || 'app' },
   });
-  return { id, channel_id: channelRow.id, author_id: authorId, content: text, created_at: ts, seq };
+  return { id, channel_id: channelRow.id, author_id: authorId, content: text, created_at: ts, seq, embeds };
 }
 
 // A slash command: bind the declared options, then post the configured answer.
