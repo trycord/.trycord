@@ -33,7 +33,7 @@ export function CommunityOverview({ serverId, canonicalize = false }: { serverId
   }, [serverId, canonicalize]);
 
   return (
-    <main className="tb-page">
+    <main className="tb-page tb-iphone-community-overview">
       <header className="tb-page-head tc-community-winter-header">
         <div>
           <p className="tb-kicker">Community</p>

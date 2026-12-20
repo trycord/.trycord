@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Poi
 
 import { dmPreviewTime, matchesInboxConversation, mobileDmInboxPosition, mobileDmInboxQuery, openMobileDm, saveDmPreferences, supportsDmPreferences, takeMobileDmReturnTarget, watchMobileDmWidth, type DmPreferences, type MobileDmSummary } from '../features/dms/mobileInbox';
 import '../features/dms/mobile-inbox.css';
+import '../features/dms/iphone-installed-messages.css';
 import { conversationName } from '../features/dms/preview';
 import { onInboxChanged } from '../features/dms/changeSignal';
 import { NewGroupDialog } from '../features/dms/GroupDialogs';
@@ -166,7 +167,7 @@ export function DirectMessages() {
         onCreated={openFromInbox} /> : null}
 
       {mobile ? <header className="tb-dm-mobile-bar">
-        <h1>Messages</h1>
+        <h1><span className="tb-iphone-messages-eyebrow" aria-hidden="true">DIRECT INBOX</span>Messages</h1>
         <Link className="tb-dm-mobile-tool" to="/friends" aria-label="Friends"><Icon name="users" size={20} /></Link>
         <button type="button" className="tb-dm-mobile-tool" onClick={() => setNewGroup(true)} aria-label="New group">
           <Icon name="plus" size={21} />

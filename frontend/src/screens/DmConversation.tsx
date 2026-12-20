@@ -1,3 +1,4 @@
+import '../features/dms/iphone-installed-messages.css';
 import { backendUrl } from '../platform/config';
 import { useDirectionalSwipe } from '../ui/useDirectionalSwipe';
 import DmVideoCall from '../features/voice/DmVideoCall';

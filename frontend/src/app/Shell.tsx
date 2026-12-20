@@ -17,6 +17,7 @@ import { loadPlaces, places } from '../platform/places';
 import { matchRoute, navigate, routeHref } from '../platform/router';
 import { session, signOut } from '../platform/session';
 import { useStore } from '../platform/useStore';
+import { useIPhoneWebApp } from '../platform/iphoneWebApp';
 import { useTranslation } from '../platform/useTranslation';
 import { useDirectionalSwipe } from '../ui/useDirectionalSwipe';
 import { Link } from '../ui/Link';
@@ -31,6 +32,8 @@ import { ProfilePopupContext } from '../features/profiles/profilePopup';
 import '../features/profiles/profile-sheet.css';
 import './workspace-layout.css';
 import './workspace-navigation.css';
+import './iphone-web-app.css';
+import './iphone-communities.css';
 import { workspaceLight } from './workspaceLight';
 import { ChannelOccupants, observeChannelOccupants } from '../features/voice/ChannelOccupants';
 import { isVoiceRoomDoubleClick, joinVoiceRoom } from '../features/voice/roomEntry';
@@ -144,7 +147,7 @@ function WorkspaceBar({ pathname, menuOpen, columnVisible, openLayout, onOpenCol
 }
 
 function PlaceRail({ pathname, embedded = false, onPreview }: {
-  pathname: string; embedded?: boolean; onPreview?: (path: string) => void;
+  pathname: string; embedded?: boolean; onPreview?: (path: string, origin?: HTMLElement) => void;
 }) {
   const state = useStore(places);
   const viewerId = useStore(session).user?.id;
@@ -211,7 +214,7 @@ function PlaceRail({ pathname, embedded = false, onPreview }: {
                 },
               };
               return onPreview
-                ? <button key={server.id} type="button" {...shared} aria-pressed={selected} onClick={() => onPreview(path)}>
+                ? <button key={server.id} type="button" {...shared} aria-pressed={selected} onClick={event => onPreview(path, event.currentTarget)}>
                   {content}
                 </button>
                 : <Link key={server.id} to={path} {...shared} aria-current={selected ? 'location' : undefined}>
@@ -621,7 +624,7 @@ function CommunityColumn({ serverId, pathname, visible }: { serverId: string; pa
             event.preventDefault();
             openCreationMenu({ x: event.clientX, y: event.clientY, origin: event.currentTarget });
           }}><Icon name="plus" size={15} /></button>
-      </div> : null}
+      </div> : <h2 className="tb-iphone-channel-heading">Channels</h2>}
       {createNotice ? <p className="tb-column-note" role="status">{createNotice}</p> : null}
       {canCreate && createMenu ? <Menu x={createMenu.x} y={createMenu.y} returnFocus={createMenu.origin}
         label={createMenu.category ? createMenu.category.name + ' actions' : 'Channel list actions'}
@@ -720,6 +723,7 @@ function Column({ pathname, visible = true, adminShortcut = true }: { pathname: 
 }
 
 export function Shell({ children, pathname }: { children: ReactNode; pathname: string }) {
+  const iphoneWebApp = useIPhoneWebApp();
   const { t } = useTranslation();
   const [registered, setRegistered] = useState<{ path: string; regions: ContextualRegions } | null>(null);
   const register = useCallback((regions: ContextualRegions) => {
@@ -735,7 +739,9 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
   useEffect(() => { document.title = workspace.title + ' · Trycord'; }, [pathname, workspace.title]);
   const sessionState = useStore(session);
   const [stageTarget, setStageTarget] = useState<HTMLDivElement | null>(null);
-  const [desktop, setDesktop] = useState(() => globalThis.matchMedia?.('(min-width: 901px)')?.matches ?? false);
+  const [desktopWidth, setDesktopWidth] = useState(() => globalThis.matchMedia?.('(min-width: 901px)')?.matches ?? false);
+  // A wide iPhone rotated to landscape is still a compact installed shell.
+  const desktop = desktopWidth && !iphoneWebApp;
   const [, setVoiceRevision] = useState(0);
   useEffect(() => voiceSession.subscribe(() => setVoiceRevision(value => value + 1)), []);
   const seat = voiceSession.current();
@@ -743,6 +749,11 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
   const drawerOpen = drawerPath === pathname;
   const [atlasPath, setAtlasPath] = useState<string | null>(null);
   const scope = atlasPath ?? pathname;
+  const atlasBackControl = useRef<HTMLButtonElement>(null);
+  const atlasPreviewOrigin = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (iphoneWebApp && atlasPath) atlasBackControl.current?.focus({ preventScroll: true });
+  }, [iphoneWebApp, atlasPath]);
   const openAtlas = () => { setAtlasPath(null); setDrawerPath(pathname); };
   const closeAtlas = () => { setDrawerPath(null); setAtlasPath(null); };
   const atlasLift = useDirectionalSwipe('up', drawerOpen ? undefined : openAtlas);
@@ -754,10 +765,13 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
   useEffect(() => {
     const wide = window.matchMedia?.('(min-width: 901px)');
     if (!wide?.addEventListener) return;
-    const dismiss = () => { setDesktop(wide.matches); if (wide.matches) setDrawerPath(null); };
-    wide.addEventListener('change', dismiss);
-    return () => wide.removeEventListener('change', dismiss);
-  }, []);
+    const updateWidth = () => {
+      setDesktopWidth(wide.matches);
+      if (wide.matches && !iphoneWebApp) setDrawerPath(null);
+    };
+    wide.addEventListener('change', updateWidth);
+    return () => wide.removeEventListener('change', updateWidth);
+  }, [iphoneWebApp]);
   const [profile, setProfile] = useState<{ id:string; path:string; expanded?:boolean } | null>(null);
   useEffect(() => { setProfile(null); }, [pathname]);
   const openProfile = (id: string) => setProfile({ id, path: pathname });
@@ -795,7 +809,8 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
   return (
     <WorkspaceRegions.Provider value={register}>
     <ProfilePopupContext.Provider value={personalProfile}>
-    <div data-workspace-layout={openLayout ? 'open' : deck ? 'settings' : 'contextual'} data-workspace={workspace.kind}
+    <div data-shell-mode={iphoneWebApp ? 'iphone-web-app' : undefined}
+      data-workspace-layout={openLayout ? 'open' : deck ? 'settings' : 'contextual'} data-workspace={workspace.kind}
       data-workspace-width={workspace.width} data-workspace-light={workspaceLight(pathname)}
       style={{'--tf-navigation': navigationWidth + 'px', '--tf-inspector': inspectorWidth + 'px'} as CSSProperties} className={'tb-workspace' + (inspector ? ' has-inspector' : '') + (columnVisible ? '' : ' hides-column')}>
       <WorkspaceBar pathname={pathname} menuOpen={drawerOpen} columnVisible={columnVisible} openLayout={openLayout}
@@ -891,7 +906,8 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
         {children}
       </StageToolbarTarget.Provider></main>
       {inspector ? <aside className="tb-inspector" aria-label="Details"><PanelDivider label="Inspector width" value={inspectorWidth} min={212} max={348} onChange={setInspectorWidth} reverse />{inspector}</aside> : null}
-      {!desktop ? <nav className="tb-thumb-dock" aria-label="Mobile shortcuts">
+      {!desktop ? <nav className="tb-thumb-dock" aria-label="Mobile shortcuts"
+        data-atlas-open={iphoneWebApp && drawerOpen ? true : undefined}>
         <Link to="/dms" aria-current={/^\/(dms|friends)(\/|$)/.test(pathname) ? 'location' : undefined}>
           <Icon name="message" size={19} /><span>{t('nav.messages', 'Messages')}</span>
         </Link>
@@ -915,14 +931,23 @@ export function Shell({ children, pathname }: { children: ReactNode; pathname: s
         handle={<button type="button" className="tb-atlas-dismiss" aria-label="Close Atlas"
           onClick={closeAtlas} {...atlasLower.handlers}><span className="tb-atlas-grip"
             style={{ '--atlas-lift': Math.min(20, atlasLower.offset / 3) + 'px' } as CSSProperties} aria-hidden="true" /></button>}>
-        <div className="tb-mobile-navigation" onClick={event => {
+        <div className="tb-mobile-navigation" data-iphone-atlas={iphoneWebApp || undefined} onClick={event => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           const link = (event.target as Element).closest('a[href]');
           if (link?.getAttribute('href') === routeHref(pathname)) closeAtlas();
         }}>
-          <p className="tb-atlas-intro">{/^\/(settings|account)(\/|$)/.test(scope) ? 'Choose a settings section or switch to a community.' : 'Open a community, find somewhere new, or switch sections.'}</p>
-          <PlaceRail pathname={scope} embedded onPreview={path => {
+          {iphoneWebApp && atlasPath ? <button type="button" className="tb-atlas-preview-back" ref={atlasBackControl}
+            onClick={() => {
+              setAtlasPath(null);
+              atlasPreviewOrigin.current?.focus({ preventScroll: true });
+            }}>
+            <Icon name="chevron-left" size={18} /><span>{t('action.back', 'Back')} · Atlas</span>
+          </button> : <p className="tb-atlas-intro">{/^\/(settings|account)(\/|$)/.test(scope) ? 'Choose a settings section or switch to a community.' : 'Open a community, find somewhere new, or switch sections.'}</p>}
+          <PlaceRail pathname={scope} embedded onPreview={(path, origin) => {
             const currentCommunity = matchRoute(['/server/:id'], pathname);
+            if (iphoneWebApp && !atlasPath) {
+              atlasPreviewOrigin.current = origin ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+            }
             setAtlasPath(currentCommunity && path === '/server/' + currentCommunity.params.id ? null : path);
           }} />
           <div className="tb-mobile-column-body" key={scope}>

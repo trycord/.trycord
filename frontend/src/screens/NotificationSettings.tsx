@@ -72,7 +72,7 @@ function PeaceCard() {
         <p className="tb-muted" role="status">Reading your quiet hours…</p>
       ) : (
         <div className="tb-stack">
-          <div className="tb-inline">
+          <div className="tb-inline ts-notification-switch-row">
             <span>Do not disturb</span>
             <Switch
               checked={!!wellbeing.dndEnabled}
@@ -82,7 +82,7 @@ function PeaceCard() {
             />
           </div>
           <p className="tb-muted">The badge goes dark and nothing arrives pinging.</p>
-          <div className="tb-inline">
+          <div className="tb-inline ts-notification-time-row">
             <label className="tb-inline-field">
               <span className="ui-field-label">Quiet hours begin</span>
               <select

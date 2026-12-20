@@ -72,6 +72,14 @@ export function SettingsIndex() {
   </li>;
   return <SettingsPage title="Settings">
     <div className="ts-settings-index" ref={directory}>
+      {user && !words.length ? <Link to="/settings/profile" className="ts-iphone-settings-account"
+        onClick={event => open(event, '/settings/profile')}>
+        <span className="ts-iphone-settings-account-mark" aria-hidden="true"><Icon name="users" size={23} /></span>
+        <span className="ts-iphone-settings-account-name">
+          <small>Your account</small><strong>{user.displayName || user.username}</strong><span>@{user.username} · Edit profile</span>
+        </span>
+        <Icon name="chevron-right" size={18} />
+      </Link> : null}
       <div className="ts-settings-search">
         <TextField label="Find a setting" id="settings-filter" type="search" value={query} maxLength={100}
           placeholder="Search settings" onChange={event => setQuery(event.currentTarget.value)} />

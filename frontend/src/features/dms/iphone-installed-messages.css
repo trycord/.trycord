@@ -1,0 +1,155 @@
+/* Separate skin for the iPhone Home Screen app. Core DM markup, focus and
+   scrolling are shared; a regular browser must not inherit these rules. */
+.tb-iphone-messages-eyebrow { display: none; }
+
+@media (max-width: 900px) {
+  .tb-workspace[data-shell-mode="iphone-web-app"] :is(.tb-dm-inbox, .tb-dm-chat) {
+    --tb-iphone-dm-border: var(--edge);
+    --tb-iphone-dm-raised: var(--surface-2);
+    --tb-iphone-dm-accent: var(--surface-2);
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-bar {
+    align-items: flex-end;
+    column-gap: 6px;
+    padding: 18px 14px 14px 18px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-bar > h1 {
+    font-size: clamp(24px, 8vw, 36px);
+    font-weight: 760;
+    letter-spacing: -.05em;
+    line-height: 1.06;
+    overflow-wrap: anywhere;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-iphone-messages-eyebrow {
+    display: block;
+    margin-block-end: 8px;
+    color: var(--text-dim);
+    font-size: 10px;
+    font-weight: 730;
+    letter-spacing: .14em;
+    line-height: 1.1;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-bar .tb-dm-mobile-tool {
+    background: var(--tb-iphone-dm-raised);
+    border: 1px solid var(--tb-iphone-dm-border);
+    border-radius: 15px;
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-inbox-filter {
+    position: sticky;
+    inset-block-start: 4px;
+    isolation: isolate;
+    z-index: 2;
+    margin: 10px 12px 8px;
+    border-radius: 14px;
+    background: var(--surface-2);
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-inbox {
+    padding: 3px 10px 14px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-inbox li {
+    position: relative;
+    border-radius: 15px;
+    border-bottom-color: var(--tb-iphone-dm-border);
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-inbox li.is-unread {
+    background: var(--tb-iphone-dm-raised);
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-inbox li > a {
+    min-block-size: 70px;
+    padding-inline-start: 9px;
+    border-radius: inherit;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-copy strong {
+    font-size: 15px;
+    letter-spacing: -.015em;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-mobile-face {
+    border: 1px solid var(--tb-iphone-dm-border);
+    border-radius: 15px;
+    background: var(--tb-iphone-dm-accent);
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat {
+    --tb-dm-head-height: 64px;
+    --tb-stream-gutter: 14px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat > .tb-convo-head {
+    padding-inline-start: max(5px, env(safe-area-inset-left));
+    background: var(--surface);
+    border-block-end: 1px solid var(--tb-iphone-dm-border);
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat .tb-convo-title {
+    font-size: 17px;
+    letter-spacing: -.028em;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat-face {
+    border-radius: 12px;
+    background: var(--tb-iphone-dm-accent);
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat .tb-dm-bubbles .tb-msg-line > .tb-msg-text {
+    border-radius: 14px 14px 14px 5px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat .tb-dm-bubbles [data-dm-side="own"] .tb-msg-line > .tb-msg-text {
+    background: var(--tb-iphone-dm-accent);
+    border-color: var(--tb-iphone-dm-border);
+    border-radius: 14px 14px 5px 14px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat > .tb-message-composer {
+    background: var(--surface);
+    border-block-start: 1px solid var(--tb-iphone-dm-border);
+    padding-block-start: 7px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat > .tb-message-composer > .tb-composer {
+    width: auto;
+    margin-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+    border-radius: 19px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat .tb-message-composer :is(.tb-composer-attach, .tb-composer-submit) {
+    border-radius: 14px;
+  }
+}
+
+@media (max-width: 900px) and (forced-colors: none) {
+  :root:not([data-visual-contrast="high"],[data-visual-panels="flat"],[data-visual-panels="solid"])
+    .tb-workspace[data-shell-mode="iphone-web-app"] :is(.tb-dm-inbox, .tb-dm-chat) {
+    --tb-iphone-dm-border: color-mix(in srgb, var(--edge) 87%, var(--brand) 13%);
+    --tb-iphone-dm-raised: color-mix(in srgb, var(--surface-2) 94%, var(--brand) 6%);
+    --tb-iphone-dm-accent: color-mix(in srgb, var(--surface-2) 87%, var(--brand) 13%);
+  }
+}
+
+/* The composer stays in flow: only compact spacing on a short CSS viewport
+   while focused. Do not infer the software keyboard from VisualViewport. */
+@media (max-width: 900px) and (max-height: 520px) {
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat:has(.tb-composer-input:focus) {
+    --tb-dm-head-height: 52px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat:has(.tb-composer-input:focus) > .tb-message-composer {
+    padding-block-start: 4px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat:has(.tb-composer-input:focus) .tb-composer-input {
+    max-block-size: min(80px, 23vh);
+  }
+}
+
+/* The existing winter trim floats over the top of a full-bleed DM. Reserve
+   its height only when it is present and the user's visual settings show it. */
+@media (max-width: 900px) and (forced-colors: none) {
+  :root:not([data-visual-effects="minimal"],[data-visual-contrast="high"]):has(.tc-app-winter)
+    .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat {
+    --tb-iphone-dm-trim: 24px;
+    --tb-dm-head-height: calc(49px + var(--tb-iphone-dm-trim));
+  }
+  :root:not([data-visual-effects="minimal"],[data-visual-contrast="high"]):has(.tc-app-winter)
+    .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat > .tb-convo-head {
+    padding-block-start: calc(var(--tb-iphone-dm-trim) + env(safe-area-inset-top));
+  }
+}
+@media (max-width: 900px) and (orientation: landscape) and (forced-colors: none) {
+  :root:not([data-visual-effects="minimal"],[data-visual-contrast="high"]):has(.tc-app-winter)
+    .tb-workspace[data-shell-mode="iphone-web-app"] .tb-dm-chat {
+    --tb-iphone-dm-trim: 30px;
+  }
+}

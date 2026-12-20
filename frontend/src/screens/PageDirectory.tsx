@@ -18,11 +18,11 @@ import './personal-directory.css';
 export function readable(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong.';
 }
-export function Page({ group, title, summary, actions, children }: {
-  group: string; title: string; summary: string; actions?: ReactNode; children: ReactNode;
+export function Page({ group, title, summary, actions, children, className }: {
+  group: string; title: string; summary: string; actions?: ReactNode; children: ReactNode; className?: string;
 }) {
   const heading = useId();
-  return <section className="tb-page tp-directory" aria-labelledby={heading}>
+  return <section className={'tb-page tp-directory' + (className ? ' ' + className : '')} aria-labelledby={heading}>
     <header className="tb-page-head tp-page-heading">
       <div className="tp-page-intro">
         <p className="tb-kicker">{group}</p>
@@ -165,7 +165,7 @@ function DiscoverCommunities({ signedIn, draft, setDraft, search, setSearch }: {
         return <li key={row.id}><Card footer={<>
           {failedJoin ? <Notice tone="bad">{failedJoin}</Notice> : null}
           {signedIn
-            ? joined ? <Link className="ui-button ui-button--quiet tp-link" to={communityRoute(row.id)} aria-label={'Open ' + row.name}>Open community</Link>
+            ? joined ? <Link className="ui-button ui-button--quiet tp-link" to={communityRoute(row.id)} aria-label={'Open ' + row.name}>Open community<span className="tb-iphone-community-arrow" aria-hidden="true"><Icon name="chevron-right" size={16} /></span></Link>
               : <Button type="button" disabled={joining !== null} onClick={() => void join(row.id)} aria-label={'Join ' + row.name}>
                 {joining === row.id ? 'Joining…' : failedJoin ? 'Retry joining' : 'Join community'}</Button>
             : <Link className="ui-button ui-button--quiet tp-link" to="/login" aria-label={'Sign in to join ' + row.name}>Sign in to join</Link>}
@@ -363,7 +363,7 @@ export function PlacesDirectory() {
     .some(field => field?.toLocaleLowerCase().includes(query)));
   const loading = state.status === 'loading' || state.status === 'idle';
   useEffect(() => { if (state.status === 'idle') void loadPlaces(); }, [state.status]);
-  return <Page group="Workspace" title="Communities" summary="Open a local community you’ve joined. Communities relayed from another instance are listed separately in Continuum."
+  return <Page className="tb-iphone-community-directory" group="Workspace" title="Communities" summary="Open a local community you’ve joined. Communities relayed from another instance are listed separately in Continuum."
     actions={<><PageLink to="/discover">Discover</PageLink><PageLink to="/servers/new">Create a community</PageLink></>}>
     <section className="tp-directory-section" aria-label="Joined local communities">
       {state.servers.length ? <Card><label className="tp-field">Filter your communities
@@ -375,7 +375,7 @@ export function PlacesDirectory() {
         empty={state.status === 'ready' && !state.servers.length ? 'You haven’t joined any communities yet.' : undefined} />
       {query && !visible.length && state.servers.length ? <p className="tp-empty" role="status">No joined communities match this filter.</p> : null}
       {visible.length ? <ul className="tp-community-grid">{visible.map((row) => <li key={row.id}><Card
-        footer={<Link className="ui-button ui-button--quiet tp-link" to={communityRoute(row.id)} aria-label={'Open ' + row.name}>Open community</Link>}>
+        footer={<Link className="ui-button ui-button--quiet tp-link" to={communityRoute(row.id)} aria-label={'Open ' + row.name}>Open community<span className="tb-iphone-community-arrow" aria-hidden="true"><Icon name="chevron-right" size={16} /></span></Link>}>
         <div className="tp-card-title"><span className="tp-letter" aria-hidden="true">{Array.from(row.name)[0]}</span>
           <div><h2>{row.name}</h2><p className="tp-meta">Joined</p></div></div>
         {row.description ? <p className="tp-description">{row.description}</p> : null}

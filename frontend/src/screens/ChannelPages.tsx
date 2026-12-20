@@ -34,7 +34,7 @@ export function CommunityChannels({ serverId }: { serverId: string }) {
     } catch (error) { setFeedback({ ok: false, message: readable(error) }); }
     finally { setBusy(false); }
   }
-  return <Page group="Community" title="Channels" summary="Find a channel, or manage its name, topic and category."
+  return <Page className="tb-iphone-channel-directory" group="Community" title="Channels" summary="Find a channel, or manage its name, topic and category."
     actions={canEdit ? <Button onClick={() => { setEditing(null); setCreating(true); }}>New channel</Button> : null}>
     <CommunityLinks serverId={serverId} selected="/channels" showManage={hasGrant(community.data, 'MANAGE_SERVER')} />
     {overrides ? <OverrideEditor key={overrides.id} server={serverId} kind="channels" item={overrides} close={() => setOverrides(null)} /> : null}

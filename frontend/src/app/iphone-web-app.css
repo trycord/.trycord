@@ -1,0 +1,249 @@
+/* Installed navigation only. Content, account state, native swipe gestures
+   and permissions stay with the ordinary Trycord client. */
+.tb-workspace[data-shell-mode="iphone-web-app"][data-workspace-layout] {
+  --tb-command-height: 51px;
+  --tb-bar-height: var(--tb-command-height);
+  min-height: 0;
+  height: 100dvh;
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+    max(9px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  gap: 6px;
+  grid-template: var(--tb-command-height) minmax(0, 1fr) auto / minmax(0, 1fr);
+  grid-template-areas: "command" "stage" "dock";
+}
+.tb-workspace[data-shell-mode="iphone-web-app"][data-workspace-layout] > .tb-command {
+  border: 1px solid var(--edge);
+  border-radius: 20px;
+  padding-inline: 12px;
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] > .tb-stage {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 20px;
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] > .tb-stage .tb-conversation {
+  height: 100%;
+  min-height: 0;
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] > .tb-thumb-dock {
+  grid-area: dock;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0,1fr));
+  min-height: 58px;
+  align-items: stretch;
+  gap: 2px;
+  padding: 3px 4px;
+  border: 1px solid var(--edge);
+  border-radius: 26px;
+  background: var(--surface);
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock > :is(a,button) {
+  position: relative;
+  min-width: 0;
+  min-height: 50px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 2px;
+  border: 1px solid transparent;
+  border-radius: 19px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: clamp(.64rem, 2.7vw, .77rem);
+  font-weight: 680;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock > :is(a,button) > span:not(.tb-atlas-grip) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock > :is(a,button):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock > .tb-atlas-launch {
+  transform: translateY(clamp(-28px, var(--atlas-lift, 0px), 0px));
+  touch-action: pan-x pinch-zoom;
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock > .tb-atlas-launch[aria-expanded="false"] {
+  /* Do not inherit the regular mobile dock's permanently accented Atlas rim. */
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-dim);
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock > .tb-atlas-launch > .ui-icon {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: transparent;
+  color: currentColor;
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock > .tb-atlas-launch > .tb-atlas-grip {
+  position: absolute;
+  top: 2px;
+  width: 12px;
+  height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: .48;
+}
+/* Atlas presents a sheet, not a second current route. Keep aria-current
+   on its real destination, but move the visual highlight to the sheet. */
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock:is([data-atlas-open]) > a[aria-current] {
+  color: var(--text-dim);
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock > a[aria-current]::before {
+  content: none;
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock:is([data-atlas-open]) > a[aria-current] .ui-icon {
+  color: currentColor;
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock:not([data-atlas-open]) > a[aria-current],
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock > .tb-atlas-launch[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--edge);
+  font-weight: 770;
+}
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock:not([data-atlas-open]) > a[aria-current] .ui-icon,
+.tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock > .tb-atlas-launch[aria-expanded="true"] .ui-icon {
+  color: var(--brand);
+  background: transparent;
+}
+
+.tb-atlas-preview-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 8px 12px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+}
+body > .ui-dialog-veil--navigation:has([data-iphone-atlas]) {
+  place-items: end center;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+body > .ui-dialog-veil--navigation:has([data-iphone-atlas]) > .ui-dialog {
+  box-sizing: border-box;
+  width: min(610px,100%);
+  height: min(76dvh,660px);
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  border-radius: 26px 26px 0 0;
+  padding: 0 12px 10px;
+  grid-template-rows: auto auto minmax(0,1fr);
+  overflow: hidden;
+}
+body > .ui-dialog-veil--navigation:has([data-iphone-atlas]) .ui-dialog-close {
+  min-height: 44px;
+  min-width: 44px;
+}
+.tb-mobile-navigation[data-iphone-atlas] {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  gap: 5px;
+  grid-template: auto auto minmax(0,1fr) / minmax(0,1fr);
+}
+.tb-mobile-navigation[data-iphone-atlas] .tb-rail--embedded {
+  grid-area: auto;
+  height: auto;
+  position: relative;
+  top: auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  padding: 5px;
+  background: transparent;
+}
+.tb-mobile-navigation[data-iphone-atlas] .tb-bar-places {
+  min-width: 0;
+  flex-direction: row;
+  overflow: auto hidden;
+  overscroll-behavior-inline: contain;
+}
+.tb-mobile-navigation[data-iphone-atlas] .tb-mobile-column-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@media (min-width: 901px) {
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-command .tb-command-mobile-toggle { display: grid; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-command .tb-command-brand > span { display: inline; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-command-center { display: grid; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-command .tb-bar-tools > a:not(.tb-active-call,.tb-voice-community) { display:none; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .tb-workspace[data-shell-mode="iphone-web-app"][data-workspace-layout] {
+    --tb-command-height: 45px;
+    gap: 4px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock > :is(a,button) {
+    flex-direction: row;
+    min-height: 44px;
+    font-size: .73rem;
+    gap: 6px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] > .tb-thumb-dock { min-height: 52px; }
+  body > .ui-dialog-veil--navigation:has([data-iphone-atlas]) > .ui-dialog {
+    width: min(720px,100%);
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 6px);
+  }
+}
+/* Keep the short-viewport grid stable when focus moves from the text field
+   to Send, attachments, or another control inside the composer. Collapsing
+   on textarea focus alone moves the target between pointer-down and click. */
+@media (max-height: 520px) {
+  .tb-workspace[data-shell-mode="iphone-web-app"][data-workspace-layout]:has(.tb-message-composer:is(:focus-within,:active)) {
+    grid-template-rows: var(--tb-command-height) minmax(0,1fr) 0;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"]:has(.tb-message-composer:is(:focus-within,:active)) > .tb-thumb-dock {
+    visibility: hidden;
+    min-height: 0;
+    padding: 0;
+  }
+}
+@media (forced-colors: none) {
+  :root:not([data-visual-contrast="high"],[data-visual-panels="solid"])
+    .tb-workspace[data-shell-mode="iphone-web-app"] > :is(.tb-command,.tb-thumb-dock) {
+    background: linear-gradient(160deg, color-mix(in srgb, var(--surface-2) 85%, var(--brand) 15%), var(--surface) 44%, var(--canvas-deep));
+    box-shadow: inset 0 1px color-mix(in srgb, var(--text) 13%, transparent), var(--elev-1);
+  }
+  :root:not([data-visual-contrast="high"],[data-visual-panels="solid"])
+    .tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock:not([data-atlas-open]) > a[aria-current],
+  :root:not([data-visual-contrast="high"],[data-visual-panels="solid"])
+    .tb-workspace[data-shell-mode="iphone-web-app"] .tb-thumb-dock > .tb-atlas-launch[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--surface-2) 79%, var(--brand) 21%);
+    border-color: color-mix(in srgb, var(--edge) 66%, var(--brand) 34%);
+  }
+}
+
+/* Mobile Inbox and DMs supply their own headers. Explicit placement keeps
+   their stage in the flexible row when the global command bar is hidden. */
+.tb-workspace[data-shell-mode="iphone-web-app"] > .tb-stage { grid-area: stage; }
+.tb-workspace[data-shell-mode="iphone-web-app"] > .tb-command { grid-area: command; }
+@media (max-width: 900px) {
+  .tb-workspace[data-shell-mode="iphone-web-app"][data-workspace-layout]:has(> .tb-stage > .tb-dm-inbox) {
+    grid-template-rows: 0 minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"][data-workspace-layout]:has(> .tb-stage > .tb-dm-chat) {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template-areas: "stage";
+    padding: 0;
+    gap: 0;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"]:has(> .tb-stage > .tb-dm-chat) > .tb-thumb-dock {
+    display: none;
+  }
+}

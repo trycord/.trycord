@@ -5,6 +5,7 @@ import { Link } from '../../ui/Link';
 import { SETTINGS_ENTRIES, SETTINGS_GROUPS, SETTINGS_OVERVIEW, isBasicSettingsPath, settingsEntry } from './directory';
 import { setSettingsPresentation, useSettingsPresentation } from './presentation';
 import './settings-surface.css';
+import './settings-iphone.css';
 
 export function SettingsModeControl() {
   const mode = useSettingsPresentation();

@@ -1,5 +1,6 @@
 import { AdvancedSettings, SettingsModeControl, SettingsPanel, SettingsPage } from '../features/settings/SettingsSurface';
 import { useState } from 'react';
+import { IPhoneHomeScreenGuide } from '../features/settings/IPhoneHomeScreenGuide';
 import { useSettingsPresentation } from '../features/settings/presentation';
 import { Link } from '../ui/Link';
 
@@ -139,6 +140,7 @@ export function AppearanceSettings() {
 
   return (
     <SettingsPage title="Appearance" summary="Choose how Trycord looks and how much detail it shows. Changes apply immediately.">
+      <IPhoneHomeScreenGuide />
       <SettingsPanel id="settings-view" title="Settings view" description="Basic shows common settings first. Advanced shows all sections and controls. Switching views does not change your settings.">
         <SettingsModeControl />
       </SettingsPanel>

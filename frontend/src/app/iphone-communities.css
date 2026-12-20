@@ -1,0 +1,185 @@
+/* Channel content is in Atlas's body portal, not under the workspace element.
+   Precisely qualify that one portal rather than extending the shared sheet. */
+.tb-iphone-channel-heading, .tb-iphone-community-arrow { display: none; }
+
+@media (max-width: 900px) {
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column {
+    gap: 5px;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column .tb-community-banner {
+    min-block-size: 64px;
+    align-items: center;
+    padding: 10px 12px;
+    gap: 11px;
+    border: 1px solid var(--edge);
+    border-radius: 17px;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column .tb-community-banner.has-banner {
+    min-block-size: 88px;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-banner.has-banner::after {
+    background: linear-gradient(90deg, #121319ef, #121319b8 72%, #121319ab);
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-banner .tb-column-place-name {
+    align-self: center;
+    font-size: 1.08rem;
+    letter-spacing: -.025em;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-banner .tb-column-place-face {
+    inline-size: 38px;
+    block-size: 38px;
+    border-radius: 13px;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column > .tb-column-link {
+    padding-inline: 12px;
+    gap: 10px;
+    font-weight: 650;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column .tb-channel-create-bar {
+    margin-block-start: 4px;
+    border-block-start: 1px solid var(--edge);
+    padding-inline: 12px 1px;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-iphone-channel-heading {
+    display: block;
+    margin: 4px 0 0;
+    padding: 10px 12px 3px;
+    border-block-start: 1px solid var(--edge);
+    color: var(--text-dim);
+    font-size: .73rem;
+    letter-spacing: .045em;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column .tb-category {
+    gap: 8px;
+    padding-inline: 12px;
+    margin-block-start: 2px;
+    min-block-size: 44px;
+    letter-spacing: .035em;
+    overflow-wrap: anywhere;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column .tb-channel-row {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    column-gap: 4px;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column .tb-channel {
+    position: relative;
+    min-block-size: 48px;
+    padding-inline: 13px 10px;
+    gap: 10px;
+    border: 1px solid transparent;
+    border-radius: 13px;
+    font-size: .96rem;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column .tb-channel.is-current {
+    border-color: var(--edge);
+    background-color: var(--surface-2);
+    font-weight: 700;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column .tb-channel.is-current::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 2px;
+    inset-block: 13px;
+    inline-size: 2px;
+    border-radius: 99px;
+    background: var(--brand);
+    pointer-events: none;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column .tb-channel.is-current .tb-channel-unread-marker {
+    inset-inline-start: 5px;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column :is(.tb-channel-actions,.tb-channel-create-trigger) {
+    opacity: 1;
+    inline-size: 44px;
+    block-size: 44px;
+    margin-inline: 0;
+    border-radius: 13px;
+  }
+
+  body:has(.tb-workspace[data-shell-mode="iphone-web-app"]) > .ui-dialog-veil--navigation .tb-community-column :is(a,button):focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] :is(.tb-iphone-community-directory,.tb-iphone-community-overview,.tb-iphone-channel-directory) {
+    width: calc(100% - 28px);
+    margin-block: 22px 40px;
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] :is(.tb-iphone-community-directory,.tb-iphone-community-overview,.tb-iphone-channel-directory) .tb-title {
+    font-size: clamp(1.7rem, 7.3vw, 2.45rem);
+    line-height: 1.05;
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] :is(.tb-iphone-community-directory,.tb-iphone-channel-directory) .tp-page-intro {
+    flex-basis: 100%;
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] :is(.tb-iphone-community-directory,.tb-iphone-community-overview,.tb-iphone-channel-directory) :is(.tp-link,.ui-button) {
+    min-block-size: 44px;
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-iphone-community-directory .tp-directory-section .ui-input {
+    font-size: max(16px, 1rem);
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-iphone-community-directory .tp-community-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-iphone-community-directory .tp-community-grid .ui-card {
+    border-radius: 18px;
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-iphone-community-directory .tp-community-grid .ui-card-footer > a {
+    inline-size: 100%;
+    justify-content: space-between;
+    padding-inline: 12px;
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-iphone-community-arrow { display: inline-flex; }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] :is(.tb-iphone-channel-directory,.tb-iphone-community-overview) .tp-subnav > a {
+    min-block-size: 44px;
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--edge);
+    border-radius: 12px;
+    font-weight: 650;
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] :is(.tb-iphone-channel-directory,.tb-iphone-community-overview) .tp-subnav > a[aria-current] {
+    border-color: var(--focus);
+    color: var(--text);
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-iphone-channel-directory .tp-result-body > a {
+    display: flex;
+    align-items: center;
+    min-block-size: 44px;
+    font-size: 1.02rem;
+  }
+
+  .tb-workspace[data-shell-mode="iphone-web-app"] .tb-iphone-channel-directory .tp-result-body > a:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+}

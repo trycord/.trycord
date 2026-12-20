@@ -1,0 +1,118 @@
+/* Only the installed iPhone shell opts in. Keep regular phone Safari,
+   iPad, Android and desktop on the shared settings presentation. */
+.ts-iphone-settings-account { display: none; }
+
+@media (max-width: 900px) {
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-surface {
+    --settings-gutter: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --iphone-settings-radius: 17px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-page { gap: 20px; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-heading {
+    border-bottom: 0;
+    padding-block: 7px 3px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-heading .tb-title {
+    font-size: clamp(2rem, 8vw, 2.45rem);
+    line-height: 1.1;
+    letter-spacing: -.045em;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-heading .tb-lede {
+    font-size: .94rem;
+    line-height: 1.48;
+    margin-top: 6px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-index { gap: 16px; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-directory { gap: 21px; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-directory-label {
+    margin: 0 0 7px 10px;
+    font-size: .76rem;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-directory ul {
+    border-radius: var(--iphone-settings-radius);
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-directory-link {
+    min-height: 54px;
+    font-size: .97rem;
+    padding-inline: 13px;
+    gap: 11px;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-iphone-settings-account {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    min-height: 84px;
+    background: var(--surface-2);
+    border: 1px solid var(--glass-edge, var(--edge));
+    border-radius: var(--iphone-settings-radius);
+    color: var(--text);
+    text-decoration: none;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-iphone-settings-account-mark {
+    display: grid;
+    place-items: center;
+    width: 43px;
+    height: 43px;
+    border: 1px solid var(--edge);
+    border-radius: 13px;
+    background: var(--surface);
+    color: var(--brand);
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-iphone-settings-account-name { display: grid; gap: 2px; min-width: 0; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-iphone-settings-account-name > small {
+    color: var(--text-dim);
+    font-size: .71rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .065em;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-iphone-settings-account-name > strong { font-size: 1.08rem; line-height: 1.13; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-iphone-settings-account-name > span { color: var(--text-dim); font-size: .81rem; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-page :is(.ts-settings-panel, .ts-settings-disclosure) {
+    border-radius: var(--iphone-settings-radius);
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-panel-head { padding: 14px 15px 11px; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-panel-head > h2 { font-size: 1.04rem; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-panel > .ui-card-body { padding: 12px 15px 15px; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-panel > .ui-card-body > .tb-stack { gap: 12px; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-page :is(.ui-button, .ui-input, .ts-settings-disclosure > summary) { min-height: 44px; }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-page :is(input, select, textarea).ui-input { font-size: max(16px, 1rem); }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-page :is(.ts-notification-switch-row, .tb-list-row:has(.ui-switch)) {
+    min-height: 52px;
+    justify-content: space-between;
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-page .ts-notification-time-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  }
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-page .ui-switch {
+    position: relative;
+  }
+  /* Retain the theme's glyphs; the pseudo-element expands the mouse/touch
+     target vertically without making the visible switch fill the row. */
+  .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-page .ui-switch::after {
+    content: "";
+    position: absolute;
+    inset: -9px -2px;
+  }
+}
+
+@media (max-width: 900px) and (forced-colors: none) {
+  :root:not([data-visual-contrast="high"], [data-visual-panels="flat"], [data-visual-panels="solid"])
+    .tb-workspace[data-shell-mode="iphone-web-app"] .ts-iphone-settings-account {
+    background: linear-gradient(155deg, color-mix(in srgb, var(--surface-2) 85%, var(--brand)), var(--surface-2) 68%);
+  }
+}
+
+/* The existing winter decor is fixed across all routes. Leave its strip
+   above the sticky Back control instead of laying it over that label. */
+@media (max-width: 600px) and (forced-colors: none) {
+  :root:not([data-visual-effects="minimal"], [data-visual-contrast="high"]):has(.tc-app-winter)
+    .tb-workspace[data-shell-mode="iphone-web-app"] .ts-settings-route {
+    padding-top: calc(26px + env(safe-area-inset-top));
+  }
+}
