@@ -8,25 +8,10 @@ import { Button, Card, Notice } from '../../ui/primitives';
 import { Dialog } from '../../ui/overlays';
 import { LoadState, PageLink, readable, useRead } from '../../screens/PageDirectory';
 
+import { LayoutPreview } from './CommunityTemplateLayoutPreview';
+import { CommunityTemplateBuilder } from './CommunityTemplateBuilder';
+
 const MAX_IMPORT_BYTES = 24 * 1024;
-const captions = { text: 'Text', forum: 'Forum', voice: 'Voice', stage: 'Stage' };
-
-function LayoutPreview({ layout }: { layout: TemplateLayout }) {
-  const part = (category: number | null) => layout.channels.filter(channel => channel.category === category);
-  const rows = [{ name: 'Uncategorised', channels: part(null) },
-    ...layout.categories.map((row, index) => ({ name: row.name, channels: part(index) }))];
-  return <div className="tb-stack">
-    {rows.filter((row, index) => index > 0 || row.channels.length).map((row, index) => <section key={index} className="tp-result-body">
-      <strong>{row.name}</strong>
-      <ul className="tp-result-list">
-        {row.channels.map((channel, index) => <li className="tp-result" key={index}>
-          <span>{channel.name}</span><span className="tp-meta">{captions[channel.type]}</span>
-        </li>)}
-      </ul>
-    </section>)}
-  </div>;
-}
-
 export function CommunityTemplateMarket({ signedIn }: { signedIn: boolean }) {
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState({ query: '', page: 1 });
@@ -38,6 +23,7 @@ export function CommunityTemplateMarket({ signedIn }: { signedIn: boolean }) {
   }), [search.query, search.page]);
   const [choosing, setChoosing] = useState<ListedTemplate | null>(null);
   const [importing, setImporting] = useState(false);
+  const [building, setBuilding] = useState(false);
   return <div className="tb-stack">
     <Card>
       {result.data?.available !== false ? <form className="tp-form-row tp-directory-form" onSubmit={(event) => {
@@ -56,8 +42,11 @@ export function CommunityTemplateMarket({ signedIn }: { signedIn: boolean }) {
         </Button> : null}
       </form> : <Notice>Public templates are disabled on this instance.</Notice>}
       {signedIn ? <div className="tp-template-import">
-        <p className="tp-meta">Already have a Trycord template file? It creates a new private community.</p>
-        <Button tone="quiet" onClick={() => setImporting(true)}>Import template JSON</Button>
+        <p className="tp-meta">Build a layout or import a template to create a new private community.</p>
+        <div className="tp-actions">
+          <Button tone="quiet" onClick={() => setBuilding(true)}>Build a layout</Button>
+          <Button tone="quiet" onClick={() => setImporting(true)}>Import template JSON</Button>
+        </div>
       </div> : null}
     </Card>
     <LoadState waiting={result.waiting} error={result.error} retry={result.retry}
@@ -82,6 +71,7 @@ export function CommunityTemplateMarket({ signedIn }: { signedIn: boolean }) {
       <span>Page {search.page}</span>
       <Button tone="quiet" disabled={result.waiting || !result.data?.hasMore} onClick={() => setSearch(state => ({ ...state, page: state.page + 1 }))}>Next</Button>
     </nav> : null}
+    {building ? <CommunityTemplateBuilder close={() => setBuilding(false)} /> : null}
     {importing ? <ImportTemplateFile close={() => setImporting(false)} /> : null}
     {choosing ? <CreateFromTemplate key={choosing.id} row={choosing} close={() => setChoosing(null)} /> : null}
   </div>;

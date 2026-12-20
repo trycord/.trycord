@@ -1,0 +1,15 @@
+.tc-layout-builder .tc-layout-group {
+  display: grid; justify-items: start; gap: .7rem; width: 100%; min-width: 0;
+  padding: .8rem; border: 1px solid var(--edge); border-radius: var(--radius-md);
+}
+.tc-layout-group h3 { margin: 0; }
+.tc-layout-row {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; width: 100%; min-width: 0;
+}
+.tc-layout-row .tp-field { flex: 1 1 8rem; min-width: 0; }
+.tc-layout-row .ui-input { width: 100%; min-width: 0; }
+.tc-layout-row .tp-actions { flex-wrap: wrap; }
+.tc-layout-builder button { min-height: 44px; }
+.tc-layout-handle { cursor: grab; padding: .6rem .25rem; align-self: flex-end; color: var(--text-dim); }
+.tc-layout-handle:active { cursor: grabbing; }
+@media (pointer: coarse) { .tc-layout-handle { display: none; } }
