@@ -115,3 +115,52 @@
   .ta-config-filter { grid-template-columns: minmax(0, 1fr); }
   .ta-config > .ops-band { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+/* The same layout and controls are used on desktop and compact screens. */
+.ta-config-core-features {
+  min-width: 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  padding: clamp(.65rem, 2vw, 1rem);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+}
+.ta-config-core-features > h3 { margin: 0 0 .45rem; }
+.ta-config-core-features .ta-config-row:last-child { padding-bottom: 0; }
+.ta-config-section .ta-config-editor-toggle {
+  grid-template-columns: minmax(0, 1fr);
+  gap: .35rem;
+}
+.ta-config-section .ta-config-editor-toggle > .ta-config-row-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  min-height: 44px;
+}
+.ta-config-editor-toggle > .ta-config-row-head > label:first-child {
+  overflow-wrap: anywhere;
+}
+.ta-config-editor-toggle .ta-config-switch { min-height: 44px; }
+.ta-config-switch-state { min-width: 2ch; font-size: .82rem; }
+.ta-config-section .ta-config-editor-toggle > .ta-config-actions {
+  grid-column: 1;
+  justify-content: start;
+}
+.ta-config-editor-toggle > .ta-config-actions:empty,
+.ta-config-editor-toggle > .ta-config-meta:empty { display: none; }
+.ta-config-editor-toggle .ta-config-copy { max-width: 65ch; }
+.ta-config-editor-toggle .ta-config-meta > span {
+  border: 0;
+  padding-inline: 0;
+}
+@media (min-width: 860px) {
+  .ta-config-section .ta-config-editor-toggle {
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+    column-gap: 1rem;
+  }
+  .ta-config-section .ta-config-editor-toggle > .ta-config-row-head { grid-column: 1 / -1; }
+  .ta-config-section .ta-config-editor-toggle > .ta-config-actions {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+    justify-content: end;
+    margin-top: 0;
+  }
+}

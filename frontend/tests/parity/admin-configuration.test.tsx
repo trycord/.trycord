@@ -309,3 +309,69 @@ it('explains why an enabled game is unavailable and keeps drafts across dashboar
   fireEvent.click(reopened);
   expect((view.getByRole('switch', { name: 'Relay Practice' }) as HTMLInputElement).checked).toBe(false);
 });
+
+describe('Community and messaging settings', () => {
+  const keys = [
+    ['messaging.mentionEveryone', '@everyone mentions', true],
+    ['features.personalSpaces', 'Personal Spaces', false],
+    ['voice.dmVideo', 'One-to-one DM video calls', false],
+  ] as const;
+  const withFeatures = () => {
+    const data = fixture();
+    data.categories.push({ id: 'features', label: 'Features', settings: keys.map(([key, label, value]) => ({
+      key, label, type: 'boolean', value, source: 'default',
+    })) });
+    return data;
+  };
+
+  it('saves and resets only the chosen feature and finds them above Activities', async () => {
+    let data = withFeatures();
+    const settings = () => data.categories.find(row => row.id === 'features')!.settings;
+    backend.settings.mockResolvedValue(data);
+    backend.saveSetting.mockImplementation(async (key, value) => {
+      data = structuredClone(data);
+      Object.assign(settings().find(row => row.key === key)!, { value, source: 'instance' });
+      return data;
+    });
+    backend.resetSetting.mockImplementation(async key => {
+      data = structuredClone(data);
+      Object.assign(settings().find(row => row.key === key)!, {
+        value: keys.find(row => row[0] === key)?.[2], source: 'default',
+      });
+      return data;
+    });
+
+    const view = render(<AdminConfiguration basic routeArea="features" />);
+    const section = within(await view.findByRole('region', { name: 'Community and messaging' }));
+    for (const [key, label, initial] of keys) {
+      expect((section.getByRole('switch', { name: label }) as HTMLInputElement).checked).toBe(initial);
+      expect(section.queryByRole('button', { name: 'Save ' + label.toLowerCase() })).toBeNull();
+      fireEvent.click(section.getByRole('switch', { name: label }));
+      fireEvent.click(section.getByRole('button', { name: 'Save ' + label.toLowerCase() }));
+      await view.findByText(label + ' saved.');
+      expect(backend.saveSetting).toHaveBeenLastCalledWith(key, !initial, false);
+      fireEvent.click(section.getByRole('button', { name: 'Reset ' + label.toLowerCase() }));
+      fireEvent.click(within(await view.findByRole('dialog')).getByRole('button', {name:'Reset setting'}));
+      await view.findByText(label + ' reset.');
+      expect(backend.resetSetting).toHaveBeenLastCalledWith(key);
+      expect((section.getByRole('switch', { name: label }) as HTMLInputElement).checked).toBe(initial);
+    }
+    expect(settings().map(setting => setting.value)).toEqual([true, false, false]);
+  });
+
+  it('honors future explicit owners and deployment locks without exposing unreviewed values', async () => {
+    const data = withFeatures();
+    const entries = data.categories.at(-1)!.settings;
+    Object.assign(entries[0]!, { locked: true, lockedReason: 'Managed by deployment' });
+    Object.assign(entries[1]!, { type: 'string', value: 'unexpected-server-payload' });
+    Object.assign(entries[2]!, { canonical: 'admin.voice', canonicalLabel: 'Voice and video' });
+    backend.settings.mockResolvedValue(data);
+    const view = render(<AdminConfiguration basic routeArea="features" />);
+    const section = within(await view.findByRole('region', { name: 'Community and messaging' }));
+    expect(section.queryAllByRole('switch')).toHaveLength(0);
+    expect(section.getByText('Managed by deployment')).toBeTruthy();
+    expect(section.queryByText('unexpected-server-payload')).toBeNull();
+    expect(section.getByRole('link', { name: 'Manage in Voice and video' })).toBeTruthy();
+    expect(backend.saveSetting).not.toHaveBeenCalled();
+  });
+});

@@ -15,8 +15,12 @@ const activityAvailabilityKeys = new Set([
   'activities.containmentEnabled', 'activities.velocityEnabled', 'activities.sovereignEnabled',
   'activities.blackoutEnabled', 'activities.sketch',
 ]);
+const communityFeatureKeys = new Set([
+  'messaging.mentionEveryone', 'features.personalSpaces', 'voice.dmVideo',
+]);
 const safeKeys = new Set([
   ...activityAvailabilityKeys,
+  ...communityFeatureKeys,
   'activities.blackoutSolo', 'activities.sovereignSolo', 'activities.velocitySolo', 'activities.containmentSolo', 'activities.andromedaSolo', 'activities.bridgeSolo', 'activities.bridgeMultiplayer', 'activities.sketch', 'activities.relayPractice', 'activities.relayVersus', 'activities.relayMaxTeamSize', 'activities.relayPhysics', 'activities.relayQuickPlay', 'activities.relayElevatedArenas', 'activities.relayLoadoutStats', 'activities.relayBotFallback', 'activities.relayLobbyBots', 'activities.relayRounds',
   'instance.name', 'instance.description', 'instance.publicUrl', 'instance.supportUrl',
   'instance.backendRole', 'instance.discoverable', 'instance.quickSetup',
@@ -103,6 +107,7 @@ function isGameSwitch(setting: Setting) {
 function showValue(setting: Setting): SettingValue | undefined {
   if ((!safeKeys.has(setting.key) && !dashboardActivitySwitch(setting)) || setting.type === 'secret') return undefined;
   const { type, value } = setting;
+  if (communityFeatureKeys.has(setting.key) && type !== 'boolean') return undefined;
   if (type === 'boolean' && typeof value === 'boolean') return value;
   if (type === 'integer' && typeof value === 'number' && Number.isSafeInteger(value)) return value;
   if (type === 'list' && Array.isArray(value) && value.every(item => typeof item === 'string')) return value;
@@ -156,8 +161,11 @@ const mailEditorKeys = new Set([
 ]);
 
 function canonicalOwner(setting: Setting) {
-  return setting.canonical || (setting.key.startsWith('voice.') ? 'admin.voice'
-    : setting.key.startsWith('mail.') ? 'admin.mail' : null);
+  if (setting.canonical) return setting.canonical;
+  // DM video is an instance feature; only the transport belongs in Voice.
+  if (setting.key === 'voice.dmVideo') return null;
+  return setting.key.startsWith('voice.') ? 'admin.voice'
+    : setting.key.startsWith('mail.') ? 'admin.mail' : null;
 }
 
 function SettingMetadata({ setting, deploymentOnly }: { setting: Setting; deploymentOnly: boolean }) {
@@ -175,17 +183,21 @@ function ReadOnlySetting({ setting, deploymentOnly }: { setting: Setting; deploy
   const state = setting.type === 'secret' ? (setting.set ? 'Configured (hidden)' : 'Not configured')
     : typeof value === 'boolean' ? (value ? 'On' : 'Off')
     : Array.isArray(value) ? value.join(', ') || 'No entries'
-    : value === undefined ? 'Value not displayed' : String(value) || 'Not set';
+    : value === undefined ? 'Read only' : String(value) || 'Not set';
   const owner = canonicalOwner(setting);
   return <>
     <div className="ta-config-row-head"><strong>{setting.label}</strong><span className="ta-config-value">{state}</span></div>
     {setting.description ? <p className="ta-config-copy">{setting.description}</p> : null}
     <SettingMetadata setting={setting} deploymentOnly={deploymentOnly} />
-    {owner ? <p className="ta-config-copy">Managed in {setting.canonicalLabel || 'another administration screen'}.</p> : null}
+    {owner ? <p className="ta-config-copy">
+      {owner === 'admin.voice' ? <Link to="/admin/voice">Manage in Voice and video</Link>
+        : owner === 'admin.mail' ? <Link to="/admin/mail">Manage in Email</Link>
+        : 'Managed in another administration screen.'}
+    </p> : null}
     {deploymentOnly || setting.locked ? <p className="ta-config-copy">
       {setting.lockedReason || 'Change this setting in your deployment configuration.'}
     </p> : !owner && value === undefined && setting.type !== 'secret'
-      ? <p className="ta-config-copy">This client does not expose a safe editor for this setting.</p> : null}
+      ? <p className="ta-config-copy">No dashboard control is available for this setting.</p> : null}
   </>;
 }
 
@@ -209,13 +221,15 @@ function SettingEditor({ setting, value, draft, setDraft, submit, busy, compact 
   }
   const inputOptions = { id, disabled: busy, 'aria-describedby': setting.description ? id + '-desc' : undefined,
     'aria-invalid': (attempted || draft !== initialDraft) && !!invalid };
-  return <form className={compact ? "ta-config-editor ta-config-editor-compact" : "ta-config-editor"} onSubmit={send} noValidate>
+  const boolean = typeof draft === 'boolean';
+  return <form className={'ta-config-editor' + (compact ? ' ta-config-editor-compact'
+    : boolean ? ' ta-config-editor-toggle' : '')} onSubmit={send} noValidate>
     <div className="ta-config-row-head">
       {!compact ? <label htmlFor={id}>{setting.label}</label> : null}
       {typeof draft === 'boolean' ? <label className="ta-config-switch">
         <input {...inputOptions} type="checkbox" role="switch" className="ui-switch-input" checked={draft}
           aria-label={setting.label} onChange={(event) => setDraft(event.currentTarget.checked)} />
-        <span>{draft ? 'On' : 'Off'}</span>
+        <span className="ta-config-switch-state" aria-hidden="true">{draft ? 'On' : 'Off'}</span>
       </label> : null}
     </div>
     {setting.description ? <p id={id + '-desc'} className={compact ? 'ta-config-switch-description' : 'ta-config-copy'}>{setting.description}</p> : null}
@@ -236,8 +250,8 @@ function SettingEditor({ setting, value, draft, setDraft, submit, busy, compact 
     {env ? <p className="ta-config-copy">Saving writes to the deployment environment.</p> : null}
     {invalid && (attempted || draft !== initialDraft) ? <p className="ta-config-error" role="status">{invalid}</p> : null}
     <div className="ta-config-actions">
-      {!compact || change ? <Button type="submit" aria-label={'Save ' + setting.label.toLowerCase()}
-        disabled={busy || !change}>{compact ? 'Save' : 'Save ' + setting.label.toLowerCase()}</Button> : null}
+      {(!compact && !boolean) || change ? <Button type="submit" aria-label={'Save ' + setting.label.toLowerCase()}
+        disabled={busy || !change}>{compact || boolean ? 'Save' : 'Save ' + setting.label.toLowerCase()}</Button> : null}
       {draft !== initialDraft ? <Button tone="quiet" disabled={busy} onClick={() => { setDraft(initialDraft); setAttempted(false); }}>Discard edit</Button> : null}
       {(setting.source === 'instance' || (env && setting.source === 'environment')) ? <Button tone="quiet"
         aria-label={'Reset ' + setting.label.toLowerCase()} disabled={busy}
@@ -455,7 +469,7 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
       <div className="ta-config-filter">
         <div className="ui-field">
           <label htmlFor="ta-config-area">Configuration area</label>
-          <select id="ta-config-area" className="ui-input" value={visibleArea || '__all'} onChange={event => setSelected(event.currentTarget.value)}>
+          <select id="ta-config-area" className="ui-input" value={visibleArea || '__all'} onChange={event => { setSelected(event.currentTarget.value); setQuery(''); }}>
             <option value="__all">All areas</option>
             {configurationGroups.map(group => {
               const entries=group.ids.flatMap(id=>categories.filter(category=>category.id===id));
@@ -501,8 +515,10 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
           }
           return true;
         });
-        const editable = rest.filter(editableHere);
-        const infoOnly = rest.filter(setting => !editableHere(setting));
+        const highlighted = category.id === 'features' ? rest.filter(setting => communityFeatureKeys.has(setting.key)) : [];
+        const ordinary = highlighted.length ? rest.filter(setting => !communityFeatureKeys.has(setting.key)) : rest;
+        const editable = ordinary.filter(editableHere);
+        const infoOnly = ordinary.filter(setting => !editableHere(setting));
         const rows = (items: Setting[]) => items.length ? <ul className="ta-config-list">{items.map(setting => {
           const locked = setting.key === 'dashboard.mode' || !!data?.deploymentOnly?.includes(setting.key);
           const value = showValue(setting);
@@ -523,6 +539,10 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
             <span>{local.length} {local.length === 1 ? 'setting' : 'settings'}</span>
           </div>
           {category.id === 'storage' && credentialsAvailable ? <p className="ta-config-copy"><Link to="/admin/credentials/storage">Manage storage credentials</Link></p> : null}
+          {highlighted.length ? <section className="ta-config-core-features" aria-label="Community and messaging">
+            <h3 className="ops-section-title">Community and messaging</h3>
+            {rows(highlighted)}
+          </section> : null}
           {global.length || games.size ? <section className="ta-config-activities" aria-label="Activities availability">
             <h3 className="ops-section-title">Activities</h3>
             {global.length ? <details className="ta-config-game" open={needle ? true : undefined}>
@@ -545,7 +565,7 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
                 </div> : null}>{rows(options)}</GameSettings>;
             })}
           </section> : null}
-          {rows(basic ? editable : rest)}
+          {rows(basic ? editable : ordinary)}
           {basic && infoOnly.length ? <details className="ta-config-delegated" open={needle ? true : undefined}>
             <summary>Host-managed and read-only settings ({infoOnly.length})</summary>{rows(infoOnly)}
           </details> : null}
