@@ -1,5 +1,7 @@
 # The SDK
 
+See the [npm package map](npm-packages.md) for the other Trycord package names.
+
 `@trycord/bot` is the official client for the API in this directory. It is
 not a wrapper around a second implementation of the server: it calls the
 routes documented here, and the shapes it returns are the shapes the server
