@@ -481,6 +481,39 @@ async function boot(options = {}) {
   // is about instances, not about the communities inside one.
   app.use('/api/discovery', require('./routes/discovery'));
   app.use('/api/activity', require('./routes/activity'));
+  // Private release artifacts must live outside every public static tree.
+  // Never point TRYCORD_CLIENT_DIR (public) at this directory.
+  const playtestPath = String(process.env.TRYCORD_SCRAPLINE_DIR || '').trim();
+  if (playtestPath && deploymentRole === 'unified') {
+    const playtestDir = fs.realpathSync(playtestPath);
+    const candidates = [
+      path.resolve(__dirname, '../../frontend'),
+      path.resolve(__dirname, '../../public'),
+      path.resolve(__dirname, '../../dist'),
+      path.resolve(__dirname, './public'),
+      path.resolve(__dirname, '../public'),
+      path.resolve(__dirname, '../../frontend/portal'),
+      path.resolve(__dirname, '../dist'),
+    ];
+    const configuredClient = String(process.env.TRYCORD_CLIENT_DIR || '').trim();
+    if (configuredClient) candidates.push(path.resolve(__dirname, '..', configuredClient));
+    const within = (dir, root) => {
+      const rel = path.relative(root, dir);
+      return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
+    };
+    if (!path.isAbsolute(playtestPath) || candidates.some(candidate =>
+      [candidate, fs.existsSync(candidate) ? fs.realpathSync(candidate) : candidate].some(root =>
+        within(playtestDir, root) || within(root, playtestDir)))) {
+      throw new Error('TRYCORD_SCRAPLINE_DIR must be an absolute path separate from all public static trees');
+    }
+    const playtest = require('./routes/scraplinePlaytest').create({
+      dir: playtestDir, db, auth: require('./middleware/auth'),
+      admin: require('./middleware/adminGuard'), platformRoles: require('./services/platformRoles'),
+    });
+    app.use('/api/playtest/scrapline', playtest.api);
+    app.use(playtest.mount, playtest.files);
+  }
+
   app.use('/api/dms', require('./routes/dms'));
   // The versioned developer surface: /api/v1. A contracted subset, generated
   // from the same definitions the OpenAPI document is generated from, so a

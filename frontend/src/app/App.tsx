@@ -23,6 +23,7 @@ import { Page, PageLink, Discover, Search, Inbox, PlacesDirectory, ServiceStatus
 
 const BlackoutEntry = lazy(() => import('../features/activities/BlackoutEntry'));
 const SovereignEntry = lazy(() => import('../features/activities/SovereignEntry'));
+const ScraplinePlaytestAccess = lazy(() => import('../features/activities/ScraplinePlaytestAccess'));
 const VelocityEntry = lazy(() => import('../features/activities/VelocityEntry'));
 const ContainmentEntry = lazy(() => import('../features/activities/ContainmentEntry'));
 const AndromedaEntry = lazy(() => import('../features/activities/AndromedaEntry'));
@@ -101,7 +102,7 @@ const ROUTES = [TWO_STEP_ENTRY, '/login', '/register', '/forgot', '/reset-passwo
   '/extensions', '/settings/extensions', '/developer', '/developer/:section', '/portal', '/portal/:section', '/federation', '/instances',
   '/search', '/notifications', '/collections/:collectionId', '/collections', '/admin/announcements', '/admin', '/admin/:section', '/admin/:section/:id', '/communities', '/menu', '/you', '/users/:id', '/invite/:code', '/bot-install/:code', '/servers/new',
   '/server/:id/members', '/server/:id/memory', '/server/:id/emojis', '/server/:id/onboarding', '/server/:id/roles', '/server/:id/categories', '/server/:id/invites', '/server/:id/settings',
-  '/home/activities', '/home/relay', '/home/relay/missions', '/home/bridge', '/home/bridge/crew/:session', '/server/:id/channel/:channel/bridge', '/home/andromeda', '/home/containment', '/home/velocity', '/home/sovereign', '/home/blackout', '/server/:id/channel/:channel/relay/:mode', '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
+  '/home/activities', '/home/scrapline', '/home/relay', '/home/relay/missions', '/home/bridge', '/home/bridge/crew/:session', '/server/:id/channel/:channel/bridge', '/home/andromeda', '/home/containment', '/home/velocity', '/home/sovereign', '/home/blackout', '/server/:id/channel/:channel/relay/:mode', '/server/:id/channels', '/server/:id/settings/:section', '/server/:id/channel/:channel/pins',
   '/c/:slug', '/settings/profile', '/settings/profile/studio', '/', '/home', '/dms', '/dms/:id', '/friends', '/server/:id', '/server/:id/channel/:channel', '/settings', '/settings/privacy', '/settings/notifications', '/settings/appearance',
   '/settings/encryption', '/settings/themes', '/settings/language', '/settings/backend', '/settings/updates', '/settings/security'] as const;
 
@@ -227,6 +228,7 @@ export function App() {
   if (signedIn && path === '/home/containment') return inside(activityViewport('Containment',<ContainmentEntry />));
   if (signedIn && path === '/home/andromeda') return inside(activityViewport('Andromeda',<AndromedaEntry />));
   if (signedIn && path === '/home/bridge') return inside(activityViewport('Bridge',<BridgeEntry />));
+  if (signedIn && path === '/home/scrapline') return inside(activityViewport('Scrapline playtest', <ScraplinePlaytestAccess />));
   if (signedIn && path === '/home/activities') return inside(<ActivitiesDirectory />);
   if (!signedIn) return <SignIn sessionIssue={state.error || undefined} />;
   if (path === TWO_STEP_ENTRY) return <TwoStepSetupEntry />;
