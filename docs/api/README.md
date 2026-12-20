@@ -88,7 +88,7 @@ open to hear what happens. See [the bots' page](bots.md).
 
 ## The SDK
 
-`trycord-botjs` is the official client for this API. It calls the routes
+`@trycord/bot` is the official client for this API. It calls the routes
 below and returns the shapes below, and it lives in its own package under
 `sdk/trycord-botjs`. See [the SDK's page](sdk.md) for what it covers and how
 to build it.

@@ -1,11 +1,20 @@
-# trycord-botjs
+# @trycord/bot
 
 The official SDK for Trycord bots. It talks to the routes the Trycord server
 really has, and it does not pretend to more.
 
 ```bash
-npm install trycord-botjs
+npm install @trycord/bot
 ```
+
+### Moving from `trycord-botjs`
+
+Install the new package, change your imports or `require()` calls to
+`@trycord/bot`, and remove the old dependency once those changes are in place.
+`npm update trycord-botjs` won't switch package names. Existing installs of
+`trycord-botjs` keep working; API URLs and bot tokens do not change.
+
+### Installing from source
 
 To work against a checkout instead of the published package:
 
@@ -14,7 +23,7 @@ npm install /path/to/.trycord/sdk/trycord-botjs
 ```
 
 ```ts
-import { Client, Events } from 'trycord-botjs';
+import { Client, Events } from '@trycord/bot';
 
 const client = new Client({
   token: process.env.TRYCORD_BOT_TOKEN!,

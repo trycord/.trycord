@@ -7,7 +7,7 @@
 // This example shows the other half: a bot that reads the commands its
 // application declares, and shows what they are.
 
-import { Client, Events } from 'trycord-botjs';
+import { Client, Events } from '@trycord/bot';
 
 const client = new Client({
   token: process.env.TRYCORD_BOT_TOKEN!,

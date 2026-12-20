@@ -1,10 +1,15 @@
 # Changelog
 
-All notable changes to `trycord-botjs` are written here. The format follows
+All notable changes to `@trycord/bot` (formerly `trycord-botjs`) are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 uses [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ## 0.2.1
+
+### Changed
+
+- First release under the `@trycord/bot` npm scope. Existing
+  `trycord-botjs` installations are not changed automatically.
 
 ### Fixed
 

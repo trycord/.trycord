@@ -7,7 +7,7 @@
 //     TRYCORD_BOT_TOKEN=trcd_bot_... npx tsx ping-bot.ts
 //     TRYCORD_BOT_TOKEN=... TRYCORD_BASE_URL=https://chat.example.org npx tsx ping-bot.ts
 
-import { Client, Events } from 'trycord-botjs';
+import { Client, Events } from '@trycord/bot';
 
 const client = new Client({
   token: process.env.TRYCORD_BOT_TOKEN!,

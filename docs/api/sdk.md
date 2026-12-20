@@ -1,6 +1,6 @@
 # The SDK
 
-`trycord-botjs` is the official client for the API in this directory. It is
+`@trycord/bot` is the official client for the API in this directory. It is
 not a wrapper around a second implementation of the server: it calls the
 routes documented here, and the shapes it returns are the shapes the server
 sends.

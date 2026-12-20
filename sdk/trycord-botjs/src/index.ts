@@ -1,8 +1,8 @@
-// trycord-botjs
+// @trycord/bot
 //
 // The official SDK for Trycord bots.
 //
-//     import { Client, Events } from 'trycord-botjs';
+//     import { Client, Events } from '@trycord/bot';
 //
 //     const client = new Client({ token: process.env.TRYCORD_BOT_TOKEN! });
 //     client.on(Events.MessageCreated, async (event) => {
