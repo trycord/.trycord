@@ -107,6 +107,17 @@ async function mayAct(req, res, ch, permission, refused) {
   return true;
 }
 
+router.get('/slash-commands', auth.requireVerified, rateLimit({ windowMs: 60000, max: 30, key: 'slash-catalog' }),
+  async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      const ch = await theChannel(req, res);
+      if (!ch || !(await mayAct(req, res, ch, 'SEND_MESSAGES', 'you cannot post in this community'))) return;
+      const commands = await require('../services/developer/independentBotCommands').suggest(ch);
+      return res.json({ commands });
+    } catch (error) { return next(error); }
+  });
+
 router.get('/', async (req, res, next) => {
   try {
     const ch = await visibleChannel(req.params.channelId, req.user.id);

@@ -51,6 +51,8 @@ In **Developer Console → Applications**, select the source community and open
 link expiry, then copy the URL when shown. It is an invitation, not a bot
 credential, and it only works on that Trycord instance.
 
+To restrict an invite to a single destination, enter its **Community ID** in the App Portal, or supply `targetServerId` when creating the invite with `POST /api/bot-installs/applications/:appId/invites`. Leave it blank or omit the property for a link usable by any eligible community manager. Ask the destination manager for the ID; entering it does not look up or reveal their private community. The manager still reviews the app and scopes, sees the fixed destination without a picker, and explicitly approves it. A link cannot be used for a different community or as a bot credential.
+
 A manager of the destination community signs in to review the permissions
 and explicitly approves the install. The owner can then issue a separate
 scoped token under **Installed communities**. It works only in the approved
@@ -251,3 +253,85 @@ GET /api/v1/communities/{communityId}/applications/{applicationId}/health
 
 It is never a guess: every number in it comes from a row this instance
 wrote.
+
+## One runtime token for approved installs
+
+The source application's bot token can post with `client.send(communityId,
+channelId, text)` in multiple communities on the **same Trycord instance**.
+Each destination must independently accept the app through an install link
+that explicitly includes `messages:write`. Acceptance does not reveal the
+source token. Store it only on the bot host.
+
+This works for the versioned channel message POST only. Trycord resolves the
+installed bot identity in the requested community and checks the active
+source scopes, the approved destination grant, and the active installation
+scopes. Community membership, the bot's channel permissions, and the
+channel's encryption policy still apply. The destination can remove its
+install without revoking the source token or other destinations. Rotate the
+source token to replace it for all destinations, or use separate per-install
+tokens where independent credential rotation is needed.
+
+This does not add destination message reading, DMs, or Gateway subscriptions
+to the source token. It does not install an application into a destination
+automatically and does not work across separate Trycord instances.
+
+## Account-owned applications
+
+Create an application in the Developer Portal without first creating or owning
+a community. This gives it an account owner, a stable public install link, and
+one runtime credential. Creating an application alone does not grant access
+to any community. It creates no hidden community or bot member.
+
+Share the install link with a community manager. They sign in on the same
+Trycord instance, choose a community they manage, and approve the displayed
+posting capability. They never receive the runtime credential. The same link
+works for other consenting managers and communities. An owner may stop new
+installs without invalidating the link or existing installs. Either the owner
+or a destination manager may uninstall from that destination independently.
+
+Use `GET /api/v1/applications/self` to validate the credential; its
+`communityId` is null. Use the existing SDK
+`client.send(communityId, channelId, text)` for a permitted ordinary text
+channel in a destination with an active installation. The installed bot's
+identity, channel permission, and encryption restrictions apply to each
+destination. The same token does not have destination read, gateway, DM,
+admin, or cross-instance capabilities. Rotating it stops the previous token
+without requiring managers to reinstall the bot.
+
+Old community-owned applications, legacy targeted links, and previously
+issued tokens are not converted or replaced by this feature.
+
+### App-wide slash commands
+
+Use the account-owned app token to declare a reply template once. No community
+ID is part of the registration:
+
+```ts
+await client.registerGlobalCommand({
+  name: 'status',
+  description: 'Show the declared status',
+  response: 'Mode: {state}',
+  options: [{ name: 'state', type: 'choice', required: true, choices: ['ready', 'busy'] }],
+});
+```
+
+Members type `/status state=ready` into an ordinary text channel. The server
+answers as the bot member installed there. No installer is authorized by saving
+a command, and no response is sent without an active grant and the bot's channel
+posting permission. Encrypted channels do not run the command. Local community
+commands retain precedence over app-wide commands of the same name; when two
+app-wide commands have the same name, the earlier installation takes precedence.
+
+Use `client.listGlobalCommands()` and `client.removeGlobalCommand(commandId)`,
+or GET/PUT `/api/v1/applications/self/commands` and DELETE its `/{commandId}`
+subroute. The limit is 100 declarations per app. Updating a declaration keeps
+its ID and changes the answer for every active installation. These are stored,
+server-rendered templates, not external interaction callbacks or Gateway access.
+
+In an eligible channel, type `/` at the start of the composer to open the
+picker. It shows app-wide commands for bots that are installed and allowed to
+post there. Use the arrow keys and Enter/Tab, or tap a result, to fill the draft.
+Choosing a result never sends it. The picker downloads a bounded, channel-scoped
+catalog and filters prefixes locally; it does not send anything typed before
+the actual message is submitted. Legacy local commands still take precedence
+and remain usable by typing them.

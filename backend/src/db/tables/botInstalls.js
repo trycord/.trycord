@@ -9,6 +9,7 @@ module.exports = (engine) => [
     created_at VARCHAR(64) NOT NULL,
     expires_at VARCHAR(64) NOT NULL,
     revoked_at VARCHAR(64),
+    target_server_id VARCHAR(64),
     FOREIGN KEY (source_app_id) REFERENCES bot_applications(id) ON DELETE CASCADE
   )${engine}`,
   `CREATE TABLE IF NOT EXISTS bot_installations (

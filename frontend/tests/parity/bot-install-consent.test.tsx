@@ -35,7 +35,7 @@ describe('local bot installation', () => {
     wire.request.mockResolvedValueOnce(preview)
       .mockResolvedValueOnce({ installation: { serverId: 'eligible-id', serverName: 'Local Club' } });
     render(<BotInstallConsent code={code} />);
-    await screen.findByText('Server Clock');
+    await screen.findByRole('heading', { name: 'Add Server Clock' });
     expect(screen.getByText('messages:write')).toBeTruthy();
     expect(screen.getByText('Send messages in installed communities.')).toBeTruthy();
     expect(screen.queryByText('do-not-display-test')).toBeNull();
@@ -49,6 +49,41 @@ describe('local bot installation', () => {
     expect(screen.getByRole('link', { name: 'Open community' }).getAttribute('href')).toBe('/server/eligible-id');
   });
 
+  it('shows a local sign-in return for stable links without requesting a preview anonymously', () => {
+    const stable = 'tcba_' + code;
+    render(<BotInstallConsent code={stable} signedIn={false} />);
+    const next = '/bot-install/' + stable;
+    expect(screen.getByRole('link', { name: 'Sign in to review' }).getAttribute('href')).toBe('/login?next=' + encodeURIComponent(next));
+    expect(loginReturnPath(next)).toBe(next);
+    expect(wire.request).not.toHaveBeenCalled();
+  });
+
+  it('reads and approves reusable bot links through the independent application API', async () => {
+    const stable = 'tcba_' + code;
+    const endpoint = '/api/bot-applications/install/' + stable;
+    wire.request.mockResolvedValueOnce({ ...preview, expiresAt: undefined })
+      .mockResolvedValueOnce({ installation: { serverId: 'eligible-id', serverName: 'Local Club' } });
+    render(<BotInstallConsent code={stable} />);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Community' }), { target: { value: 'eligible-id' } });
+    expect(wire.request.mock.calls).toEqual([['GET', endpoint, { signal: expect.any(AbortSignal) }]]);
+    fireEvent.click(screen.getByRole('button', { name: /Install bot with/ }));
+    await screen.findByText('Installed in Local Club.');
+    expect(wire.request.mock.calls[1]).toEqual(['POST', endpoint + '/accept', { body: { serverId: 'eligible-id', revision: 'r1' } }]);
+  });
+
+  it('preserves older invitation links with exactly one fixed destination and no picker', async () => {
+    const fixed = 'tcbi_' + code;
+    wire.request.mockResolvedValueOnce({ ...preview, destinationRestricted: true })
+      .mockResolvedValueOnce({ installation: { serverId: 'eligible-id', serverName: 'Local Club' } });
+    render(<BotInstallConsent code={fixed} />);
+    await screen.findByRole('heading', { name: 'Specified community' });
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.getByText('Local Club', { exact: true })).toBeTruthy();
+    expect(wire.request.mock.calls).toEqual([['GET', '/api/bot-installs/' + fixed, { signal: expect.any(AbortSignal) }]]);
+    fireEvent.click(screen.getByRole('button', { name: /Install bot with/ }));
+    await screen.findByText('Installed in Local Club.');
+  });
+
   it('forces a fresh review after a stale or duplicate install response', async () => {
     wire.request.mockResolvedValueOnce(preview)
       .mockRejectedValueOnce(new ApiError('CONFLICT', 'stale', 409))
@@ -56,7 +91,7 @@ describe('local bot installation', () => {
     render(<BotInstallConsent code={code} />);
     fireEvent.change(await screen.findByLabelText('Community'), { target: { value: 'eligible-id' } });
     fireEvent.click(screen.getByRole('button', { name: /Install bot with/ }));
-    await screen.findByText(/review is no longer current/);
+    await screen.findByText(/requested access has changed/);
     expect(screen.queryByLabelText('Community')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Check link again' }));
     expect((await screen.findByLabelText('Community') as HTMLSelectElement).value).toBe('');

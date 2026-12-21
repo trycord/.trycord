@@ -59,6 +59,13 @@ async function readError(res: Response): Promise<ApiError> {
   return new ApiError(code, message, res.status, retryAfter, envelope?.details ?? null);
 }
 
+export type ChannelSlashCommand = {
+  name: string;
+  description: string | null;
+  appName: string;
+  options: { name: string; type: string; required: boolean; choices?: string[] }[];
+};
+
 export interface RequestOptions {
   cache?: RequestCache;
   body?: unknown;
@@ -705,6 +712,9 @@ export const Api = {
     return request<DmMessage[]>('GET', '/api/channels/' + encodeURIComponent(channelId) + '/messages'
       + (query ? '?' + query : ''));
   },
+  channelSlashCommands: (channelId: string, signal: AbortSignal) =>
+    request<{ commands: ChannelSlashCommand[] }>('GET', '/api/channels/' + encodeURIComponent(channelId)
+      + '/messages/slash-commands', { signal, cache: 'no-store', timeoutMs: 5000 }),
   channelThread: (id: string, messageId: string) =>
     request<MessageThread>('GET', '/api/channels/' + encodeURIComponent(id) + '/messages/'
       + encodeURIComponent(messageId) + '/thread'),

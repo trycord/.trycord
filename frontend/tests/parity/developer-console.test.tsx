@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.spyOn(Dev, 'instance').mockResolvedValue({name: 'Local instance', apiVersion: '1', eventVersion: 1});
   vi.spyOn(Dev, 'scopes').mockResolvedValue({groups: [{name: 'account', scopes: [{name: 'profile:read', description: 'Read profile.'}]}]});
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/'); });
 
 describe('Developer console', () => {
   it('creates an explicitly scoped key and keeps its one-time value out of the list', async () => {
@@ -52,26 +52,54 @@ describe('Developer console', () => {
 
   it('does not expose application creation if the community API returns forbidden', async () => {
     const original = places.get();
-    places.set({...original, servers: [{id: 'c', name: 'Community'}]});
+    places.set({...original, status: 'ready', servers: [{id: 'c', name: 'Community', is_owner: true}]});
     try {
       const read = vi.spyOn(Dev, 'apps').mockRejectedValue(new ApiError('PERMISSION_DENIED', 'Management unavailable', 403));
       render(<DeveloperConsole section="applications" />);
-      fireEvent.change(screen.getByLabelText('Community', {selector: 'select'}), {target: {value: 'c'}});
-      expect(await screen.findByText('Management unavailable')).toBeTruthy();
-      expect(screen.queryByRole('button', {name: 'New application'})).toBeNull();
+      expect(await screen.findByText('Applications could not be loaded.',{exact:false})).toBeTruthy();
+      expect(screen.queryByRole('button', {name: 'Create in Community'})).toBeNull();
       expect(read.mock.calls[0]?.[0]).toBe('c');
+    } finally {cleanup(); places.set(original);}
+  });
+
+  it('does not read unmanaged sources and keeps other managed apps when one source fails', async () => {
+    const original = places.get();
+    places.set({ ...original, status: 'ready', servers: [
+      { id: 'home', name: 'Harbor', is_owner: true },
+      { id: 'denied', name: 'No listing', permissions: ['MANAGE_SERVER'] },
+      { id: 'other', name: 'Ordinary membership', permissions: [] },
+    ] });
+    try {
+      const read = vi.spyOn(Dev, 'apps').mockImplementation(async id => {
+        if(id === 'denied') throw new ApiError('PERMISSION_DENIED','Denied',403);
+        return { applications: [
+          { id: 'space', name: 'Workshop Bot', status: 'active' },
+          { id: 'copy', name: 'Installed copy', installationId: 'clone', status: 'active' },
+        ] };
+      });
+      render(<DeveloperConsole section="applications" />);
+      expect(await screen.findByRole('button',{name:'Manage Workshop Bot'})).toBeTruthy();
+      expect(screen.queryByRole('combobox',{name:'Community'})).toBeNull();
+      expect(screen.queryByRole('button',{name:'Manage Installed copy'})).toBeNull();
+      expect(screen.getByText(/Some applications could not be loaded/)).toBeTruthy();
+      expect(read.mock.calls.map(args=>args[0]).sort()).toEqual(['denied','home']);
+      fireEvent.change(screen.getByRole('searchbox',{name:'Search applications'}),{target:{value:'no matches'}});
+      expect(screen.getByText('No matching applications')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button',{name:'Clear search'}));
+      fireEvent.click(screen.getByRole('button',{name:'Manage Workshop Bot'}));
+      expect(window.location.search).toBe('?app=space');
+      expect(screen.getByText('Source community')).toBeTruthy();
     } finally {cleanup(); places.set(original);}
   });
 
   it('keeps command registration independent from bot credentials', async () => {
     const original = places.get();
-    places.set({...original, servers: [{id: 'c', name: 'Community'}]});
+    places.set({...original, status: 'ready', servers: [{id: 'c', name: 'Community', is_owner: true}]});
     try {
       vi.spyOn(Dev, 'apps').mockResolvedValue({applications: [{id: 'b', name: 'Harbor Guide', status: 'active'}]});
       vi.spyOn(Dev, 'commands').mockResolvedValue({commands: []});
       const register = vi.spyOn(Dev, 'registerCommand').mockResolvedValue({command: {id: 'hello', name: 'hello', response: 'Hello!'}});
       render(<DeveloperConsole section="applications" />);
-      fireEvent.change(screen.getByLabelText('Community', {selector: 'select'}), {target: {value: 'c'}});
       fireEvent.click(await screen.findByRole('button', {name: 'Manage Harbor Guide'}));
       const sections = screen.getByRole('navigation', {name: 'Application sections'});
       expect(within(sections).getByRole('button', {name: 'General information'}).getAttribute('aria-pressed')).toBe('true');
@@ -89,14 +117,14 @@ describe('Developer console', () => {
 
   it('uses the instance event vocabulary and confirms external event sharing before saving a webhook', async () => {
     const original = places.get();
-    places.set({...original, servers: [{id: 'c', name: 'Community'}]});
+    places.set({...original, status: 'ready', servers: [{id: 'c', name: 'Community', is_owner: true}]});
     try {
       vi.spyOn(Dev, 'hooks').mockResolvedValue({webhooks: []});
       vi.spyOn(Dev, 'subscriptions').mockResolvedValue({subscriptions: []});
       vi.spyOn(Dev, 'eventTypes').mockResolvedValue({types: ['message.created']});
       const create = vi.spyOn(Dev, 'createHook').mockResolvedValue({webhook: {id: 'h', name: 'Build notifications', active: true, secret: 'mock-signing-secret'}});
       render(<DeveloperConsole section="webhooks" />);
-      fireEvent.change(screen.getByLabelText('Community', {selector: 'select'}), {target: {value: 'c'}});
+      fireEvent.click(screen.getByText('Community',{exact:true}));
       fireEvent.click(await screen.findByRole('button', {name: 'New webhook'}));
       fireEvent.change(screen.getByLabelText('Webhook name'), {target: {value: 'Build notifications'}});
       fireEvent.change(screen.getByLabelText('HTTPS endpoint'), {target: {value: 'https://receiver.example.test/events'}});

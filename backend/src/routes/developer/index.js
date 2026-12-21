@@ -23,8 +23,11 @@ const { fail, wrap } = require('../../errors');
 const { authenticate, requireScopes, denyBots } = require('../../services/developer/credentials');
 const { keyRateLimit } = require('../../services/developer/rateLimit');
 const usage = require('../../services/developer/usage');
+const { runtimeInstallation } = require('../../services/developer/botInstalls');
+const { bindRuntime } = require('../../services/developer/independentBotApplications');
 const { resolveServer, requireMember, requirePerm } = require('../../middleware/serverAccess');
 const definitions = require('./definitions');
+const globalCommands = require('./independentBotCommands');
 
 // Count what a credential spent, once the request has been answered. The
 // route is the pattern, not the path: a hundred calls to one route are one
@@ -50,8 +53,12 @@ const installationRoutes = new Set([
   'post /communities/:serverId/channels/:channelId/messages',
 ]);
 function installationGate(definition) {
+  const route = definition.method + ' ' + definition.path;
   return (req, res, next) => {
-    if (req.principal?.installationId && !installationRoutes.has(definition.method + ' ' + definition.path)) {
+    if (req.principal?.independentApplicationId && !independentRoutes.has(route)) {
+      return fail(res, 'PERMISSION_DENIED', 'this application token cannot use this endpoint', 403);
+    }
+    if (req.principal?.installationId && !installationRoutes.has(route)) {
       return fail(res, 'PERMISSION_DENIED', 'installed bots cannot use this endpoint', 403);
     }
     return next();
@@ -62,6 +69,37 @@ function installationDestination(req, res, next) {
     return fail(res, 'PERMISSION_DENIED', 'the bot is installed in a different community', 403);
   }
   return next();
+}
+
+// Only this capability can use an app token directly at a different community. No
+// route that reads messages, opens a gateway, or manages credentials inherits
+// the install's authority by virtue of sharing the router.
+const runtimePostRoute = 'post /communities/:serverId/channels/:channelId/messages';
+const independentRoutes = new Set([
+  'get /applications/self', runtimePostRoute,
+  'get ' + globalCommands.collection, 'put ' + globalCommands.collection, 'delete ' + globalCommands.command,
+]);
+
+function bindInstalledRuntime(requiredScopes) {
+  const checkScopes = requireScopes(requiredScopes);
+  return wrap(async (req, res, next) => {
+    const source = req.principal;
+    if (source?.kind !== 'bot' || source.installationId || source.communityId === req.server.id) return next();
+    const install = source.independentApplicationId
+      ? await bindRuntime(source.independentApplicationId, req.server.id)
+      : await runtimeInstallation(source.botApplicationId, req.server.id);
+    if (!install) return fail(res, 'PERMISSION_DENIED', 'the application has no active installation in this community', 403);
+    req.principal = {
+      ...source,
+      userId: install.userId,
+      scopes: install.scopes,
+      communityId: req.server.id,
+      installationId: install.installationId,
+      botApplicationId: install.applicationId,
+    };
+    req.user = { id: install.userId };
+    return checkScopes(req, res, next);
+  });
 }
 
 function handlersFor(definition) {
@@ -76,7 +114,12 @@ function handlersFor(definition) {
     handlers.push(recordUsage);
   }
   if (definition.community) {
-    handlers.push(resolveServer, installationDestination);
+    handlers.push(resolveServer);
+    if (definition.method + ' ' + definition.path === runtimePostRoute) {
+      // The untouched source principal has already paid its rate-limit bucket.
+      handlers.push(bindInstalledRuntime(definition.scopes));
+    }
+    handlers.push(installationDestination);
     handlers.push(definition.community === 'manage' ? requirePerm('MANAGE_SERVER') : requireMember);
   }
   handlers.push(wrap(definition.handler));

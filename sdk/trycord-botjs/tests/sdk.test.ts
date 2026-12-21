@@ -346,3 +346,18 @@ test('invalid slash command declarations stop before an authenticated request', 
   }
   assert.equal(calls.length,0);
 });
+
+test('account-owned global commands use only the self registry', async () => {
+  const cmd = { id: 'command/id', name: 'status', response: 'OK' };
+  const { fetchImpl, calls } = stubFetch([{ body: { commands: [cmd] } }, { body: { command: cmd } }, { body: { ok: true } }]);
+  const client = new Client({ baseUrl: 'https://example.test', token: 'fixture' });
+  client.rest.fetchImpl = fetchImpl as never;
+  assert.deepEqual(await client.listGlobalCommands(), [cmd]);
+  assert.deepEqual(await client.registerGlobalCommand({name:'status',response:'OK'}), cmd);
+  await client.removeGlobalCommand(cmd.id);
+  assert.deepEqual(calls.map(c => c.url), [
+    'https://example.test/api/v1/applications/self/commands',
+    'https://example.test/api/v1/applications/self/commands',
+    'https://example.test/api/v1/applications/self/commands/command%2Fid',
+  ]);
+});

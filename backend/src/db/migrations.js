@@ -526,6 +526,51 @@ const MIGRATIONS = [
       if (!(await actualColumns(conn, 'users')).includes('profile_space')) throw new Error('personal space column is missing');
     },
   },
+  {
+    version: 19,
+    name: 'Destination-bound bot install invitations',
+    transactional: false,
+    async up(conn) {
+      if (!(await actualColumns(conn, 'bot_install_links')).includes('target_server_id')) {
+        await conn.exec('ALTER TABLE bot_install_links ADD COLUMN target_server_id VARCHAR(64) NULL');
+      }
+    },
+    async verify(conn) {
+      if (!(await actualColumns(conn, 'bot_install_links')).includes('target_server_id')) {
+        throw new Error('bot install invite destination column is missing');
+      }
+    },
+  },
+  {
+    version: 20,
+    name: 'Account-owned applications and reusable scoped bot grants',
+    transactional: false,
+    async up(conn) {
+      const engine = conn.dialect === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
+      for (const ddl of require('./tables/independentBotApplications')(engine)) await conn.exec(ddl);
+    },
+    async verify(conn) {
+      await assertTablesExist(conn, ['independent_bot_applications', 'independent_bot_installations']);
+    },
+  },
+  {
+    version: 21,
+    name: 'Account-owned bot slash commands',
+    transactional: false,
+    async up(conn) {
+      const engine = conn.dialect === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
+      for (const ddl of require('./tables/independentBotCommands')(engine)) await conn.exec(ddl);
+      // MySQL already indexes this foreign key. SQLite needs its own lookup
+      // index so a slash command does not walk every installation instance-wide.
+      if (conn.dialect === 'sqlite') {
+        await conn.exec('CREATE INDEX IF NOT EXISTS idx_independent_bot_command_targets'
+          + ' ON independent_bot_installations (target_server_id, active_slot)');
+      }
+    },
+    async verify(conn) {
+      await assertTablesExist(conn, ['independent_bot_commands']);
+    },
+  },
 ];
 
 // The version this build knows about.

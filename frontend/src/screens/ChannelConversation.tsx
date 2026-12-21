@@ -507,7 +507,7 @@ export function ChannelConversation({ serverId, channelId, membersOpen, onToggle
       {!canPost ? <p className="tb-composer tb-muted" role="status">
         {permissionError || (permissions ? 'You can read messages here, but you cannot post.' : 'Checking channel permissions…')}
       </p> : <MessageComposer label={isForum ? 'Start a topic in ' + title : 'Message ' + title} value={editing?.content ?? draft} busy={sending} editing={!!editing} onEditLatest={editLatest}
-        skipPreview={skipPreview} onSkipPreview={setSkipPreview} channelBackfill mentionServerId={serverId} mentionViewerId={sessionState.user?.id}
+        skipPreview={skipPreview} onSkipPreview={setSkipPreview} channelBackfill mentionServerId={serverId} mentionViewerId={sessionState.user?.id} slashChannelId={channel?.type === 'text' ? channelId : undefined}
         notice={writeIssue} onDismissNotice={() => setWriteIssue(null)}
         before={attachment.control} onSend={() => void send()} onFile={(file) => void sendFile(file)}
         onCancel={() => { setEditing(null); setWriteIssue(null); }}

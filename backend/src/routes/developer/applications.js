@@ -245,6 +245,9 @@ async function postMessage(req, res) {
 
   const channel = await visibleChannel(req.params.channelId, req.user.id, req.server.id);
   if (!channel) return fail(res, 'NOT_FOUND', 'channel not found');
+  if (principal.independentApplicationId && channel.type !== 'text') {
+    return fail(res, 'PERMISSION_DENIED', 'this application can only post to text channels', 403);
+  }
   // The permission is evaluated for the bot's own account, so an application
   // posts with the rights the community gave it - and cannot post where the
   // community would not let it.
@@ -258,7 +261,7 @@ async function postMessage(req, res) {
   try {
     const cards = botCards.normalize(body.embeds);
     if (!content && !cards.length) return fail(res, 'VALIDATION_ERROR', 'content or an embed is required', 400);
-    posted = await bots.postAsApp(app, channel, content, { cards });
+    posted = await bots.postAsApp(app, channel, content, { cards, requireUnencrypted: !!principal.installationId });
   } catch (error) {
     if (!['VALIDATION_ERROR','BLOCKED_TERM','SLOW_MODE','E2EE_VALIDATION_ERROR'].includes(error.code)) throw error;
     return fail(res, error.code, error.message, error.status || 400);
@@ -300,6 +303,9 @@ async function postMessage(req, res) {
 // token" is a route that writes secrets into logs.
 async function getSelf(req, res) {
   const principal = req.principal;
+  if (principal.independentApplicationId) {
+    return res.json({ application: principal.self, communityId: null, communityName: null });
+  }
   const applicationId = principal.botApplicationId || principal.id;
   const application = await bots.getApp(applicationId, principal.communityId);
   if (!application) return fail(res, 'NOT_FOUND', 'no such application', 404);
@@ -411,16 +417,16 @@ const definitions = [
     tags: ['Applications'],
     summary: 'The application this token belongs to',
     description:
-      'The application the token belongs to, and the community it was made in.'
+      'The application the token belongs to. Account-owned applications have no home community.'
       + ' The token itself is never in the answer.',
     responses: {
       200: ok('The application.', {
         type: 'object',
         required: ['application'],
         properties: {
-          application: ref('Application'),
-          communityId: { type: 'string' },
-          communityName: { type: 'string' },
+          application: { oneOf: [ref('Application'), ref('IndependentApplicationIdentity')] },
+          communityId: { type: ['string', 'null'] },
+          communityName: { type: ['string', 'null'] },
         },
       }),
       401: ERRORS.unauthenticated,

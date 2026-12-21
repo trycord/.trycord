@@ -379,20 +379,25 @@ async function listCommands(appId) {
   return rows.map(commandShape);
 }
 
+function commandDefinition(input = {}) {
+  const name = String((input && input.name) || '').trim().toLowerCase();
+  if (!COMMAND_RE.exec('/' + name)) {
+    bad('command name must be 1-32 letters, digits, dash or underscore');
+  }
+  const response = String(input.response || '');
+  if (!response || response.length > MAX_RESPONSE) bad('response must be 1-2000 characters');
+  const desc = input.description == null ? null : String(input.description).slice(0, 255);
+  const options = JSON.stringify(normaliseOptions(input.options));
+  return { name, response, desc, options };
+}
+
 async function setCommand(appId, serverId, input) {
   // Scoped by server, not by id alone: an app id from another community must not be
   // writable through this community's route just because the route resolved a server.
   const app = await getApp(appId, serverId);
   if (!app) return null;
   if (app.installation_id) managedInstallation();
-  const name = String((input && input.name) || '').trim().toLowerCase();
-  if (!COMMAND_RE.exec('/' + name)) {
-    bad('command name must be 1-32 letters, digits, dash or underscore');
-  }
-  const response = String((input && input.response) || '');
-  if (!response || response.length > 2000) bad('response must be 1-2000 characters');
-  const desc = input.description == null ? null : String(input.description).slice(0, 255);
-  const options = JSON.stringify(normaliseOptions(input.options));
+  const { name, response, desc, options } = commandDefinition(input);
   const ts = now();
   const existing = await db.get(
     'SELECT * FROM bot_commands WHERE application_id = ? AND name = ?', [appId, name]
@@ -526,19 +531,27 @@ async function botAccountOf(app) {
   return { id: row.id, username: row.username, displayName: row.displayName, isBot: true };
 }
 
-async function postAsApp(app, channelRow, content, { kind, cards = [] } = {}) {
+async function postAsApp(app, channelRow, content, { kind, cards = [], requireUnencrypted = false, authorizeWrite } = {}) {
   const text = String(content || '').trim().slice(0, 2000);
   if (!text && !cards.length) return null;
   const botCards = require('./botCards');
   if (cards.length) await botCards.checkPost(channelRow, botUserIdOf(app), text, cards);
-  else await refuseIfEncrypted(channelRow, 'an application cannot post into an encrypted conversation');
+  else if (!requireUnencrypted) await refuseIfEncrypted(channelRow, 'an application cannot post into an encrypted conversation');
   const id = uuid();
   const ts = now();
   // Commit an authored message and its cards together before sending either
-  // to websocket readers. Plain bot sends retain their existing write path.
+  // to websocket readers. Installed posts also recheck the channel policy
+  // in the write transaction, including plain-text posts.
   const authorId = botUserIdOf(app);
   async function write(conn) {
-    if (cards.length) await botCards.checkEncryption(conn, channelRow.id);
+    if (authorizeWrite && !await authorizeWrite(conn)) return null;
+    if (cards.length || requireUnencrypted) await botCards.checkEncryption(conn, channelRow.id);
+    // Match message history: a newly received text-only bot reply needs the
+    // same author identity as an embed and as the row received after reload.
+    const author = await conn.get('SELECT username AS author_name, display_name AS author_display,'
+      + ' avatar_url AS author_avatar, banner_url AS author_banner'
+      + ' FROM users WHERE id=? AND is_bot=1', [authorId]);
+    if (!author) return null;
     const seqRow = await conn.get('SELECT COALESCE(MAX(seq), 0) AS m FROM messages WHERE channel_id = ?', [channelRow.id]);
     const seq = (seqRow ? Number(seqRow.m) : 0) + 1;
     await conn.run(
@@ -546,15 +559,17 @@ async function postAsApp(app, channelRow, content, { kind, cards = [] } = {}) {
       [id, channelRow.id, authorId, text, ts, seq]
     );
     if (cards.length) await botCards.insert(conn, id, cards);
-    return seq;
+    return { seq, author };
   }
-  const seq = cards.length ? await db.transaction(write) : await write(db);
+  const written = cards.length || requireUnencrypted || authorizeWrite ? await db.transaction(write) : await write(db);
+  if (!written) return null;
+  const { seq, author } = written;
   const embeds = botCards.shape(cards);
   events.emitChannel(channelRow.server_id, channelRow.id, {
     type: EVENTS.MESSAGE,
     id, channel_id: channelRow.id, server_id: channelRow.server_id,
     author_id: authorId,
-    ...(embeds.length ? { author_is_bot: true } : {}),
+    ...author, author_is_bot: true,
     content: text, created_at: ts, edited_at: null, seq,
     attachments: [], reactions: [], pinned: false, reply_count: 0, thread_root_id: null,
     embeds,
@@ -586,7 +601,10 @@ async function respond(serverId, channelRow, invocation) {
   // have the slash already, and prefixing a second one makes every lookup miss.
   const parts = String(invocation || '').trim().split(/\s+/).filter(Boolean);
   const head = (parts[0] || '').replace(/^\/+/, '');
-  const hit = await resolveCommand(serverId, '/' + head);
+  const local = await resolveCommand(serverId, '/' + head);
+  const registry = !local && channelRow.type === 'text' && COMMAND_RE.test('/' + head)
+    ? require('./developer/independentBotCommands') : null;
+  const hit = local || await registry?.resolve(serverId, head.toLowerCase());
   if (!hit) return null;
   const app = await db.get('SELECT * FROM bot_applications WHERE id = ?', [hit.appId]);
   if (!app) return null;
@@ -603,7 +621,11 @@ async function respond(serverId, channelRow, invocation) {
     // nothing, so the person who typed it learns what was wrong.
     reply = (e && e.message ? String(e.message) : 'invalid arguments').slice(0, MAX_RESPONSE);
   }
-  return postAsApp(app, channelRow, reply, { kind: 'command' });
+  return postAsApp(app, channelRow, reply, registry ? {
+    kind: 'command',
+    requireUnencrypted: true,
+    authorizeWrite: conn => registry.canReply(hit, channelRow, app, conn),
+  } : { kind: 'command' });
 }
 
 module.exports = {
@@ -616,5 +638,5 @@ module.exports = {
   createBotAccount, ensureBotAccountIn, ensureBotIdentity,
   refuseIfEncrypted,
   updateApp, normaliseOptions, bindArguments, readOptions,
-  MAX_RESPONSE, OPTION_TYPES, substitute,
+  MAX_RESPONSE, OPTION_TYPES, substitute, commandDefinition,
 };

@@ -33,14 +33,16 @@ beforeEach(() => {
 afterEach(() => {
   cleanup(); vi.restoreAllMocks(); places.set(previous); session.set({ status: 'signed-out', user: null, error: null });
   document.querySelector('base')?.remove();
+  window.history.replaceState(null, '', '/');
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
 });
 
 async function selectAs(viewer: string, id: string) {
   session.set({ status: 'signed-in', user: { id: viewer, username: viewer, displayName: viewer }, error: null });
+  places.set({ ...places.get(), status: 'ready', servers: places.get().servers.filter(row => row.id === id) });
   render(<DeveloperConsole section="applications" />);
-  fireEvent.change(screen.getByLabelText('Community', { selector: 'select' }), { target: { value: id } });
-  if (id !== 'other') await screen.findByText('Weather');
+  if (id === 'home') await screen.findByRole('button', { name: 'Manage Weather' });
+  if (id === 'target') fireEvent.click(await screen.findByText('Target community', { exact: true }));
 }
 
 it('issues only selected scopes, copies a mounted URL once and revokes a link without removing installations', async () => {
@@ -56,11 +58,17 @@ it('issues only selected scopes, copies a mounted URL once and revokes a link wi
   await selectAs('owner', 'home');
   fireEvent.click(screen.getByRole("button", { name: "Manage Weather" }));
   fireEvent.click(screen.getByRole('button', { name: 'Installation' }));
-  const submit = await screen.findByRole('button', { name: 'Create bot install link' });
+  const submit = await screen.findByRole('button', { name: 'Review install link' });
   expect(submit.hasAttribute('disabled')).toBe(true);
   fireEvent.click(screen.getByRole('checkbox', { name: /messages:write/ }));
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Expires after (hours)' }), { target: { value: '12' } });
   fireEvent.click(submit);
+  const review = screen.getByRole('region', { name: 'Review install link' });
+  expect(within(review).getByText(/not locked to a destination/)).toBeTruthy();
+  expect(within(review).getByText(/12 hours after creation/)).toBeTruthy();
+  expect(within(review).getByText('messages:write')).toBeTruthy();
+  expect(create).not.toHaveBeenCalled();
+  fireEvent.click(within(review).getByRole('button', { name: 'Create bot install link' }));
   const field = await screen.findByRole('textbox', { name: 'Bot install URL' }) as HTMLInputElement;
   expect(create).toHaveBeenCalledWith(source.id, { scopes: ['messages:write'], expiresInHours: 12 });
   const url = location.origin + '/app/bot-install/' + code;
@@ -110,7 +118,7 @@ it('permits a target manager to remove a clone without exposing owner token or l
 
 it('does not request the target install list from an unprivileged community selection', async () => {
   await selectAs('ordinary-viewer', 'other');
-  await screen.findByText('This community has no applications.');
+  await screen.findByText('No applications to manage yet');
   expect(Installs.community).not.toHaveBeenCalled();
 });
 
@@ -120,7 +128,7 @@ it('preserves local bot management without querying a backend that does not adve
   await selectAs('owner', 'home');
   expect(await screen.findByText(/does not currently offer bot install links/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Installation' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'New application' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Create in Source community' })).toBeTruthy();
   expect(ownerRead).not.toHaveBeenCalled();
   expect(Installs.community).not.toHaveBeenCalled();
 });

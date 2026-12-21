@@ -1,0 +1,138 @@
+/* Standalone App Portal. The product shell and public developer docs retain their own styles. */
+.td-portal {
+  --td-brand-cut: var(--canvas-deep);
+  min-height: 100dvh;
+  background: var(--canvas-deep);
+}
+.td-portal .td-portal-header {
+  min-height: 54px;
+  padding: 5px clamp(14px, 3vw, 38px);
+  background: var(--canvas-deep);
+}
+.td-portal .td-portal-brand {
+  display: inline-flex; align-items: center; gap: .45rem; font-size: .99rem; min-height: 44px;
+}
+.td-portal .td-portal-brand > span:last-child {
+  color: var(--text-dim); padding-inline-start: .55rem; margin-inline-start: .08rem;
+  border-inline-start: 1px solid var(--edge);
+}
+.td-portal .td-portal-symbol {
+  display: grid; place-items: center; width: 28px; height: 28px;
+  color: var(--brand); margin-inline-start: 0;
+}
+.td-portal-symbol svg { width: 24px; height: 24px; }
+.td-portal .td-portal-header > div { gap: .4rem .8rem; }
+.td-portal .td-portal-header > div > span { max-width: 16ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-portal .td-portal-layout {
+  max-width: 88rem; grid-template-columns: 12.5rem minmax(0, 1fr);
+  gap: clamp(20px, 4vw, 60px); padding: clamp(16px, 3vw, 36px);
+}
+.td-portal .td-portal-nav { padding-inline-end: 0; border: 0; align-self: start; }
+.td-portal .td-portal-nav a { border: 1px solid transparent; font-size: .91rem; }
+.td-portal .td-portal-nav a[aria-current] {
+  border-color: color-mix(in srgb, var(--edge) 72%, var(--brand));
+  background: color-mix(in srgb, var(--surface) 90%, var(--brand)); color: var(--text);
+  box-shadow: inset 2px 0 var(--brand);
+}
+.td-portal .td-portal-main { gap: 15px; }
+.td-portal-hero { display: grid; gap: 6px; min-width: 0; padding-block-end: 7px; }
+.td-portal-hero > p:first-child {
+  margin: 0; color: var(--brand); font-size: .66rem; font-weight: 720; letter-spacing: .14em;
+}
+.td-portal .td-portal-hero h1 {
+  font-size: clamp(1.95rem, 3.8vw, 3.35rem);
+  line-height: 1.02; letter-spacing: -.055em;
+}
+.td-portal-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.td-portfolio { min-width: 0; display: grid; gap: 13px; }
+.td-portfolio-create { display: flex; justify-content: flex-end; }
+.td-portfolio-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.td-portal-search {
+  display: flex; flex: 1 1 240px; align-items: center; gap: 8px; padding-inline: 12px;
+  max-width: 32rem; min-width: 0; border-radius: 12px; background: var(--surface); border: 1px solid var(--edge); color: var(--text-dim);
+}
+.td-portal-search:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.td-portal-search input {
+  flex: 1; min-width: 0; min-height: 44px; outline: 0;
+  background: transparent; border: 0; font: inherit; font-size: 16px; color: var(--text);
+}
+.td-portal-count { color: var(--text-dim); font-size: .79rem; }
+.td-portfolio-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 16rem),1fr));
+  gap: 11px; margin: 0; padding: 0; list-style: none; }
+.td-portfolio-list > li { min-width: 0; }
+.td-portfolio-card {
+  display: grid; align-content: start; grid-template-rows: auto auto minmax(2.4em,1fr) auto; gap: 9px;
+  width: 100%; height: 100%; min-width: 0; min-height: 158px; text-align: start; padding: 14px;
+  font: inherit; color: var(--text); border-radius: 13px; border: 1px solid var(--edge);
+  background: var(--surface); cursor: pointer; overflow-wrap: anywhere;
+}
+.td-portfolio-card:hover { border-color: var(--brand); }
+.td-portfolio-card-top, .td-portfolio-source { display: flex; align-items: center; justify-content: space-between; gap: 7px; min-width: 0; }
+.td-portal-app-mark {
+  display: inline-grid; flex: 0 0 43px; place-items: center; width: 43px; height: 43px;
+  border: 1px solid color-mix(in srgb,var(--brand) 35%, var(--edge)); border-radius: 10px;
+  color: var(--brand); background: color-mix(in srgb,var(--surface) 84%,var(--brand)); font-size: .95rem; font-weight: 780;
+}
+.td-portal-app-status {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px;
+  max-width: 100%; color: var(--text-dim); border: 1px solid var(--edge); border-radius: 20px;
+  font-size: .72rem; text-transform: capitalize; overflow-wrap: anywhere;
+}
+.td-portal-app-status > i { flex: 0 0 6px; height: 6px; border-radius: 100%; border: 1px solid currentColor; }
+.td-portal-app-status[data-status="active"] > i { background: currentColor; }
+.td-portfolio-card > strong { font-size: 1.03rem; }
+.td-portfolio-description { color: var(--text-dim); font-size: .8rem; line-height: 1.42; }
+.td-portfolio-source { padding-block-start: 9px; border-block-start: 1px solid var(--edge); color: var(--text-dim); font-size: .75rem; }
+.td-portfolio-source > span { overflow-wrap: anywhere; min-width: 0; }
+.td-portal-empty { display: grid; justify-items: start; gap: 7px; padding: 18px; border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); }
+.td-portal-empty p { margin: 0; color: var(--text-dim); }
+.td-portal-back {
+  display: flex; align-items: center; gap: 5px; width: fit-content; min-height: 44px;
+  color: var(--text-dim); background: none; border: 0; padding: 0 7px 0 0; font: inherit; cursor: pointer;
+}
+.td-portal-back:hover { color: var(--text); }
+.td-portal .td-application-heading {
+  display: flex; gap: 12px; align-items: center; padding: 12px 0 16px; min-width: 0;
+  border-block-end: 1px solid var(--edge);
+}
+.td-portal .td-application-heading > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.td-portal .td-application-heading p { font-size: .78rem; color: var(--text-dim); }
+.td-portal .td-application-heading h2 { font-size: clamp(1.35rem, 3.4vw, 2.45rem); letter-spacing: -.04em; }
+.td-portal .td-application-layout { grid-template-columns: minmax(10rem, 15%) minmax(0,1fr); gap: 14px; align-items: start; }
+.td-portal .td-application-nav { gap: 4px; padding: 4px; }
+.td-portal .td-application-nav > button { justify-content: flex-start; min-height: 44px; text-align: start; border-color: transparent; white-space: normal; }
+.td-portal .td-application-nav > button[aria-pressed="true"] { border-color: var(--edge); background: var(--surface); color: var(--text); box-shadow: inset 2px 0 var(--brand); }
+.td-app-facts { margin: 0; display: grid; gap: 11px; }
+.td-app-facts div { min-width: 0; display: grid; gap: 4px; }
+.td-app-facts dt { color: var(--text-dim); font-size: .73rem; font-weight: 675; }
+.td-app-facts dd { margin: 0; overflow-wrap: anywhere; }
+.td-portal-scope-list, .td-portal-contract {
+  display: grid; gap: 7px; padding-block-start: 10px; border-block-start: 1px solid var(--edge);
+}
+.td-portal-scope-list h2 { margin: 0; font-size: 1rem; }
+.td-portal-scope { min-width: 0; padding-inline: 12px; border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); }
+.td-portal-scope[open] { padding-block-end: 12px; }
+.td-portal-scope summary, .td-portal-contract summary { align-content: center; min-height: 44px; cursor: pointer; overflow-wrap: anywhere; }
+.td-portal-contract { color: var(--text-dim); font-size: .8rem; }
+.td-portal :is(button,input,a,summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.td-portal .td-portal-search input:focus-visible { outline: 0; }
+@media (max-width: 740px) {
+  .td-portal .td-portal-layout { grid-template-columns: minmax(0,1fr); gap: 12px; padding: 9px 13px 20px; }
+  .td-portal .td-portal-nav { display: flex; flex-wrap: wrap; gap: 5px; padding-block-end: 5px; border-block-end: 1px solid var(--edge); }
+  .td-portal .td-portal-nav a { padding-inline: .62rem; }
+  .td-portal .td-portal-header > div > span { display: none; }
+  .td-portal .td-portal-header > div { gap: .32rem; font-size: .75rem; }
+  .td-portal .td-portal-hero h1 { font-size: clamp(1.76rem,7vw,2.4rem); }
+  .td-portal .td-portal-main { gap: 9px; }
+  .td-portal-hero { gap: 3px; padding-block-end: 5px; }
+  .td-portfolio { gap: 8px; }
+  .td-portfolio-create { justify-content: flex-start; }
+  .td-portal .td-application-layout { grid-template-columns: minmax(0,1fr); gap: 9px; }
+  .td-portal .td-application-nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 1px; gap: 5px; }
+  .td-portal .td-application-nav > button { justify-content: center; text-align: center; border: 1px solid var(--edge); }
+  .td-portfolio-card { min-height: 134px; padding: 11px; gap: 6px; }
+}
+@media (max-width: 360px) {
+  .td-portal .td-portal-header { padding-inline: 8px; }
+  .td-portal .td-portal-brand { font-size: .86rem; gap: .25rem; }
+}

@@ -1,4 +1,4 @@
-const BOT_INSTALL_CODE = /^[A-Za-z0-9_-]{43}$/;
+const BOT_INSTALL_CODE = /^(?:(?:tcbi|tcba)_)?[A-Za-z0-9_-]{43}$/;
 
 export function isBotInstallCode(value: string) {
   return BOT_INSTALL_CODE.test(value);

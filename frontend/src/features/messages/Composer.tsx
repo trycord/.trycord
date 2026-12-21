@@ -7,6 +7,9 @@ import { Icon } from '../../ui/Icon';
 import { insertMention, mentionAt, useMentionChoices, type MentionChoice } from './mentionCompletion';
 import './mention-completion.css';
 import './composer-mobile.css';
+import { slashInsertion, slashPrefix, useSlashChoices } from './slashCompletion';
+import type { ChannelSlashCommand } from '../../platform/api';
+import './slash-completion.css';
 import { hasPreviewLink, PreviewOption } from './Embeds';
 
 // The adapter already removes plaintext for encrypted messages. Enrich only
@@ -17,7 +20,7 @@ export function previewPreference(body: unknown, skip: boolean): unknown {
 }
 
 export function MessageComposer({
-  label, value, maxLength, onChange, onSend, onFile, busy, editing, onCancel, skipPreview, onSkipPreview, channelBackfill, before, focusRequest, onEditLatest, notice, onDismissNotice, mentionServerId, mentionViewerId,
+  label, value, maxLength, onChange, onSend, onFile, busy, editing, onCancel, skipPreview, onSkipPreview, channelBackfill, before, focusRequest, onEditLatest, notice, onDismissNotice, mentionServerId, mentionViewerId, slashChannelId,
 }: {
   label: string;
   value: string;
@@ -38,6 +41,7 @@ export function MessageComposer({
   onDismissNotice?: () => void;
   mentionServerId?: string;
   mentionViewerId?: string;
+  slashChannelId?: string;
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -51,7 +55,19 @@ export function MessageComposer({
   const mention = selection && !busy && !picker && mentionServerId
     ? mentionAt(value, selection[0], selection[1]) : null;
   const choices = useMentionChoices(mentionServerId, mention?.text, mentionViewerId);
-  const activeOption = Math.min(active, Math.max(0, choices.length - 1));
+  const [dismissedSlash, setDismissedSlash] = useState<string | null>(null);
+  const slash = !busy && !editing && !picker && dismissedSlash !== value
+    ? slashPrefix(value, selection) : null;
+  const commands = useSlashChoices(slashChannelId, mentionViewerId, slash);
+  const menuLength = commands.length || choices.length;
+  const activeOption = Math.min(active, Math.max(0, menuLength - 1));
+  function chooseSlash(command: ChannelSlashCommand) {
+    if (slash === null) return;
+    const next = slashInsertion(command);
+    setSelection(null);
+    onChange(next);
+    requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(next.length, next.length); });
+  }
   function syncSelection(target: HTMLTextAreaElement) {
     setSelection([target.selectionStart, target.selectionEnd]);
     setActive(0);
@@ -131,7 +147,17 @@ export function MessageComposer({
           <PreviewOption checked={!!skipPreview} disabled={busy} onChange={onSkipPreview} />
           {skipPreview && channelBackfill ? <span className="tb-muted">The community server may generate one later.</span> : null}
         </div> : null}
-      {choices.length > 0 ? <ul role="listbox" aria-label="People to mention" id={listId} className="tb-composer-mentions">
+      {commands.length > 0 ? <ul role="listbox" aria-label="Slash commands" id={listId} className="tb-composer-mentions tb-composer-slash">
+        {commands.map((command, index) => <li key={command.name} role="option" aria-selected={index === activeOption}
+          id={listId + '-' + index} onMouseDown={event => event.preventDefault()} onClick={() => chooseSlash(command)}>
+          <strong>/{command.name}</strong><small className="tb-slash-app">{command.appName}</small>
+          {command.description ? <small className="tb-slash-description">{command.description}</small> : null}
+          {command.options.length ? <small className="tb-slash-options">
+            {command.options.map(option => option.name + '=' + (option.choices?.join('|') || option.type)
+              + (option.required ? ' (required)' : '')).join(' · ')}
+          </small> : null}
+        </li>)}
+      </ul> : choices.length > 0 ? <ul role="listbox" aria-label="People to mention" id={listId} className="tb-composer-mentions">
         {choices.map((choice, index) => <li key={choice.id} role="option" aria-selected={index === activeOption}
           id={listId + '-' + index} onMouseDown={event => event.preventDefault()} onClick={() => chooseMention(choice)}>
           <span>{choice.display}</span><small>@{choice.username}</small>
@@ -148,28 +174,34 @@ export function MessageComposer({
             aria-label={t('composer.attach', 'Attach a file')} title={t('composer.attach', 'Attach a file')}><Icon name="plus" size={16} /></Button>
         </> : null}
         <textarea ref={input} className="tb-composer-input" rows={reply ? 2 : 1} enterKeyHint="enter"
-          maxLength={maxLength} value={value} onChange={(event) => { syncSelection(event.currentTarget); onChange(event.target.value); }}
-          onSelect={event => syncSelection(event.currentTarget)} onBlur={() => setSelection(null)}
-          aria-controls={choices.length ? listId : undefined}
-          aria-activedescendant={choices.length ? listId + '-' + activeOption : undefined}
+          maxLength={maxLength} value={value} onChange={(event) => { setDismissedSlash(null); syncSelection(event.currentTarget); onChange(event.target.value); }}
+          onSelect={event => syncSelection(event.currentTarget)} onBlur={() => { setSelection(null); setDismissedSlash(null); }}
+          aria-controls={menuLength ? listId : undefined}
+          aria-autocomplete={menuLength ? 'list' : undefined}
+          aria-activedescendant={menuLength ? listId + '-' + activeOption : undefined}
           onKeyDown={(event) => {
-            if (choices.length && !event.nativeEvent.isComposing && event.keyCode !== 229
+            if (menuLength && !event.nativeEvent.isComposing && event.keyCode !== 229
                 && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
                 const direction = event.key === 'ArrowDown' ? 1 : -1;
-                setActive((activeOption + direction + choices.length) % choices.length);
+                setActive((activeOption + direction + menuLength) % menuLength);
+                document.getElementById(listId + '-' + ((activeOption + direction + menuLength) % menuLength))
+                  ?.scrollIntoView?.({ block: 'nearest' });
                 return;
               }
               if (event.key === 'Enter' || event.key === 'Tab') {
                 event.preventDefault();
+                const command = commands[activeOption];
                 const choice = choices[activeOption];
-                if (choice) chooseMention(choice);
+                if (command) chooseSlash(command);
+                else if (choice) chooseMention(choice);
                 return;
               }
               if (event.key === 'Escape') {
                 event.preventDefault();
                 event.stopPropagation();
+                if (commands.length) setDismissedSlash(value);
                 setSelection(null);
                 return;
               }

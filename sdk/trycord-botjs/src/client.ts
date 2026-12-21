@@ -340,6 +340,27 @@ export class Client {
     });
   }
 
+  /** List declarations shared by this account-owned app's active installations. */
+  async listGlobalCommands(): Promise<Command[]> {
+    const data = await this.rest.request<{ commands: Command[] }>({ path: '/applications/self/commands' });
+    return data.commands;
+  }
+
+  /** Requires an account-owned application token; no community is selected. */
+  async registerGlobalCommand(command: CommandDeclaration): Promise<Command> {
+    validateCommandDeclaration(command);
+    const data = await this.rest.request<{ command: Command }>({
+      method: 'PUT', path: '/applications/self/commands', body: command,
+    });
+    return data.command;
+  }
+
+  async removeGlobalCommand(commandId: string): Promise<void> {
+    await this.rest.request({
+      method: 'DELETE', path: '/applications/self/commands/' + encodeURIComponent(commandId),
+    });
+  }
+
   /**
    * The health of the application.
    *

@@ -192,6 +192,10 @@ export function App() {
   const activityViewport=(title:string, game:ReactNode)=><ActivityViewport title={title}>
     <Suspense fallback={<AetherGameBoot title={title} />}>{game}</Suspense>
   </ActivityViewport>;
+  if (path === '/bot-install/:code') return <Suspense fallback={<RouteLoading pathname={canonical} />}>
+    <BotInstallConsent key={JSON.stringify([state.user?.id, match?.params.code])}
+      code={match?.params.code || ''} signedIn={signedIn} />
+  </Suspense>;
   if (path === '/portal/:section') {
     const section = match?.params.section;
     if (section === 'keys' || section === 'applications' || section === 'webhooks') {
@@ -273,8 +277,6 @@ export function App() {
   if (path === '/communities' || path === '/menu') return inside(<PlacesDirectory />);
   if (path === '/you') return inside(<You userId={state.user?.id || ''} />);
   if (path === '/users/:id') return inside(<Profile key={match?.params.id} userId={match?.params.id || ''} viewerId={state.user?.id || ''} />);
-  if (path === '/bot-install/:code') return inside(<BotInstallConsent key={JSON.stringify([state.user?.id, match?.params.code])}
-    code={match?.params.code || ''} />);
   if (path === '/invite/:code') return inside(<JoinInvite key={match?.params.code} code={match?.params.code || ''} />);
   if (path === '/servers/new') return inside(<NewCommunity />);
   if (path === '/settings/profile/studio') return inside(<ProfileStudioWorkspace />, 'settings');

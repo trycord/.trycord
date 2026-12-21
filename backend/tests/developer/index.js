@@ -18,3 +18,4 @@ require('./api-keys.test.js');
 require('./applications.test.js');
 require('./openapi.test.js');
 require('./webhook-events.test.js');
+require('./independent-bot-commands.test.js');

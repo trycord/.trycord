@@ -13,11 +13,13 @@ const keys = require('./keys');
 const applications = require('./applications');
 const webhooks = require('./webhooks');
 const gateway = require('./gateway');
+const independentBotCommands = require('./independentBotCommands');
 
 const definitions = [
   ...surface.definitions,
   ...keys.definitions,
   ...applications.definitions,
+  ...independentBotCommands.definitions,
   ...webhooks.definitions,
   ...gateway.definitions,
 ];

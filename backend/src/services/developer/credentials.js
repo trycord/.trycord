@@ -17,6 +17,7 @@ const bots = require('../bots');
 const sessionAuth = require('../../middleware/auth');
 const { fail } = require('../../errors');
 const { missingScopes } = require('./scopes');
+const independent = require('./independentBotApplications');
 
 // Why a credential was refused. Each is a different answer to an integrator
 // and leads to a different repair, so they are told apart rather than folded
@@ -119,6 +120,17 @@ async function authenticate(req, res, next) {
   const header = String(req.headers.authorization || '');
   const bearer = /^Bearer\s+(.+)$/i.exec(header);
   const token = bearer ? bearer[1].trim() : '';
+
+  if (token.startsWith(independent.TOKEN_PREFIX)) {
+    try {
+      const principal = await independent.authenticateToken(token);
+      if (!principal) return fail(res, 'API_KEY_INVALID', 'invalid or expired credential', 401);
+      // A standalone application never borrows its owner’s session. The
+      // versioned router binds a bot account only for an allowed install route.
+      req.principal = principal;
+      return next();
+    } catch (error) { return next(error); }
+  }
 
   if (token && (token.startsWith(apiKeys.TOKEN_PREFIX) || token.startsWith(bots.TOKEN_PREFIX))) {
     let resolved;

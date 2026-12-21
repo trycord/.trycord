@@ -9,8 +9,13 @@ import { Button, Card, Notice, TextField } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
 import { LoadState, readable, useRead } from './PageDirectory';
 import { Link } from '../ui/Link';
+import { Icon } from '../ui/Icon';
+import { portalCommunities, readPortalCatalog, portalApplicationId, PortalApplicationDirectory,
+  PortalAppMark, PortalAppStatus, type PortalCommunity } from '../features/developer/PortalApplicationDirectory';
+import { OwnedBotApplications } from '../features/developer/OwnedBotApplications';
 import './developer-console.css';
 import './standalone-portal.css';
+import './portal-dashboard.css';
 
 export type DeveloperSection = 'keys' | 'applications' | 'webhooks';
 type Confirmation = {title: string; description: string; label: string; action: () => Promise<void>; danger?: boolean};
@@ -105,55 +110,100 @@ function Commands({server, bot, actions}: {server: string; bot: Bot; actions: Ac
   </Card>;
 }
 
-function Applications({server, actions, scopes, installsEnabled}: {server: string; actions: Actions; scopes: ScopeGroup[] | null; installsEnabled: boolean}) {
-  const list = useRead(signal => Dev.apps(server, signal), [server]);
-  const [editing, setEditing] = useState<Bot | null | undefined>();
+function Applications({communities, placeWaiting, actions, scopes, installsEnabled, allowCreate}: {
+  communities: PortalCommunity[]; placeWaiting: boolean; actions: Actions; scopes: ScopeGroup[] | null; installsEnabled: boolean; allowCreate: boolean;
+}) {
+  const signature = communities.map(row => JSON.stringify([row.id, row.name])).join('|');
+  const list = useRead(signal => readPortalCatalog(communities, signal), [signature]);
+  const [editing, setEditing] = useState<{ bot: Bot | null; community: PortalCommunity }>();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
-  const [activeId, setActiveId] = useState('');
+  const [activeId, setActiveId] = useState(portalApplicationId);
   const [tab, setTab] = useState<'general' | 'bot' | 'commands' | 'installation'>('general');
   const viewer = useStore(session).user;
   const owns = (bot: Bot) => !!viewer && viewer.id === bot.ownerUserId;
   const managesLinks = (bot: Bot) => installsEnabled && !bot.installationId && owns(bot);
-  function form(bot: Bot | null) {setEditing(bot); setName(bot?.name || ''); setDescription(bot?.description || ''); setSelected([]);}
+  useEffect(() => {
+    const onHistory = () => { setActiveId(portalApplicationId()); setEditing(undefined); setTab('general'); };
+    addEventListener('popstate', onHistory);
+    addEventListener('trycord:navigate', onHistory);
+    return () => { removeEventListener('popstate', onHistory); removeEventListener('trycord:navigate', onHistory); };
+  }, []);
+  const rows = list.data?.rows.filter(entry => communities.some(community => community.id === entry.community.id)) || [];
+  const activeMatches = rows.filter(row => row.bot.id === activeId);
+  const activeEntry = activeMatches.length === 1 ? activeMatches[0] : undefined;
+  const active = activeEntry?.bot;
+  const server = activeEntry?.community.id || '';
+  const onlyCommunity = communities.length === 1 && list.data?.ready.has(communities[0]!.id) ? communities[0] : undefined;
+  function open(id: string) {
+    if (typeof location !== 'undefined') {
+      const href = '/developers/' + (id ? '?app=' + encodeURIComponent(id) : '');
+      history.pushState(null, '', href);
+    }
+    setActiveId(id); setEditing(undefined); setTab('general');
+  }
+  function form(bot: Bot | null, community = activeEntry?.community) {
+    if (!community) return;
+    setEditing({ bot, community }); setName(bot?.name || ''); setDescription(bot?.description || ''); setSelected([]);
+  }
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (!editing || (!editing.bot && !allowCreate) || !name.trim() || !communities.some(row => row.id === editing.community.id)) return;
+    const target = editing;
     void actions.run(async () => {
       const body = {name: name.trim(), description};
-      if (editing) await Dev.renameBot(server, editing.id, body);
-      else actions.show((await Dev.createBot(server, {...body, scopes: selected})).token);
+      if (target.bot) await Dev.renameBot(target.community.id, target.bot.id, body);
+      else {
+        const result = await Dev.createBot(target.community.id, {...body, scopes: selected});
+        actions.show(result.token);
+      }
       setEditing(undefined); list.retry();
     });
   }
-  // Clones are not locally authored applications: list them only in the
-  // separate manager surface, with its narrower uninstall permission.
-  const sourceBots = list.data?.applications.filter(bot => !bot.installationId);
-  const active = sourceBots?.find(bot => bot.id === activeId);
-  return <div className="tp-stack">
-    {!active ? <Card title="Community applications" footer={list.data && scopes ? <Button tone="quiet" onClick={() => form(null)}>New application</Button> : null}>
-      <LoadState {...list} empty={sourceBots?.length === 0 ? 'This community has no applications.' : undefined} />
-      {sourceBots?.map(bot => <button type="button" className="td-application-row" key={bot.id}
-        aria-label={'Manage ' + bot.name} onClick={() => {setActiveId(bot.id); setEditing(undefined); setTab('general');}}>
-        <span><strong>{bot.name}</strong>{bot.description ? <small>{bot.description}</small> : null}</span>
-        <span>{bot.status} <span aria-hidden="true">→</span></span>
-      </button>)}
-    </Card> : <>
-      <Button tone="quiet" onClick={() => {setActiveId(''); setEditing(undefined);}}>All applications</Button>
+  const waiting = placeWaiting || list.waiting;
+  return <div className="td-portfolio">
+    <LoadState waiting={waiting && 'Loading applications…'} error={list.error} retry={list.retry} />
+    {!waiting && list.data?.failed ? <Notice tone="bad">
+      {list.data.failed === communities.length ? 'Applications could not be loaded.' : 'Some applications could not be loaded.'}
+      {' '}<Button tone="quiet" onClick={list.retry}>Retry applications</Button>
+    </Notice> : null}
+    {!active && activeId && !waiting && !list.error ? <div className="td-portal-empty">
+      <strong>Application unavailable</strong><p>It may have been removed or you might not manage it.</p>
+      <Button tone="quiet" onClick={() => open('')}>All applications</Button>
+    </div> : null}
+    {!active && !activeId && !waiting && !list.error ? <>
+      {allowCreate && onlyCommunity && scopes ? <div className="td-portfolio-create">
+        <Button onClick={() => form(null, onlyCommunity)}>Create in {onlyCommunity.name}</Button>
+      </div> : null}
+      {rows.length ? <PortalApplicationDirectory rows={rows} open={open}/> : !list.data?.failed ? <div className="td-portal-empty">
+        <Icon name="box" size={23}/><strong>No applications to manage yet</strong>
+        <p>{communities.length ? 'Source applications appear here when you have community management access.'
+          : 'Applications appear here when you manage their source community.'}</p>
+        {allowCreate && !onlyCommunity && communities.length > 1 ? <p>Creating a first app still requires a community-scoped setup. <a href="/developers/docs/">Read the developer guide</a>.</p> : null}
+      </div> : null}
+    </> : null}
+    {active ? <>
+      <button type="button" className="td-portal-back" onClick={() => open('')}><Icon name="chevron-left" size={16}/> All applications</button>
       <header className="td-application-heading">
-        <p>Application workspace</p><h2>{active.name}</h2>
+        <PortalAppMark name={active.name}/>
+        <div><p>{activeEntry?.community.name}</p><h2>{active.name}</h2></div>
+        <PortalAppStatus status={active.status}/>
       </header>
       <div className="td-application-layout">
         <nav className="td-application-nav" aria-label="Application sections">
-          <Button tone="quiet" aria-pressed={tab === 'general'} onClick={() => setTab('general')}>General information</Button>
+          <Button tone="quiet" aria-pressed={tab === 'general'} onClick={() => {setTab('general');setEditing(undefined);}}>General information</Button>
           <Button tone="quiet" aria-pressed={tab === 'bot'} onClick={() => {setTab('bot'); setEditing(undefined);}}>Bot</Button>
           <Button tone="quiet" aria-pressed={tab === 'commands'} onClick={() => {setTab('commands'); setEditing(undefined);}}>Commands</Button>
           {managesLinks(active) ? <Button tone="quiet" aria-pressed={tab === 'installation'} onClick={() => {setTab('installation'); setEditing(undefined);}}>Installation</Button> : null}
         </nav>
         <div className="tp-stack td-application-content">
         {tab === 'general' ? <Card title="General information">
-          <p className="tp-description">{active.description || 'No description'} · {active.status}</p>
-          <p className="tp-description">Application ID <code>{active.id}</code></p>
+          <dl className="td-app-facts">
+            <div><dt>Application ID</dt><dd><code>{active.id}</code></dd></div>
+            <div><dt>Source community</dt><dd>{activeEntry?.community.name}</dd></div>
+            <div><dt>Description</dt><dd>{active.description || 'No description'}</dd></div>
+          </dl>
           {active.status === 'active' ? <Button tone="quiet" onClick={() => form(active)}>Edit</Button> : null}
         </Card> : null}
         {tab === 'bot' ? <Card title="Bot credentials">
@@ -169,16 +219,21 @@ function Applications({server, actions, scopes, installsEnabled}: {server: strin
           appName={active.name} active={active.status === 'active'} actions={actions} /> : null}
         </div>
       </div>
-    </>}
-    {editing !== undefined ? <Card title={editing ? 'Edit application' : 'Create application'}>
+      {allowCreate && tab === 'general' && scopes && !onlyCommunity && activeEntry ? <div>
+        <Button tone="quiet" onClick={() => form(null, activeEntry.community)}>Create in {activeEntry.community.name}</Button>
+      </div> : null}
+    </> : null}
+    {editing !== undefined && communities.some(row => row.id === editing.community.id) ? <Dialog open title={editing.bot ? 'Edit application' : 'Create application'}
+      onClose={() => { if (!actions.busy) setEditing(undefined); }}>
       <form className="tp-stack" onSubmit={submit}>
+        <p className="tp-description">Source community: <strong>{editing.community.name}</strong></p>
         <TextField label="Application name" value={name} onChange={e => setName(e.target.value)} required />
         <TextField label="Application description" value={description} onChange={e => setDescription(e.target.value)} />
-        {!editing && scopes ? <Grants groups={scopes} selected={selected} change={setSelected} /> : null}
-        <div className="tp-actions"><Button type="submit" disabled={actions.busy || !name.trim() || (!editing && !selected.length)}>{editing ? 'Save app' : 'Create app'}</Button>
+        {!editing.bot && scopes ? <Grants groups={scopes} selected={selected} change={setSelected} /> : null}
+        <div className="tp-actions"><Button type="submit" disabled={actions.busy || !name.trim() || (!editing.bot && !selected.length)}>{editing.bot ? 'Save app' : 'Create app'}</Button>
           <Button tone="quiet" onClick={() => setEditing(undefined)}>Cancel</Button></div>
       </form>
-    </Card> : null}
+    </Dialog> : null}
   </div>;
 }
 
@@ -265,7 +320,7 @@ export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection
   const {servers} = placeState;
   const viewer = useStore(session).user;
   useEffect(() => { if (section !== 'keys') void loadPlaces(); }, [section]);
-  const [server, setServer] = useState('');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -273,9 +328,9 @@ export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection
   const [error, setError] = useState<string | null>(null);
   const scopes = useRead(Dev.scopes, []);
   const instance = useRead(Dev.instance, []);
-  const ready = servers.find(entry => entry.id === server);
+  const communities = portalCommunities(servers);
   const installsEnabled = instance.data?.features?.botInstallLinks === true;
-  const canManageTarget = ready && (ready.is_owner || ready.permissions?.some(permission => permission === '*' || permission === 'MANAGE_SERVER'));
+  const ownedEnabled = instance.data?.features?.independentBotApplications === true;
   async function run(work: () => Promise<void>) {
     if (busy) return;
     setError(null); setBusy(true);
@@ -285,22 +340,44 @@ export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection
   }
   const actions: Actions = {run, busy, show: value => {if (value) {setCopied(null); setSecret(value);}}, ask: setConfirmation};
   let body: ReactNode;
+  const placeWaiting = placeState.status === 'loading' || placeState.status === 'idle' && servers.length === 0;
+  function groupKey(id: string) { return section + ':' + id; }
   if (section === 'keys') body = <Keys actions={actions} scopes={scopes.data?.groups || null} />;
   else body = <>
-    <Card title="Community to manage">
-      <label className="tp-field">Community<select className="ui-input" aria-label="Community" value={server} onChange={e => {setError(null); setServer(e.target.value);}} disabled={busy}>
-        <option value="">Select a community</option>{servers.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
-      </select></label>
-      <LoadState waiting={placeState.status === 'loading' && 'Loading communities…'} error={placeState.error} retry={() => void loadPlaces(true)} />
-    </Card>
-    {ready ? (section === 'applications' ? <>
-      <Applications key={'applications:' + server} server={server} actions={actions} scopes={scopes.data?.groups || null} installsEnabled={installsEnabled} />
-      {installsEnabled && canManageTarget ? <CommunityInstalledBots key={'installed:' + server} serverId={server} actions={actions} /> : null}
-    </> : <Webhooks key={server} server={server} actions={actions} />) : null}
+    <LoadState waiting={placeWaiting && section === 'webhooks' && 'Loading webhooks…'} error={placeState.error} retry={() => void loadPlaces(true)} />
+    {section === 'applications' ? (ownedEnabled ? <>
+      <OwnedBotApplications actions={actions} />
+      <details className="td-portal-scope" open={portalApplicationId() ? true : undefined}>
+        <summary>Legacy community applications</summary>
+        <p className="tp-description">Manage applications created before account-owned apps. Existing credentials and install links keep working.</p>
+        <Applications communities={communities} placeWaiting={!placeState.error && placeWaiting}
+          actions={actions} scopes={scopes.data?.groups || null} installsEnabled={installsEnabled} allowCreate={false} />
+      </details>
+    </> : <Applications communities={communities} placeWaiting={!placeState.error && placeWaiting}
+      actions={actions} scopes={scopes.data?.groups || null} installsEnabled={installsEnabled} allowCreate={!!instance.data} />) : null}
+    {section === 'webhooks' && !placeWaiting && !placeState.error && !communities.length
+      ? <div className="td-portal-empty"><strong>No webhooks to manage</strong><p>Webhooks belong to communities you manage.</p></div> : null}
+    {communities.length > 0 && (section === 'webhooks' || installsEnabled) ? <section className="td-portal-scope-list" aria-label={section === 'webhooks' ? 'Community webhooks' : 'Installed bots'}>
+      <h2>{section === 'webhooks' ? 'Community webhooks' : 'Installed bots'}</h2>
+      <p className="tp-description">{section === 'webhooks' ? 'Expand a community to see its deliveries and subscriptions.' : 'Installed copies are managed separately from source applications.'}</p>
+      {communities.map(community => <details className="td-portal-scope" key={community.id}
+        onToggle={event => {
+          const open = event.currentTarget.open;
+          setExpanded(previous => previous[groupKey(community.id)] === open ? previous : { ...previous, [groupKey(community.id)]: open });
+        }}>
+        <summary>{community.name}</summary>
+        {expanded[groupKey(community.id)] ? section === 'webhooks'
+          ? <Webhooks server={community.id} actions={actions}/>
+          : <CommunityInstalledBots serverId={community.id} actions={actions}/> : null}
+      </details>)}
+    </section> : null}
   </>;
   return <div className="td-portal">
     <header className="td-portal-header">
-      <Link to="/portal/applications" className="td-portal-brand">Trycord <span>App Portal</span></Link>
+      <Link to="/portal/applications" className="td-portal-brand"><span className="td-portal-symbol" aria-hidden="true">
+        <svg viewBox="0 0 100 100" focusable="false"><path fill="currentColor" d="M50 9 L88 78 Q90 82 85 82 L65 82 L50 56 L35 82 L15 82 Q10 82 12 78 Z"/>
+          <path fill="var(--td-brand-cut)" d="M39 70 L50 51 L61 70 Z M49 31 L67 31 L67 40 L58 40 L58 49 L49 49 Z"/>
+          <circle fill="var(--td-brand-cut)" cx="72" cy="58" r="7"/></svg></span><strong>Trycord</strong><span>App Portal</span></Link>
       <div>{viewer ? <span>{viewer.displayName || viewer.username}</span> : null}
         <a href="/developers/docs/">Docs</a><Link to="/">Open Trycord</Link>
       </div>
@@ -310,18 +387,22 @@ export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection
       {([['applications','Applications'], ['keys','API keys'], ['webhooks','Webhooks']] as const).map(([id,label]) =>
         <Link key={id} to={'/portal/' + id} aria-current={section === id ? 'page' : undefined}>{label}</Link>)}
     </nav>
-    <main className="td-portal-main"><h1>{section === 'applications' ? 'Applications' : section === 'keys' ? 'API keys' : 'Webhooks'}</h1>
-    {section === 'applications' ? <p className="tp-description">Register apps, manage credentials, scopes, installs and commands here. Run your bot code on your own host.</p> : null}
-    <Card title="API contract">
-      <LoadState {...instance} />
-      {instance.data ? <p>{instance.data.name} · API {instance.data.apiVersion} · Event envelope {instance.data.eventVersion}</p> : null}
-      <a rel="noopener noreferrer" target="_blank" href={backendUrl() + '/api/v1/openapi.json'}>OpenAPI document</a>
-    </Card>
-    {section === 'applications' && instance.data && !installsEnabled
+    <main className="td-portal-main">
+    <header className="td-portal-hero"><p>DEVELOPER WORKSPACE</p>
+      <h1>{section === 'applications' ? 'Applications' : section === 'keys' ? 'API keys' : 'Webhooks'}</h1>
+      <p className="tp-description">{section === 'applications' ? 'Manage your apps, credentials, commands and installations.'
+        : section === 'keys' ? 'Manage credentials and explicit scopes for your integrations.' : 'Review deliveries and manage outgoing event subscriptions.'}</p>
+    </header>
+    {section === 'applications' && instance.data && !installsEnabled && !ownedEnabled
       ? <Notice>This instance does not currently offer bot install links. You can still manage its local applications.</Notice> : null}
     {section !== 'webhooks' && scopes.error ? <LoadState {...scopes} /> : null}
     {error ? <Notice tone="bad">{error}</Notice> : null}
     {body}
+    <details className="td-portal-contract"><summary>API contract</summary>
+      <LoadState {...instance}/>
+      {instance.data ? <p>{instance.data.name} · API {instance.data.apiVersion} · Event envelope {instance.data.eventVersion}</p> : null}
+      <a rel="noopener noreferrer" target="_blank" href={backendUrl() + '/api/v1/openapi.json'}>OpenAPI document</a>
+    </details>
     <Dialog open={!!confirmation} title={confirmation?.title || 'Confirm'} description={confirmation?.description}
       onClose={() => setConfirmation(null)} actions={<><Button tone="quiet" onClick={() => setConfirmation(null)}>Cancel</Button>
         <Button tone={confirmation?.danger ? 'danger' : 'primary'} onClick={() => {const work = confirmation?.action; setConfirmation(null); if (work) void run(work);}}>{confirmation?.label}</Button></>} />

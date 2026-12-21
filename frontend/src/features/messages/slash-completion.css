@@ -1,0 +1,16 @@
+.tb-composer-slash {
+  max-height: min(13.5rem, 29vh);
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.tb-composer-slash [role="option"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+  gap: .12rem .65rem;
+  min-height: 44px;
+  padding-block: .45rem;
+}
+.tb-composer-slash strong { color: var(--text); font-weight: 650; }
+.tb-composer-slash .tb-slash-app { justify-self: end; text-align: end; }
+.tb-composer-slash .tb-slash-description,
+.tb-composer-slash .tb-slash-options { grid-column: 1 / -1; }

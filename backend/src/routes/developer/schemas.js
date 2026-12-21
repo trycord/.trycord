@@ -300,6 +300,19 @@ module.exports = {
   Key: key,
   Credential: credential,
   Application: application,
+  IndependentApplicationIdentity: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['id', 'name', 'status', 'createdAt', 'updatedAt'],
+    properties: {
+      id: { type: 'string' },
+      name: { type: 'string' },
+      description: { type: ['string', 'null'] },
+      status: { type: 'string', const: 'active' },
+      createdAt: { type: 'string', format: 'date-time' },
+      updatedAt: { type: 'string', format: 'date-time' },
+    },
+  },
   Command: command,
   BotAccount: botAccount,
   Webhook: webhook,
@@ -356,7 +369,7 @@ module.exports = {
       version: { type: 'string' },
       apiVersion: { type: 'string' },
       eventVersion: { type: 'integer' },
-      features: { type: 'object', properties: { botInstallLinks: { type: 'boolean' } } },
+      features: { type: 'object', properties: { botInstallLinks: { type: 'boolean' }, independentBotApplications: { type: 'boolean' } } },
     },
   },
   ApiIndex: {

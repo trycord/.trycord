@@ -1,7 +1,7 @@
 import { request } from './api';
 
 export type InstallGrant = { name: string; description: string };
-export type BotInstallInvite = { id: string; scopes: string[]; createdAt: string; expiresAt: string; revokedAt: string | null };
+export type BotInstallInvite = { id: string; scopes: string[]; createdAt: string; expiresAt: string; revokedAt: string | null; targetServerId?: string };
 export type BotInstallation = {
   id: string; applicationId: string; applicationName?: string; childApplicationId: string; serverId: string; serverName: string;
   scopes: string[]; installedAt: string; revokedAt: string | null;
@@ -13,7 +13,7 @@ const app = (appId: string) => root + '/applications/' + encodeURIComponent(appI
 export const BotInstallManagementApi = {
   invites: (appId: string, signal: AbortSignal) =>
     request<{ invites: BotInstallInvite[]; scopes: InstallGrant[] }>('GET', app(appId) + '/invites', { signal }),
-  createInvite: (appId: string, body: { scopes: string[]; expiresInHours: number }) =>
+  createInvite: (appId: string, body: { scopes: string[]; expiresInHours: number; targetServerId?: string }) =>
     request<{ invite: BotInstallInvite; code: string }>('POST', app(appId) + '/invites', { body }),
   revokeInvite: (appId: string, inviteId: string) =>
     request<{ ok: boolean }>('DELETE', app(appId) + '/invites/' + encodeURIComponent(inviteId)),

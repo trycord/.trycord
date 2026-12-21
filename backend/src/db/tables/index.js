@@ -34,6 +34,8 @@ const forums = require('./forums');
 const music = require('./music');
 const support = require('./support');
 const botInstalls = require('./botInstalls');
+const independentBotApplications = require('./independentBotApplications');
+const independentBotCommands = require('./independentBotCommands');
 
 // e2ee sits next to identity because every table in it points at users(id)
 // and nothing in it points at anything else: the sessions, the prekeys and
@@ -49,7 +51,7 @@ const botInstalls = require('./botInstalls');
 // them yet.
 const GROUPS = [
   identity, e2ee, communities, communityTemplates, messaging, social, moderation, instance, pages, continuum,
-  developer, extensions, workspace, forums, onboarding, music, support, botInstalls,
+  developer, extensions, workspace, forums, onboarding, music, support, botInstalls, independentBotApplications, independentBotCommands,
 ];
 
 module.exports = (engine) => GROUPS.flatMap((group) => group(engine));

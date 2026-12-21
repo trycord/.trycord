@@ -17,7 +17,10 @@ const installScopes = [
   { name: 'messages:read', description: 'Read recent messages in channels this bot can access.' },
   { name: 'messages:write', description: 'Post messages in the destination where this bot can send messages.' },
 ];
-const CODE = /^[A-Za-z0-9_-]{43}$/;
+// Older backends reject bound links by shape rather than accidentally treating
+// one as an unrestricted link when reading the same database during a rollout.
+const BOUND_CODE_PREFIX = 'tcbi_';
+const CODE = /^(?:tcbi_)?[A-Za-z0-9_-]{43}$/;
 const ACTIVE = 'active';
 const lock = (conn) => conn.dialect === 'mysql' ? ' FOR UPDATE' : '';
 const hash = (value) => crypto.createHash('sha256').update(value).digest('hex');
@@ -26,7 +29,8 @@ const grantOf = (row) => apiKeys.readScopes(row.scopes).slice().sort();
 function refuse(code, msg) { throw Object.assign(new Error(msg), { code }); }
 const unavailable = () => refuse('NOT_FOUND', 'This bot invite is unavailable.');
 function safeInvite(row) {
-  return { id: row.id, scopes: grantOf(row), createdAt: row.created_at, expiresAt: row.expires_at, revokedAt: row.revoked_at || null };
+  return { id: row.id, scopes: grantOf(row), createdAt: row.created_at, expiresAt: row.expires_at, revokedAt: row.revoked_at || null,
+    ...(row.target_server_id ? { targetServerId: row.target_server_id } : {}) };
 }
 function safeInstall(row) {
   return {
@@ -70,19 +74,26 @@ async function createInvite(user, appId, input) {
     refuse('VALIDATION_ERROR', 'Choose only the permissions offered for installed bots.');
   }
   const scopes = [...new Set(input.scopes)].sort();
-  const code = crypto.randomBytes(32).toString('base64url');
+  const targetServerId = input.targetServerId;
+  if (targetServerId !== undefined && (typeof targetServerId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(targetServerId))) {
+    refuse('VALIDATION_ERROR', 'Enter a destination community ID, or omit it for an unrestricted link.');
+  }
+  // An opaque ID is enough to bind the link; never reveal existence or private
+  // community metadata to the application publisher at link creation.
+  const code = (targetServerId ? BOUND_CODE_PREFIX : '') + crypto.randomBytes(32).toString('base64url');
   const ts = now();
   const expiration = new Date(Date.parse(ts) + hours * 3600000).toISOString();
   const row = await db.transaction(async (t) => {
-    await sourceApp(appId, user, t, true, true);
+    const app = await sourceApp(appId, user, t, true, true);
+    if (targetServerId === app.server_id) refuse('VALIDATION_ERROR', 'Choose a community other than the application’s own.');
     const grant = await credentialScopes(appId, t);
     if (!scopes.every(scope => grant.includes(scope))) refuse('VALIDATION_ERROR', 'The application does not currently have every requested permission.');
     const live = await t.get('SELECT COUNT(*) AS n FROM bot_install_links WHERE source_app_id = ? AND revoked_at IS NULL AND expires_at > ?', [appId, ts]);
     if (Number(live.n) >= 20) refuse('CONFLICT', 'Revoke an existing active link before creating another.');
     const id = uuid();
-    await t.run('INSERT INTO bot_install_links (id,source_app_id,code_hash,scopes,created_at,expires_at) VALUES (?,?,?,?,?,?)',
-      [id, appId, hash(code), JSON.stringify(scopes), ts, expiration]);
-    return { id, scopes: JSON.stringify(scopes), created_at: ts, expires_at: expiration };
+    await t.run('INSERT INTO bot_install_links (id,source_app_id,code_hash,scopes,created_at,expires_at,target_server_id) VALUES (?,?,?,?,?,?,?)',
+      [id, appId, hash(code), JSON.stringify(scopes), ts, expiration, targetServerId ?? null]);
+    return { id, scopes: JSON.stringify(scopes), created_at: ts, expires_at: expiration, target_server_id: targetServerId };
   });
   return { invite: safeInvite(row), code };
 }
@@ -96,27 +107,30 @@ async function usableLink(code, conn = db, locking = false) {
   if (typeof code !== 'string' || !CODE.test(code)) unavailable();
   const link = await conn.get('SELECT * FROM bot_install_links WHERE code_hash = ?' + (locking ? lock(conn) : ''), [hash(code)]);
   if (!link || link.revoked_at || link.expires_at <= now()) unavailable();
+  const bound = code.length > 43;
+  if (bound !== Boolean(link.target_server_id)) unavailable();
   const app = await conn.get('SELECT * FROM bot_applications WHERE id = ?' + (locking ? lock(conn) : ''), [link.source_app_id]);
   if (!app || app.installation_id || app.status !== ACTIVE || !await canManage(app.owner_user_id, await community(app.server_id, conn), conn)) unavailable();
   const scopes = grantOf(link);
   const grant = await credentialScopes(app.id, conn);
   if (!scopes.length || !scopes.every(scope => installScopes.some(item => item.name === scope) && grant.includes(scope))) unavailable();
-  const revision = hash(JSON.stringify([link.id, app.id, app.name, app.description, app.updated_at, scopes]));
+  const revision = hash(JSON.stringify([link.id, app.id, app.name, app.description, app.updated_at, scopes, ...(bound ? [link.target_server_id] : [])]));
   return { link, app, scopes, revision };
 }
 async function preview(user, code) {
   const { link, app, scopes, revision } = await usableLink(code);
   const rows = await db.all(
     'SELECT s.id,s.name,s.owner_id,s.deleted_at,s.enforcement_state FROM server_members m JOIN servers s ON s.id=m.server_id'
-      + ' WHERE m.user_id=? AND s.id<>? AND NOT EXISTS (SELECT 1 FROM bot_installations i'
+      + ' WHERE m.user_id=? AND s.id<>?' + (link.target_server_id ? ' AND s.id=?' : '')
+      + ' AND NOT EXISTS (SELECT 1 FROM bot_installations i'
       + ' WHERE i.target_server_id=s.id AND i.source_app_id=? AND i.active_slot=1) ORDER BY s.name,s.id',
-    [user, app.server_id, app.id]);
+    [user, app.server_id, ...(link.target_server_id ? [link.target_server_id] : []), app.id]);
   const targets = [];
   for (const row of rows) {
     if (await canManage(user, row, db)) targets.push({ id: row.id, name: row.name });
   }
   return { application: { id: app.id, name: app.name, description: app.description || null }, scopes: installScopes.filter(scope => scopes.includes(scope.name)),
-    targets, revision, expiresAt: link.expires_at };
+    targets, revision, expiresAt: link.expires_at, ...(link.target_server_id ? { destinationRestricted: true } : {}) };
 }
 const INSTALL_SELECT = 'SELECT i.*, s.name AS server_name, a.name AS application_name FROM bot_installations i'
   + ' JOIN servers s ON s.id=i.target_server_id JOIN bot_applications a ON a.id=i.source_app_id';
@@ -127,8 +141,11 @@ async function accept(user, code, body) {
   let install;
   try {
     install = await db.transaction(async (t) => {
-      const { app, scopes, revision } = await usableLink(code, t, true);
+      const { link, app, scopes, revision } = await usableLink(code, t, true);
       if (revision !== body.revision) refuse('CONFLICT', 'The bot changed. Review the current application and permission grant.');
+      if (link.target_server_id && body.serverId !== link.target_server_id) {
+        refuse('PERMISSION_DENIED', 'This invite cannot be used in that community.');
+      }
       const target = await community(body.serverId, t);
       if (!target || target.id === app.server_id || !await canManage(user, target, t)) {
         refuse('PERMISSION_DENIED', 'Choose a destination community you can manage.');
@@ -163,10 +180,9 @@ async function listTarget(user, targetId) {
   return (await db.all(INSTALL_SELECT + ' WHERE i.target_server_id=? ORDER BY i.installed_at DESC LIMIT 100', [targetId])).map(safeInstall);
 }
 
-// Used both by rotation and by every versioned API use of a child token.
-// It fails closed if a membership, source app, source authority, or grant was
-// removed. Never recreate an installed identity or restore its membership.
-async function activeChild(app, conn = db) {
+// Shared structural checks. Never recreate an installed identity or restore
+// membership while resolving a credential.
+async function liveChild(app, conn) {
   if (!app.installation_id || app.status !== ACTIVE || !app.bot_user_id) return null;
   const row = await conn.get('SELECT * FROM bot_installations WHERE id=? AND child_app_id=? AND target_server_id=? AND active_slot=1',
     [app.installation_id, app.id, app.server_id]);
@@ -177,9 +193,35 @@ async function activeChild(app, conn = db) {
   if (!(await conn.get('SELECT 1 FROM server_members m JOIN users u ON u.id=m.user_id AND u.is_bot=1 WHERE m.server_id=? AND m.user_id=?', [app.server_id, app.bot_user_id]))) return null;
   const scopes = grantOf(row);
   const grant = await credentialScopes(source.id, conn);
-  if (!scopes.length || !scopes.every(scope => installScopes.some(item => item.name === scope) && grant.includes(scope))) return null;
-  return { row, scopes };
+  if (!scopes.length || !scopes.every(scope => installScopes.some(item => item.name === scope))) return null;
+  return { row, scopes, grant };
 }
+
+// Preserve the stricter existing per-install credential lifecycle.
+async function activeChild(app, conn = db) {
+  const match = await liveChild(app, conn);
+  if (!match || !match.scopes.every(scope => match.grant.includes(scope))) return null;
+  return { row: match.row, scopes: match.scopes };
+}
+
+// The source token never acts as its owner in a destination. We resolve only
+// the approved installation for this exact source and canonical destination,
+// then intersect durable consent with still-active source and child scopes.
+async function runtimeInstallation(sourceId, targetServerId, conn = db) {
+  const row = await conn.get('SELECT id,child_app_id FROM bot_installations'
+    + ' WHERE source_app_id=? AND target_server_id=? AND active_slot=1 AND revoked_at IS NULL',
+  [sourceId, targetServerId]);
+  if (!row) return null;
+  const child = await conn.get('SELECT * FROM bot_applications WHERE id=? AND server_id=? AND installation_id=?',
+    [row.child_app_id, targetServerId, row.id]);
+  if (!child) return null;
+  const match = await liveChild(child, conn);
+  if (!match || match.row.source_app_id !== sourceId) return null;
+  const childGrant = await credentialScopes(child.id, conn);
+  const scopes = match.scopes.filter(scope => match.grant.includes(scope) && childGrant.includes(scope));
+  return { applicationId: child.id, userId: child.bot_user_id, installationId: row.id, scopes };
+}
+
 async function rotate(user, appId, installId) {
   const token = bots.TOKEN_PREFIX + crypto.randomBytes(24).toString('hex');
   const current = await db.transaction(async (t) => {
@@ -234,4 +276,4 @@ async function revokeSource(appId) {
   });
   await cleanup(members);
 }
-module.exports = { listInvites, createInvite, revokeInvite, preview, accept, listSource, listTarget, rotate, remove, revokeSource, activeChild };
+module.exports = { listInvites, createInvite, revokeInvite, preview, accept, listSource, listTarget, rotate, remove, revokeSource, activeChild, runtimeInstallation };

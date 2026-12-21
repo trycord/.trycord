@@ -114,3 +114,57 @@ test('managed bot installs require real target consent and cannot fall back to b
   await db.run('UPDATE bot_install_links SET expires_at=? WHERE id=?',['2000-01-01T00:00:00.000Z', expiring.data.invite.id]);
   assert.equal((await manager.get(api+'/'+expiring.data.code)).status,404);
 });
+
+test('destination-bound invitations disclose no private targets and cannot be accepted for another managed community', async t => {
+  const instance = await startInstance();
+  t.after(() => instance.stop());
+  const publisher = await registerUser(instance, 'target_publisher');
+  const manager = await registerUser(instance, 'target_manager');
+  const outsider = await registerUser(instance, 'target_outsider');
+  const source = (await publisher.post('/api/servers', { name: 'Author guild' })).data;
+  const target = (await manager.post('/api/servers', { name: 'Private destination' })).data;
+  const other = (await manager.post('/api/servers', { name: 'Other managed guild' })).data;
+  const stranger = (await outsider.post('/api/servers', { name: 'Stranger guild' })).data;
+  assert.ok(source.serverId && target.serverId && other.serverId && stranger.serverId);
+  const api = '/api/bot-installs';
+  const dev = '/api/v1';
+  const created = await publisher.post(dev+'/communities/'+source.serverId+'/applications',
+    { name:'Bound fixture', scopes:['messages:write'] });
+  assert.equal(created.status,201);
+  const app = created.data.application.id;
+  const invites = api + '/applications/' + app + '/invites';
+  const grant = { scopes:['messages:write'], expiresInHours:12 };
+  for (const id of [null, '', 'not/valid', source.serverId, 'x'.repeat(65)]) {
+    assert.equal((await publisher.post(invites, {...grant,targetServerId:id})).status,400);
+  }
+  const createdLink = await publisher.post(invites, {...grant,targetServerId:target.serverId});
+  assert.equal(createdLink.status,201);
+  const { code, invite } = createdLink.data;
+  assert.match(code, /^tcbi_[A-Za-z0-9_-]{43}$/);
+  assert.equal(/^[A-Za-z0-9_-]{43}$/.test(code), false, 'old deployments fail closed');
+  assert.equal(invite.targetServerId,target.serverId);
+  const genericLink = await publisher.post(invites, grant);
+  assert.match(genericLink.data.code,/^[A-Za-z0-9_-]{43}$/);
+  assert.equal(genericLink.data.invite.targetServerId,undefined);
+  assert.deepEqual((await manager.get(api+'/'+genericLink.data.code)).data.targets.map(row=>row.id).sort(),[other.serverId,target.serverId].sort());
+  assert.equal((await manager.get(api+'/'+code.slice(5))).status,404);
+  const review = await manager.get(api+'/'+code);
+  assert.equal(review.status,200);
+  assert.equal(review.data.destinationRestricted,true);
+  assert.deepEqual(review.data.targets,[{id:target.serverId,name:'Private destination'}]);
+  const outsideReview = await outsider.get(api+'/'+code);
+  assert.deepEqual(outsideReview.data.targets,[]);
+  assert.equal(JSON.stringify(outsideReview.data).includes('Private destination'),false);
+  assert.equal(JSON.stringify(outsideReview.data).includes(target.serverId),false);
+  assert.equal(JSON.stringify((await publisher.get(invites)).data).includes(code),false);
+  const accept = api + '/' + code + '/accept';
+  for (const [actor,id] of [[manager,other.serverId],[outsider,target.serverId],[outsider,stranger.serverId]]) {
+    assert.equal((await actor.post(accept,{serverId:id,revision:review.data.revision})).status,403);
+  }
+  assert.equal((await instance.db.get('SELECT COUNT(*) AS n FROM bot_installations')).n,0);
+  const installed = await manager.post(accept,{serverId:target.serverId,revision:review.data.revision});
+  assert.equal(installed.status,201);
+  assert.equal(installed.data.installation.serverId,target.serverId);
+  assert.equal(JSON.stringify(installed.data).includes('token'),false);
+  assert.deepEqual((await manager.get(api+'/'+code)).data.targets,[]);
+});
