@@ -7,7 +7,7 @@ import { loadPlaces, places } from '../platform/places';
 import { useStore } from '../platform/useStore';
 import { Button, Card, Notice, TextField } from '../ui/primitives';
 import { Dialog } from '../ui/overlays';
-import { LoadState, readable, useRead } from './PageDirectory';
+import { LoadState, readable, useRead } from '../ui/resource';
 import { Link } from '../ui/Link';
 import { Icon } from '../ui/Icon';
 import { portalCommunities, readPortalCatalog, portalApplicationId, PortalApplicationDirectory,
@@ -174,7 +174,7 @@ function Applications({communities, placeWaiting, actions, scopes, installsEnabl
     </div> : null}
     {!active && !activeId && !waiting && !list.error ? <>
       {allowCreate && onlyCommunity && scopes ? <div className="td-portfolio-create">
-        <Button onClick={() => form(null, onlyCommunity)}>Create in {onlyCommunity.name}</Button>
+        <Button onClick={() => form(null, onlyCommunity)}>New application</Button>
       </div> : null}
       {rows.length ? <PortalApplicationDirectory rows={rows} open={open}/> : !list.data?.failed ? <div className="td-portal-empty">
         <Icon name="box" size={23}/><strong>No applications to manage yet</strong>
@@ -377,9 +377,9 @@ export function DeveloperConsole({section = 'keys'}: {section?: DeveloperSection
       <Link to="/portal/applications" className="td-portal-brand"><span className="td-portal-symbol" aria-hidden="true">
         <svg viewBox="0 0 100 100" focusable="false"><path fill="currentColor" d="M50 9 L88 78 Q90 82 85 82 L65 82 L50 56 L35 82 L15 82 Q10 82 12 78 Z"/>
           <path fill="var(--td-brand-cut)" d="M39 70 L50 51 L61 70 Z M49 31 L67 31 L67 40 L58 40 L58 49 L49 49 Z"/>
-          <circle fill="var(--td-brand-cut)" cx="72" cy="58" r="7"/></svg></span><strong>Trycord</strong><span>App Portal</span></Link>
+          <circle fill="var(--td-brand-cut)" cx="72" cy="58" r="7"/></svg></span><strong>Trycord</strong><span>Developer Portal</span></Link>
       <div>{viewer ? <span>{viewer.displayName || viewer.username}</span> : null}
-        <a href="/developers/docs/">Docs</a><Link to="/">Open Trycord</Link>
+        <a href="/developers/docs/">Docs</a><a href="/app/">Open Trycord</a>
       </div>
     </header>
     <div className="td-portal-layout">

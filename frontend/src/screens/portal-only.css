@@ -1,0 +1,38 @@
+:root {
+  --td-bg: #1e1f22;
+  --td-panel: #2b2d31;
+  --td-border: #42444a;
+  --td-muted: #b7bac2;
+  --td-accent: #ff7659;
+}
+.portal-access {
+  width: min(94%, 28rem); margin: clamp(2rem, 14vh, 8rem) auto; padding: 2rem;
+  background: #2b2d31; border-radius: .6rem; display: grid; gap: .75rem;
+}
+.portal-access :is(h1,p) {margin: 0}
+.portal-continue { font-weight: 700; }
+.td-portal-header {background: #1e1f22; backdrop-filter: none}
+.td-portal-brand strong {font-weight: 800}
+.td-portal .td-portal-nav {padding-block: 0; border-radius: 0}
+.td-portal .td-portal-nav a[aria-current="page"],
+.td-portal .td-application-nav button[aria-pressed="true"] {background: #404249; color: #fff; box-shadow: inset 3px 0 #ff7659}
+.td-portal .td-portal-hero {background: none; border: 0; box-shadow: none; padding: 0; margin-bottom: .85rem}
+.td-portal .td-portal-hero > p:first-child {display:none}
+.td-portal .td-portfolio-card {background: #2b2d31; border: 1px solid #42444a; border-radius: .5rem; box-shadow: none}
+.td-portal .td-portfolio-card:hover {background: #35373d; border-color: #ff7659}
+.td-portal .td-application-heading {background: none; border: 0; box-shadow: none; padding-inline: 0}
+.td-portal .td-application-nav {align-self: start}
+.td-portal .td-application-content > .ui-card {border-radius: .5rem}
+@media (max-width: 700px) {
+  .td-portal .td-application-nav {display: flex; flex-wrap: wrap}
+  .td-portal .td-application-nav button {flex: 1 1 7rem; text-align:center}
+}
+/* Opening an application swaps the directory rail for its settings rail. */
+.td-portal:has(.td-application-layout) .td-portal-layout {grid-template-columns: minmax(0, 1fr)}
+.td-portal:has(.td-application-layout) .td-portal-layout > .td-portal-nav,
+.td-portal:has(.td-application-layout) .td-portal-hero,
+.td-portal:has(.td-application-layout) .td-portal-owned > h2 {display: none}
+.td-portal:has(.td-application-layout) .td-portal-main {max-width: 1150px; width: 100%; margin-inline: auto}
+@media (min-width: 701px) {
+  .td-portal .td-application-layout {grid-template-columns: 220px minmax(0, 1fr); gap: 30px}
+}

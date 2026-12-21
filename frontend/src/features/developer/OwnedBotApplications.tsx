@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { DateLabel, LoadState, useRead } from '../../screens/PageDirectory';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { DateLabel, LoadState, useRead } from '../../ui/resource';
 import { Button, Card, TextField } from '../../ui/primitives';
 import { Dialog } from '../../ui/overlays';
 import { Icon } from '../../ui/Icon';
@@ -66,6 +66,9 @@ function AddLink({ code, enabled }: { code: string; enabled: boolean }) {
 function OwnedAppDetail({ id, actions, back, changed }: { id: string; actions: BotInstallActions; back: () => void; changed: () => void }) {
   const result = useRead(signal => Apps.detail(id, signal), [id]);
   const application = result.data?.application;
+  const [section, setSection] = useState<'general' | 'bot' | 'installation'>('general');
+  const panels: Record<typeof section, string> = {general:'General Information', bot:'Bot', installation:'Installation'};
+  function item(id: typeof section, value: ReactNode) { return section === id ? value : null; }
   return <div className="tp-stack">
     <button type="button" className="td-portal-back" onClick={back}><Icon name="chevron-left" size={16}/> All applications</button>
     <LoadState waiting={result.waiting && 'Loading application…'} error={result.error} retry={result.retry} />
@@ -74,21 +77,31 @@ function OwnedAppDetail({ id, actions, back, changed }: { id: string; actions: B
         <PortalAppMark name={application.name} />
         <div><p>Owned by you</p><h2>{application.name}</h2></div>
       </header>
-      <Card title="Runtime credential">
+      <div className="td-application-layout">
+        <nav className="td-application-nav" aria-label="Application sections">
+          {(Object.keys(panels) as Array<keyof typeof panels>).map(id => <Button key={id} tone="quiet"
+            aria-pressed={section === id} onClick={() => setSection(id)}>{panels[id]}</Button>)}
+        </nav>
+        <div className="tp-stack td-application-content">
+      {item('general', <Card title="General Information">
         <div className="tp-stack">
           <dl className="td-app-facts">
             <div><dt>Application ID</dt><dd><code>{application.id}</code></dd></div>
             <div><dt>Description</dt><dd>{application.description || 'No description'}</dd></div>
             <div><dt>Granted scopes</dt><dd>{application.scopes.join(', ')}</dd></div>
           </dl>
+        </div>
+      </Card>)}
+      {item('bot', <Card title="Bot">
+        <div className="tp-stack">
           <p className="tp-description">Keep the token on the host running your bot. This one token covers approved installs. It is never part of the Add Link.</p>
           <div><Button tone="quiet" disabled={actions.busy} onClick={() => actions.ask({
             title: 'Rotate bot token?', description: 'The current token will stop working in every installed community.',
             label: 'Rotate token', danger: true, action: async () => { const next = await Apps.rotate(id); actions.show(next.token); },
           })}>Rotate token</Button></div>
         </div>
-      </Card>
-      <Card title="Installation">
+      </Card>)}
+      {item('installation', <Card title="Installation">
         <div className="tp-stack">
           <p className="tp-description">Share this reusable Add Link. A signed-in community manager chooses the destination and approves the requested scopes.</p>
           <p>New installations are <strong>{application.installEnabled ? 'enabled' : 'paused'}</strong>.</p>
@@ -100,8 +113,8 @@ function OwnedAppDetail({ id, actions, back, changed }: { id: string; actions: B
             action: async () => { await Apps.setInstallEnabled(id, !application.installEnabled); result.retry(); changed(); },
           })}>{application.installEnabled ? 'Pause new installations' : 'Allow new installations'}</Button></div>
         </div>
-      </Card>
-      <Card title="Installed communities">
+      </Card>)}
+      {item('installation', <Card title="Installed communities">
         {result.data.installations.length ? <ul className="td-install-list">{result.data.installations.map(row => <li className="td-row" key={row.id}>
           <div><strong>{row.serverName}</strong><p className="tp-description">Installed <DateLabel value={row.installedAt} /> · {row.revokedAt ? 'Removed' : row.scopes.join(', ')}</p></div>
           {!row.revokedAt ? <Button tone="quiet" disabled={actions.busy} onClick={() => actions.ask({
@@ -109,7 +122,9 @@ function OwnedAppDetail({ id, actions, back, changed }: { id: string; actions: B
             label: 'Remove installation', danger: true, action: async () => { await Apps.uninstall(row.id); result.retry(); },
           })}>Remove installation</Button> : null}
         </li>)}</ul> : <p className="tp-description">No installations yet.</p>}
-      </Card>
+      </Card>)}
+        </div>
+      </div>
     </> : null}
   </div>;
 }
@@ -134,7 +149,7 @@ export function OwnedBotApplications({ actions }: { actions: BotInstallActions }
   return <section className="td-portfolio tp-stack" aria-labelledby="td-owned-apps">
     <h2 id="td-owned-apps">Your applications</h2>
     {id ? <OwnedAppDetail key={id} id={id} actions={actions} back={() => open('')} changed={list.retry} /> : <>
-      <div className="td-portfolio-create"><Button disabled={actions.busy} onClick={() => setCreating(true)}>Create application</Button></div>
+      <div className="td-portfolio-create"><Button disabled={actions.busy} onClick={() => setCreating(true)}>New application</Button></div>
       <LoadState waiting={list.waiting && 'Loading your applications…'} error={list.error} retry={list.retry} />
       {!list.waiting && !list.error && !apps.length ? <div className="td-portal-empty"><Icon name="box" size={23} />
         <strong>No applications yet</strong><p>Create an app without choosing a community. Install it later using its Add Link.</p>

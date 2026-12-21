@@ -13,7 +13,8 @@
     "test:legacy": "node --test \"tests/**/*.test.js\"",
     "check:names": "node scripts/check-client-names.mjs",
     "check:site": "node scripts/browser-site.mjs",
-    "sweep": "node scripts/browser-sweep.mjs"
+    "sweep": "node scripts/browser-sweep.mjs",
+    "build:portal": "vite build --config vite.portal.config.ts"
   },
   "version": "0.0.0",
   "engines": {

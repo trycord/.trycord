@@ -3,7 +3,7 @@ import { BotInstallManagementApi as Installs, type BotInstallation } from '../..
 import { botInstallPath } from '../../platform/botInstallLinks';
 import { routeHref } from '../../platform/router';
 import { Button, Card, TextField } from '../../ui/primitives';
-import { DateLabel, LoadState, useRead } from '../../screens/PageDirectory';
+import { DateLabel, LoadState, useRead } from '../../ui/resource';
 
 export type BotInstallActions = {
   run: (work: () => Promise<void>) => Promise<void>;

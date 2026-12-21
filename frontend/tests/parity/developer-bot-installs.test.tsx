@@ -128,7 +128,7 @@ it('preserves local bot management without querying a backend that does not adve
   await selectAs('owner', 'home');
   expect(await screen.findByText(/does not currently offer bot install links/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Installation' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Create in Source community' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'New application' })).toBeTruthy();
   expect(ownerRead).not.toHaveBeenCalled();
   expect(Installs.community).not.toHaveBeenCalled();
 });
