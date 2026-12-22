@@ -24,11 +24,12 @@
 
 'use strict';
 
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
-const db = require('../src/db');
+const { candidates, mask } = require('../src/db/config');
 const migrations = require('../src/db/migrations');
-const { tableNames } = require('../src/db/schema');
+const { applySchema, tableNames } = require('../src/db/schema');
+let connection;
 
 function line(text) {
   console.log(text);
@@ -38,14 +39,21 @@ async function main() {
   const args = process.argv.slice(2);
   const statusOnly = args.includes('--status');
   const retry = args.includes('--retry');
+  if (args.some(arg => !['--status', '--retry'].includes(arg))
+    || new Set(args).size !== args.length || (statusOnly && retry)) {
+    throw new Error('Use either --status or --retry, not both.');
+  }
 
   line('Trycord schema and migrations');
   line('');
 
-  await db.connect();
-  const state = db.status();
-  line('database:  ' + state.dialect + ' (' + state.source + ')');
-  const config = state.config || {};
+  // Connecting through the server startup helper runs migrations before
+  // status can read them or --retry can take effect. Open only the primary
+  // configured destination, without the startup migration or fallback.
+  const primary = candidates()[0];
+  if (!primary) throw new Error('No primary database is configured.');
+  const config = mask(primary.config);
+  line('database:  ' + config.client + ' (' + primary.source + ')');
   if (config.client === 'mysql') {
     line('host:      ' + config.host + ':' + config.port + '/' + config.name);
   } else if (config.client === 'sqlite') {
@@ -53,8 +61,30 @@ async function main() {
   }
   line('');
 
+  if (!statusOnly) {
+    line('Take a backup before continuing. This command changes the database.');
+    line('  npm run db:backup            write a dump');
+    line('  npm run db:restore <file>    put one back');
+    line('  npm run migrate:mysql -- --database <name>   read-only staged MySQL plan');
+    line('');
+  }
+  connection = config.client === 'mysql'
+    ? await require('../src/db/mysql').connect(primary.config)
+    : await require('../src/db/sqlite').connect(primary.config.file, { readOnly: statusOnly });
+
+  // No bootstrap DDL in --status, including when the ledger does not exist.
+  const hasLedger = await migrations.tableExists(connection, 'schema_migrations');
+  const ledger = hasLedger ? await migrations.readLedger(connection) : [];
+  const failed = ledger.filter(row => row.status === 'failed');
+  const applied = ledger.filter(row => row.status === 'applied').map(row => row.version);
+
   if (statusOnly) {
-    const status = await migrations.status(db);
+    const status = {
+      latestKnown: migrations.LATEST_VERSION,
+      applied,
+      pending: migrations.MIGRATIONS.map(m => m.version).filter(v => !applied.includes(v)).sort((a,b) => a-b),
+      failed,
+    };
     line('schema version this build knows: ' + status.latestKnown);
     line('applied:   ' + (status.applied.length ? status.applied.join(', ') : 'none'));
     line('pending:   ' + (status.pending.length ? status.pending.join(', ') : 'none'));
@@ -70,16 +100,18 @@ async function main() {
     }
     line('');
     line('tables:    ' + tableNames().length + ' declared');
-    await db.close();
+    await connection.close();
+    connection = null;
     return;
   }
 
-  line('Take a backup before continuing. This command changes the database.');
-  line('  npm run db:backup            write a verified dump');
-  line('  npm run db:restore <file>    put one back');
-  line('');
+  // Check the ledger before baseline schema writes. A newer database and
+  // unresolved failure must not be changed by this command.
+  if (ledger.some(row => row.version > migrations.LATEST_VERSION)) throw new Error('Database schema is newer than this build.');
+  if (failed.length && !retry) throw new Error('A migration failed; resolve the cause before trying --retry.');
 
-  const result = await migrations.run(db, {
+  await applySchema(connection);
+  const result = await migrations.run(connection, {
     force: retry,
     log: (message) => line(message),
   });
@@ -97,15 +129,16 @@ async function main() {
   line('');
   line('schema check: every declared table is present.');
   line('done.');
-  await db.close();
+  await connection.close();
+  connection = null;
 }
 
 main().catch(async (e) => {
   console.error('');
   console.error('migration failed: ' + (e.message || e));
   console.error('');
-  console.error('Nothing after a failed migration will run. The failure is recorded.');
+  console.error('If a versioned migration failed, later migrations are blocked.');
   console.error('Fix the cause and run it again with: npm run migrate -- --retry');
-  try { await db.close(); } catch { /* already closed */ }
+  try { await connection?.close(); } catch { /* already closed */ }
   process.exit(1);
 });

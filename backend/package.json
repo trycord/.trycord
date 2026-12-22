@@ -26,6 +26,7 @@
     "turn": "node src/services/turn.js",
     "db:backup": "node scripts/db-backup.js",
     "migrate": "node scripts/migrate.js",
+    "migrate:mysql": "node scripts/migrate-mysql-21-24.js",
     "db:import": "node scripts/db-import.js",
     "css": "node ../frontend/scripts/build-css.js",
     "voice": "node src/voice/index.js",

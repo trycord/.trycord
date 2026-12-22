@@ -42,11 +42,11 @@ function wrap(raw) {
   };
 }
 
-async function connect(file) {
+async function connect(file, { readOnly = false } = {}) {
   const dbPath = path.isAbsolute(file) ? file : path.join(__dirname, '..', '..', file);
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  const raw = new Database(dbPath);
-  raw.pragma('journal_mode = WAL');
+  if (!readOnly) fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const raw = new Database(dbPath, readOnly ? { readonly: true, fileMustExist: true } : {});
+  if (!readOnly) raw.pragma('journal_mode = WAL');
   raw.pragma('foreign_keys = ON');
   // Verify the file is a usable database.
   raw.prepare('SELECT 1').get();

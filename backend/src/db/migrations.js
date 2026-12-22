@@ -662,11 +662,15 @@ async function assertTablesExist(conn, names) {
  * @param {object} [options]
  * @param {function} [options.log]  receives a line per event
  * @param {boolean} [options.force]  retry a migration that is recorded as failed
+ * @param {number} [options.target]  stop at an explicitly known intermediate version
  * @returns {Promise<object>} a summary of what happened
  */
 async function run(conn, options = {}) {
   const log = typeof options.log === 'function' ? options.log : () => {};
   const force = options.force === true;
+  const target = options.target ?? LATEST_VERSION;
+  if (!MIGRATIONS.some((m) => m.version === target)) throw new Error('unknown migration target');
+  if (target !== LATEST_VERSION && force) throw new Error('cannot force a phased migration');
 
   await ensureLedger(conn);
   const ledger = await readLedger(conn);
@@ -689,6 +693,8 @@ async function run(conn, options = {}) {
     );
   }
 
+  if (newest > target) throw new Error('database is ahead of the requested migration target');
+
   // A failed migration blocks the ones after it. Running a later migration
   // over a half-applied earlier one is how rows get lost.
   const failed = ledger.filter((r) => r.status === 'failed');
@@ -708,6 +714,7 @@ async function run(conn, options = {}) {
   const skipped = [];
 
   for (const migration of MIGRATIONS.slice().sort((a, b) => a.version - b.version)) {
+    if (migration.version > target) break;
     if (appliedVersions.has(migration.version)) {
       skipped.push(migration.version);
       continue;
@@ -764,7 +771,7 @@ async function run(conn, options = {}) {
   // The check that runs over the whole schema, whatever migrations did. A
   // database that says it is up to date but is missing a table is not up to
   // date, and this is where that is found.
-  await assertTablesExist(conn, tableNames());
+  if (target === LATEST_VERSION) await assertTablesExist(conn, tableNames());
 
   return { applied, skipped, ledger: await readLedger(conn) };
 }

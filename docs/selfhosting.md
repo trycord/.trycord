@@ -144,6 +144,37 @@ docker compose exec backend npm run migrate
 docker compose exec backend npm run db:backup
 ```
 
+For an existing MySQL deployment already at schema 20 or later, the staged
+migrator provides a read-only plan by default:
+
+```bash
+cd backend
+npm run migrate:mysql -- --database YOUR_EXISTING_DB
+```
+
+It uses the primary configured database only, never falls back to another
+database, and refuses an unknown, failed or mismatched migration ledger.
+The default target is the matching release's supported schema (21 on this
+release). A later target such as 24 requires a backend that defines it; the
+tool cannot manufacture the new schema under an older release.
+
+For an actual upgrade, install the Oracle MySQL 8.4 `mysqldump` client and keep
+all writers, including standby instances that share the database, stopped.
+Create a private writable backup directory, confirm free space, and run:
+
+```bash
+mkdir -p -m 700 "$HOME/trycord-migration-backups"
+npm run migrate:mysql -- --database YOUR_EXISTING_DB --apply --writers-stopped \
+  --backup-dir "$HOME/trycord-migration-backups"
+```
+
+The staged migrator writes a private SQL dump before making changes and stops
+at any backup or migration failure. For configured TLS include
+`--ca-file /absolute/path/to/provider-ca.pem` in both commands; remote MySQL
+without verified TLS is refused. Keep the backup private and test its restore
+in an isolated database. The tool does not restart servers, stop writers,
+or automatically restore on failure. MySQL DDL is not transactional.
+
 If a migration has failed and you have fixed the cause, retry it with
 `-- --retry`. And if the database was migrated by a **newer** build than the
 one you are running, the boot stops with a message naming the version — a
