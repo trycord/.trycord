@@ -92,11 +92,30 @@ describe('platform administration', () => {
     const routes = () => nav().getAllByRole('link').map(link => link.getAttribute('href')).filter(route => route?.startsWith('/admin')).sort();
     await screen.findByRole('navigation', { name: 'Administration sections' });
     expect(routes()).toEqual(['/admin', '/admin/settings?area=features', '/admin/settings', '/admin/approvals', '/admin/roles',
-      '/admin/voice', '/admin/mail', '/admin/announcements', '/admin/pages', '/admin/diagnostics', '/admin/database', '/admin/credentials',
+      '/admin/voice', '/admin/mail', '/admin/announcements', '/admin/pages', '/admin/observatory', '/admin/diagnostics', '/admin/database', '/admin/credentials',
       '/admin/federation', '/admin/incidents'].sort());
     rerender(<PlatformAdmin section="trust" />);
     expect(routes()).toEqual(['/admin/trust', '/admin/users', '/admin/communities', '/admin/reports', '/admin/federated-reports',
       '/admin/cases', '/admin/appeals', '/admin/support', '/admin/gdpr', '/admin/audit'].sort());
+  });
+
+  it('routes Observatory through desktop and mobile admin navigation and rejects limited roles', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['*']));
+    history.replaceState(null, '', '/admin?tools=infrastructure');
+    const { rerender } = render(<PlatformAdmin />);
+    expect((await screen.findByRole('link',{name:'Observatory'})).getAttribute('href')).toBe('/admin/observatory');
+    fireEvent.click(screen.getByRole('link',{name:'Observatory'}));
+    rerender(<PlatformAdmin section="observatory" />);
+    expect(await screen.findByRole('heading',{name:'Observatory'})).toBeTruthy();
+    expect(screen.getByRole('link',{name:'Back to Infrastructure'}).getAttribute('href')).toBe('/admin?tools=infrastructure');
+    cleanup();
+    vi.spyOn(api, 'identity').mockResolvedValue(identity(['platform.overview']));
+    const settings=vi.spyOn(api, 'settings'); settings.mockClear();
+    render(<PlatformAdmin section="observatory" />);
+    expect(await screen.findByText('Your platform role does not grant access to this section.')).toBeTruthy();
+    expect(settings).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link',{name:'Observatory'})).toBeNull();
   });
 
   it('uses one authorized tool index and a stable section-to-landing Back link', async () => {
