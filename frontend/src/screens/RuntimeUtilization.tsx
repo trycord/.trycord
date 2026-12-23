@@ -24,9 +24,9 @@ export function RuntimeUtilization({runtime,last}:{runtime:MetricRecord;last:Met
   const cores=available===null?null:Math.min(available,quota??available);
   const rss=numeric(last.rssBytes),memory=numeric(host.visibleMemoryBytes);
   return <section className="ta-observatory-utilization" aria-label="Live utilization charts">
-    <Ring label="CPU capacity" used={cpu===null?null:cpu/100} total={cores} unit=" cores" detail="Backend CPU / visible CPU capacity" color="var(--accent, #ff4d24)"/>
-    <Ring label="Memory share" used={rss===null?null:rss/1048576} total={memory===null?null:memory/1048576} unit=" MiB" detail="Backend RSS / visible memory (not system usage)" color="#73cbb1"/>
-    <Ring label="Job slots" used={runtime.active} total={runtime.workers} unit="" detail="Active background jobs / worker slots" color="#6db9ed"/>
-    <Ring label="CPU thread pool" used={threads.active} total={threads.configuredThreads} unit="" detail={threads.mode==='single'?'Single-thread mode · no CPU pool':'Active threads / configured ceiling'} color="#b7a3ec"/>
+    <Ring label="CPU capacity" used={cpu===null?null:cpu/100} total={cores} unit=" cores" detail="Backend CPU / visible CPU capacity" color="var(--brand, #ff4d24)"/>
+    <Ring label="Memory share" used={rss===null?null:rss/1048576} total={memory===null?null:memory/1048576} unit=" MiB" detail="Backend RSS / visible memory (not system usage)" color="var(--obs-green, #73cbb1)"/>
+    <Ring label="Job slots" used={runtime.active} total={runtime.workers} unit="" detail="Active background jobs / worker slots" color="var(--obs-blue, #6db9ed)"/>
+    <Ring label="CPU thread pool" used={threads.active} total={threads.configuredThreads} unit="" detail={threads.mode==='single'?'Single-thread mode · no CPU pool':'Active threads / configured ceiling'} color="var(--obs-purple, #b7a3ec)"/>
   </section>;
 }

@@ -60,7 +60,7 @@ export function storedVisualPreferences(): VisualPreferences {
   };
 }
 
-export function applyVisualPreferences(value: VisualPreferences, root: HTMLElement = document.documentElement): void {
+export function applyVisualPreferences(value: VisualPreferences, root: HTMLElement = document.documentElement, persist = true): void {
   const saved = { ...value, glassTransparency: transparency(value.glassTransparency), effectsBlur: blur(value.effectsBlur) };
   for (const key of Object.keys(VISUAL_OPTIONS) as Array<keyof VisualOptions>) {
     const next = choice(key, value[key]);
@@ -75,5 +75,5 @@ export function applyVisualPreferences(value: VisualPreferences, root: HTMLEleme
   const connection = (globalThis.navigator as Navigator & { connection?: { saveData?: boolean } } | undefined)?.connection;
   if (connection?.saveData) root.dataset.visualGlassQuality = 'low';
   else delete root.dataset.visualGlassQuality;
-  try { globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* still applies for this page */ }
+  if (persist) { try { globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* still applies for this page */ } }
 }

@@ -28,12 +28,13 @@ export function applyTheme(
   choice: ThemeChoice,
   root: HTMLElement = document.documentElement,
   prefersLight = false,
+  persist = true,
 ): ResolvedTheme {
   const resolved = root.dataset.appearancePreset === 'paper' ? 'light'
     : ['slate', 'frost'].includes(root.dataset.appearancePreset ?? '') ? 'dark' : resolveTheme(choice, prefersLight);
   root.dataset.theme = resolved;
   root.dataset.themeChoice = choice;
-  try { globalThis.localStorage?.setItem(STORAGE_KEY, choice); } catch { /* session only */ }
+  if (persist) { try { globalThis.localStorage?.setItem(STORAGE_KEY, choice); } catch { /* session only */ } }
   return resolved;
 }
 

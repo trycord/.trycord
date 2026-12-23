@@ -309,3 +309,53 @@
   .ta-runtime-dashboard .ta-observatory-ring h4 {font-size:.78rem;}
   .ta-runtime-dashboard .ta-observatory-ring-visual {width:4.7rem;}
 }
+
+/* Observatory adopts the same material semantics as the Trycord workspace.
+   Never blur individual plots: the chrome can be glass, measurements stay sharp. */
+.ta-observatory-workspace {
+  --obs-panel: var(--glass-tile,var(--surface));
+  --obs-border: var(--glass-edge,var(--edge));
+  --obs-rim: inset 0 1px var(--glass-line,transparent);
+  --obs-blue:#6db9ed; --obs-green:#73cbb1; --obs-purple:#b7a3ec;
+  --obs-amber:#efb667; --obs-neutral:#9aabbf; --obs-error:#ff8a87;
+}
+:root:is([data-theme="light"],[data-personal-palette="light"]) .ta-observatory-workspace {
+  --obs-blue:#176b99; --obs-green:#15714f; --obs-purple:#6748a2;
+  --obs-amber:#87570d; --obs-neutral:#536172; --obs-error:#a72824;
+}
+.ta-observatory-workspace :is(.ta-observatory-nav,.ta-runtime-summary,.ta-runtime-metrics,.ta-observatory-chart,.ta-observatory-ring,.ta-observatory-setting-group,.ta-observatory-maintenance,.ta-config-save-all,.ta-runtime-log,.ta-observatory-context) {
+  border-color:var(--obs-border); box-shadow:var(--obs-rim);
+}
+.ta-observatory-workspace .ta-observatory-nav { background:var(--glass-chrome-film,var(--glass-film,none)) var(--glass-chrome-fill,var(--glass-fill,var(--canvas-deep))); }
+.ta-observatory-workspace .ta-observatory-nav button[aria-current="page"] { color:var(--text); background:var(--glass-accent,var(--eg-illuminated,var(--surface-2))); box-shadow:inset 0 -2px 0 var(--brand); }
+.ta-observatory-workspace .ta-observatory-nav button { transition:background var(--eg-component,130ms) var(--eg-ease,ease),color var(--eg-component,130ms) var(--eg-ease,ease); }
+.ta-observatory-workspace .ta-observatory-nav button:hover:not([aria-current]) { background:var(--glass-tile-hover,var(--surface-2)); }
+.ta-observatory-workspace :is(.ta-observatory-chart,.ta-observatory-ring,.ta-observatory-setting-group,.ta-observatory-maintenance,.ta-config-save-all,.ta-runtime-log) { background:var(--glass-film,none) var(--glass-fill,var(--obs-panel)); }
+.ta-observatory-workspace :is(.ta-runtime-summary,.ta-runtime-metrics,.ta-observatory-context)>div { background:var(--glass-film,none) var(--obs-panel); }
+.ta-observatory-workspace :is(.ta-runtime-summary,.ta-runtime-metrics,.ta-observatory-context) { background:var(--obs-border); }
+.ta-observatory-chart-head { display:flex; justify-content:space-between;align-items:center;gap:.45rem;margin:0 0 .45rem; }
+.ta-observatory-chart-head h4 { margin:0; }
+.ta-observatory-expand { min-width:36px;min-height:36px;display:grid;place-items:center; border:1px solid transparent;border-radius:var(--radius-sm);background:none;color:var(--text-dim);font:inherit; }
+.ta-observatory-expand:hover,.ta-observatory-expand[aria-pressed="true"] { background:var(--glass-tile-hover,var(--surface-2));border-color:var(--edge);color:var(--text); }
+.ta-observatory-chart[data-expanded="true"] { grid-column:1/-1; }
+.ta-observatory-chart[data-expanded="true"] .ta-observatory-plot svg { height:clamp(12rem,30vh,20rem); }
+.ta-observatory-chart[data-expanded="true"] .ta-observatory-legend { grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));min-height:0;gap:.6rem; }
+:root[data-visual-text="large"] .ta-observatory-workspace { font-size:16px; }
+:root[data-visual-text="largest"] .ta-observatory-workspace { font-size:18px; }
+:root[data-density="compact"] .ta-observatory-workspace :is(.ta-observatory-chart,.ta-observatory-ring,.ta-runtime-summary>div) { padding:.55rem; }
+:root[data-density="spacious"] .ta-observatory-workspace :is(.ta-observatory-chart,.ta-observatory-ring,.ta-runtime-summary>div) { padding:1.15rem; }
+:root:is([data-visual-effects="minimal"],[data-visual-panels="solid"],[data-visual-contrast="high"],[data-visual-glass-quality="low"]) .ta-observatory-workspace {
+  --obs-panel:var(--surface);--obs-border:var(--edge);--obs-rim:none;
+}
+:root:is([data-visual-effects="minimal"],[data-visual-panels="solid"],[data-visual-contrast="high"],[data-visual-glass-quality="low"]) .ta-observatory-workspace :is(.ta-observatory-nav,.ta-observatory-chart,.ta-observatory-ring,.ta-observatory-setting-group,.ta-observatory-maintenance,.ta-config-save-all,.ta-runtime-log,.ta-runtime-summary>div,.ta-runtime-metrics>div,.ta-observatory-context>div) {
+  background:var(--surface);box-shadow:none;
+}
+@media (prefers-reduced-transparency:reduce),(prefers-reduced-data:reduce),(forced-colors:active) {
+  .ta-observatory-workspace :is(.ta-observatory-nav,.ta-observatory-chart,.ta-observatory-ring,.ta-observatory-setting-group,.ta-observatory-maintenance,.ta-config-save-all,.ta-runtime-log,.ta-runtime-summary>div,.ta-runtime-metrics>div,.ta-observatory-context>div) { background:var(--surface);box-shadow:none; }
+}
+@media(max-width:650px){ .ta-observatory-expand{min-width:44px;min-height:44px;} }
+:root:is([data-theme="light"],[data-personal-palette="light"],[data-visual-contrast="high"]) .ta-observatory-workspace .ta-runtime-eyebrow {color:var(--text);}
+:root:is([data-theme="light"],[data-personal-palette="light"]) .ta-runtime-dashboard .ta-runtime-status[data-state="live"]>span:first-child {color:var(--obs-green);}
+:root:is([data-theme="light"],[data-personal-palette="light"]) .ta-runtime-dashboard .ta-runtime-status[data-state="stale"]>span:first-child {color:var(--obs-error);}
+:root:is([data-theme="light"],[data-personal-palette="light"]) .ta-runtime-dashboard .ta-runtime-status[data-state="paused"]>span:first-child {color:var(--obs-amber);}
+:root[data-appearance-preset="frost"]:not([data-personal-palette],[data-theme="light"]) .ta-observatory-workspace { --obs-blue:#d3afff; }

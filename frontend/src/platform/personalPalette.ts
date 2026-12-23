@@ -1,4 +1,9 @@
-import { validateClassicTheme } from './legacy';
+// @ts-ignore -- shared pure classic theme validator is JavaScript.
+import { validateThemePackage } from '../../packages/theme.js';
+const validateClassicTheme = validateThemePackage as (raw: unknown) => {
+  theme: { schemaVersion: number; name: string; version: string; tokens: Record<string, string> } | null;
+  problems: string[];
+};
 
 export const PALETTE_KEYS = ['accent', 'pg', 'base', 'txt'] as const;
 export type PaletteKey = (typeof PALETTE_KEYS)[number];
