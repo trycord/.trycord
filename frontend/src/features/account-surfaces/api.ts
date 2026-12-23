@@ -8,6 +8,7 @@ export interface AnnouncementDraft {
   linkLabel: string | null;
   linkHref: string | null;
   expiresAt: string | null;
+  showOnHomepage?: boolean;
 }
 
 export interface Announcement extends AnnouncementDraft {
@@ -51,6 +52,7 @@ const byId = (base: string, id: string) => base + '/' + encodeURIComponent(id);
 
 export const AnnouncementApi = {
   live: (signal?: AbortSignal) => request<Announcement[]>('GET', announcement, { signal }),
+  capabilities: (signal?: AbortSignal) => request<{ showOnHomepage: boolean }>('GET', announcement + '/capabilities', { signal }),
   all: (signal?: AbortSignal) => request<Announcement[]>('GET', announcement + '/all', { signal }),
   create: (body: AnnouncementDraft) => request<Announcement>('POST', announcement, { body }),
   update: (id: string, body: Partial<AnnouncementDraft> & { active?: boolean }) =>

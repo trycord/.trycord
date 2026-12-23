@@ -1,3 +1,4 @@
+import { LiveAnnouncements } from '../features/account-surfaces/Announcements';
 import { loadLocale, resetLocale } from '../../packages/locale.js';
 import { WinterAppDecor } from '../features/appearance/WinterAppDecor';
 import { AetherGameBoot } from '../features/activities/AetherGameStage';
@@ -342,7 +343,7 @@ export function App() {
   return <NotPorted />;
   };
   const screen = <WorkspaceError path={canonical}>{render()}</WorkspaceError>;
-  return signedIn ? <><WinterAppDecor /><Shell pathname={canonical}>{screen}</Shell></> : screen;
+  return signedIn ? <><WinterAppDecor /><LiveAnnouncements key={backendUrl() + String(state.user?.id || '')} /><Shell pathname={canonical}>{screen}</Shell></> : screen;
 }
 
 

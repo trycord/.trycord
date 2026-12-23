@@ -1,3 +1,5 @@
+import { mountAnnouncementManager } from '../../../packages/announcement-manager.js';
+import { request } from '../../../packages/api.js';
 // The instance console on the phone.
 //
 // Every section the desk's console offers is answered here with the same API
@@ -677,57 +679,11 @@ async function editSetting(entry) {
 }
 
 async function announcements(host) {
-  const list = el('div', { class: 'm-card' });
-  host.appendChild(list);
-  const paint = async () => {
-    list.replaceChildren(hold());
-    try {
-      const rows = items(await Api.allAnnouncements());
-      list.replaceChildren(...(rows.length
-        ? rows.map((announcement) => row({
-          lead: el('span', { class: 'm-row__chevron' }, icon('bell', { size: 16 })),
-          title: announcement.title || 'An announcement',
-          sub: announcement.body ? String(announcement.body).slice(0, 90) : '',
-          side: el('button', {
-            class: 'm-go m-go--quiet', type: 'button', 'aria-label': 'Delete ' + (announcement.title || ''),
-            onClick: async () => {
-              if (!(await confirm({ title: 'Delete this announcement?', text: 'Everyone stops seeing it at once.', confirmLabel: 'Delete', danger: true }))) return;
-              try {
-                await Api.deleteAnnouncement(announcement.id);
-                toast('Removed');
-                await paint();
-              } catch (error) { failed(error); }
-            },
-          }, 'Delete'),
-        }))
-        : [emptyState('bell', 'Nothing announced', 'An announcement reaches everyone who opens this instance.')]));
-    } catch (error) {
-      list.replaceChildren(failure(error, paint));
-    }
-  };
-  await paint();
-
-  const title = el('input', { class: 'm-input', type: 'text', placeholder: 'What it says at a glance', 'aria-label': 'Announcement title' });
-  const body = el('textarea', { class: 'm-area', rows: '3', placeholder: 'The words everyone reads', 'aria-label': 'Announcement body' });
-  const post = el('button', { class: 'm-go m-go--block', type: 'button' }, 'Announce it');
-  post.addEventListener('click', async () => {
-    if (!title.value.trim()) {
-      toast('A title first.', { type: 'danger' });
-      return;
-    }
-    post.disabled = true;
-    try {
-      await Api.createAnnouncement({ title: title.value.trim(), body: body.value.trim() });
-      title.value = '';
-      body.value = '';
-      toast('Announced');
-      await paint();
-    } catch (error) {
-      failed(error);
-      post.disabled = false;
-    }
-  });
-  host.appendChild(cardOf('Write one', [field('Title', title), field('The words', body), post]));
+  await mountAnnouncementManager(host, {
+    all: Api.allAnnouncements,
+    capabilities: () => request('GET','/api/announcements/capabilities'),
+    create: Api.createAnnouncement, update: Api.updateAnnouncement, remove: Api.deleteAnnouncement,
+  }, { allowLegacy: true });
 }
 
 async function incidents(host) {

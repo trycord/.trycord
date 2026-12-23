@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { LiveAnnouncements } from '../features/account-surfaces/Announcements';
 import type { SessionUser } from '../platform/api';
 import { communityRoute } from '../platform/pagesApi';
 import { loadPlaces, places } from '../platform/places';
@@ -39,7 +38,6 @@ export function Home({ user }: { user: SessionUser | null }) {
       </Link>
     </nav>
 
-    <LiveAnnouncements />
     <Card title="Your communities">
       {status === 'failed' ? <div className="tb-stack">
         <Notice tone="bad">{error || 'Your communities could not load.'}</Notice>

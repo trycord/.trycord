@@ -1,6 +1,6 @@
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '../../platform/api';
-import { EmberNotice } from '../../ui/EmberNotice';
+import { Icon } from '../../ui/Icon';
 import { Link } from '../../ui/Link';
 import { Dialog } from '../../ui/overlays';
 import { Button, Notice, TextField } from '../../ui/primitives';
@@ -24,6 +24,9 @@ function AnnouncementEditor({ entry, onClose, onDone }: { entry: Announcement | 
   const [href, setHref] = useState(entry?.linkHref ?? '');
   const [label, setLabel] = useState(entry?.linkLabel ?? '');
   const [expiry, setExpiry] = useState(localDateTime(entry?.expiresAt));
+  const [homepage, setHomepage] = useState(entry?.showOnHomepage === true);
+  const capability = useResource(AnnouncementApi.capabilities);
+  const publicSupported = capability.value?.showOnHomepage === true;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -37,9 +40,11 @@ function AnnouncementEditor({ entry, onClose, onDone }: { entry: Announcement | 
     setBusy(true);
     setError(null);
     try {
-      const draft = { body: body.trim(), level, linkHref, linkLabel: linkHref ? label.trim() || null : null, expiresAt: end?.toISOString() ?? null };
-      if (entry) await AnnouncementApi.update(entry.id, draft);
-      else await AnnouncementApi.create(draft);
+      if (homepage && !publicSupported) throw new Error('Public homepage publishing is unavailable on this backend.');
+      const draft = { body: body.trim(), level, linkHref, linkLabel: linkHref ? label.trim() || null : null, expiresAt: end?.toISOString() ?? null, ...(publicSupported ? { showOnHomepage: homepage } : {}) };
+      const saved = entry ? await AnnouncementApi.update(entry.id, draft) : await AnnouncementApi.create(draft);
+      if (homepage && saved.showOnHomepage !== true) throw new Error('The backend did not confirm public publishing. Check the saved announcement.');
+      notifyAnnouncementsChanged();
       onDone();
     } catch (failure) { setError(errorText(failure)); }
     finally { setBusy(false); }
@@ -62,6 +67,12 @@ function AnnouncementEditor({ entry, onClose, onDone }: { entry: Announcement | 
       {href.trim() ? <TextField label="Link label (optional)" value={label} maxLength={64} onChange={(event) => setLabel(event.target.value)} /> : null}
       <TextField label="Expires at (optional)" type="datetime-local" value={expiry} onChange={(event) => setExpiry(event.target.value)}
         hint="Shown in your local time. No expiration when left blank." />
+      <fieldset className="tb-account-audience">
+        <legend>Where to show this announcement</legend>
+        <p>Always visible to signed-in members as a system-wide banner.</p>
+        <label><input type="checkbox" checked={homepage} disabled={!publicSupported || busy} onChange={(event) => setHomepage(event.target.checked)} /> Also show on the public homepage</label>
+        <p>{publicSupported ? 'Anyone visiting the website, including people without an account, can read this notice.' : capability.pending ? 'Checking homepage publishing support…' : 'Public homepage publishing requires an updated backend.'}</p>
+      </fieldset>
       {error ? <Notice tone="bad">{error}</Notice> : null}
       <div className="tb-account-actions tb-account-actions--end">
         <Button type="button" tone="quiet" disabled={busy} onClick={onClose}>Cancel</Button>
@@ -82,13 +93,13 @@ export function AdminAnnouncements({ embedded = false }: { embedded?: boolean } 
     if (busy) return;
     setBusy(entry.id);
     setError(null);
-    try { await AnnouncementApi.update(entry.id, { active: !entry.active }); list.reload(); }
+    try { await AnnouncementApi.update(entry.id, { active: !entry.active }); notifyAnnouncementsChanged(); list.reload(); }
     catch (failure) { setError(errorText(failure)); }
     finally { setBusy(null); }
   }
   return <div className={embedded ? 'tb-account-surface ta-announcements' : 'tb-page tb-account-surface'}>
     {embedded ? <div className="ta-section-actions">{list.value ? <Button onClick={() => setEditing(null)}>New announcement</Button> : null}</div>
-      : <SurfaceHeader kicker="Instance admin" title="Announcements" lede="Manage notices shown to members of this instance."
+      : <SurfaceHeader kicker="Instance admin" title="Announcements" lede="Publish system-wide banners and optionally display them publicly on the homepage."
         actions={list.value ? <Button onClick={() => setEditing(null)}>New announcement</Button> : undefined} />}
     {list.pending ? <Notice>Loading announcements…</Notice>
       : inaccessible ? <Notice tone="bad">Only platform administrators can manage announcements.</Notice>
@@ -101,6 +112,7 @@ export function AdminAnnouncements({ embedded = false }: { embedded?: boolean } 
             <div className="tb-account-identity"><span className={'tb-account-chip tb-account-chip--' + entry.level}>{LEVEL_LABELS[entry.level]}</span>
               <span className="tb-muted">{expired ? 'Expired' : entry.active ? 'Live' : 'Retired'}</span></div>
             <p className="tb-account-body">{entry.body}</p>
+            <p className="tb-muted">{entry.showOnHomepage ? 'App + public homepage' : 'Signed-in app only'}</p>
             <p className="tb-muted">{entry.expiresAt ? 'Expires ' + (displayDate(entry.expiresAt) || 'at an unknown date') : 'No expiry'}</p>
           </div>
           <div className="tb-account-actions">
@@ -116,23 +128,47 @@ export function AdminAnnouncements({ embedded = false }: { embedded?: boolean } 
       onDone={() => { setEditing(undefined); list.reload(); }} /> : null}
     {removing ? <ConfirmRemoval title="Delete announcement?" description="This removes the notice permanently for the whole instance."
       remove={() => AnnouncementApi.remove(removing.id)} onClose={() => setRemoving(null)}
-      onDone={() => { setRemoving(null); list.reload(); }} /> : null}
+      onDone={() => { setRemoving(null); notifyAnnouncementsChanged(); list.reload(); }} /> : null}
   </div>;
 }
 
-/** Mount on the signed-in Home screen; no empty placeholder when there are no live announcements. */
+const CHANGE_EVENT = 'trycord:announcements-changed';
+export function notifyAnnouncementsChanged() { window.dispatchEvent(new Event(CHANGE_EVENT)); }
+
+/** Persistent signed-in top banner. Refresh while visible, clear on failure or
+ * session unmount, and never reserve space when there is no live notice. */
 export function LiveAnnouncements() {
-  const { value } = useResource(AnnouncementApi.live);
-  if (!value?.length) return null;
-  return <section className="tb-account-banner-stack" aria-label="Instance announcements">
-    {value.map((entry) => {
+  const [value, setValue] = useState<Announcement[]>([]);
+  useEffect(() => {
+    let controller: AbortController | null = null;
+    let disposed = false;
+    function refresh() {
+      if (disposed || document.visibilityState === 'hidden') return;
+      controller?.abort();
+      const current = new AbortController();
+      controller = current;
+      void AnnouncementApi.live(current.signal).then(rows => {
+        if (!disposed && !current.signal.aborted) setValue(Array.isArray(rows) ? rows : []);
+      }).catch(() => { if (!disposed && !current.signal.aborted) setValue([]); });
+    }
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    const expiry = window.setInterval(() => setValue(rows => rows.some(row => row.expiresAt && !(Date.parse(row.expiresAt) > Date.now())) ? rows.filter(row => !row.expiresAt || Date.parse(row.expiresAt) > Date.now()) : rows), 1000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener(CHANGE_EVENT, refresh);
+    return () => { disposed = true; controller?.abort(); clearInterval(timer); clearInterval(expiry); document.removeEventListener('visibilitychange', refresh); window.removeEventListener(CHANGE_EVENT, refresh); };
+  }, []);
+  const rows = value.filter(row => row.active && (!row.expiresAt || Date.parse(row.expiresAt) > Date.now())).slice(0,20);
+  if (!rows.length) return null;
+  return <section className="tc-system-banners" aria-label="Instance announcements">
+    {rows.map(entry => {
       const href = safeInstancePath(entry.linkHref);
-      return <EmberNotice key={entry.id} title={LEVEL_LABELS[entry.level] ?? 'Announcement'}
-        label="Ember · Instance announcement" tone={entry.level === 'critical' ? 'warning' : 'info'}>
-        <p className="tb-ember-announcement-body">{entry.body}</p>
+      return <div key={entry.id} className="tc-system-banner" data-level={entry.level}>
+        <Icon name="bell" size={16} /><strong>{LEVEL_LABELS[entry.level] ?? 'Announcement'}</strong>
+        <span>{entry.body}</span>
         {href ? APP_ONLY_PATH.test(href) ? <Link to={href}>{entry.linkLabel || 'Open'}</Link>
           : <a href={href}>{entry.linkLabel || 'Open'}</a> : null}
-      </EmberNotice>;
+      </div>;
     })}
   </section>;
 }

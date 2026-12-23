@@ -75,6 +75,15 @@ module.exports = (engine) => [
       FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
     )${engine}`,
 
+  // Explicit opt-in for public announcement copy. Existing announcements
+  // have no publication row and remain signed-in-only. The fingerprint binds
+  // publication permission to the exact content even if an older build edits it.
+  `CREATE TABLE IF NOT EXISTS announcement_publications (
+      announcement_id VARCHAR(64) PRIMARY KEY,
+      fingerprint VARCHAR(64) NOT NULL,
+      FOREIGN KEY (announcement_id) REFERENCES announcements(id) ON DELETE CASCADE
+    )${engine}`,
+
   // Durable background jobs. A job is claimed by exactly one worker, runs to
   // completion or failure, and is retried with backoff until it succeeds or
   // exhausts its attempts - so a restart or a crashed worker never silently

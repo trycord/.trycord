@@ -14,6 +14,7 @@ const item = { id: 'l', itemId: 'l', itemType: 'link' as const, itemRef: 'https:
   createdAt: '2026-03-01T10:00:00Z' };
 
 beforeEach(() => {
+  vi.spyOn(AnnouncementApi, 'capabilities').mockResolvedValue({ showOnHomepage: true });
   vi.spyOn(AnnouncementApi, 'all').mockResolvedValue([notice]);
   vi.spyOn(AnnouncementApi, 'live').mockResolvedValue([notice]);
   vi.spyOn(CollectionApi, 'list').mockResolvedValue([collection]);
@@ -34,15 +35,36 @@ describe('announcements', () => {
     const create = vi.spyOn(AnnouncementApi, 'create').mockResolvedValue(notice);
     render(<AdminAnnouncements />);
     fireEvent.click(await screen.findByRole('button', { name: 'New announcement' }));
+    await waitFor(() => expect((screen.getByRole('checkbox', {name:'Also show on the public homepage'}) as HTMLInputElement).disabled).toBe(false));
     fireEvent.change(screen.getByLabelText('Announcement text', { exact: false }), { target: { value: ' Maintenance soon ' } });
     fireEvent.change(screen.getByLabelText('Severity'), { target: { value: 'critical' } });
     fireEvent.change(screen.getByLabelText('Link path (optional)'), { target: { value: '/status' } });
     fireEvent.change(screen.getByLabelText('Link label (optional)'), { target: { value: 'Check status' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish announcement' }));
     await waitFor(() => expect(create).toHaveBeenCalledWith({
-      body: 'Maintenance soon', level: 'critical', linkHref: '/status', linkLabel: 'Check status', expiresAt: null,
+      body: 'Maintenance soon', level: 'critical', linkHref: '/status', linkLabel: 'Check status', expiresAt: null, showOnHomepage: false,
     }));
     await waitFor(() => expect(AnnouncementApi.all).toHaveBeenCalledTimes(2));
+  });
+
+  it('offers public homepage only if backend capability is confirmed', async () => {
+    const create = vi.spyOn(AnnouncementApi, 'create').mockResolvedValue({ ...notice, showOnHomepage: true });
+    render(<AdminAnnouncements />);
+    fireEvent.click(await screen.findByRole('button', { name: 'New announcement' }));
+    const checkbox = screen.getByRole('checkbox', { name: 'Also show on the public homepage' }) as HTMLInputElement;
+    await waitFor(() => expect(checkbox.disabled).toBe(false));
+    expect(checkbox.checked).toBe(false);
+    fireEvent.click(checkbox);
+    fireEvent.change(screen.getByLabelText('Announcement text', { exact: false }), { target: { value: 'Public notice' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish announcement' }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ body: 'Public notice', showOnHomepage: true })));
+  });
+  it('never offers an ineffective public opt-in on an older backend', async () => {
+    vi.mocked(AnnouncementApi.capabilities).mockRejectedValue(new ApiError('NOT_FOUND','old backend',404));
+    render(<AdminAnnouncements />);
+    fireEvent.click(await screen.findByRole('button', {name:'New announcement'}));
+    expect(await screen.findByText('Public homepage publishing requires an updated backend.')).toBeTruthy();
+    expect((screen.getByRole('checkbox',{name:'Also show on the public homepage'}) as HTMLInputElement).disabled).toBe(true);
   });
 
   it('shows live notices but never links to external or browser-special paths', async () => {
