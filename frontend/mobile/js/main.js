@@ -40,7 +40,7 @@ function mount() {
   const announcements = document.createElement('section');
   announcements.className = 'tc-system-banners'; announcements.hidden = true;
   announcements.setAttribute('aria-label','Instance announcements');
-  root.querySelector('.m-chrome__top').prepend(announcements);
+  document.body.appendChild(announcements);
   startAnnouncementBanner(announcements,{load:Api.announcements,identity:()=>State.user ? TrycordConfig.backendUrl()+String(State.user.id)+String(token()||'') : '',resolveLink:value=>/^\/(?:admin|c|collections|dms|friends|home|notifications|server[s]?|settings|users|you)(?:[/?#]|$)/.test(value) ? new URL('.'+value,document.baseURI).pathname+new URL('.'+value,document.baseURI).search+new URL('.'+value,document.baseURI).hash : value});
   const refreshAnnouncements = () => window.dispatchEvent(new Event('trycord:announcements-changed'));
   onStore('user', refreshAnnouncements); onStore('signed-out', refreshAnnouncements);

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../platform/api';
-import { Icon } from '../../ui/Icon';
-import { Link } from '../../ui/Link';
+import { createPortal } from 'react-dom';
+import { navigate, routeHref } from '../../platform/router';
+import { ANNOUNCEMENT_CHANGED, startAnnouncementBanner } from '../../../packages/announcement-banner.js';
+import '../../../packages/announcement-surfaces.css';
 import { Dialog } from '../../ui/overlays';
 import { Button, Notice, TextField } from '../../ui/primitives';
 import { AnnouncementApi, safeInstancePath, type Announcement, type AnnouncementLevel } from './api';
@@ -132,43 +134,23 @@ export function AdminAnnouncements({ embedded = false }: { embedded?: boolean } 
   </div>;
 }
 
-const CHANGE_EVENT = 'trycord:announcements-changed';
-export function notifyAnnouncementsChanged() { window.dispatchEvent(new Event(CHANGE_EVENT)); }
+export function notifyAnnouncementsChanged() { window.dispatchEvent(new Event(ANNOUNCEMENT_CHANGED)); }
 
-/** Persistent signed-in top banner. Refresh while visible, clear on failure or
- * session unmount, and never reserve space when there is no live notice. */
+/** Same timed floating notice system as the hosted and mobile clients. */
 export function LiveAnnouncements() {
-  const [value, setValue] = useState<Announcement[]>([]);
+  const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    let controller: AbortController | null = null;
-    let disposed = false;
-    function refresh() {
-      if (disposed || document.visibilityState === 'hidden') return;
-      controller?.abort();
-      const current = new AbortController();
-      controller = current;
-      void AnnouncementApi.live(current.signal).then(rows => {
-        if (!disposed && !current.signal.aborted) setValue(Array.isArray(rows) ? rows : []);
-      }).catch(() => { if (!disposed && !current.signal.aborted) setValue([]); });
-    }
-    refresh();
-    const timer = window.setInterval(refresh, 60_000);
-    const expiry = window.setInterval(() => setValue(rows => rows.some(row => row.expiresAt && !(Date.parse(row.expiresAt) > Date.now())) ? rows.filter(row => !row.expiresAt || Date.parse(row.expiresAt) > Date.now()) : rows), 1000);
-    document.addEventListener('visibilitychange', refresh);
-    window.addEventListener(CHANGE_EVENT, refresh);
-    return () => { disposed = true; controller?.abort(); clearInterval(timer); clearInterval(expiry); document.removeEventListener('visibilitychange', refresh); window.removeEventListener(CHANGE_EVENT, refresh); };
+    if (!ref.current) return;
+    return startAnnouncementBanner(ref.current, {
+      identity: () => 'signed-in-instance',
+      load: signal => AnnouncementApi.live(signal),
+      resolveLink: href => APP_ONLY_PATH.test(href) ? routeHref(href) : href,
+      onLink: (event, href) => {
+        if (APP_ONLY_PATH.test(href) && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+          event.preventDefault(); navigate(href);
+        }
+      },
+    });
   }, []);
-  const rows = value.filter(row => row.active && (!row.expiresAt || Date.parse(row.expiresAt) > Date.now())).slice(0,20);
-  if (!rows.length) return null;
-  return <section className="tc-system-banners" aria-label="Instance announcements">
-    {rows.map(entry => {
-      const href = safeInstancePath(entry.linkHref);
-      return <div key={entry.id} className="tc-system-banner" data-level={entry.level}>
-        <Icon name="bell" size={16} /><strong>{LEVEL_LABELS[entry.level] ?? 'Announcement'}</strong>
-        <span>{entry.body}</span>
-        {href ? APP_ONLY_PATH.test(href) ? <Link to={href}>{entry.linkLabel || 'Open'}</Link>
-          : <a href={href}>{entry.linkLabel || 'Open'}</a> : null}
-      </div>;
-    })}
-  </section>;
+  return createPortal(<section ref={ref} className="tc-system-banners" aria-label="Instance announcements" hidden />, document.body);
 }

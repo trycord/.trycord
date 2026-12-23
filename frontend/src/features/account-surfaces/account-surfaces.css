@@ -72,27 +72,8 @@
   .p9-collection-back { min-height: 44px; display: inline-flex; align-items: center; }
 }
 
-/* Instance announcements are top-level chrome, not an overlay that covers chat. */
-.tc-system-banners { display:grid;max-height:30dvh;overflow:auto;overscroll-behavior:contain;flex:none;min-width:0;background:var(--canvas-deep);z-index:25;position:relative }
-.tc-system-banner { --notice-accent:var(--brand);display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem .7rem;padding:.55rem .9rem;border-block-end:1px solid color-mix(in srgb,var(--notice-accent) 48%,var(--edge));background:color-mix(in srgb,var(--notice-accent) 12%,var(--canvas-deep));color:var(--text);font-size:.875rem;line-height:1.45;overflow-wrap:anywhere;white-space:pre-wrap }
-.tc-system-banner[data-level="warning"] { --notice-accent:var(--warn) }
-.tc-system-banner[data-level="critical"] { --notice-accent:var(--bad) }
-.tc-system-banner > :is(strong,.ui-icon) { color:var(--notice-accent) }
-.tc-system-banner a { color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:.2em }
-#root:has(> .tc-system-banners) { display:flex;flex-direction:column;height:100dvh;min-height:0;overflow:hidden }
-#root:has(> .tc-system-banners) > .tb-workspace,
-#root:has(> .tc-system-banners) > .tc-owned-workspace { flex:1 1 0%;height:auto;min-height:0;max-height:100%;overflow:auto }
 .tb-account-audience { display:grid;gap:.45rem;border:1px solid var(--edge);border-radius:var(--radius-md);padding:.75rem;min-width:0 }
 .tb-account-audience legend { font-weight:700;padding-inline:.35rem }
 .tb-account-audience p { margin:0;color:var(--text-dim);font-size:.85rem }
 .tb-account-audience label { display:flex;align-items:center;gap:.55rem;font-weight:650 }
 .tb-account-audience input { width:20px;height:20px;accent-color:var(--brand);flex:none }
-@media (max-width:600px) {
-  .tc-system-banner { justify-content:flex-start;padding-inline:max(.75rem,env(safe-area-inset-left)); }
-  .tc-system-banners { padding-block-start:env(safe-area-inset-top,0px); }
-  #root:has(> .tc-system-banners) > .tb-workspace[data-shell-mode="iphone-web-app"] { height:auto;min-height:0;padding-block-start:8px; }
-}
-@media (forced-colors:active) { .tc-system-banner { border:1px solid CanvasText;background:Canvas;color:CanvasText } .tc-system-banner > :is(strong,.ui-icon) { color:CanvasText } }
-:root[data-theme="light"] .tc-system-banner {--notice-accent:#ad3017}
-:root[data-theme="light"] .tc-system-banner[data-level="warning"] {--notice-accent:#835300}
-:root[data-theme="light"] .tc-system-banner[data-level="critical"] {--notice-accent:#aa2424}

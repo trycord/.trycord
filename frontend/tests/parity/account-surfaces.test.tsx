@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminAnnouncements, LiveAnnouncements } from '../../src/features/account-surfaces/Announcements';
 import { Collections } from '../../src/features/account-surfaces/Collections';
@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.spyOn(CollectionApi, 'get').mockResolvedValue({ ...collection, items: [item] });
   vi.spyOn(Api, 'servers').mockResolvedValue([{ id: 's', name: 'Studio' } as Awaited<ReturnType<typeof Api.servers>>[number]]);
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/'); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); window.history.replaceState(null, '', '/'); });
 
 describe('announcements', () => {
   it('only offers write controls after the server authorizes administration', async () => {
@@ -71,8 +71,10 @@ describe('announcements', () => {
     vi.mocked(AnnouncementApi.live).mockResolvedValue([
       notice, { ...notice, id: 'b', linkHref: String.raw`/\external.test`, linkLabel: 'Unsafe', body: 'Other notice' },
     ]);
+    vi.useFakeTimers();
     render(<LiveAnnouncements />);
-    expect((await screen.findByRole('link', { name: 'Details' })).getAttribute('href')).toBe('/status');
+    await act(async () => { await Promise.resolve(); await vi.advanceTimersByTimeAsync(4000); });
+    expect(screen.getByRole('link', { name: 'Details' }).getAttribute('href')).toBe('/status');
     expect(screen.queryByRole('link', { name: 'Unsafe' })).toBeNull();
     expect(safeInstancePath('/status?tab=events')).toBe('/status?tab=events');
     expect(safeInstancePath('//example.test')).toBeNull();
@@ -90,10 +92,35 @@ describe('announcements', () => {
         { ...notice, linkHref: '/developer', linkLabel: 'Developer tools' },
         { ...notice, id: 'public', linkHref: '/changelog', linkLabel: 'Changelog' },
       ]);
+      vi.useFakeTimers();
       render(<LiveAnnouncements />);
-      expect((await screen.findByRole('link', { name: 'Developer tools' })).getAttribute('href')).toBe('/app/home/developer');
+      await act(async () => { await Promise.resolve(); await vi.advanceTimersByTimeAsync(4000); });
+      expect(screen.getByRole('link', { name: 'Developer tools' }).getAttribute('href')).toBe('/app/home/developer');
       expect(screen.getByRole('link', { name: 'Changelog' }).getAttribute('href')).toBe('/changelog');
     } finally { base.remove(); routing.remove(); }
+  });
+
+  it('delays four seconds, dismisses after five, and never repeats unchanged notices or dismissed cards', async () => {
+    vi.useFakeTimers();
+    render(<LiveAnnouncements />);
+    await act(async () => { await Promise.resolve(); await vi.advanceTimersByTimeAsync(3999); });
+    expect(screen.queryByText(notice.body)).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(screen.getByText(notice.body)).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(4999); });
+    expect(screen.getByText(notice.body).closest('.tc-system-banner')?.getAttribute('data-phase')).toBe('enter');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(screen.getByText(notice.body).closest('.tc-system-banner')?.getAttribute('data-phase')).toBe('exit');
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(screen.queryByText(notice.body)).toBeNull();
+    await act(async () => { window.dispatchEvent(new Event('trycord:announcements-changed')); await Promise.resolve(); await vi.advanceTimersByTimeAsync(70000); });
+    expect(screen.queryByText(notice.body)).toBeNull();
+    vi.mocked(AnnouncementApi.live).mockResolvedValue([{...notice, body:'Changed notice'}]);
+    await act(async () => { window.dispatchEvent(new Event('trycord:announcements-changed')); await Promise.resolve(); await vi.advanceTimersByTimeAsync(4000); });
+    fireEvent.click(screen.getByRole('button',{name:'Dismiss announcement'}));
+    expect(screen.queryByText('Changed notice')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(70000); });
+    expect(screen.queryByText('Changed notice')).toBeNull();
   });
 
   it('retirement and confirmed deletion invoke their own contracts', async () => {
