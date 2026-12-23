@@ -178,7 +178,7 @@ function loadConfig(env, opts) {
     failureThreshold: Math.max(1, toInt(pick('failureThreshold', 'STATUS_MONITOR_FAILURE_THRESHOLD', 2), 2)),
     recoveryThreshold: Math.max(1, toInt(pick('recoveryThreshold', 'STATUS_MONITOR_RECOVERY_THRESHOLD', 1), 1)),
     slowMs: Math.max(1, toInt(pick('slowMs', 'STATUS_MONITOR_SLOW_MS', 1500), 1500)),
-    history: Math.max(1, toInt(pick('history', 'STATUS_MONITOR_HISTORY', 180), 180)),
+    history: Math.min(1440, Math.max(1, toInt(pick('history', 'STATUS_MONITOR_HISTORY', 180), 180))),
     title: String(pick('title', 'STATUS_MONITOR_TITLE', 'Trycord status')).trim() || 'Trycord status',
     instance: String(pick('instance', 'STATUS_MONITOR_INSTANCE', e.TRYCORD_INSTANCE_ID || 'local')).trim() || 'local',
     publicUrl: stripSlash(String(pick('publicUrl', 'STATUS_MONITOR_PUBLIC_URL', '')).trim()),

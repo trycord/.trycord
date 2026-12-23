@@ -4,6 +4,8 @@ import { Dialog } from '../ui/overlays';
 import { Button, Notice } from '../ui/primitives';
 import { LoadState, readable, useRead } from './PageDirectory';
 import { platformAdminApi as api, type AdminSettings, type Setting, type SettingValue } from '../platform/platformAdminApi';
+import { RuntimeMetricsPanel } from './RuntimeMetricsPanel';
+import { AdminBackendRestart } from './AdminBackendRestart';
 import './admin-operations.css';
 import './admin-configuration.css';
 
@@ -33,7 +35,15 @@ const safeKeys = new Set([
   'features.uploads', 'features.bots', 'features.webhooks', 'features.push', 'continuum.enabled',
   'storage.provider', 'storage.quotaMb', 'storage.s3Bucket', 'storage.s3AccessKeyId',
   'storage.s3Region', 'storage.s3Endpoint', 'storage.s3ForcePathStyle',
-  'limits.rateMax', 'cpu.worker_count', 'cpu.concurrent_jobs', 'retention.notificationsDays',
+  'limits.rateMax', 'cpu.worker_count', 'cpu.concurrent_jobs',
+  'cpu.runtime_profile', 'cpu.optional_backfills', 'cpu.claim_rate',
+  'cpu.idle_poll_min_ms', 'cpu.idle_poll_max_ms', 'cpu.search_backfill_batch',
+  'cpu.search_backfill_delay_ms', 'cpu.embed_backfill_batch', 'cpu.embed_backfill_interval_ms',
+  'cpu.federation_delivery_concurrency', 'cpu.federation_inbound_concurrency',
+  'cpu.embed_backfill_concurrency', 'cpu.multithreading', 'cpu.thread_count',
+  'cpu.thread_heap_mb', 'cpu.thread_queue_max', 'cpu.thread_idle_ms',
+  'cpu.metrics_enabled', 'cpu.metrics_interval_ms', 'cpu.metrics_history_samples',
+  'retention.notificationsDays',
   'retention.jobHistoryDays', 'retention.auditDays', 'retention.continuumDays',
   'server.port', 'server.hostType', 'dashboard.mode',
 ]);
@@ -538,6 +548,10 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
               ? 'Feature switches' : category.label}</h2>
             <span>{local.length} {local.length === 1 ? 'setting' : 'settings'}</span>
           </div>
+          {category.id === 'limits' && visibleArea === 'limits' ? <>
+            <RuntimeMetricsPanel />
+            <AdminBackendRestart blocked={working || !!drafts.size || pending !== null || pendingBatch !== null} />
+          </> : null}
           {category.id === 'storage' && credentialsAvailable ? <p className="ta-config-copy"><Link to="/admin/credentials/storage">Manage storage credentials</Link></p> : null}
           {highlighted.length ? <section className="ta-config-core-features" aria-label="Community and messaging">
             <h3 className="ops-section-title">Community and messaging</h3>

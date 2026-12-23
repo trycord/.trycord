@@ -32,6 +32,7 @@ const continuum = require('./services/continuum');
 const retention = require('./services/retention');
 const searchIndex = require('./services/search-index');
 const { createShutdown, maintenance, timeoutMs, RETRY_AFTER_SECONDS } = require('./shutdown');
+const { createRestartController, supervisorPolicy, RESTART_EXIT } = require('./services/runtime-restart');
 const { sendErrorDocument, wantsErrorDocument } = require('./http-error-page');
 const { VERSION, API_VERSION, PROTOCOL_VERSION } = require('./version');
 
@@ -240,6 +241,8 @@ async function boot(options = {}) {
   // default < database < environment, and reading the environment first would let a
   // saved dashboard value be ignored.
   await settings.load();
+  const runtimeConfig = jobs.configureRuntime();
+  require('./services/cpu-executor').start(runtimeConfig.policy);
   // Reload, not load: features.current can have been built already by a module
   // that reached for it while the store was still loading, and that build would
   // answer from the environment for every catalogue-backed flag. Rebuilding
@@ -540,6 +543,9 @@ async function boot(options = {}) {
   app.use('/api/appeals', require('./routes/appeals'));
   app.use('/api/support', require('./routes/support'));
   app.use('/api/account', require('./routes/accountDeletion'));
+  // Diagnostics has its own stricter platform-admin guard and separate rate
+  // buckets; live graph reads must not spend the general admin budget.
+  app.use('/api/admin/diagnostics', require('./routes/diagnostics'));
   app.use('/api/admin', require('./routes/admin'));
   // The provider catalogue: what each subsystem can be configured to use, which
   // one is in force, and why the others are not. The console renders this and
@@ -552,7 +558,6 @@ async function boot(options = {}) {
   app.use('/api/admin/voice/settings', require('./routes/voiceSettings'));
   app.use('/api/admin/settings', require('./routes/settings'));
   app.use('/api/admin/database', require('./routes/database'));
-  app.use('/api/admin/diagnostics', require('./routes/diagnostics'));
   app.use('/api/admin/mail', require('./routes/mail'));
   app.use('/api/admin/credentials', require('./routes/credentials'));
   app.use(require('./routes/continuum'));
@@ -843,11 +848,6 @@ async function boot(options = {}) {
       await db.run('DELETE FROM password_resets WHERE expires_at < ? OR used_at IS NOT NULL', [new Date().toISOString()]);
       await db.run('DELETE FROM email_verifications WHERE expires_at < ? OR used_at IS NOT NULL', [new Date().toISOString()]);
       await uploads.purgePending();
-      // Link previews for messages posted before embeds existed. Bounded per
-      // pass, so the first run on a large history cannot turn into one very
-      // long request; the next pass picks up where it stopped.
-      const embeds = require('./services/embeds');
-      await embeds.backfill(25);
     } catch { /* shutting down */ }
   };
   const maintenanceWork = new Set();
@@ -863,6 +863,14 @@ async function boot(options = {}) {
   }
   await purge();
   periodically(purge, 60 * 60 * 1000);
+  // Optional history work is separate from required security cleanup.
+  // Import the handler before the job pool starts even if paused.
+  const embeds = require('./services/embeds');
+  if (options.jobs !== false && jobs.backfillsEnabled()) {
+    const historyBackfill=()=>embeds.backfill(runtimeConfig.policy.embedBackfillBatch).catch(()=>{});
+    await historyBackfill();
+    periodically(historyBackfill,runtimeConfig.policy.embedBackfillIntervalMs);
+  }
 
   // Moderation expiry: suspensions, community bans, timeouts, warnings and
   // restrictions have end times. The enforcement checks treat an expired row
@@ -942,7 +950,7 @@ async function boot(options = {}) {
     schedule.startScheduler();
     await jobs.start();
     await jobs.enqueue('retention', {}, { runAfterMs: 15000, maxAttempts: 3 }).catch(() => {});
-    await jobs.enqueue('search_backfill', {}, { runAfterMs: 20000, maxAttempts: 3 }).catch(() => {});
+    if (jobs.backfillsEnabled()) await jobs.enqueue('search_backfill', {}, { runAfterMs: 20000, maxAttempts: 3 }).catch(() => {});
   }
 
   // The sockets, the presence map and the rate-limit counters live in this
@@ -973,11 +981,16 @@ async function boot(options = {}) {
     });
   });
 
+  const resourceMetrics = require('./services/runtime-metrics');
+  resourceMetrics.start(runtimeConfig.policy);
+  lifecycle.onDrain(() => resourceMetrics.stop());
+
   // Boot callers and the process entry point use exactly the same shutdown.
   const close = () => lifecycle.close({
     gateway,
     stopWork: async () => {
       const tasks = await Promise.allSettled([options.jobs === false ? null : jobs.stop(), ...maintenanceWork]);
+      await require('./services/cpu-executor').stop();
       const failed = tasks.find(result => result.status === 'rejected');
       if (failed) throw failed.reason;
     },
@@ -986,6 +999,14 @@ async function boot(options = {}) {
       if (global.voiceRelayBridge?.sendToUser === sendToUser) delete global.voiceRelayBridge;
       return db.close();
     },
+  });
+
+  // Imported boot() callers can never restart the host process. The CLI alone
+  // passes an explicit supervised restart callback.
+  app.locals.runtimeRestart = createRestartController({
+    supervisor: options.restart ? supervisorPolicy(process.env) : null,
+    restart: options.restart,
+    isDraining: lifecycle.isDraining,
   });
 
   return {
@@ -1000,9 +1021,10 @@ async function boot(options = {}) {
 }
 
 if (require.main === module) {
-  boot().then(({ close }) => {
+  let restartProcess;
+  boot({ restart: () => restartProcess('ADMIN_RESTART', RESTART_EXIT) }).then(({ close }) => {
     let shuttingDown = false;
-    const shutdown = async (signal) => {
+    const shutdown = async (signal, restartExit = null) => {
       if (shuttingDown) return;
       shuttingDown = true;
       console.log(`[info] ${signal}: draining connections…`);
@@ -1010,12 +1032,13 @@ if (require.main === module) {
         const clean = await close();
         if (clean) console.log('[info] shutdown complete');
         else console.error('[warn] shutdown deadline exceeded; unfinished operations may need review');
-        process.exit(clean ? 0 : 1);
+        process.exit(restartExit ?? (clean ? 0 : 1));
       } catch (error) {
         console.error('[error] shutdown failed: ' + error.message);
-        process.exit(1);
+        process.exit(restartExit ?? 1);
       }
     };
+    restartProcess = shutdown;
     process.on('SIGTERM', () => shutdown('SIGTERM'));
     process.on('SIGINT', () => shutdown('SIGINT'));
   }).catch((e) => {

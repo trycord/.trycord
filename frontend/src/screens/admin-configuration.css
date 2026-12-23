@@ -164,3 +164,58 @@
     margin-top: 0;
   }
 }
+
+.ta-runtime-panel { min-width: 0; padding: .8rem 0 1rem; border-bottom: 1px solid var(--edge); }
+.ta-runtime-panel > .ta-config-section-head { flex-wrap: wrap; row-gap: .5rem; }
+.ta-runtime-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap: .75rem; margin: .75rem 0; }
+.ta-runtime-metrics > div { min-width: 0; }
+.ta-runtime-metrics dt { color: var(--text-dim); font-size: .75rem; overflow-wrap: anywhere; }
+.ta-runtime-metrics dd { margin: .2rem 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ta-runtime-history { max-width: 100%; overflow-x: auto; }
+.ta-runtime-history table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .8rem; }
+.ta-runtime-history th, .ta-runtime-history td { text-align: start; white-space: nowrap; padding: .5rem; border-bottom: 1px solid var(--edge); }
+.ta-runtime-history th { color: var(--text-dim); }
+
+/* Configuration rows contain native number/select controls and a scrollable
+   history table. Neither may determine the admin shell's mobile width. */
+.ta-content:has(.ta-config),
+.ta-config, .ta-config > .ops-surface, .ta-config-section, .ta-config-list, .ta-config-row {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ta-config :is(input:not([type="checkbox"]), select, textarea) { min-width: 0; max-width: 100%; }
+.ta-runtime-history { width: 100%; min-width: 0; contain: inline-size; }
+@media (max-width: 859px) {
+  .ta-config-editor { grid-template-columns: minmax(0, 1fr); }
+  .ta-runtime-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+}
+
+.ta-observatory { margin: 1rem 0 1.25rem; min-width: 0; }
+.ta-observatory-controls { display: flex; flex-wrap: wrap; gap: .45rem; }
+.ta-observatory-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .6rem 1rem; flex-wrap: wrap; margin-bottom: .85rem; }
+.ta-observatory-head h3 { margin: 0 0 .25rem; font-size: 1.15rem; }
+.ta-observatory-head p { margin: 0; }
+.ta-observatory-range { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; color: var(--text-dim); font-size: .75rem; }
+.ta-observatory-range select { max-width: 100%; padding: .35rem; background: var(--surface); color: var(--text); border: 1px solid var(--edge); border-radius: .45rem; }
+.ta-observatory-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 16rem),1fr)); gap: .65rem; }
+.ta-observatory-chart { min-width: 0; padding: .85rem .75rem .65rem; border: 1px solid var(--edge); border-radius: .75rem; background: color-mix(in srgb, var(--text-dim) 4%, transparent); }
+.ta-observatory-chart h4 { margin: 0 0 .65rem; font-size: .85rem; font-weight: 650; }
+.ta-observatory-legend { min-height: 3.8rem; display: grid; align-content: start; gap: .28rem; font-size: .73rem; }
+.ta-observatory-legend > div { display: grid; grid-template-columns: .5rem minmax(0,1fr) max-content; gap: .4rem; align-items: center; color: var(--text-dim); }
+.ta-observatory-legend strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ta-observatory-dot { height: .42rem; width: .42rem; border-radius: 50%; }
+.ta-observatory-plot { display: grid; grid-template-columns: max-content minmax(0,1fr); column-gap: .35rem; margin-top: .65rem; }
+.ta-observatory-axis { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; color: var(--text-dim); font-size: .62rem; font-variant-numeric: tabular-nums; line-height: 1; }
+.ta-observatory-plot svg { width: 100%; height: 6rem; color: var(--text-dim); overflow: visible; display: block; }
+.ta-observatory-times { grid-column: 2; display: flex; justify-content: space-between; gap: .1rem; margin-top: .4rem; font-size: .62rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.ta-observatory-empty { height: 6rem; display: grid; place-items: center; color: var(--text-dim); font-size: .75rem; margin: .65rem 0 0; border-top: 1px solid var(--edge); }
+
+.ta-observatory-utilization { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr)); gap: .65rem; margin: .9rem 0 1.25rem; }
+.ta-observatory-ring { min-width: 0; border: 1px solid var(--edge); border-radius: .75rem; padding: .8rem .55rem; text-align:center; background: color-mix(in srgb,var(--text-dim) 4%,transparent); }
+.ta-observatory-ring h4 { font-size: .82rem; margin: 0 0 .45rem; }
+.ta-observatory-ring-visual { position:relative; width: min(100%, 6rem); aspect-ratio: 1; margin: 0 auto; display: grid; place-items:center; }
+.ta-observatory-ring-visual svg { width:100%; height:100%; position:absolute; inset:0; color:var(--text-dim); }
+.ta-observatory-ring-visual strong { font-size:.95rem; font-variant-numeric:tabular-nums; }
+.ta-observatory-ring p { font-size:.78rem; margin:.4rem 0 .25rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.ta-observatory-ring small { display:block; min-height:2em; color:var(--text-dim); font-size:.68rem; line-height:1.3; }
+@media (max-width: 480px) { .ta-observatory-utilization { grid-template-columns: repeat(2,minmax(0,1fr)); } }

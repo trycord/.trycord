@@ -8,7 +8,6 @@
 // are described differently instead of both being called "down".
 
 const { runCheck } = require('./checks');
-const { resolveTargetUrl } = require('./config');
 
 function iso(ms) {
   return ms == null ? null : new Date(ms).toISOString();
@@ -24,6 +23,7 @@ function createMonitor(config, deps) {
     since: null,
     consecutiveFailures: 0,
     consecutiveSuccesses: 0,
+    consecutiveHealthy: 0,
     lastCheck: null,
     lastError: null,
   }));
@@ -57,6 +57,8 @@ function createMonitor(config, deps) {
     }
 
     const slowMs = target.slowMs || config.slowMs;
+    const timely = result.ok && result.ms <= slowMs;
+    target.consecutiveHealthy = timely ? target.consecutiveHealthy + 1 : 0;
     let next;
     if (target.consecutiveFailures >= config.failureThreshold) {
       next = 'down';
@@ -66,6 +68,9 @@ function createMonitor(config, deps) {
       next = 'degraded';
     } else if (result.ms > slowMs) {
       next = 'degraded';
+    } else if ((target.state === 'down' || target.state === 'degraded') &&
+      target.consecutiveHealthy < (config.recoveryThreshold || 1)) {
+      next = target.state;
     } else {
       next = 'up';
     }
@@ -82,7 +87,7 @@ function createMonitor(config, deps) {
     try {
       result = await check(target, { timeoutMs: config.timeoutMs, baseUrl: config.baseUrl });
     } catch (err) {
-      result = { ok: false, ms: 0, error: err.message };
+      result = { ok: false, ms: 0, error: 'Check failed' };
     }
     if (!result || typeof result !== 'object') result = { ok: false, ms: 0 };
     if (typeof result.ms !== 'number') result.ms = 0;
@@ -92,7 +97,7 @@ function createMonitor(config, deps) {
   }
 
   function computeOverall() {
-    const states = targets.map((t) => t.state);
+    const states = targets.filter(t => t.enabled !== false).map((t) => t.state);
     if (!states.length) return 'unknown';
     if (states.every((s) => s === 'unknown')) return 'unknown';
     if (states.indexOf('down') !== -1) return 'down';
@@ -154,7 +159,9 @@ function createMonitor(config, deps) {
     return {
       title: config.title,
       instance: config.instance,
-      baseUrl: config.baseUrl,
+      // Public status carries component observations, not private probe
+      // origins, credentials, query strings or internal hostnames.
+      baseUrl: null,
       generatedAt: iso(now()),
       startedAt: iso(startedAt),
       intervalMs: config.intervalMs,
@@ -165,7 +172,7 @@ function createMonitor(config, deps) {
         name: t.name,
         description: t.description,
         type: t.type,
-        url: t.type === 'tcp' ? (t.host + ':' + t.port) : resolveTargetUrl(t, config.baseUrl),
+        url: t.type === 'http' && ['/', '/health', '/ready', '/api/health'].includes(t.url) ? t.url : null,
         enabled: t.enabled !== false,
         state: t.state,
         since: iso(t.since),

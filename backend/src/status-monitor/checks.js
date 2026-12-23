@@ -21,7 +21,7 @@ const MAX_BODY = 256 * 1024;
 function deepGet(obj, path) {
   let cur = obj;
   for (const part of String(path).split('.')) {
-    if (cur == null || typeof cur !== 'object') return undefined;
+    if (cur == null || typeof cur !== 'object' || !Object.hasOwn(cur, part)) return undefined;
     cur = cur[part];
   }
   return cur;
@@ -33,7 +33,7 @@ function jsonMismatch(parsed, expectJson) {
     const want = expectJson[key];
     const got = deepGet(parsed, key);
     if (JSON.stringify(got) !== JSON.stringify(want)) {
-      return 'expected ' + key + ' to be ' + JSON.stringify(want) + ', got ' + JSON.stringify(got);
+      return 'Response JSON did not match a configured expectation';
     }
   }
   return null;
@@ -45,9 +45,11 @@ function httpCheck(target, url, timeoutMs) {
     const expect = target.expect || {};
     const acceptable = Array.isArray(expect.status) ? expect.status : [200];
     let settled = false;
+    let deadline;
     const finish = (result) => {
       if (settled) return;
       settled = true;
+      clearTimeout(deadline);
       resolve(Object.assign({ ok: false, ms: Date.now() - started }, result));
     };
 
@@ -55,9 +57,10 @@ function httpCheck(target, url, timeoutMs) {
     try {
       parsed = new URL(url);
     } catch (err) {
-      return resolve({ ok: false, ms: 0, error: 'Invalid URL: ' + url });
+      return resolve({ ok: false, ms: 0, error: 'Invalid target URL' });
     }
 
+    if (!['http:', 'https:'].includes(parsed.protocol)) return finish({ error: 'Invalid target URL' });
     const lib = parsed.protocol === 'https:' ? https : http;
     const requestOptions = { method: target.method || 'GET', headers: target.headers || {} };
     // A self-signed internal endpoint is a real deployment; only an operator who
@@ -66,25 +69,37 @@ function httpCheck(target, url, timeoutMs) {
       requestOptions.rejectUnauthorized = false;
     }
 
-    const req = lib.request(parsed, requestOptions, (res) => {
+    let req;
+    try { req = lib.request(parsed, requestOptions, (res) => {
       const chunks = [];
       let size = 0;
       res.on('data', (chunk) => {
         size += chunk.length;
         // Bound the body: a health endpoint is small, and a target that streams
         // forever must not become the monitor's memory problem.
-        if (size <= MAX_BODY) chunks.push(chunk);
+        if (size > MAX_BODY) {
+          finish({ status: res.statusCode, error: 'Response exceeded size limit' });
+          req.destroy();
+          return;
+        }
+        chunks.push(chunk);
       });
+      res.on('aborted', () => finish({error:'Response interrupted'}));
+      res.on('error', () => finish({error:'Response interrupted'}));
       res.on('end', () => {
+        if (settled) return;
         const body = Buffer.concat(chunks).toString('utf8');
         const status = res.statusCode;
         if (acceptable.indexOf(status) === -1) {
           return finish({ ok: false, status, error: 'HTTP ' + status + ', wanted ' + acceptable.join(' or ') });
         }
         if (expect.contains !== undefined && body.indexOf(expect.contains) === -1) {
-          return finish({ ok: false, status, error: 'Response did not contain ' + JSON.stringify(expect.contains) });
+          return finish({ ok: false, status, error: 'Response did not match a configured text expectation' });
         }
         if (expect.json) {
+          if (!/^application\/(?:[\w.+-]+\+)?json(?:\s*;|\s*$)/i.test(String(res.headers['content-type'] || ''))) {
+            return finish({ ok: false, status, error: 'Response was not JSON' });
+          }
           let parsedBody;
           try {
             parsedBody = JSON.parse(body);
@@ -96,10 +111,12 @@ function httpCheck(target, url, timeoutMs) {
         }
         finish({ ok: true, status });
       });
-    });
+    }); } catch { return finish({ error: 'Invalid HTTP check configuration' }); }
 
-    req.setTimeout(timeoutMs, () => req.destroy(new Error('timed out after ' + timeoutMs + 'ms')));
-    req.on('error', (err) => finish({ ok: false, error: err.message }));
+    // Absolute wall-clock deadline, including connecting, headers and slow
+    // response bodies. Socket inactivity timeout alone permits endless drip.
+    deadline = setTimeout(() => { finish({ error: 'Check timed out' }); req.destroy(); }, timeoutMs);
+    req.on('error', () => finish({ ok: false, error: 'HTTP connection failed' }));
     req.end();
   });
 }
@@ -121,9 +138,9 @@ function tcpCheck(target, timeoutMs) {
     socket.on('connect', () => finish({ ok: true }));
     socket.on('error', (err) => finish({
       ok: false,
-      error: 'Could not reach ' + target.host + ':' + target.port + ': ' + err.message,
+      error: 'TCP connection failed',
     }));
-    socket.on('timeout', () => finish({ ok: false, error: 'Timed out after ' + timeoutMs + 'ms' }));
+    socket.on('timeout', () => finish({ ok: false, error: 'Check timed out' }));
   });
 }
 

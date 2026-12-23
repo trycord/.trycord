@@ -79,6 +79,7 @@ export const platformAdminApi = {
   assignRole: (userId: string, role: string) =>
     request<PlatformAssignment>('POST', root + '/roles', { body: { userId, role } }),
   removeRole: (userId: string) => request('DELETE', root + '/roles/' + encodeURIComponent(userId)),
+  runtimeResources: (signal?: AbortSignal, live = false) => request<unknown>('GET', root + '/diagnostics/resources' + (live ? '?live=1' : ''), { signal, cache: 'no-store', timeoutMs: 8000 }),
   settings: (signal?: AbortSignal) => request<AdminSettings>('GET', root + '/settings', { signal }),
   configurationStatus: (signal?: AbortSignal) => request<ConfigStatus>('GET', root + '/settings/status', { signal }),
   saveSetting: (key: string, value: SettingValue, confirmed = false) =>

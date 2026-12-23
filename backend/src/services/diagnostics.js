@@ -157,9 +157,9 @@ async function jobsSubsystem() {
       ['failed', since]
     );
     const failed = Number((recent && recent.n) || 0);
-    return state(failed ? 'degraded' : 'healthy', {
+    return state(!jobs.started() ? 'disabled' : failed ? 'degraded' : 'healthy', {
       workers: stats.workers,
-      queued: Number(stats.byStatus.queued || 0),
+      queued: Number(stats.byStatus.pending || 0),
       running: Number(stats.byStatus.running || 0),
       failed,
       failedEver: Number(stats.byStatus.failed || 0),

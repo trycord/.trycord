@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 
-const backend = vi.hoisted(() => ({ settings: vi.fn(), saveSetting: vi.fn(), saveSettings: vi.fn(), resetSetting: vi.fn() }));
+const backend = vi.hoisted(() => ({ settings: vi.fn(), saveSetting: vi.fn(), saveSettings: vi.fn(), resetSetting: vi.fn(), runtimeResources: vi.fn() }));
 vi.mock('../../src/platform/platformAdminApi', () => ({ platformAdminApi: backend }));
 
 import { AdminConfiguration } from '../../src/screens/AdminConfiguration';
@@ -373,5 +373,68 @@ describe('Community and messaging settings', () => {
     expect(section.queryByText('unexpected-server-payload')).toBeNull();
     expect(section.getByRole('link', { name: 'Manage in Voice and video' })).toBeTruthy();
     expect(backend.saveSetting).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('Limits and performance dashboard', () => {
+  function performanceFixture() {
+    const data = fixture();
+    data.categories.push({ id: 'limits', label: 'Limits and performance', settings: [
+      {key:'cpu.runtime_profile',label:'Resource profile',type:'string',allowed:['feather','core','performance'],value:'core',restartRequired:true},
+      {key:'cpu.thread_count',label:'CPU thread count',type:'integer',value:8,min:0,max:128,restartRequired:true},
+      {key:'cpu.multithreading',label:'Multithreading',type:'boolean',value:false,restartRequired:true},
+      {key:'cpu.metrics_enabled',label:'Resource sampling',type:'boolean',value:true,restartRequired:true},
+      {key:'cpu.not_reviewed',label:'Unreviewed performance control',type:'integer',value:8787},
+    ] });
+    return data;
+  }
+  it('allows reviewed settings, rejects invalid limits and reflects pending restart', async () => {
+    const initial=performanceFixture(), saved=performanceFixture();
+    saved.categories.at(-1)!.settings[1]!.value=96;
+    saved.categories.at(-1)!.settings[1]!.pendingRestart=true;
+    saved.status.pendingRestart=['cpu.thread_count'];
+    backend.settings.mockResolvedValue(initial);
+    backend.saveSetting.mockResolvedValue(saved);
+    const view=render(<AdminConfiguration routeArea="limits" />);
+    expect(await view.findByRole('combobox',{name:'Resource profile'})).toBeTruthy();
+    expect(view.getByRole('switch',{name:'Multithreading'})).toBeTruthy();
+    expect(view.getByRole('switch',{name:'Resource sampling'})).toBeTruthy();
+    expect(view.queryByLabelText('Unreviewed performance control')).toBeNull();
+    expect(view.container.textContent).not.toContain('8787');
+    const thread=await view.findByRole('spinbutton',{name:'CPU thread count'});
+    fireEvent.change(thread,{target:{value:'129'}});
+    expect((view.getByRole('button',{name:'Save cpu thread count'}) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(thread,{target:{value:'96'}});
+    fireEvent.click(view.getByRole('button',{name:'Save cpu thread count'}));
+    await waitFor(()=>expect(backend.saveSetting).toHaveBeenCalledWith('cpu.thread_count',96,false));
+    await view.findByText('CPU thread count saved. Restart required for this change to take effect.');
+    expect(view.getByText('Restart pending')).toBeTruthy();
+  });
+  it('fetches private metric snapshots automatically only in the selected area; distinguishes unavailable values', async()=>{
+    backend.settings.mockResolvedValue(performanceFixture());
+    backend.runtimeResources.mockResolvedValueOnce({running:true,sampleCount:1,
+      runtime:{policy:{profile:'feather',cpuThreads:4,multithreadingRequested:true,claimRate:10,idleMinMs:1000,idleMaxMs:8000},cpuThreads:{mode:'multi',workerCount:2,active:1,queued:0,configuredThreads:4},workers:1,active:0,waiting:1,host:{effectiveCpuCount:4},counters:{claimQueries:10}},
+      history:[{timestamp:'2026-12-23T12:00:00Z',rssBytes:83886080,cpuOneCorePercent:null,activeJobs:0}],secret:'never-show-runtime-secret'});
+    backend.runtimeResources.mockRejectedValueOnce({status:404});
+    const view=render(<AdminConfiguration />);
+    const area=await view.findByRole('combobox',{name:'Configuration area'});
+    expect(view.queryByRole('button',{name:'Refresh runtime'})).toBeNull();
+    fireEvent.change(area,{target:{value:'limits'}});
+    const refresh=await view.findByRole('button',{name:'Refresh runtime'});
+    await view.findAllByText('80.0 MiB');
+    expect(view.getByRole('region',{name:'Live resource graphs'})).toBeTruthy();
+    expect(view.getByText('multi')).toBeTruthy();
+    expect(view.getByText('CPU threads configured').nextElementSibling?.textContent).toBe('4');
+    expect(view.getByText('CPU pool workers').nextElementSibling?.textContent).toBe('2');
+    expect(view.getByText('Effective max claims / second').nextElementSibling?.textContent).toBe('10');
+    expect(view.getAllByText('Not reported').length).toBeGreaterThan(0);
+    expect(view.container.textContent).not.toContain('never-show-runtime-secret');
+    expect(backend.runtimeResources).toHaveBeenCalledTimes(1);
+    fireEvent.click(refresh);
+    await view.findByText('Runtime metrics are not available on this backend version. Previous snapshot is shown below.');
+    expect(backend.runtimeResources).toHaveBeenCalledTimes(2);
+    fireEvent.change(area,{target:{value:'general'}});
+    expect(view.queryByRole('button',{name:'Refresh runtime'})).toBeNull();
   });
 });

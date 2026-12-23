@@ -25,25 +25,13 @@ const filters = require('./search-filters');
 // digit, an underscore or an apostrophe. Anything shorter than two characters
 // is dropped: a one-letter word matches half the language and finds nothing
 // useful.
-const WORD_MAX = 64;
-
-function wordsOf(text) {
-  const out = new Set();
-  const raw = String(text || '').toLowerCase();
-  const parts = raw.split(/[^\p{L}\p{N}_'’-]+/u);
-  for (const part of parts) {
-    const word = part.replace(/^['’-]+|['’-]+$/g, '');
-    if (word.length < 2) continue;
-    out.add(word.slice(0, WORD_MAX));
-  }
-  return [...out];
-}
+const { wordsOf } = require('./search-words');
 
 // Indexes one message. The old rows go first, so an edit cannot leave the
 // previous words behind to match a query it no longer answers.
-async function indexMessage(message) {
+async function indexMessage(message, preparedWords) {
   if (!message || !message.id) return;
-  const words = wordsOf(message.content);
+  const words = preparedWords || wordsOf(message.content);
   await db.run('DELETE FROM message_search_words WHERE message_id = ?', [message.id]);
   if (!words.length) return;
 
@@ -53,11 +41,13 @@ async function indexMessage(message) {
   if (!channelId) return;
 
   const at = message.createdAt || new Date().toISOString();
-  for (const word of words) {
+  // Bounded multi-row insert: at most 600 SQL parameters per statement,
+  // portable across both engines, and no per-word round trip.
+  for (let offset=0;offset<words.length;offset+=100) {
+    const slice=words.slice(offset,offset+100);
     await db.run(
-      'INSERT INTO message_search_words (message_id, word, server_id, channel_id, author_id, created_at)'
-      + ' VALUES (?, ?, ?, ?, ?, ?)',
-      [message.id, word, serverId, channelId, message.authorId, at]
+      'INSERT INTO message_search_words (message_id, word, server_id, channel_id, author_id, created_at) VALUES ' + slice.map(()=>'(?, ?, ?, ?, ?, ?)').join(','),
+      slice.flatMap(word=>[message.id,word,serverId,channelId,message.authorId,at])
     );
   }
 }
@@ -359,7 +349,13 @@ async function backfill(limit) {
     + ' WHERE m.id NOT IN (SELECT message_id FROM message_search_words)'
     + ' ORDER BY m.created_at DESC LIMIT ' + cap
   );
-  for (const row of rows) {
+  const words = await require('./cpu-executor').tokenizeMany(rows.map(row=>row.content));
+  for (let i=0;i<rows.length;i++) {
+    const original=rows[i];
+    // An edit/delete may have happened while the worker was tokenizing. Do
+    // not apply stale worker output, or overwrite words indexed meanwhile.
+    const row=await db.get('SELECT m.id, m.channel_id, m.author_id, m.content, m.created_at, ch.server_id AS server_id FROM messages m JOIN channels ch ON ch.id=m.channel_id WHERE m.id=? AND NOT EXISTS (SELECT 1 FROM message_search_words w WHERE w.message_id=m.id)',[original.id]);
+    if (!row) continue;
     // The row comes back with the database's column names; the indexer takes
     // the shape it uses everywhere else.
     await indexMessage({
@@ -369,7 +365,7 @@ async function backfill(limit) {
       content: row.content,
       createdAt: row.created_at,
       serverId: row.server_id,
-    });
+    },row.content===original.content ? words[i] : undefined);
   }
   return { indexed: rows.length };
 }
@@ -394,14 +390,14 @@ async function available() {
 // The scheduled backfill. It indexes a slice of the messages that are not in
 // the index yet, and queues the next slice. A backlog of any size is worked
 // through over a few passes rather than in one enormous transaction.
-const SLICE = 500;
-
 async function backfillJob() {
   const jobs = require('./jobs');
-  const out = await backfill(SLICE);
-  if (out.indexed >= SLICE) {
+  const policy=jobs.runtimeSnapshot().policy;
+  const slice=policy.searchBackfillBatch;
+  const out = await backfill(slice);
+  if (out.indexed >= slice) {
     try {
-      await jobs.enqueue('search_backfill', {}, { runAfterMs: 5000, maxAttempts: 3 });
+      await jobs.enqueue('search_backfill', {}, { runAfterMs: policy.searchBackfillDelayMs, maxAttempts: 3 });
     } catch (e) {
       console.warn('[search] could not queue the next backfill slice: ' + (e && e.message));
     }

@@ -5,10 +5,9 @@
 // exhausts its attempts. A restarted or crashed worker never silently loses
 // durable work, and two workers never process the same job.
 //
-// Concurrency is bounded: a fixed pool of workers claims jobs from the
-// database, never one worker per request. The pool size is CPU-aware by
-// default (half the logical CPUs, floored to at least one, capped at eight)
-// and can be overridden with JOBS_WORKERS for small self-hosted boxes.
+// Concurrency is bounded: a fixed pool claims jobs from the database, never
+// one worker per request. The selected resource profile supplies the auto
+// count, worker/kind caps and idle poll budget.
 //
 // Lifecycle of one job:
 //
@@ -22,6 +21,9 @@
 
 const db = require('../db');
 const { now, uuid } = require('../util');
+const budget = require('./runtime-budget');
+const {performance} = require('node:perf_hooks');
+const cpuExecutor = require('./cpu-executor');
 
 const POLL_MS = 1000;
 const MAX_BACKOFF_MS = 60 * 60 * 1000; // cap exponential backoff at an hour
@@ -41,63 +43,76 @@ let stopping = false;
 let started = false;
 let stopPending;
 
-// CPU-aware default: half the logical CPUs, at least one, at most eight.
-// Container limits are not visible to Node here. The operator can pin the pool
-// with JOBS_WORKERS, or save cpu.worker_count in the configuration centre; the
-// saved value wins, the environment seeds it, and the CPU-aware default is the
-// floor. Applied when the process next starts.
-function defaultWorkerCount() {
-  try {
-    const settings = require('./settings');
-    if (settings.isLoaded()) {
-      const saved = settings.get('cpu.worker_count');
-      if (Number.isFinite(saved) && saved > 0) return Math.floor(saved);
-    }
-  } catch { /* store not loaded yet */ }
-  const fromEnv = Number(process.env.JOBS_WORKERS);
-  if (Number.isFinite(fromEnv) && fromEnv > 0) return Math.floor(fromEnv);
-  const cpus = require('os').cpus().length || 1;
-  return Math.min(8, Math.max(1, Math.floor(cpus / 2)));
+// A boot-time policy. Direct configuration queries still reflect the
+// operator's saved settings; running workers use the immutable boot snapshot.
+let runtimeConfig;
+let claimTail = Promise.resolve();
+let wakeVersion = 0;
+let nextClaimAt = 0;
+let wakeClaimThrottle = null;
+const sleepers = new Set();
+const counters = { claimQueries: 0, claimed: 0, emptyPolls: 0, claimErrors: 0, completed: 0, retriesOrFailures: 0 };
+function configureRuntime() {
+  if (started) throw new Error('Cannot change a running job budget');
+  runtimeConfig = budget.configured();
+  return runtimeConfig;
+}
+function currentPolicy() { return (runtimeConfig || configureRuntime()).policy; }
+function defaultWorkerCount() { return budget.configured().policy.workers; }
+function defaultConcurrency() { return budget.configured().policy.perKind; }
+function backfillsEnabled() { return currentPolicy().optionalBackfills; }
+function kindLimit(kind) {
+  const policy=currentPolicy();
+  const configuredKind = kind==='continuum_deliver'?policy.federationDeliveryConcurrency
+    : kind==='continuum_inbound_process'?policy.federationInboundConcurrency
+    : kind==='embed_backfill'?policy.embedBackfillConcurrency:null;
+  return Math.min(policy.perKind, configuredKind || kindLimits.get(kind) || policy.perKind);
+}
+function awaitClaimRate() {
+  const remaining = nextClaimAt - performance.now();
+  if (remaining <= 0 || stopping) return Promise.resolve();
+  return new Promise(resolve => {
+    const finish = () => { clearTimeout(timer);wakeClaimThrottle=null;resolve(); };
+    const timer=setTimeout(finish, Math.ceil(remaining));
+    wakeClaimThrottle=finish;
+  });
+}
+function wake() {
+  wakeVersion++;
+  for (const resolve of [...sleepers]) resolve();
+}
+function waitForWork(ms, observed) {
+  if (stopping || observed !== wakeVersion) return Promise.resolve();
+  return new Promise(resolve => {
+    const finish = () => { clearTimeout(timer); sleepers.delete(finish); resolve(); };
+    const timer = setTimeout(finish, ms);
+    sleepers.add(finish);
+  });
+}
+function runtimeSnapshot() {
+  const { host, policy, requestedWorkers, requestedConcurrency } = runtimeConfig || configureRuntime();
+  let active = 0; for (const count of kindRunning.values()) active += count;
+  return { host, policy, requestedWorkers, requestedConcurrency, started, workers: workers.length, active, cpuThreads:cpuExecutor.snapshot(),
+    waiting: sleepers.size, counters: { ...counters } };
 }
 
-function isoPlusMs(ms) {
-  return new Date(Date.now() + ms).toISOString();
-}
-
-// Default concurrency per job kind: how many jobs of the same type run at once.
-// Read from the configuration centre (cpu.concurrent_jobs), falling back to 4.
-// Applied when the process next starts.
-//
-// The environment variable is JOBS_CONCURRENT_JOBS, beside JOBS_WORKERS. The
-// older name, TRYCORD_CONCURRENT_JOBS, is still read so a deployment that
-// set it keeps the value it set; it is the second choice, not the first.
-function defaultConcurrency() {
-  try {
-    const settings = require('./settings');
-    if (settings.isLoaded()) {
-      const saved = settings.get('cpu.concurrent_jobs');
-      if (Number.isFinite(saved) && saved > 0) return Math.floor(saved);
-    }
-  } catch { /* store not loaded yet */ }
-  const fromEnv = Number(process.env.JOBS_CONCURRENT_JOBS);
-  if (Number.isFinite(fromEnv) && fromEnv > 0) return Math.floor(fromEnv);
-  const legacy = Number(process.env.TRYCORD_CONCURRENT_JOBS);
-  if (Number.isFinite(legacy) && legacy > 0) return Math.floor(legacy);
-  return 4;
-}
+function isoPlusMs(ms) { return new Date(Date.now() + ms).toISOString(); }
 
 // Claim the next due job, atomically. Returns null when nothing is due.
 // The UPDATE re-checks status, so two workers racing on the same row leave
 // exactly one claimant; the other abandons and tries again.
 // `attempts` is not touched here: it is counted when the job finishes, so the
 // number the handler sees is the number of *finished* attempts so far.
-async function claimJob() {
+async function claimJob(excluded) {
+  counters.claimQueries++;
   const nowIso = now();
   const row = await db.transaction(async (conn) => {
     const candidate = await conn.get(
       'SELECT id, kind, payload, attempts, max_attempts, backoff_ms FROM jobs ' +
-      'WHERE status = ? AND run_after <= ? ORDER BY run_after ASC, id ASC LIMIT 1',
-      ['pending', nowIso]
+      'WHERE status = ? AND run_after <= ?' +
+      (excluded.length ? ' AND kind NOT IN (' + excluded.map(() => '?').join(',') + ')' : '') +
+      ' ORDER BY run_after ASC, id ASC LIMIT 1',
+      ['pending', nowIso, ...excluded]
     );
     if (!candidate) return null;
     const res = await conn.run(
@@ -136,67 +151,87 @@ async function markFailed(id, job, message) {
   }
 }
 
+// Serialize the short local claim/reservation step so several slots do not
+// all claim the oldest saturated kind before any can record its reservation.
+// The database compare-and-update still owns cross-process row uniqueness.
+async function claimRunnable() {
+  const prior = claimTail;
+  let release;
+  claimTail = new Promise(resolve => { release = resolve; });
+  try {
+    await prior;
+    if (stopping) return null;
+    await awaitClaimRate();
+    if (stopping) return null;
+    nextClaimAt=performance.now()+1000/currentPolicy().claimRate;
+    const excluded = [...new Set([
+      ...(!backfillsEnabled() ? budget.BACKFILLS : []),
+      ...[...kindRunning].filter(([kind, count]) => count >= kindLimit(kind)).map(([kind]) => kind),
+    ])];
+    const job = await claimJob(excluded);
+    if (job) {
+      counters.claimed++;
+      kindRunning.set(job.kind, (kindRunning.get(job.kind) || 0) + 1);
+    }
+    return job;
+  } finally { release(); }
+}
+function releaseKind(kind) {
+  const remaining = Math.max(0, (kindRunning.get(kind) || 1) - 1);
+  if (!remaining && !handlers.has(kind)) kindRunning.delete(kind);
+  else kindRunning.set(kind, remaining);
+  wake();
+}
+
 async function worker(slot) {
+  let idleMs = currentPolicy().idleMinMs;
   while (!stopping) {
+    const observed = wakeVersion;
     let job;
-    try { job = await claimJob(); } catch (e) {
-      // A database hiccup should not take the whole pool down.
+    try { job = await claimRunnable(); }
+    catch (e) {
+      counters.claimErrors++;
       console.warn('[jobs] claim failed: ' + (e && e.message));
-      await sleep(POLL_MS);
+      await waitForWork(currentPolicy().idleMaxMs, observed);
       continue;
     }
-    if (!job) { if (!stopping) await sleep(POLL_MS); continue; }
-    if (stopping) {
-      // The claim was already in flight; this job has not started yet.
-      await db.run(
-        'UPDATE jobs SET status = ?, updated_at = ? WHERE id = ? AND status = ?',
-        ['pending', now(), job.id, 'running']
-      );
-      return;
+    if (!job) {
+      counters.emptyPolls++;
+      await waitForWork(idleMs, observed);
+      idleMs = Math.min(currentPolicy().idleMaxMs, idleMs * 2);
+      continue;
     }
-
-    const handler = handlers.get(job.kind);
+    idleMs = currentPolicy().idleMinMs;
     try {
-      if (!handler) throw new Error('no handler registered for job kind "' + job.kind + '"');
-
-      // Kind concurrency limit: one expensive job type cannot starve the rest.
-      // If this kind is at its cap, put the job back and wait for a slot.
-      const limit = kindLimits.get(job.kind) || 1;
-      const running = kindRunning.get(job.kind) || 0;
-      if (running >= limit) {
+      if (stopping) {
+        // The claim was already in flight; this job has not started yet.
         await db.run(
           'UPDATE jobs SET status = ?, updated_at = ? WHERE id = ? AND status = ?',
           ['pending', now(), job.id, 'running']
         );
-        await sleep(POLL_MS);
-        continue;
+        return;
       }
-      kindRunning.set(job.kind, running + 1);
+      const handler = handlers.get(job.kind);
       try {
+        if (!handler) throw new Error('no handler registered for job kind "' + job.kind + '"');
         await handler(JSON.parse(job.payload || '{}'));
         await markDone(job.id, job);
+        counters.completed++;
       } catch (e) {
         await markFailed(job.id, job, e && e.message);
-      } finally {
-        kindRunning.set(job.kind, Math.max(0, (kindRunning.get(job.kind) || 1) - 1));
+        counters.retriesOrFailures++;
       }
-    } catch (e) {
-      // A handler that throws after the kind slot was taken still needs the
-      // slot released; the finally above already did that, so mark failed and
-      // continue rather than crashing the worker.
-      await markFailed(job.id, job, e && e.message);
-    }
+    } finally { releaseKind(job.kind); }
   }
 }
-
-function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
 // Register a job type. opts.concurrency caps how many of this kind run at once
 // across the whole pool; opts.maxAttempts and opts.backoffMs shape retries.
 function register(kind, handler, opts = {}) {
   if (handlers.has(kind)) throw new Error('job kind already registered: ' + kind);
+  if (opts.concurrency !== undefined && (!Number.isSafeInteger(opts.concurrency) || opts.concurrency < 1)) throw new RangeError('invalid per-kind job concurrency');
   handlers.set(kind, handler);
-  kindLimits.set(kind, Math.max(1, Number(opts.concurrency || defaultConcurrency())));
+  kindLimits.set(kind, opts.concurrency || null);
   kindRunning.set(kind, 0);
 }
 
@@ -215,6 +250,7 @@ async function enqueue(kind, payload, opts = {}) {
       runAfter, now(), now()
     ]
   );
+  if (opts.runAfterMs == null || opts.runAfterMs <= 0) wake();
   return id;
 }
 
@@ -232,8 +268,10 @@ function startedFlag() { return started; }
 
 async function start() {
   if (started) return;
+  if (!runtimeConfig) configureRuntime();
   started = true;
-  const count = defaultWorkerCount();
+  nextClaimAt=0;
+  const count = currentPolicy().workers;
   workers = [];
   for (let i = 0; i < count; i++) {
     const p = (async () => { await worker(i); })();
@@ -246,6 +284,8 @@ async function stop() {
   if (stopPending) return stopPending;
   if (!started) return;
   stopping = true;
+  wake();
+  wakeClaimThrottle?.();
   stopPending = Promise.allSettled(workers).then(results => {
     workers = [];
     started = false;
@@ -264,6 +304,10 @@ module.exports = {
   stop,
   stats,
   started: startedFlag,
+  configureRuntime,
+  runtimeSnapshot,
+  backfillsEnabled,
+  currentPolicy,
   defaultWorkerCount,
   defaultConcurrency,
   POLL_MS,
