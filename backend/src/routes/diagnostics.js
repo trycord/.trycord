@@ -14,7 +14,7 @@ const rateLimit = require('../middleware/ratelimit');
 const { performance } = require('node:perf_hooks');
 const diagnostics = require('../services/diagnostics');
 const { wrap } = require('../errors');
-const { createRestartController } = require('../services/runtime-restart');
+const { createRestartController, SETTING } = require('../services/runtime-restart');
 const disabledRestart = createRestartController();
 const db = require('../db');
 const { uuid, now } = require('../util');
@@ -56,9 +56,19 @@ router.get('/resources', wrap(async (req, res) => {
   res.set('Cache-Control', 'no-store').json(snapshot);
 }));
 
-router.get('/restart', (req, res) => {
-  res.set('Cache-Control', 'no-store').json((req.app.locals.runtimeRestart || disabledRestart).status());
-});
+router.get('/restart', wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store').json(await (req.app.locals.runtimeRestart || disabledRestart).refresh());
+}));
+router.put('/restart/policy', wrap(async (req, res) => {
+  const controller = req.app.locals.runtimeRestart || disabledRestart;
+  if (typeof req.body?.enabled !== 'boolean') throw {code:'VALIDATION_ERROR',message:'enabled must be a boolean'};
+  const current = await controller.refresh();
+  if (current.pending) throw {code:'CONFLICT',message:'Restart or shutdown already in progress.'};
+  if (req.body.enabled && !current.supported) throw {code:'FEATURE_DISABLED',message:current.reason || 'A supported supervisor is required.'};
+  const result = await require('../services/settings').save({[SETTING]: req.body.enabled}, req.user.id);
+  if (!result.ok) throw {code:'VALIDATION_ERROR',message:result.problems.join('; ')};
+  res.set('Cache-Control','no-store').json(await controller.refresh());
+}));
 router.post('/restart', wrap(async (req, res) => {
   const restart = req.app.locals.runtimeRestart || disabledRestart;
   const accepted = await restart.request(req.body?.confirmation, req.body?.nonce, () => require('../services/audit').record(

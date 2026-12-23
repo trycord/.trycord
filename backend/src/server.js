@@ -32,7 +32,7 @@ const continuum = require('./services/continuum');
 const retention = require('./services/retention');
 const searchIndex = require('./services/search-index');
 const { createShutdown, maintenance, timeoutMs, RETRY_AFTER_SECONDS } = require('./shutdown');
-const { createRestartController, supervisorPolicy, RESTART_EXIT } = require('./services/runtime-restart');
+const { createRestartController, inspectSupervisor, supervisorPolicy, SETTING: RESTART_SETTING, RESTART_EXIT } = require('./services/runtime-restart');
 const { sendErrorDocument, wantsErrorDocument } = require('./http-error-page');
 const { VERSION, API_VERSION, PROTOCOL_VERSION } = require('./version');
 
@@ -1004,7 +1004,8 @@ async function boot(options = {}) {
   // Imported boot() callers can never restart the host process. The CLI alone
   // passes an explicit supervised restart callback.
   app.locals.runtimeRestart = createRestartController({
-    supervisor: options.restart ? supervisorPolicy(process.env) : null,
+    inspect: options.restart ? () => inspectSupervisor(__filename) : null,
+    enabled: () => settings.source(RESTART_SETTING) === 'default' ? !!supervisorPolicy(process.env) : settings.get(RESTART_SETTING) === true,
     restart: options.restart,
     isDraining: lifecycle.isDraining,
   });

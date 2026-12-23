@@ -936,6 +936,12 @@ const SCHEMA = [
     live: false,
   },
   {
+    key: 'runtime.dashboard_restart', type: 'boolean', default: false,
+    category: 'maintenance', label: 'Dashboard backend restart',
+    description: 'Allow platform administrators to request a supervised backend restart from Maintenance. Only effective when a supported live supervisor confirms restart safety.',
+    live: true,
+  },
+  {
     key: 'cpu.runtime_profile', env: 'TRYCORD_RESOURCE_PROFILE', type: 'string', default: 'core',
     allowed: ['feather', 'core', 'performance'], category: 'limits', label: 'Resource profile',
     description: 'Feather caps optional job work for small hosts; Core preserves ordinary defaults; Performance raises automatic worker capacity. Applied on restart. Profiles do not disable auth or messaging.',

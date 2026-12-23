@@ -26,6 +26,7 @@ test('concurrent requests reserve exactly once, audit first, delay then invoke o
   const c=createRestartController({supervisor:'pm2',restart:()=>count++,schedule:(cb,ms)=>{assert.equal(ms,750); scheduled=cb;}});
   const nonce=c.status().nonce;
   const a=c.request(CONFIRMATION,nonce,()=>new Promise(r=>resume=r));
+  await new Promise(setImmediate);
   assert.equal(c.status().pending,true);
   await assert.rejects(c.request(CONFIRMATION,nonce,()=>assert.fail()),reason('CONFLICT'));
   assert.equal(scheduled,undefined);resume();await a;assert.equal(count,0);scheduled();assert.equal(count,1);
@@ -36,4 +37,12 @@ test('audit failure schedules nothing and releases reservation',async()=>{
   const c=createRestartController({supervisor:'pm2',restart:()=>assert.fail(),schedule:()=>assert.fail()});
   await assert.rejects(c.request(CONFIRMATION,c.status().nonce,()=>Promise.reject(Error('db'))),reason('CONFLICT'));
   assert.equal(c.status().pending,false);
+});
+test('dashboard enable is separate from supervisor capability; final verification prevents unsafe exit', async () => {
+  let allowed = false, verified = true, scheduled, exits=0;
+  const c = createRestartController({inspect: async()=>({supervisor:verified?'pm2':null,reason:verified?null:'lost'}),enabled:()=>allowed,restart:()=>exits++,schedule:cb=>scheduled=cb});
+  const initial=await c.refresh(); assert.equal(initial.supported,true);assert.equal(initial.available,false);
+  allowed=true;const enabled=await c.refresh();assert.equal(enabled.available,true);
+  await c.request(CONFIRMATION,enabled.nonce,async()=>{});
+  verified=false;scheduled();await new Promise(setImmediate);assert.equal(exits,0);assert.equal(c.status().pending,false);
 });
