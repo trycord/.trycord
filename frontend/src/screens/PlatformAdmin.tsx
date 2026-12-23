@@ -344,7 +344,7 @@ function AdminBody({ identity, section, item, lists, presentation, routeArea }: 
   if (section === 'overview') return <InstanceOverview identity={identity} />;
   if (section === 'trust') return <TrustOverview identity={identity} />;
   if (section === 'announcements') return <AdminAnnouncements embedded />;
-  if (section === 'observatory') return <AdminConfiguration routeArea="limits" basic={false} credentialsAvailable={false} />;
+  if (section === 'observatory') return <AdminConfiguration routeArea="limits" basic={false} credentialsAvailable={false} observatory />;
   if (section === 'settings') return <AdminConfiguration routeArea={routeArea} basic={presentation === 'basic'} credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
   if (section === 'database') return <DatabaseView />;
   if (section === 'mail') return <AdminMailSettings credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;

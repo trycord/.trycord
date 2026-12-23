@@ -23,7 +23,7 @@ function stamp(value: unknown): string {
   return Number.isFinite(date.getTime()) ? date.toLocaleString() : 'Not reported';
 }
 
-export function RuntimeMetricsPanel() {
+export function RuntimeMetricsPanel({active=true,dashboard=false}:{active?:boolean;dashboard?:boolean}={}) {
   const [snapshot, setSnapshot] = useState<RecordValue | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState('');
@@ -37,7 +37,7 @@ export function RuntimeMetricsPanel() {
     pending.current?.abort(); pending.current=null;
   }, []);
   const refresh = useCallback(async (automatic = false) => {
-    if (pending.current || document.hidden) return;
+    if (pending.current || document.hidden || !active) return;
     const controller = new AbortController();
     pending.current = controller;
     setWaiting(true);
@@ -66,14 +66,14 @@ export function RuntimeMetricsPanel() {
         pending.current = null; setWaiting(false);
       }
     }
-  }, []);
+  }, [active]);
   useEffect(() => {
     const change=()=>setVisible(!document.hidden);
     document.addEventListener('visibilitychange',change);
     return ()=>{document.removeEventListener('visibilitychange',change);cancel();};
   }, [cancel]);
   useEffect(()=>{
-    if(!live||!visible){cancel();setWaiting(false);return;}
+    if(!active||!live||!visible){cancel();setWaiting(false);return;}
     let stopped=false;let timer:ReturnType<typeof setTimeout>;
     async function tick(){
       await refresh(true);
@@ -81,7 +81,7 @@ export function RuntimeMetricsPanel() {
     }
     void tick();
     return ()=>{stopped=true;clearTimeout(timer);cancel();};
-  },[live,visible,refresh,cancel]);
+  },[active,live,visible,refresh,cancel]);
   const runtime = record(snapshot?.runtime), policy = record(runtime.policy);
   const host = record(runtime.host), counters = record(runtime.counters), threads = record(runtime.cpuThreads ?? snapshot?.cpuThreads);
   const allHistory=useMemo(()=>samples(snapshot?.history),[snapshot]);
@@ -105,29 +105,36 @@ export function RuntimeMetricsPanel() {
     ['Effective max claims / second', whole(policy.claimRate ?? policy.maxClaimsPerSecond)],
     ['Idle poll minimum (ms)', whole(policy.idleMinMs)], ['Idle poll maximum (ms)', whole(policy.idleMaxMs)],
   ];
-  return <section className="ta-runtime-panel" aria-label="Runtime performance snapshot">
+  return <section className={'ta-runtime-panel'+(dashboard?' ta-runtime-dashboard':'')} aria-label="Runtime performance snapshot">
     <div className="ta-config-section-head">
-      <h3 className="ops-section-title">Runtime performance snapshot</h3>
+      <div>{dashboard?<p className="ta-config-copy ta-runtime-eyebrow">BACKEND TELEMETRY</p>:null}<h3 className="ops-section-title">Runtime performance snapshot</h3></div>
       <div className="ta-observatory-controls">
         <Button tone="quiet" onClick={() => setLive(v=>!v)}>{live?'Pause live':'Resume live'}</Button>
-        <Button tone="quiet" onClick={() => void refresh()} disabled={waiting||!visible}>{waiting ? 'Reading…' : 'Refresh runtime'}</Button>
+        <Button tone="quiet" onClick={() => void refresh()} disabled={waiting||!visible||!active}>{waiting ? 'Reading…' : 'Refresh runtime'}</Button>
       </div>
     </div>
-    <p className="ta-config-copy">Private operator measurements. Updates automatically while this view is visible; pauses in hidden tabs. Saved settings may require a restart.</p>
+    <p className="ta-config-copy">{dashboard?'Private measurements · automatic refresh while visible.':'Private operator measurements. Updates automatically while this view is visible; pauses in hidden tabs. Saved settings may require a restart.'}</p>
     {error ? <Notice tone="bad">{error}{snapshot ? ' Previous snapshot is shown below.' : ''}</Notice> : null}
     {!snapshot && !waiting && !error ? <p className="ta-config-copy">Refresh to inspect the effective worker budget and latest samples.</p> : null}
     {snapshot ? <>
-      <p className="ta-config-copy" role="status">{error?'Stale snapshot':!live||!visible?'Live view paused':snapshot.running?'Live · sampler running':'Sampler disabled or stopped'} · {whole(snapshot.sampleCount)} retained samples · newest: {stamp(last.timestamp)} · read: {lastRead?new Date(lastRead).toLocaleTimeString():'—'}</p>
+      <div className="ta-runtime-status" data-state={error?'stale':!active||!live||!visible?'paused':snapshot.running?'live':'paused'} role="status"><span>{error?'Stale snapshot':!active||!live||!visible?'Live view paused':snapshot.running?'Live · sampler running':'Sampler disabled or stopped'}</span><span>{whole(snapshot.sampleCount)} retained samples · newest: {stamp(last.timestamp)} · read: {lastRead?new Date(lastRead).toLocaleTimeString():'—'}</span></div>
+      {dashboard ? <dl className="ta-runtime-summary">
+        <div><dt>Active profile</dt><dd>{name}</dd><small>Effective runtime policy</small></div>
+        <div><dt>CPU execution</dt><dd>{mode}</dd><small>{whole(host.effectiveCpuCount)} effective CPUs</small></div>
+        <div><dt>Background jobs</dt><dd>{whole(runtime.active)} / {whole(runtime.workers)}</dd><small>{whole(runtime.waiting)} sleeping</small></div>
+        <div><dt>Completed jobs</dt><dd>{whole(counters.completed)}</dd><small>Since backend startup</small></div>
+      </dl> : null}
       <RuntimeUtilization runtime={runtime} last={last}/>
       <RuntimeGraphs history={allHistory} intervalMs={snapshot.intervalMs}/>
+      {dashboard ? <h3 className="ta-runtime-detail-heading">Effective runtime details</h3> : null}
       <dl className="ta-runtime-metrics">
         {metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
-      {history.length ? <div className="ta-runtime-history" tabIndex={0} role="region" aria-label="Recent resource samples">
+      {history.length ? <details className="ta-runtime-log" open={!dashboard}><summary>Recent resource samples ({history.length})</summary><div className="ta-runtime-history" tabIndex={0} role="region" aria-label="Recent resource samples">
         <table><thead><tr><th scope="col">Sample</th><th scope="col">CPU (one core)</th><th scope="col">RSS</th><th scope="col">Active jobs</th></tr></thead>
           <tbody>{history.map((sample, index) => <tr key={index}><td>{stamp(sample.timestamp)}</td><td>{percent(sample.cpuOneCorePercent)}</td><td>{mib(sample.rssBytes)}</td><td>{whole(sample.activeJobs)}</td></tr>)}</tbody>
         </table>
-      </div> : null}
+      </div></details> : null}
     </> : null}
   </section>;
 }

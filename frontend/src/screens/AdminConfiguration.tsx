@@ -310,8 +310,18 @@ function GameSettings({ name, search, status, controls, children }: {
   </div>;
 }
 
-export function AdminConfiguration({ basic = false, credentialsAvailable = false, routeArea }: {
-  basic?: boolean; credentialsAvailable?: boolean; routeArea?: string;
+const performanceGroups = [
+  { title: 'Runtime & worker budgets', description: 'Choose a hardware profile and control background processing pressure.', keys: ['cpu.runtime_profile','cpu.worker_count','cpu.concurrent_jobs','cpu.claim_rate','cpu.idle_poll_min_ms','cpu.idle_poll_max_ms'] },
+  { title: 'CPU execution', description: 'Control single-thread or bounded multithread operation.', keys: ['cpu.multithreading','cpu.thread_count','cpu.thread_heap_mb','cpu.thread_queue_max','cpu.thread_idle_ms'] },
+  { title: 'Background maintenance', description: 'Schedule search and preview backfills without starving conversations.', keys: ['cpu.optional_backfills','cpu.search_backfill_batch','cpu.search_backfill_delay_ms','cpu.embed_backfill_batch','cpu.embed_backfill_interval_ms','cpu.embed_backfill_concurrency'] },
+  { title: 'Federation workload', description: 'Bound delivery and inbound processing independently.', keys: ['cpu.federation_delivery_concurrency','cpu.federation_inbound_concurrency'] },
+  { title: 'Monitoring & request limits', description: 'Tune resource sampling and instance-wide request handling.', keys: ['cpu.metrics_enabled','cpu.metrics_interval_ms','cpu.metrics_history_samples','limits.rateMax'] },
+] as const;
+const performanceKeys = new Set<string>(performanceGroups.flatMap(group => [...group.keys]));
+type ObservatoryView = 'overview' | 'configuration' | 'maintenance';
+
+export function AdminConfiguration({ basic = false, credentialsAvailable = false, routeArea, observatory = false }: {
+  basic?: boolean; credentialsAvailable?: boolean; routeArea?: string; observatory?: boolean;
 } = {}) {
   const resource = useRead(api.settings, []);
   const [updated, setUpdated] = useState<FinalConfig | null>(null);
@@ -320,6 +330,7 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
     return area === 'activities' ? 'features' : area || '';
   });
   const [query, setQuery] = useState('');
+  const [observatoryView, setObservatoryView] = useState<ObservatoryView>('overview');
   useEffect(() => {
     if (routeArea === undefined) return;
     setSelected(routeArea === 'activities' ? 'features' : routeArea);
@@ -351,11 +362,11 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
       if (credentialsAvailable && setting.key === 'storage.s3SecretKey') return false;
       return true;
     }),
-  })).filter(category => category.settings.length);
+  })).filter(category => category.settings.length && (!observatory || category.id === 'limits'));
   const needle = query.trim().toLocaleLowerCase();
   const explicitlySelected = categories.some(category => category.id === selected) ? selected : '';
   const defaultArea = categories.find(category => category.id === 'general')?.id || categories[0]?.id || '';
-  const visibleArea = needle || selected === '__all' ? '' : explicitlySelected || defaultArea;
+  const visibleArea = observatory ? 'limits' : needle || selected === '__all' ? '' : explicitlySelected || defaultArea;
   const values = new Map(sourceCategories.flatMap(category => category.settings.map(setting => [setting.key, setting.value] as const)));
   const visible = categories.filter(category => !visibleArea || category.id === visibleArea).map(category => ({
     ...category,
@@ -456,17 +467,39 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
   const shownCount = visible.reduce((count, category) => count + category.settings.length, 0);
   const areaName = categories.find(category => category.id === visibleArea)?.label || 'All areas';
 
-  return <div className="ta-config ops-workspace">
+  return <div className={'ta-config ops-workspace' + (observatory ? ' ta-observatory-workspace' : '')}>
     <LoadState waiting={resource.waiting} error={resource.error} retry={resource.retry} />
     {current ? <>
-      <dl className="ops-band" aria-label="Configuration context">
+      {observatory ? <>
+        <nav className="ta-observatory-nav" aria-label="Observatory views">
+          {([['overview','Live overview'],['configuration','Performance settings'],['maintenance','Maintenance']] as const).map(([id,label]) =>
+            <button type="button" key={id} aria-current={observatoryView===id?'page':undefined} onClick={()=>setObservatoryView(id)}>{label}
+              {id==='configuration' && drafts.size>0 ? <span>{drafts.size}</span> : null}
+              {id==='maintenance' && current.status.pendingRestart?.length ? <span>{current.status.pendingRestart.length}</span> : null}
+            </button>)}
+        </nav>
+        <dl className="ta-observatory-context" aria-label="Performance configuration status" hidden={observatoryView==='overview'}>
+          <div><dt>Configuration target</dt><dd>{data?.envAuthority?.enabled?'Deployment environment':'Instance settings'}</dd></div>
+          <div><dt>Controls available</dt><dd>{categories.reduce((count,category)=>count+category.settings.filter(editableHere).length,0)}</dd></div>
+          <div data-attention={!!current.status.pendingRestart?.length}><dt>Restart status</dt><dd>{current.status.pendingRestart?.length?current.status.pendingRestart.length+' pending':'Up to date'}</dd></div>
+        </dl>
+        <div className="ta-observatory-page" hidden={observatoryView!=='overview'}>
+          <RuntimeMetricsPanel active={observatoryView==='overview'} dashboard />
+        </div>
+        <div className="ta-observatory-page ta-observatory-maintenance" hidden={observatoryView!=='maintenance'}>
+          <h2>Backend maintenance</h2>
+          <p className="ta-config-copy">Save or discard changes before restarting. The restart must be supported by this instance's supervisor.</p>
+          {current.status.pendingRestart?.length ? <div className="ta-observatory-pending"><h3>Saved changes awaiting restart</h3><ul>{current.status.pendingRestart.filter(key=>performanceKeys.has(key)&&settingsByKey.has(key)).map(key=><li key={key}>{settingsByKey.get(key)?.label}</li>)}</ul>{current.status.pendingRestart.some(key=>!performanceKeys.has(key)||!settingsByKey.has(key))?<p className="ta-config-copy">Other instance settings also require a restart. Review the Configuration Centre for details.</p>:null}</div> : <p className="ta-config-copy">No settings are waiting for restart.</p>}
+          <AdminBackendRestart blocked={working || !!drafts.size || pending !== null || pendingBatch !== null} />
+        </div>
+      </> : <dl className="ops-band" aria-label="Configuration context">
         <div><dt>Area in view</dt><dd>{areaName}</dd></div>
         <div><dt>Change destination</dt><dd>{data?.envAuthority?.enabled ? 'Deployment environment has priority' : 'Instance settings'}</dd></div>
         <div><dt>Restart</dt><dd>{current.status.pendingRestart?.length ? 'Saved settings are waiting for an instance restart.' : 'No settings waiting for restart'}</dd></div>
-      </dl>
+      </dl>}
       {feedback && !visible.some(category => category.settings.some(setting => setting.key === feedback.key))
         ? <Notice tone={feedback.ok ? 'good' : 'bad'}>{feedback.message}</Notice> : null}
-      <section className="ops-surface" aria-label="Configuration workspace">
+      <section className="ops-surface" aria-label="Configuration workspace" hidden={observatory && observatoryView!=='configuration'}>
       <div className="ta-config-save-all" data-unsaved={!!drafts.size}>
         <p role="status">{changes.length + invalidDrafts.length} {changes.length + invalidDrafts.length === 1 ? 'unsaved change' : 'unsaved changes'}</p>
         <Button disabled={working || pending !== null || pendingBatch !== null || !changes.length || invalidDrafts.length > 0}
@@ -477,7 +510,7 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
       {invalidDrafts.length ? <Notice tone="bad">Fix or discard these edits before saving all: {invalidDrafts.join(', ')}.</Notice> : null}
       {batchFeedback ? <Notice tone={batchFeedback.ok ? 'good' : 'bad'}>{batchFeedback.message}</Notice> : null}
       <div className="ta-config-filter">
-        <div className="ui-field">
+        {!observatory ? <div className="ui-field">
           <label htmlFor="ta-config-area">Configuration area</label>
           <select id="ta-config-area" className="ui-input" value={visibleArea || '__all'} onChange={event => { setSelected(event.currentTarget.value); setQuery(''); }}>
             <option value="__all">All areas</option>
@@ -490,14 +523,14 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
             {categories.filter(category=>!groupedAreas.has(category.id))
               .map(category=><option key={category.id} value={category.id}>{category.label}</option>)}
           </select>
-        </div>
+        </div> : null}
         <div className="ui-field">
           <label htmlFor="ta-config-query">Find settings</label>
           <input id="ta-config-query" type="search" className="ui-input" value={query} placeholder="Search by name or purpose"
             onChange={event => setQuery(event.currentTarget.value)} />
         </div>
         <p className="ta-config-results" role="status">{shownCount} {shownCount === 1 ? 'setting' : 'settings'} in view</p>
-        {flagChoices.size > 0 && visibleArea !== 'features' ? <Button tone="quiet" onClick={() => { setSelected('features'); setQuery(''); }}>
+        {!observatory && flagChoices.size > 0 && visibleArea !== 'features' ? <Button tone="quiet" onClick={() => { setSelected('features'); setQuery(''); }}>
           Features and availability
         </Button> : null}
       </div>
@@ -548,7 +581,7 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
               ? 'Feature switches' : category.label}</h2>
             <span>{local.length} {local.length === 1 ? 'setting' : 'settings'}</span>
           </div>
-          {category.id === 'limits' && visibleArea === 'limits' ? <>
+          {!observatory && category.id === 'limits' && visibleArea === 'limits' ? <>
             <RuntimeMetricsPanel />
             <AdminBackendRestart blocked={working || !!drafts.size || pending !== null || pendingBatch !== null} />
           </> : null}
@@ -579,7 +612,16 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
                 </div> : null}>{rows(options)}</GameSettings>;
             })}
           </section> : null}
-          {rows(basic ? editable : ordinary)}
+          {observatory && category.id==='limits' ? <div className="ta-observatory-settings">
+            {performanceGroups.map(group=> {
+              const items=ordinary.filter(setting=>group.keys.some(key=>key===setting.key));
+              return items.length ? <section key={group.title} className="ta-observatory-setting-group" aria-label={group.title}>
+                <header><h3>{group.title}</h3><span>{items.length}</span><p>{group.description}</p></header>
+                {rows(items)}
+              </section> : null;
+            })}
+            {ordinary.some(setting=>!performanceKeys.has(setting.key)) ? <section className="ta-observatory-setting-group" aria-label="Other limits"><header><h3>Other limits</h3></header>{rows(ordinary.filter(setting=>!performanceKeys.has(setting.key)))}</section> : null}
+          </div> : rows(basic ? editable : ordinary)}
           {basic && infoOnly.length ? <details className="ta-config-delegated" open={needle ? true : undefined}>
             <summary>Host-managed and read-only settings ({infoOnly.length})</summary>{rows(infoOnly)}
           </details> : null}
