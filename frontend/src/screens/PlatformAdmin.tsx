@@ -216,6 +216,9 @@ function ToolIndex({ area, current, categories, mobile, mobileCategory, basic }:
       {tokens.length ? <section className="ta-tool-group" aria-label="Matching tools">{renderLinks(filtered.flatMap(category => category.items), true)}</section>
         : mobileCategory ? <section className="ta-tool-group" aria-label={mobileCategory.name}>{renderLinks(mobileCategory.items, true)}</section>
           : <ul className="ta-category-list">
+            {categories.some(group => group.items.some(entry => entry.id === 'observatory')) ? <li>
+              <Link to={adminRoute('observatory')} data-observatory-native-quick="true"><Icon name="activity" size={19} /><strong>Observatory</strong><Icon name="chevron-right" size={16} /></Link>
+            </li> : null}
             {categories.map(group => <li key={group.id}><Link to={toolsRoute(area, group.id)}>
               <Icon name={group.icon} size={19} /><strong>{group.name}</strong>
               <Icon name="chevron-right" size={16} />

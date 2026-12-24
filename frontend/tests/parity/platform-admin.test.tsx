@@ -69,6 +69,8 @@ describe('platform administration', () => {
     const { rerender } = render(<PlatformAdmin />);
     expect(await screen.findByRole('heading',{name:'Instance Admin'})).toBeTruthy();
     expect(screen.queryByRole('link',{name:'Configuration Centre'})).toBeNull();
+    expect(screen.getAllByRole('link',{name:'Observatory'})).toHaveLength(1);
+    expect(screen.getByRole('link',{name:'Observatory'}).getAttribute('href')).toBe('/admin/observatory');
     const features=screen.getByRole('link',{name:'Features'});
     expect(features.getAttribute('href')).toBe('/admin?tools=features');
     fireEvent.click(features);
