@@ -24,11 +24,15 @@
 // 'cluster'. Increase concurrency through the configurable job worker pool
 // (cpu.worker_count / cpu.concurrent_jobs) inside the process, not by adding
 // PM2 instances here.
+const path = require('node:path');
+// Resolve from this file, not the shell that invokes PM2.
+const backend = path.join(__dirname, 'backend');
+
 module.exports = {
   apps: [
     {
       name: 'trycord-api',
-      cwd: './backend',
+      cwd: backend,
       script: 'src/server.js',
       interpreter: 'node',
       exec_mode: 'fork',
@@ -53,7 +57,7 @@ module.exports = {
       // disagree between the two, and it binds the STUN and TURN port - so
       // the API does not bind it too.
       name: 'trycord-voice',
-      cwd: './backend',
+      cwd: backend,
       script: 'src/voice/index.js',
       interpreter: 'node',
       exec_mode: 'fork',
@@ -65,7 +69,7 @@ module.exports = {
     },
     {
       name: 'trycord-status-monitor',
-      cwd: './backend',
+      cwd: backend,
       script: 'src/status-monitor/index.js',
       interpreter: 'node',
       exec_mode: 'fork',

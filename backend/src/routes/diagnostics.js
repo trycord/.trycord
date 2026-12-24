@@ -16,6 +16,11 @@ const diagnostics = require('../services/diagnostics');
 const { wrap } = require('../errors');
 const { createRestartController, SETTING } = require('../services/runtime-restart');
 const disabledRestart = createRestartController();
+const { createStressController } = require('../services/runtime-stress');
+const disabledStress = createStressController({ draining: () => true });
+const stressReadLimit = rateLimit({ windowMs: 60000, max: 90, key: 'stress-read' });
+const stressActionLimit = rateLimit({ windowMs: 60000, max: 8, key: 'stress-start' });
+const stressStopLimit = rateLimit({ windowMs: 60000, max: 30, key: 'stress-stop' });
 const db = require('../db');
 const { uuid, now } = require('../util');
 
@@ -24,7 +29,7 @@ router.use(adminGuard);
 const diagnosticLimit = rateLimit({ windowMs: 60000, max: 60 });
 const resourceLimit = rateLimit({ windowMs: 60000, max: 60, key: 'admin-resource-metrics' });
 // Polling the live dashboard must not exhaust the restart/diagnostics budget.
-router.use((req,res,next) => (req.path === '/resources' || req.path === '/resources/' ? resourceLimit : diagnosticLimit)(req,res,next));
+router.use((req,res,next) => req.path.startsWith('/stress-test') ? next() : (req.path === '/resources' || req.path === '/resources/' ? resourceLimit : diagnosticLimit)(req,res,next));
 
 router.get('/', wrap(async (req, res) => {
   const report = await diagnostics.report();
@@ -54,6 +59,23 @@ router.get('/resources', wrap(async (req, res) => {
       .catch(() => { if (live && liveAudit.get(actor) === time) liveAudit.delete(actor); });
   }
   res.set('Cache-Control', 'no-store').json(snapshot);
+}));
+
+const stress = req => req.app.locals.runtimeStress || disabledStress;
+router.get('/stress-test', stressReadLimit, wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store').json(stress(req).status());
+}));
+router.post('/stress-test', stressActionLimit, wrap(async (req, res) => {
+  const result = await stress(req).start(req.body, details => require('../services/audit').record(
+    req.user.id, 'start_local_stress_test', 'instance', null, JSON.stringify(details)
+  ));
+  res.status(202).set('Cache-Control', 'no-store').json(result);
+}));
+router.post('/stress-test/stop', stressStopLimit, wrap(async (req, res) => {
+  // Stop first: an audit outage may never prevent the emergency stop.
+  const result = stress(req).stop(req.body?.id);
+  await require('../services/audit').record(req.user.id, 'stop_local_stress_test', 'instance', null, null).catch(() => {});
+  res.set('Cache-Control', 'no-store').json(result);
 }));
 
 router.get('/restart', wrap(async (req, res) => {

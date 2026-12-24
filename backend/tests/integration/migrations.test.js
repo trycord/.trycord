@@ -145,7 +145,7 @@ test('the migration ledger', async (t) => {
     // could not be converted, a table that could not be locked.
     let broken = true;
     const failing = {
-      version: 9001,
+      version: migrations.LATEST_VERSION - 1,
       name: 'deliberately failing migration',
       transactional: false,
       async up() {
@@ -153,24 +153,27 @@ test('the migration ledger', async (t) => {
       },
     };
     const after = {
-      version: 9002,
+      version: migrations.LATEST_VERSION,
       name: 'the migration after it',
       transactional: false,
       async up() { /* would run if the failure did not block it */ },
     };
-    migrations.MIGRATIONS.push(failing, after);
+    // The production ceiling is fixed at module load. Replace the final
+    // supported slots in this disposable fixture instead of appending unknown
+    // migration numbers that the production runner correctly skips.
+    migrations.MIGRATIONS.splice(-2, 2, failing, after);
     try {
       await assert.rejects(() => migrations.run(conn), /deliberately failing migration|not in a state/);
 
       // The failure is recorded, so an operator can see what happened.
       const ledger = await migrations.readLedger(conn);
-      const failed = ledger.find((r) => r.version === 9001);
+      const failed = ledger.find((r) => r.version === migrations.LATEST_VERSION - 1);
       assert.ok(failed, 'the failed migration is recorded');
       assert.equal(failed.status, 'failed');
       assert.match(failed.detail, /not in a state/);
 
       // And the migration after it did not run.
-      const ranAfter = ledger.find((r) => r.version === 9002);
+      const ranAfter = ledger.find((r) => r.version === migrations.LATEST_VERSION);
       assert.equal(ranAfter, undefined, 'a migration after a failed one must not run');
 
       // And a plain re-run refuses rather than skipping past the failure.
@@ -180,8 +183,8 @@ test('the migration ledger', async (t) => {
       // runs again and the one after it is unblocked.
       broken = false;
       const retried = await migrations.run(conn, { force: true });
-      assert.ok(retried.applied.some((m) => m.version === 9001));
-      assert.ok(retried.applied.some((m) => m.version === 9002));
+      assert.ok(retried.applied.some((m) => m.version === migrations.LATEST_VERSION - 1));
+      assert.ok(retried.applied.some((m) => m.version === migrations.LATEST_VERSION));
     } finally {
       migrations.MIGRATIONS.length = 0;
       migrations.MIGRATIONS.push(...original);
@@ -198,17 +201,17 @@ test('the migration ledger', async (t) => {
     // This is the failure a ledger exists to catch: the work reported success
     // and the database is not what the build expects.
     const lying = {
-      version: 9010,
+      version: migrations.LATEST_VERSION,
       name: 'a migration that does not do what it says',
       transactional: false,
       async up() { /* writes nothing */ },
       async verify() { throw new Error('the expected table is not there'); },
     };
-    migrations.MIGRATIONS.push(lying);
+    migrations.MIGRATIONS.splice(-1, 1, lying);
     try {
       await assert.rejects(() => migrations.run(conn), /the expected table is not there/);
       const ledger = await migrations.readLedger(conn);
-      const failed = ledger.find((r) => r.version === 9010);
+      const failed = ledger.find((r) => r.version === migrations.LATEST_VERSION);
       assert.equal(failed.status, 'failed');
     } finally {
       migrations.MIGRATIONS.length = 0;
@@ -224,13 +227,13 @@ test('the migration ledger', async (t) => {
 
     let ran = false;
     const guarded = {
-      version: 9020,
+      version: migrations.LATEST_VERSION,
       name: 'a migration with a precondition',
       transactional: false,
       async precheck() { throw new Error('this database is not the one this migration is for'); },
       async up() { ran = true; },
     };
-    migrations.MIGRATIONS.push(guarded);
+    migrations.MIGRATIONS.splice(-1, 1, guarded);
     try {
       await assert.rejects(() => migrations.run(conn), /not the one this migration is for/);
       assert.equal(ran, false, 'the migration body did not run');

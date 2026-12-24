@@ -359,3 +359,16 @@
 :root:is([data-theme="light"],[data-personal-palette="light"]) .ta-runtime-dashboard .ta-runtime-status[data-state="stale"]>span:first-child {color:var(--obs-error);}
 :root:is([data-theme="light"],[data-personal-palette="light"]) .ta-runtime-dashboard .ta-runtime-status[data-state="paused"]>span:first-child {color:var(--obs-amber);}
 :root[data-appearance-preset="frost"]:not([data-personal-palette],[data-theme="light"]) .ta-observatory-workspace { --obs-blue:#d3afff; }
+
+/* Observatory: local workload lab, using the existing app glass material. */
+.ta-stress { display:grid; gap:1rem; min-width:0; }
+.ta-stress h2,.ta-stress-boost h3 { margin:0; }
+.ta-stress-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.8rem; }
+.ta-stress-actions { display:flex; flex-wrap:wrap; gap:.65rem; }
+.ta-stress progress { width:100%; height:.6rem; accent-color:var(--brand); }
+.ta-stress-chart { margin:0; border:1px solid var(--edge); border-radius:var(--radius-md); padding:1rem; background:var(--obs-panel); }
+.ta-stress-chart figcaption { font-size:.8rem; color:var(--text-dim); }
+.ta-stress-chart svg { display:block; width:100%; height:clamp(100px,20vw,180px); }
+.ta-stress .ta-runtime-summary { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.ta-stress-boost { display:grid; gap:.5rem; justify-items:start; margin-bottom:1rem; }
+@media(max-width:520px) { .ta-stress .ta-runtime-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } .ta-stress .ta-runtime-summary>div:last-child { grid-column:1/-1; } .ta-stress-options { grid-template-columns:1fr; } .ta-stress-actions>* { flex:1 1 130px; } }

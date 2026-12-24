@@ -1010,6 +1010,14 @@ async function boot(options = {}) {
     isDraining: lifecycle.isDraining,
   });
 
+  // One bounded, local synthetic workload per authoritative API process.
+  const runtimeStress = require('./services/runtime-stress').createStressController({
+    draining: lifecycle.isDraining,
+    busy: () => app.locals.runtimeRestart.status().pending,
+  });
+  app.locals.runtimeStress = runtimeStress;
+  lifecycle.onDrain(() => runtimeStress.close());
+
   return {
     app,
     server,

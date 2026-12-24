@@ -5,6 +5,7 @@ import { Button, Notice } from '../ui/primitives';
 import { LoadState, readable, useRead } from './PageDirectory';
 import { platformAdminApi as api, type AdminSettings, type Setting, type SettingValue } from '../platform/platformAdminApi';
 import { RuntimeMetricsPanel } from './RuntimeMetricsPanel';
+import { AdminStressTest } from './AdminStressTest';
 import { AdminBackendRestart } from './AdminBackendRestart';
 import './admin-operations.css';
 import './admin-configuration.css';
@@ -318,7 +319,7 @@ const performanceGroups = [
   { title: 'Monitoring & request limits', description: 'Tune resource sampling and instance-wide request handling.', keys: ['cpu.metrics_enabled','cpu.metrics_interval_ms','cpu.metrics_history_samples','limits.rateMax'] },
 ] as const;
 const performanceKeys = new Set<string>(performanceGroups.flatMap(group => [...group.keys]));
-type ObservatoryView = 'overview' | 'configuration' | 'maintenance';
+type ObservatoryView = 'overview' | 'configuration' | 'stress' | 'maintenance';
 
 export function AdminConfiguration({ basic = false, credentialsAvailable = false, routeArea, observatory = false }: {
   basic?: boolean; credentialsAvailable?: boolean; routeArea?: string; observatory?: boolean;
@@ -472,19 +473,22 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
     {current ? <>
       {observatory ? <>
         <nav className="ta-observatory-nav" aria-label="Observatory views">
-          {([['overview','Live overview'],['configuration','Performance settings'],['maintenance','Maintenance']] as const).map(([id,label]) =>
+          {([['overview','Live overview'],['configuration','Performance settings'],['stress','Stress lab'],['maintenance','Maintenance']] as const).map(([id,label]) =>
             <button type="button" key={id} aria-current={observatoryView===id?'page':undefined} onClick={()=>setObservatoryView(id)}>{label}
               {id==='configuration' && drafts.size>0 ? <span>{drafts.size}</span> : null}
               {id==='maintenance' && current.status.pendingRestart?.length ? <span>{current.status.pendingRestart.length}</span> : null}
             </button>)}
         </nav>
-        <dl className="ta-observatory-context" aria-label="Performance configuration status" hidden={observatoryView==='overview'}>
+        <dl className="ta-observatory-context" aria-label="Performance configuration status" hidden={observatoryView==='overview'||observatoryView==='stress'}>
           <div><dt>Configuration target</dt><dd>{data?.envAuthority?.enabled?'Deployment environment':'Instance settings'}</dd></div>
           <div><dt>Controls available</dt><dd>{categories.reduce((count,category)=>count+category.settings.filter(editableHere).length,0)}</dd></div>
           <div data-attention={!!current.status.pendingRestart?.length}><dt>Restart status</dt><dd>{current.status.pendingRestart?.length?current.status.pendingRestart.length+' pending':'Up to date'}</dd></div>
         </dl>
         <div className="ta-observatory-page" hidden={observatoryView!=='overview'}>
           <RuntimeMetricsPanel active={observatoryView==='overview'} dashboard />
+        </div>
+        <div className="ta-observatory-page" hidden={observatoryView!=='stress'}>
+          <AdminStressTest active={observatoryView==='stress'} blocked={working || !!drafts.size || pending !== null || pendingBatch !== null} />
         </div>
         <div className="ta-observatory-page ta-observatory-maintenance" hidden={observatoryView!=='maintenance'}>
           <h2>Backend maintenance</h2>
@@ -509,6 +513,20 @@ export function AdminConfiguration({ basic = false, credentialsAvailable = false
       </div>
       {invalidDrafts.length ? <Notice tone="bad">Fix or discard these edits before saving all: {invalidDrafts.join(', ')}.</Notice> : null}
       {batchFeedback ? <Notice tone={batchFeedback.ok ? 'good' : 'bad'}>{batchFeedback.message}</Notice> : null}
+      {observatory && (() => {
+        const profile = settingsByKey.get('cpu.runtime_profile');
+        const threading = settingsByKey.get('cpu.multithreading');
+        if (!profile || !threading || !editableHere(profile) || !editableHere(threading) || !profile.allowed?.includes('performance')) return null;
+        return <section className="ta-observatory-setting-group ta-stress-boost" aria-label="Performance boost">
+          <h3>Performance boost</h3>
+          <p className="ta-config-copy">Stage the Performance resource profile and bounded multithreading. Explicit worker and thread counts remain respected. This changes Trycord's runtime policy, not hardware clocks. Save, then restart if required; select Core or Feather and change multithreading back to reverse it.</p>
+          <Button tone="quiet" disabled={working || !!drafts.size || pending !== null || pendingBatch !== null || (profile.value === 'performance' && threading.value === true)}
+            onClick={() => { setBatchFeedback(null); setDrafts(new Map<string,Draft>([
+              ...(profile.value === 'performance' ? [] : [['cpu.runtime_profile','performance'] as [string,Draft]]),
+              ...(threading.value === true ? [] : [['cpu.multithreading',true] as [string,Draft]]),
+            ])); }}>Stage performance boost</Button>
+        </section>;
+      })()}
       <div className="ta-config-filter">
         {!observatory ? <div className="ui-field">
           <label htmlFor="ta-config-area">Configuration area</label>

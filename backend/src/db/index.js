@@ -10,7 +10,8 @@
 // environment, then nothing. Boot walks that list and takes the first
 // configuration that actually connects, so a saved value that has become
 // unreachable falls back to the one it replaced rather than stopping the
-// instance. Which one won, and which ones failed, is reported through status() -
+// instance. A reachable database with an unsafe schema never falls back.
+// Which one won, and which ones failed, is reported through status() -
 // an administrator whose saved configuration stopped working is told about it,
 // not quietly rescued.
 const dbConfig = require('./config');
@@ -42,16 +43,56 @@ function active() {
 // `apply: false` opens the connection and does nothing to the schema. It is
 // for the read-only paths - asking what state a database is in, which must
 // not change it.
+class SchemaPreparationError extends Error {
+  constructor(cause) {
+    super(cause.message, { cause });
+    this.name = 'SchemaPreparationError';
+  }
+}
+
+// A reachable database is not necessarily safe to update. Check its ledger
+// before baseline CREATE/ALTER statements (which can commit on MySQL).
+// Never create a ledger merely to discover whether a database is compatible.
+async function verifyBootLedger(connection, migrations) {
+  if (!await migrations.tableExists(connection, 'schema_migrations')) return;
+  const ledger = await migrations.readLedger(connection);
+  const ahead = ledger.filter(row => row.version > migrations.LATEST_VERSION).at(-1);
+  if (ahead) {
+    throw new Error(
+      'this database has a migration at version ' + ahead.version
+      + ', which is newer than this build knows about (' + migrations.LATEST_VERSION + '). '
+      + 'Deploy a matching build, or restore a backup taken before that migration.'
+    );
+  }
+  const failed = ledger.filter(row => row.status === 'failed').at(-1);
+  if (failed) {
+    throw new Error(
+      'migration ' + failed.version + ' (' + failed.name + ') failed and has not been resolved. '
+      + 'Nothing after it will run. Fix the cause and run the migration again with --retry.'
+    );
+  }
+}
+
 async function open(cfg, { apply = true } = {}) {
   const next = cfg.client === 'sqlite'
     ? await require('./sqlite').connect(cfg.file)
     : await require('./mysql').connect(cfg);
   if (!apply) return next;
-  await applySchema(next);
-  await require('./migrations').run(next, {
-    log: (line) => { if (process.env.TRYCORD_MIGRATION_LOG !== '0') console.log(line); },
-  });
-  return next;
+  try {
+    const migrations = require('./migrations');
+    await verifyBootLedger(next, migrations);
+    await applySchema(next);
+    await migrations.run(next, {
+      log: (line) => { if (process.env.TRYCORD_MIGRATION_LOG !== '0') console.log(line); },
+    });
+    return next;
+  } catch (error) {
+    // Don't retain the connection/pool after an unsuccessful schema attempt.
+    // Once connected, any schema error is fatal to the chosen destination:
+    // falling through to an old database could silently fork user data.
+    try { await next.close(); } catch { /* preserve the original error */ }
+    throw new SchemaPreparationError(error);
+  }
 }
 
 // How much room the database has left for this process.
@@ -114,6 +155,12 @@ async function connect(options = {}) {
     } catch (e) {
       lastError = e;
       failures.push({ source: candidate.source, error: e.message });
+      if (e instanceof SchemaPreparationError) {
+        console.error('[warn] database configuration "' + candidate.source + '" connected, but schema preparation failed: ' + e.message);
+        // Fallback remains available for transport/connection errors only.
+        // An operator must resolve or explicitly change this database.
+        throw e;
+      }
       console.error('[warn] database configuration "' + candidate.source + '" did not connect: ' + e.message);
     }
   }

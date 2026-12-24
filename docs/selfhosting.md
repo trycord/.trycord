@@ -179,7 +179,10 @@ If a migration has failed and you have fixed the cause, retry it with
 `-- --retry`. And if the database was migrated by a **newer** build than the
 one you are running, the boot stops with a message naming the version — a
 rollback needs the matching build, and moving the data sideways is worse than
-not starting.
+not starting. At normal startup, a reachable database with a newer or failed
+migration is refused before baseline schema creation. The backend does not
+switch to a different configured database after a schema error. Only a
+connection failure may select an already configured fallback.
 
 A schema change in 3.0 is additive: new tables and new columns. Nothing was
 renamed, dropped or retyped, so an older build ignores the new tables and
@@ -704,6 +707,67 @@ To also run the status monitor, add a second unit that is this same file with
 `systemctl enable --now trycord-status-monitor`. It reads the same `.env`; set
 `STATUS_MONITOR_PUBLIC_URL` there to have the public `/status` page read it.
 See `docs/status-monitor.md`.
+
+#### Alternative: PM2 on Linux
+
+Use either the systemd units above or PM2 to own the backend, not both.
+Run PM2 as your normal service account, never through `sudo pm2`.
+The root ecosystem file supervises the API, voice and status monitor. The
+backend ecosystem file is the API-only alternative. Both resolve their
+working directory from the configuration file, not your shell's directory.
+They intentionally use the same API process name; do not start both.
+
+If you already have Trycord registered, inspect it before changing anything:
+
+```bash
+pm2 list
+pm2 describe trycord-api   # use the existing name, e.g. trycord, if different
+```
+
+Compare the displayed script path and exec cwd with the checkout you actually
+update. A different checkout can still report the same release version. If
+you see an error that the database is schema 21 but the backend only knows
+18, do not downgrade the database. Diagnose the running path first:
+
+```bash
+cd /path/to/your/trycord/backend
+npm run doctor:runtime -- --schema-floor 21
+```
+
+The Linux runtime doctor reports on-disk checkout revisions, static migration
+ceilings and observed Node process paths. It does not start PM2, load the
+environment, connect to the database or modify files. An additional checkout
+can be specified with `--candidate-backend PATH`; for a nonstandard PM2 home
+use `--pm2-home PATH`. For an unmanaged process, use the known backend PID
+with `--runtime-pid PID`. This is a path diagnostic, not proof of the live
+schema ledger or the bytes already loaded in memory. An inconclusive result
+requires inspecting the supervisor, not automatically starting another API.
+
+For a **fresh** installation with no existing API service:
+
+```bash
+cd /path/to/your/trycord
+pm2 start ecosystem.config.js
+pm2 list
+curl -fsS http://127.0.0.1:9971/api/health
+```
+
+Once the intended processes are online, save the list and configure the
+systemd startup unit for the same service account:
+
+```bash
+pm2 save
+pm2 startup systemd
+```
+
+Run the exact privileged command that PM2 prints, then check the generated
+unit (normally `pm2-<your-user>.service`) with `systemctl is-enabled` and
+`systemctl status`. Saving a list alone does not establish a system supervisor.
+Do not overwrite a known-good saved list with an empty list. If the daemon
+keeps disappearing on logout, inspect the service owner and unit status
+before another resurrect. An existing service registered to the wrong
+checkout requires a controlled handoff after backups; a normal restart by name
+does not necessarily adopt a new script path.
 
 ### 7. Open the firewall
 

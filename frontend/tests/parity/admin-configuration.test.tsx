@@ -438,3 +438,28 @@ describe('Limits and performance dashboard', () => {
     expect(view.queryByRole('button',{name:'Refresh runtime'})).toBeNull();
   });
 });
+
+it('stages performance boost without saving or changing custom budgets', async () => {
+  const initial=fixture();
+  initial.categories.push({id:'limits',label:'Performance',settings:[
+    {key:'cpu.runtime_profile',label:'Resource profile',type:'string',allowed:['feather','core','performance'],value:'core',restartRequired:true},
+    {key:'cpu.multithreading',label:'Multithread CPU work',type:'boolean',value:false,restartRequired:true},
+    {key:'cpu.worker_count',label:'CPU worker count',type:'integer',value:3,min:0,max:256,restartRequired:true},
+  ]});
+  const saved=structuredClone(initial);
+  saved.categories.at(-1)!.settings[0]!.value='performance';saved.categories.at(-1)!.settings[1]!.value=true;
+  saved.status.pendingRestart=['cpu.runtime_profile','cpu.multithreading'];
+  backend.settings.mockResolvedValue(initial);
+  backend.runtimeResources.mockResolvedValue({history:[]});
+  backend.saveSettings.mockResolvedValue({...saved,changed:['cpu.runtime_profile','cpu.multithreading']});
+  const view=render(<AdminConfiguration observatory routeArea="limits"/>);
+  fireEvent.click(await view.findByRole('button',{name:'Performance settings'}));
+  fireEvent.click(view.getByRole('button',{name:'Stage performance boost'}));
+  expect(backend.saveSettings).not.toHaveBeenCalled();
+  expect(view.getByText('2 unsaved changes')).toBeTruthy();
+  fireEvent.click(view.getByRole('button',{name:'Save all'}));
+  const dialog=await view.findByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button',{name:/Confirm save/}));
+  await waitFor(()=>expect(backend.saveSettings).toHaveBeenCalledWith({'cpu.runtime_profile':'performance','cpu.multithreading':true},true));
+  expect((view.getByLabelText('CPU worker count') as HTMLInputElement).value).toBe('3');
+});
