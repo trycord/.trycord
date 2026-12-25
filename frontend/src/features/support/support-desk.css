@@ -70,3 +70,44 @@
   background: color-mix(in srgb, var(--brand) 13%, var(--surface-2));
   border-color: var(--edge);
 }
+
+/* Support is one cohesive workspace. Keep both workflows at the same measure
+   and the focus affordance on their heading, not around an entire long form. */
+.tc-support-desk { box-sizing: border-box; gap: clamp(1.1rem, 3vw, 2rem); align-content: start; padding-block-end: 4rem; }
+.tc-support-head { padding-block: .4rem; }
+.tc-support-head h1 { letter-spacing: -.035em; }
+.tc-support-head > p:last-child { color: var(--text-dim); }
+.tc-support-sections { gap: clamp(1.5rem, 4vw, 2.5rem); }
+.tc-support-section { min-inline-size: 0; display: grid; gap: 1rem; }
+.tc-support-section-head { display: grid; gap: .3rem; padding-block-end: .8rem; border-block-end: 1px solid var(--edge); }
+.tc-support-section-head h2 { font-size: clamp(1.15rem, 2.5vw, 1.55rem); margin: 0; letter-spacing: -.018em; }
+.tc-support-section-head p { color: var(--text-dim); margin: 0; }
+.tc-support-choices a { min-block-size: 68px; align-content: center; background: var(--glass-film, none) var(--glass-fill, var(--surface)); }
+.tc-support-choices a strong { font-size: 1rem; }
+.tc-support-choices a:hover { border-color: var(--brand); }
+.tc-support-desk .ui-card { background: var(--glass-film, none) var(--glass-fill, var(--surface)); }
+.tc-support-desk .ui-card-title { font-size: .92rem; color: var(--text); text-transform: none; letter-spacing: 0; padding: 1rem; }
+.tc-support-desk .ui-card-body { padding: clamp(.85rem, 2vw, 1.25rem); }
+.tc-support-desk .ui-card-body > :is(p, ul, ol) { margin-block: 0; }
+.tc-support-desk form { gap: 1rem; }
+.tc-support-desk form label { font-weight: 600; }
+.tc-support-desk form :is(input, select, textarea) { font-weight: 400; font-size: max(1rem, 16px); background: var(--canvas-deep, var(--surface-2)); }
+.tc-support-desk .tc-support-actions label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-inline-size: 0; }
+.tc-support-desk :is(.tc-support-section,.tc-support-anchor,.tc-support-queue) { scroll-margin-block: 1.5rem; min-inline-size: 0; }
+.tc-support-desk :is(.tc-support-section,.tc-support-anchor,.tc-support-queue):focus-visible { outline: none; }
+.tc-support-desk .tc-support-section:focus-visible > .tc-support-section-head,
+.tc-support-desk :is(.tc-support-anchor,.tc-support-queue):focus-visible > .ui-card > .ui-card-title {
+  outline: 2px solid var(--focus, var(--brand)); outline-offset: -2px; border-radius: var(--radius-md);
+}
+.tc-support-desk #support-appeals { max-inline-size: none; }
+.tc-support-appeal-layout { display: grid; min-inline-size: 0; gap: clamp(.75rem, 2vw, 1.25rem); align-items: start; }
+.tc-support-guest-note { color: var(--text-dim); }
+.tc-support-queue .tc-support-items li { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+.tc-support-queue .tc-support-items button { border: 0; padding-inline: 0; background: transparent; }
+.tc-support-queue .tc-support-items button:hover { color: var(--brand); }
+@container (min-width: 46rem) {
+  .tc-support-appeal-layout { grid-template-columns: minmax(0, 8fr) minmax(14rem, 5fr); }
+}
+@container (max-width: 38.99rem) {
+  .tc-support-desk button[type="submit"] { inline-size: 100%; }
+}

@@ -53,6 +53,8 @@ describe('signing in from the public bot portal', () => {
     ['/app/two-step', '/app/settings/security#setting-two-step'],
     ['/app/login?next=%2Fapp%2Ftwo-step', '/app/settings/security#setting-two-step'],
     ['/app/login?next=%2Fsupport%2Ftickets', '/app/home/support/tickets'],
+    ['/app/login?next=%2Fsupport%2Ftickets%23support-ticket-history', '/app/home/support/tickets#support-ticket-history'],
+    ['/app/login?next=%2Fsupport%2Ftickets%23evil', '/app/'],
     ['/app/home/developer/not-a-section', '/app/'],
   ])('continues %s only if it is a supported internal screen', async (entry, expected) => {
     const base = document.createElement('base');

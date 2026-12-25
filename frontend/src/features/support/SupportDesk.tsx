@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, request } from '../../platform/api';
 import { readToken } from '../../platform/token';
-import { actionInAppealFragment } from '../../platform/supportLinks';
+import { actionInAppealFragment, SUPPORT_SECTIONS, supportReturnPath } from '../../platform/supportLinks';
 import { Link } from '../../ui/Link';
 import { Button, Card, Notice } from '../../ui/primitives';
 import './support-desk.css';
@@ -19,6 +19,8 @@ type Appeal = { id: string; actionType: string; status: string; decisionNote?: s
 const appealStatus: Record<string, string> = { OPEN: 'Open', UNDER_REVIEW: 'In review', APPROVED: 'Approved', DENIED: 'Denied' };
 const date = (value: string) => new Date(value).toLocaleString();
 const words = (value: string) => value.toLowerCase().replaceAll('_', ' ');
+// An explicit path is required because the deployed SPA sets <base href="/app/">.
+const sectionHref = (id: string) => location.pathname + location.search + '#' + id;
 const errorLabel = (error: unknown) => error instanceof ApiError ? error.message : 'Something went wrong. Try again.';
 
 function ErrorSummary({ error }: { error: string }) {
@@ -42,37 +44,46 @@ function SupportHeading() {
 export function SupportDesk() {
   const [prefill] = useState(() => actionInAppealFragment(globalThis.location?.hash || ''));
   const [access, setAccess] = useState<'session' | 'guest'>(() => readToken() ? 'session' : 'guest');
-  const appeals = useRef<HTMLElement>(null);
+  const desk = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (prefill && actionInAppealFragment(location.hash) === prefill) {
       history.replaceState(history.state, '', location.pathname + location.search);
     }
     const focusSection = () => {
-      if (location.hash === '#support-appeals') appeals.current?.focus();
-      if (location.hash === '#support-tickets') document.getElementById('support-tickets')?.focus();
+      const id = location.hash.slice(1);
+      const target = SUPPORT_SECTIONS.some(section => section === id) ? document.getElementById(id) : null;
+      if (target && desk.current?.contains(target)) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+      }
     };
-    if (prefill) appeals.current?.focus();
-    else focusSection();
+    if (prefill) {
+      const target = document.getElementById('support-appeal-new');
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    } else focusSection();
     window.addEventListener('hashchange', focusSection);
     return () => window.removeEventListener('hashchange', focusSection);
   }, [prefill]);
-  return <section className="tc-support-desk" aria-label="Instance support">
+  return <section ref={desk} className="tc-support-desk" aria-label="Instance support">
     <SupportHeading />
     <nav className="tc-support-choices" aria-label="Support destinations">
-      <a href="#support-tickets" aria-label="Support tickets" aria-describedby="support-tickets-help"><strong>Support tickets</strong><span id="support-tickets-help">Account help, privacy and safety concerns</span></a>
-      <a href="#support-appeals" aria-label="Moderation appeals" aria-describedby="support-appeals-help"><strong>Moderation appeals</strong><span id="support-appeals-help">Warnings, suspensions, bans and other decisions</span></a>
+      <a href={sectionHref('support-tickets')} aria-label="Support tickets" aria-describedby="support-tickets-help"><strong>Support tickets</strong><span id="support-tickets-help">Account help, privacy and safety concerns</span></a>
+      <a href={sectionHref('support-appeals')} aria-label="Moderation appeals" aria-describedby="support-appeals-help"><strong>Moderation appeals</strong><span id="support-appeals-help">Warnings, suspensions, bans and other decisions</span></a>
     </nav>
-    <div className={access === 'guest' ? 'tc-support-guest' : 'tc-support-sections'}>
-      <section id="support-tickets" tabIndex={-1} aria-label="Support tickets">
+    <div className="tc-support-sections">
+      <section id="support-tickets" tabIndex={-1} className="tc-support-section" aria-label="Support tickets">
+        <header className="tc-support-section-head"><h2>Support tickets</h2><p>Private conversations with this instance’s staff.</p></header>
         {access === 'session'
           ? <Tickets onAccessLost={() => setAccess('guest')} />
-          : <Card title="Private support tickets">
+          : <div id="support-ticket-new" tabIndex={-1} className="tc-support-anchor"><Card title="Private support tickets">
             <p>Sign in on this instance to create a ticket, read replies, or check its status.</p>
-            <Link className="ui-button ui-button--quiet" to="/login?next=%2Fsupport%2Ftickets">Sign in to Trycord</Link>
-          </Card>}
+            <Link className="ui-button ui-button--quiet" to={'/login?next=' + encodeURIComponent(supportReturnPath('/support/tickets', location.hash) || '/support/tickets')}>Sign in to Trycord</Link>
+          </Card><div id="support-ticket-history" tabIndex={-1} className="tc-support-anchor tc-support-guest-note"><p>Sign in to see your ticket history.</p></div></div>}
       </section>
-      <section ref={appeals} id="support-appeals" tabIndex={-1} aria-label="Moderation appeals">
+      <section id="support-appeals" tabIndex={-1} className="tc-support-section" aria-label="Moderation appeals">
+        <header className="tc-support-section-head"><h2>Moderation appeals</h2><p>Request a review of a moderation decision separately from support tickets.</p></header>
         <Appeals key={access} signedIn={access === 'session'} prefill={prefill} />
       </section>
     </div>
@@ -176,7 +187,7 @@ function Tickets({ staff = false, canWrite = true, onAccessLost }: {
 
   const ticketStatus = (value: Status) => !staff && value === 'WAITING_FOR_YOU' ? 'Waiting for you' : states[value];
   return <div className="tc-support-ticket-layout">
-    <div className="tc-support-queue"><Card title={staff ? 'Support queue' : 'Your support tickets'}>
+    <div className="tc-support-queue" id={staff ? undefined : "support-ticket-history"} tabIndex={staff ? undefined : -1}><Card title={staff ? 'Support queue' : 'Your support tickets'}>
       <p>{staff ? 'Review private requests sent to this instance.' : 'Only you and authorised Trust & Safety staff on this instance can read your requests.'}</p>
       <div className="tc-support-actions">
         <label>Status <select value={filter} onChange={event => {
@@ -219,8 +230,8 @@ function Tickets({ staff = false, canWrite = true, onAccessLost }: {
         <Button type="submit" disabled={pending || !reply.trim()}>Send reply</Button>
       </form> : null}
     </Card></div> : staff && !selectedId ? <Card title="Ticket conversation"><p>Select a support ticket to read or reply.</p></Card> : null}
-    {!staff ? <Card title="Open a support ticket">
-      <p>For a message or profile, use its report menu in Trycord. To challenge a warning, suspension, ban or other moderation decision, <a href="#support-appeals">submit a moderation appeal</a> instead.</p>
+    {!staff ? <div id="support-ticket-new" tabIndex={-1} className="tc-support-anchor"><Card title="Open a support ticket">
+      <p>For a message or profile, use its report menu in Trycord. To challenge a warning, suspension, ban or other moderation decision, <a href={sectionHref('support-appeals')}>submit a moderation appeal</a> instead.</p>
       <form aria-busy={pending} onSubmit={event => void submit(event, 'new')}>
         <ErrorSummary error={formError?.kind === 'new' ? formError.message : ''} />
         <label>Category<select value={category} onChange={event => setCategory(event.target.value as typeof category)}>
@@ -231,7 +242,7 @@ function Tickets({ staff = false, canWrite = true, onAccessLost }: {
         <p><small>Don’t include passwords, recovery codes, or payment details.</small></p>
         <Button type="submit" disabled={pending || !subject.trim() || !body.trim()}>Submit ticket</Button>
       </form>
-    </Card> : null}
+    </Card></div> : null}
     </div>
   </div>;
 }
@@ -275,8 +286,7 @@ function Appeals({ signedIn, prefill }: { signedIn: boolean; prefill: string }) 
       setError(signedIn ? errorLabel(error) : 'The appeal could not be submitted. Check the action ID from your sign-in notice and try again later.');
     } finally { busy.current = false; setPending(false); }
   }
-  return <Card title="Moderation appeals">
-    <p className="tc-support-kicker">Appeals queue · Separate from support tickets</p>
+  return <div className="tc-support-appeal-layout"><div id="support-appeal-new" className="tc-support-anchor" tabIndex={-1}><Card title="Request a review">
     <p>{signedIn ? 'Request a review of a decision affecting your account or a community you own.' :
       'If a moderation action prevents you from signing in, use the action ID shown in your sign-in notice. This form only submits an appeal; it cannot look up decisions or private tickets.'}</p>
     <ErrorSummary error={error} />
@@ -295,10 +305,11 @@ function Appeals({ signedIn, prefill }: { signedIn: boolean; prefill: string }) 
       <label>Why should the decision be reconsidered?<textarea required maxLength={4000} value={reason} onChange={event => setReason(event.target.value)} /></label>
       <Button type="submit" disabled={pending || !validAction || !reason.trim()}>Submit appeal</Button>
     </form> : null}
-    {mine.length ? <><h3>Your appeal history</h3><ul className="tc-support-items">{mine.map(appeal => <li key={appeal.id}>
+    </Card></div><div id="support-appeal-history" className="tc-support-anchor" tabIndex={-1}><Card title="Your appeal history">
+    {!signedIn ? <p>Sign in to view your appeals and decisions.</p> : !eligible ? <p role="status">{error ? "Appeal history is unavailable." : "Loading appeal history…"}</p> : !mine.length ? <p>No appeals submitted yet.</p> : <ul className="tc-support-items">{mine.map(appeal => <li key={appeal.id}>
       <strong>{words(appeal.actionType)}{appeal.serverName ? ' · ' + appeal.serverName : ''}</strong>
       <p>{appealStatus[appeal.status] || words(appeal.status)}</p>
       {appeal.decisionNote ? <p>{appeal.decisionNote}</p> : null}
-    </li>)}</ul></> : null}
-  </Card>;
+    </li>)}</ul>}
+  </Card></div></div>;
 }

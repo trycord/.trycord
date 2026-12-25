@@ -83,7 +83,21 @@ describe('instance support desk', () => {
     readToken.mockReturnValue(null);
     render(<SupportDesk />);
     expect(document.activeElement?.id).toBe('support-appeals');
-    expect(screen.getByRole('link', { name: 'Support tickets' }).getAttribute('href')).toBe('#support-tickets');
+    expect(screen.getByRole('link', { name: 'Support tickets' }).getAttribute('href')).toBe('/support/tickets#support-tickets');
+  });
+
+  it.each(['support-ticket-new', 'support-ticket-history', 'support-appeal-new', 'support-appeal-history'])('focuses the real %s destination on mounted pages', (id) => {
+    history.replaceState(null, '', '/app/support/tickets#' + id);
+    readToken.mockReturnValue(null);
+    const base = document.createElement('base');
+    base.href = '/app/';
+    document.head.append(base);
+    try {
+      render(<SupportDesk />);
+      expect(document.activeElement?.id).toBe(id);
+      expect(screen.getByRole('link', { name: 'Moderation appeals' }).getAttribute('href')).toBe('/app/support/tickets#support-appeals');
+      expect(screen.getByRole('link', { name: 'Sign in to Trycord' }).getAttribute('href')).toContain(encodeURIComponent('/support/tickets#' + id));
+    } finally { base.remove(); }
   });
 
   it('sends staff replies with the currently read revision and intended resulting state', async () => {

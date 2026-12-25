@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { isBotInstallPath } from './botInstallLinks';
+import { supportReturnPath } from './supportLinks';
 
 export interface RouteMatch {
   pattern: string;
@@ -111,6 +112,10 @@ export function loginReturnPath(value: string) {
   const [, sectionPath, hash] = /^(\/[A-Za-z0-9_/-]+)(#[a-z0-9-]+)$/.exec(value) || [];
   if (sectionPath && hash && ENCRYPTION_SECTION.test(hash) && !sectionPath.includes('//')) {
     return encryptionReturnPath(logicalPath(sectionPath), hash);
+  }
+  if (sectionPath && hash && !sectionPath.includes('//')) {
+    const support = supportReturnPath(logicalPath(sectionPath), hash);
+    if (support && support.endsWith(hash)) return support;
   }
   if (!/^\/[A-Za-z0-9_/-]*$/.test(value) || value.includes('//')) return null;
   const path = logicalPath(value.replace(/\/$/, '') || '/');

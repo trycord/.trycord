@@ -122,8 +122,8 @@ export function AdminPageBlockEditor({ block, number, onApply, close, route }: {
           <label className="ui-field">Frame height (px)<input className="ui-input" type="number" min={160} max={1600} value={form.height ?? 480} onChange={event => update({height:Number(event.currentTarget.value)})}/></label>
           <p className="tap-help">Use passive HTML, CSS grids and flexbox, media queries, native details/summary and theme variables such as var(--tc-brand), var(--tc-surface), and var(--tc-text). No scripts, forms, external CSS or network resources. Longer content scrolls inside its isolated block.</p>
           {route === 'support' ? <div className="tap-actions">
-            <Button tone="quiet" onClick={() => update({html:(form.html || '') + '\n<p><a href="/app/support/tickets#support-tickets">Open support tickets</a></p>'})}>Insert ticket link</Button>
-            <Button tone="quiet" onClick={() => update({html:(form.html || '') + '\n<p><a href="/app/support/tickets#support-appeals">Submit a moderation appeal</a></p>'})}>Insert appeal link</Button>
+            <Button tone="quiet" onClick={() => update({html:(form.html || '') + '\n<p><a href="/app/support/tickets#support-ticket-new">Open support tickets</a></p>'})}>Insert ticket link</Button>
+            <Button tone="quiet" onClick={() => update({html:(form.html || '') + '\n<p><a href="/app/support/tickets#support-appeal-new">Submit a moderation appeal</a></p>'})}>Insert appeal link</Button>
           </div> : null}
         </> : null}
         {form.type === 'code' ? <>{input('Code text','text',20000,true)}{input('Code language','language',32)}</> : null}
