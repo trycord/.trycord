@@ -1,6 +1,8 @@
 // Structured API errors: { error: { code, message } }.
 // Frontend maps codes to specific UX instead of generic messages.
+const { isConnectionPressure } = require('./db/connection-pressure');
 const Codes = {
+  DATABASE_BUSY: 503,
   AUTH_REQUIRED: 401,
   SESSION_REVOKED: 401,
   // A second-factor challenge that outlived its five minutes. 401 like the
@@ -119,6 +121,10 @@ function fail(res, code, message, status, extra) {
 // Unknown failures never leak their raw message (stack traces, SQL, paths)
 // to clients: log the real error server-side, send a fixed generic envelope.
 function serviceError(res, e) {
+  if (isConnectionPressure(e)) {
+    res.set('Retry-After', '3');
+    return fail(res, 'DATABASE_BUSY', 'The database is temporarily at its connection limit. Try again shortly.', 503);
+  }
   if (e && e.code && Codes[e.code]) return fail(res, e.code, e.message);
   console.error('[service]', (e && e.stack) || e);
   return res.status(500).json({ error: { code: 'INTERNAL', message: 'Internal error' } });

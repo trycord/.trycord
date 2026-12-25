@@ -7,5 +7,6 @@
   { "version": "1.0.0-rc13", "name": "Ember Foundry" },
   { "version": "1.0.0-rc14", "name": "Tempered Signal" },
   { "version": "1.0.0-rc15", "name": "Cinder Passage" },
-  { "version": "1.0.0-rc16", "name": "Graphite Gleam" }
+  { "version": "1.0.0-rc16", "name": "Graphite Gleam" },
+  { "version": "1.0.0-rc17", "name": "Ember Circuit" }
 ]

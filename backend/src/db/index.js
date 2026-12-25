@@ -113,7 +113,7 @@ async function checkConnectionHeadroom(conn, config) {
     const row = await conn.get("SHOW VARIABLES LIKE 'max_user_connections'");
     const limit = row && row.Value ? Number(row.Value) : null;
     if (!limit || !Number.isFinite(limit)) return;
-    const pool = Number(config.connectionLimit);
+    const pool = Number(conn.connectionLimit || config.connectionLimit);
     if (pool >= limit) {
       console.warn('[warn] the database connection pool is ' + pool
         + ' and the account "' + config.user + '" may open at most ' + limit
@@ -209,6 +209,7 @@ function status() {
     dialect: conn ? conn.dialect : null,
     source,
     config: dbConfig.mask(activeConfig),
+    effectiveConnectionLimit: conn?.connectionLimit ?? null,
     openedAt,
     failures: failures.slice(),
   };
@@ -221,6 +222,7 @@ module.exports = {
   // The live connection's configuration, unmasked. Server-side only: it carries the
   // password and must never be serialised into a response.
   liveConfig: () => activeConfig,
+  connectionLimit: () => conn?.connectionLimit ?? null,
   get config() {
     return conn ? { dialect: conn.dialect } : null;
   },

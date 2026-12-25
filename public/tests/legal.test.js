@@ -10,8 +10,8 @@
 //      invents a company is a template that will be published as a lie.
 //   3. The prohibition on child sexual abuse material is present, explicit,
 //      and covers the ways such material actually reaches an instance.
-//   4. Any page carrying operator placeholders says, on its face, that it
-//      needs a lawyer before it is presented as binding.
+//   4. Public policies disclose unpublished fields, and legal review guidance
+//      is shown in the operator editor rather than to visitors.
 
 'use strict';
 
@@ -133,16 +133,14 @@ test('running an instance is not an exception to the prohibition', () => {
   }
 });
 
-test('every page with operator placeholders marks them for review', () => {
-  const failures = [];
+test('public policies omit operator drafting instructions and disclose unpublished fields', () => {
   for (const name of LEGAL_PAGES) {
     const html = page(name);
-    if (!/class="op-field"/.test(html)) continue;
-    if (!html.includes(REVIEW_MARKER)) {
-      failures.push(name + ': carries operator placeholders but does not say it needs legal review');
-    }
+    assert.ok(!html.includes(REVIEW_MARKER), name + ': exposes operator-only review instructions');
+    if (/class="op-field"/.test(html)) assert.match(html, /Not published for this instance/);
   }
-  assert.deepEqual(failures, [], failures.join('\n'));
+  const editor = fs.readFileSync(path.join(REPO_DIR, 'frontend/src/screens/AdminPublicPages.tsx'), 'utf8');
+  assert.match(editor, /qualified lawyer/);
 });
 
 test('unpublished disclosures keep their stable fields without drafting labels', () => {

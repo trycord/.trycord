@@ -817,6 +817,9 @@ async function boot(options = {}) {
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
+    if (require('./db/connection-pressure').isConnectionPressure(err)) {
+      return require('./errors').serviceError(res, err);
+    }
     const hint = Number(err && (err.statusCode || err.status));
     const status = Number.isInteger(hint) && hint >= 400 && hint <= 599 ? hint : 500;
     if (sendErrorDocument(req, res, status)) {

@@ -49,12 +49,21 @@ let runtimeConfig;
 let claimTail = Promise.resolve();
 let wakeVersion = 0;
 let nextClaimAt = 0;
+let claimFailureUntil = 0;
+let claimFailureStreak = 0;
 let wakeClaimThrottle = null;
 const sleepers = new Set();
 const counters = { claimQueries: 0, claimed: 0, emptyPolls: 0, claimErrors: 0, completed: 0, retriesOrFailures: 0 };
 function configureRuntime() {
   if (started) throw new Error('Cannot change a running job budget');
   runtimeConfig = budget.configured();
+  const pool = db.connectionLimit();
+  if (pool) {
+    const policy = runtimeConfig.policy;
+    const workers = Math.max(1, Math.min(policy.workers, Math.floor(pool / 2)));
+    runtimeConfig = { ...runtimeConfig, policy: Object.freeze({ ...policy, workers,
+      perKind: Math.min(policy.perKind, workers), claimRate: Math.min(policy.claimRate, pool * 10) }) };
+  }
   return runtimeConfig;
 }
 function currentPolicy() { return (runtimeConfig || configureRuntime()).policy; }
@@ -161,6 +170,7 @@ async function claimRunnable() {
   try {
     await prior;
     if (stopping) return null;
+    if (performance.now() < claimFailureUntil) return null;
     await awaitClaimRate();
     if (stopping) return null;
     nextClaimAt=performance.now()+1000/currentPolicy().claimRate;
@@ -168,7 +178,18 @@ async function claimRunnable() {
       ...(!backfillsEnabled() ? budget.BACKFILLS : []),
       ...[...kindRunning].filter(([kind, count]) => count >= kindLimit(kind)).map(([kind]) => kind),
     ])];
-    const job = await claimJob(excluded);
+    let job;
+    try {
+      job = await claimJob(excluded);
+      claimFailureStreak = 0;
+      claimFailureUntil = 0;
+    } catch (error) {
+      // Shared backoff, not 48 independent retries. No wake or enqueue can
+      // bypass the cooldown while the connection account is saturated.
+      claimFailureStreak++;
+      claimFailureUntil = performance.now() + Math.min(30000, 1000 * 2 ** Math.min(5, claimFailureStreak));
+      throw error;
+    }
     if (job) {
       counters.claimed++;
       kindRunning.set(job.kind, (kindRunning.get(job.kind) || 0) + 1);
@@ -271,6 +292,8 @@ async function start() {
   if (!runtimeConfig) configureRuntime();
   started = true;
   nextClaimAt=0;
+  claimFailureUntil=0;
+  claimFailureStreak=0;
   const count = currentPolicy().workers;
   workers = [];
   for (let i = 0; i < count; i++) {

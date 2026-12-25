@@ -47,4 +47,27 @@ describe('session expiry during app use', () => {
     expect(readToken()).toBe('replacement-test-token');
     expect(session.get().status).toBe('signed-in');
   });
+
+  it('keeps the editor signed in if only the draft operation returned 401', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(refused('AUTH_REQUIRED')).mockResolvedValueOnce(Response.json(user));
+    vi.stubGlobal('fetch', fetcher);
+    await expect(request('PUT','/api/admin/pages/terms',{body:{title:'test'}})).rejects.toMatchObject({code:'DRAFT_AUTH'});
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(String(fetcher.mock.calls[1]?.[0])).toContain('/api/users/me');
+    expect(readToken()).toBe('current-test-token');
+    expect(session.get().status).toBe('signed-in');
+  });
+  it('does not expire a draft session on database pressure or replay the write', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(refused('DATABASE_BUSY',503));
+    vi.stubGlobal('fetch', fetcher);
+    await expect(request('PUT','/api/admin/pages/terms',{body:{title:'test'}})).rejects.toMatchObject({code:'DATABASE_BUSY'});
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(session.get().status).toBe('signed-in');
+  });
+  it('genuine expiry during a draft write still signs out once', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(refused('AUTH_REQUIRED')).mockResolvedValueOnce(refused('AUTH_REQUIRED')));
+    await expect(request('PUT','/api/admin/pages/terms')).rejects.toMatchObject({code:'DRAFT_AUTH'});
+    expect(readToken()).toBeNull();
+    expect(session.get().status).toBe('signed-out');
+  });
 });

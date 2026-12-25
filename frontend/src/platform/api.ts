@@ -72,6 +72,7 @@ export interface RequestOptions {
   auth?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
+  expectedBackend?: string;
 }
 
 export async function request<T = unknown>(
@@ -80,6 +81,9 @@ export async function request<T = unknown>(
   options: RequestOptions = {},
 ): Promise<T> {
   const backend = backendUrl();
+  if (options.expectedBackend && backend !== options.expectedBackend) {
+    throw new ApiError('INSTANCE_CHANGED', 'The selected instance changed. Reopen this page before saving.', 409);
+  }
   const url = backend.replace(/\/+$/, '') + path;
   const headers: Record<string, string> = { Accept: 'application/json' };
   const token = options.auth === false ? null : readToken(backend);
@@ -115,6 +119,21 @@ export async function request<T = unknown>(
       if (path !== '/api/health' && isBackendFailure(res.status)) signalBackendFailure(backend);
       const error = await readError(res);
       if (token && error.status === 401 && (error.code === 'AUTH_REQUIRED' || error.code === 'SESSION_REVOKED')) {
+        if (error.code === 'AUTH_REQUIRED' && /^\/api\/admin\/pages(?:\/|$)/.test(path)) {
+          // A route-specific refusal is not proof the account session ended.
+          // Verify against the same origin and credential; never replay a write.
+          try {
+            const check = await fetch(backend.replace(/\/+$/, '') + '/api/users/me', {
+              headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+              cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal: controller.signal,
+            });
+            if (check.status === 401) {
+              const reason = await readError(check);
+              if (reason.code === 'AUTH_REQUIRED' || reason.code === 'SESSION_REVOKED') rejectCurrentSession(token, backend);
+            }
+          } catch { /* a failing connection cannot prove the token expired */ }
+          throw new ApiError('DRAFT_AUTH', 'The instance refused this page operation. Your draft was not retried. Check the connection and try again.', 401);
+        }
         rejectCurrentSession(token, backend);
       }
       throw error;

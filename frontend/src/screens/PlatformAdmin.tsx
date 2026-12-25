@@ -194,7 +194,7 @@ function ToolIndex({ area, current, categories, mobile, mobileCategory, basic }:
     return items.length ? [{ ...category, items }] : [];
   });
   const renderLinks = (items: ToolItem[], detail = false) => <ul>{items.map(entry =>
-    <li key={entry.id}><Link to={entry.to} aria-label={entry.name} aria-current={entry.id === current ? 'page' : undefined}>
+    <li key={entry.id}><Link to={entry.to} data-observatory-native={entry.id === 'observatory' ? 'true' : undefined} aria-label={entry.name} aria-current={entry.id === current ? 'page' : undefined}>
       <Icon name={entry.icon} size={17} />
       <span><strong>{entry.name}</strong>{detail ? <small>{entry.summary}</small> : null}</span>
       <Icon name="chevron-right" size={14} />

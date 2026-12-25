@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { request } from '../platform/api';
+import { backendUrl } from '../platform/config';
 import { pageSourceFormat } from '../platform/legacy';
 import { adminRoute } from '../platform/platformAdminApi';
 import { Link } from '../ui/Link';
@@ -86,6 +87,7 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [conflict, setConflict] = useState(false);
   const endpoint = pathOf(record.route);
+  const openedBackend = useRef(backendUrl()).current;
   const parsed = pageSourceFormat.decode(source);
   const prompts = record.legal ? pageSourceFormat.operatorPrompts(parsed.blocks) : [];
   const dirty = source !== savedSource || title !== record.title;
@@ -110,12 +112,12 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
   }
 
   async function saveDraft(): Promise<Document> {
-    const fresh = await request<Document>('GET', endpoint);
+    const fresh = await request<Document>('GET', endpoint, { expectedBackend: openedBackend });
     if (draftChanged(fresh)) {
       setConflict(true);
       throw new Error('Someone changed this draft. Copy your edits before reloading the saved version.');
     }
-    const next = await request<Document>('PUT', endpoint, { body: { title: title.trim(), body: parsed.blocks } });
+    const next = await request<Document>('PUT', endpoint, { expectedBackend: openedBackend, body: { title: title.trim(), body: parsed.blocks } });
     setRecord(next); setTitle(next.title);
     setSavedSource(source);
     return next;
@@ -139,13 +141,13 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
     try {
       if (dirty || !record.draft.length) await saveDraft();
       else {
-        const fresh = await request<Document>('GET', endpoint);
+        const fresh = await request<Document>('GET', endpoint, { expectedBackend: openedBackend });
         if (draftChanged(fresh)) {
           setConflict(true);
           throw new Error('This draft changed before you published it. Reload and review the saved version.');
         }
       }
-      const result = await request<Document>('POST', endpoint + '/publish', { body: { confirm } });
+      const result = await request<Document>('POST', endpoint + '/publish', { expectedBackend: openedBackend, body: { confirm } });
       setRecord(result); setSavedSource(source); setConfirmation(false);
       setStatus('Published. The public page now uses this revision.');
     } catch (error) { setFailure(readable(error)); }
@@ -156,7 +158,7 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
     if (busyRef.current || !valid) return;
     busyRef.current = true; setBusy(true); setPreview({});
     try {
-      const result = await request<{ html: string }>('PUT', endpoint, { body: { preview: true, body: parsed.blocks } });
+      const result = await request<{ html: string }>('PUT', endpoint, { expectedBackend: openedBackend, body: { preview: true, body: parsed.blocks } });
       if (typeof result.html !== 'string') throw new Error('The server did not return a preview.');
       setPreview({ html: result.html });
     } catch (error) { setPreview({ error: readable(error) }); }
@@ -167,7 +169,7 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
     if (secondary === null || busyRef.current) return;
     busyRef.current = true; setBusy(true); setFailure('');
     try {
-      const next = await request<Document>('POST', endpoint + (secondary === 'unpublish' ? '/unpublish' : '/revisions/' + secondary + '/restore'));
+      const next = await request<Document>('POST', endpoint + (secondary === 'unpublish' ? '/unpublish' : '/revisions/' + secondary + '/restore'), { expectedBackend: openedBackend });
       setRecord(next);
       if (secondary === 'unpublish') setStatus('Unpublished. The site now serves its shipped template; the draft remains.');
       else {
@@ -195,6 +197,7 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
       <section className="aow-content" aria-label="Draft editor">
         <div className="tap-workflow">
           {!record.draft.length && !record.published.length ? <Notice>This page is still serving its shipped template. Paste the complete reviewed replacement to start a saved draft.</Notice> : null}
+          {record.legal ? <Notice>Before publishing, provide the real operator identity, jurisdiction, contact details and effective date. Have a qualified lawyer review the policy for your instance.</Notice> : null}
           <label className="ui-field">Page title<input className="ui-input" value={title} maxLength={160} disabled={busy}
             onChange={event => { setTitle(event.currentTarget.value); setStatus(''); }} /></label>
           <label className="ui-field">Page source
