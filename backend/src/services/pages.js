@@ -191,6 +191,14 @@ async function publish({ route, actorId, confirm }) {
   }
   const draft = parse(row.draft_body);
   if (!draft.length) bad('there is no draft to publish', 'CONFLICT');
+  // Revalidate HTML/CSS after a restore or direct database import, too.
+  content.normalise(draft.filter(block => block?.type === 'custom-html'));
+  for (const [index, block] of draft.entries()) {
+    if (block?.type !== 'custom-html') continue;
+    if (row.legal && (/\bOPERATOR\s*:/.test(block.html) || /Legal review required before publication/i.test(block.html))) {
+      bad('Custom HTML block ' + (index + 1) + ' has unresolved operator instructions');
+    }
+  }
 
   const ts = now();
   const rev = await nextRevision(row.id);

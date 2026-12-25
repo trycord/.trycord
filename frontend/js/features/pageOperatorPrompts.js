@@ -12,7 +12,7 @@ export function pageOperatorPrompts(blocks) {
   }
   for (const [index, block] of (blocks || []).entries()) {
     if (!block || block.type === 'code') continue;
-    for (const key of ['text', 'caption', 'alt', 'attribution']) inspect(block[key], index + 1);
+    for (const key of ['text', 'caption', 'alt', 'attribution', 'html']) inspect(block[key], index + 1);
     for (const key of ['items', 'headers', 'rows']) {
       if (Array.isArray(block[key])) block[key].flat().forEach(value => inspect(value, index + 1));
     }

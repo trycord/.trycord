@@ -19,12 +19,13 @@ const templates = [
   ['Link', {type:'link', text:'Link text', href:'/docs'}],
   ['Image', {type:'image', src:'/favicon.ico', alt:'Image description'}],
   ['Quotation', {type:'quote', text:'Quote text'}],
+  ['Custom HTML', {type:'custom-html', html:'<section class="cards"><article class="card"><h2>Section title</h2><p>Write your content here.</p><details><summary>Frequently asked question</summary><p>Answer</p></details></article></section>', css:'.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}.card{background:var(--tc-surface);border:1px solid var(--tc-border);border-radius:var(--tc-radius-lg);padding:16px}', height:480}],
   ['Code', {type:'code', language:'text', text:'Code sample'}],
   ['Table', {type:'table', headers:['Label','Value'], rows:[['Example','Value']]}],
   ['Rule', {type:'rule'}],
 ] as const;
 
-export function AdminPageBlocks({ source, disabled, update }: { source:string; disabled:boolean; update:(source:string)=>void }) {
+export function AdminPageBlocks({ source, disabled, update, route }: { source:string; disabled:boolean; update:(source:string)=>void; route?:string }) {
   const [mode, setMode] = useState<'blocks' | 'library' | null>(null);
   const [template, setTemplate] = useState('0');
   const [selected, setSelected] = useState<number | null>(null);
@@ -53,7 +54,7 @@ export function AdminPageBlocks({ source, disabled, update }: { source:string; d
       }}>Add block</Button></div>
       {parsed.errors.length ? <Notice>Fix the source errors to rearrange blocks.</Notice> : <ol className="tap-list">
         {parsed.blocks.map((block, index) => <li className="tap-revision" key={index}>
-          <div className="tap-bar"><strong>{index + 1}. {block.type}</strong>
+          <div className="tap-bar"><strong>{index + 1}. {block.type === 'custom-html' ? 'Custom HTML' : block.type}</strong>
             <div className="tap-actions">
               <Button tone="quiet" disabled={disabled} aria-label={'Edit block ' + (index + 1)} onClick={() => setSelected(index)}>Edit</Button>
               <Button tone="quiet" disabled={disabled || index === 0} aria-label={'Move block ' + (index + 1) + ' up'} onClick={() => move(index, -1)}>Up</Button>
@@ -66,7 +67,7 @@ export function AdminPageBlocks({ source, disabled, update }: { source:string; d
       </ol>}
     </div> : null}
     {mode === 'library' ? <Library disabled={disabled} insert={row => append(pageSourceFormat.encode(row.body))} action={action} setAction={setAction} /> : null}
-    {selected !== null && picked ? <AdminPageBlockEditor key={selected} block={picked} number={selected + 1}
+    {selected !== null && picked ? <AdminPageBlockEditor key={selected} block={picked} number={selected + 1} route={route}
       close={() => setSelected(null)} onApply={updated => updateBlocks(parsed.blocks.map((block, index) => index === selected ? updated : block))} /> : null}
 
   </section>;

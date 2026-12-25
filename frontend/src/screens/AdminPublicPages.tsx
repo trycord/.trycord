@@ -215,8 +215,8 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
             <textarea className="ui-input tap-source" value={source} onChange={event => { setSource(event.target.value); setStatus(''); }} rows={18}
               disabled={busy} spellCheck={false} aria-describedby="ta-page-source-help" />
           </label>
-          <p className="tap-help" id="ta-page-source-help">Use headings, paragraphs, lists and links. Review the full page before publishing.</p>
-          <AdminPageBlocks source={source} disabled={busy} update={value => { setSource(value); setStatus(''); }} />
+          <p className="tap-help" id="ta-page-source-help">Use headings, paragraphs, lists and links, or add Custom HTML via Edit blocks. Code blocks still display source.</p>
+          <AdminPageBlocks source={source} route={record.route} disabled={busy} update={value => { setSource(value); setStatus(''); }} />
           {source.trim() && parsed.errors.length ? <Notice tone="bad">{parsed.errors.map(error => typeof error === 'string' ? error : error.message || 'Check the source format.').join(' ')}</Notice> : null}
           {prompts.length ? <Notice>Replace the OPERATOR instructions or remove the template review note in blocks {prompts.join(', ')} before publishing. You can still save a draft.</Notice> : null}
           {status ? <Notice tone="good">{status}</Notice> : null}
@@ -251,7 +251,7 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
       onClose={() => { if (!busy) setPreview(null); }} actions={<Button tone="quiet" disabled={busy} onClick={() => setPreview(null)}>Close preview</Button>}>
       {preview.error ? <Notice tone="bad">{preview.error}</Notice> : preview.html !== undefined ?
         <iframe className="tap-preview" title="Rendered page source" sandbox="" referrerPolicy="no-referrer"
-          srcDoc={'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;"><style>body{font:1rem/1.6 system-ui;margin:1rem;overflow-wrap:anywhere}pre{white-space:pre-wrap}img{max-width:100%}td,th{border:1px solid;padding:.3rem}</style><main>' + preview.html + '</main>'} />
+          srcDoc={'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; frame-src &#39;self&#39; about:"><style>body{font:1rem/1.6 system-ui;margin:1rem;overflow-wrap:anywhere}pre{white-space:pre-wrap}img{max-width:100%}td,th{border:1px solid;padding:.3rem}</style><main>' + preview.html + '</main>'} />
         : <p role="status">Rendering draft…</p>}
     </Dialog> : null}
     {secondary !== null ? <Dialog open title={secondary === 'unpublish' ? 'Unpublish /' + record.route + '?' : 'Restore revision ' + secondary + '?'}

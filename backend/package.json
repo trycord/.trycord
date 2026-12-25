@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "1.0.0-rc18",
+  "version": "1.0.0-rc19",
   "description": "Trycord backend: REST API, realtime WebSocket gateway, and the static server for the web client",
   "main": "src/server.js",
   "repository": {
@@ -46,12 +46,14 @@
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^13.0.3",
     "cors": "^2.8.6",
+    "css-tree": "3.2.1",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.4.0",
     "mysql2": "^3.11.0",
     "nodemailer": "^10.0.10",
+    "parse5": "8.0.1",
     "ws": "^8.21.3"
   },
   "engines": {

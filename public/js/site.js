@@ -485,6 +485,20 @@
       var tags = /^(H[1-6]|P|UL|OL|LI|DIV|A|HR|FIGURE|IMG|BLOCKQUOTE|FOOTER|PRE|CODE|TABLE|CAPTION|THEAD|TBODY|TR|TH|TD|B|STRONG|I|EM|U|S|DEL|BR|SPAN|MARK|SUB|SUP|CITE|SPAN-LEFT|SPAN-RIGHT|SPAN-CENTER|SPAN-JUSTIFY)$/;
       var attrs = /^(class|role|href|src|alt|width|loading|decoding|referrerpolicy|scope|rel|target|title|tabindex|style)$/;
       var valid = Array.from(template.content.querySelectorAll('*')).every(function (element) {
+        if (element.tagName === 'IFRAME') {
+          var height = Number(element.getAttribute('height'));
+          return element.getAttribute('class') === 'page-custom-html' &&
+            element.getAttribute('title') === 'Custom HTML content' &&
+            element.getAttribute('width') === '100%' &&
+            Number.isInteger(height) && height >= 160 && height <= 1600 &&
+            element.getAttribute('sandbox') === 'allow-popups allow-popups-to-escape-sandbox' &&
+            element.getAttribute('referrerpolicy') === 'no-referrer' &&
+            (element.getAttribute('srcdoc') || '').startsWith(
+              '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'"><style>') &&
+            Array.from(element.attributes).every(function (attribute) {
+              return /^(class|title|width|height|sandbox|referrerpolicy|srcdoc)$/.test(attribute.name);
+            });
+        }
         return tags.test(element.tagName) && Array.from(element.attributes).every(function (attribute) {
           if (!attrs.test(attribute.name)) return false;
           if (attribute.name === 'style') return /^color:(?:#[0-9a-f]{3,8}|[a-z]+)$/i.test(attribute.value);

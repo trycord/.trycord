@@ -444,3 +444,9 @@ test('a code block language is held to what a class name can hold', () => {
 test('bbcode that has no shorthand is left alone', () => {
   assert.equal(bbcodeToInline('[u]underlined[/u]'), '[u]underlined[/u]');
 });
+
+test('Custom HTML source roundtrips without converting ordinary HTML code', () => {
+  const block = {type:'custom-html',html:'<details><summary>FAQ</summary><p>~~~</p></details>\n',css:'.cards{display:grid}\n',height:420};
+  const code = {type:'code',language:'html',text:'<p>source</p>'};
+  assert.deepEqual(sourceToBlocks(blocksToSource([block,code])), {blocks:[block,code],errors:[]});
+});

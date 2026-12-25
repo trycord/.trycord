@@ -29,6 +29,7 @@
 // an attribute the renderer did not itself write - which is why an image
 // cannot carry an event handler and a code block cannot carry a language that
 // turns into a class name with a quote in it.
+const customHtml = require('./customPageHtml');
 const MAX_BLOCKS = 400;
 const MAX_TEXT = 8000;
 const MAX_ITEMS = 60;
@@ -48,7 +49,7 @@ const MAX_DESCRIPTION = 255;
 
 const KINDS = {
   heading: 1, paragraph: 1, lead: 1, list: 1, note: 1, link: 1, rule: 1,
-  image: 1, quote: 1, code: 1, table: 1,
+  image: 1, quote: 1, code: 1, table: 1, 'custom-html': 1,
 };
 
 // The blocks that existed before images, quotations, code and tables were
@@ -219,6 +220,7 @@ function normaliseBlock(raw) {
       const language = safeLanguage(raw.language);
       return language ? { type, text, language } : { type, text };
     }
+    case 'custom-html': return customHtml.normalise(raw);
     case 'table': {
       const headers = Array.isArray(raw.headers) ? raw.headers : [];
       if (!headers.length) fail('a table needs at least one column');
@@ -247,7 +249,22 @@ function normalise(body) {
   if (body == null) return [];
   if (!Array.isArray(body)) fail('page content must be an array of blocks');
   if (body.length > MAX_BLOCKS) fail(`a page may have at most ${MAX_BLOCKS} blocks`);
-  return body.map(normaliseBlock);
+  {
+    let customSize = 0;
+    return body.map((raw, index) => {
+      try {
+        const block = normaliseBlock(raw);
+        if (block.type === 'custom-html') {
+          customSize += block.html.length + block.css.length;
+          if (customSize > 120000) fail('custom blocks may total at most 120000 characters per page');
+        }
+        return block;
+      } catch (error) {
+        if (raw?.type === 'custom-html') error.message = 'Block ' + (index + 1) + ': ' + error.message;
+        throw error;
+      }
+    });
+  }
 }
 
 // Approximate size, for the editor's character count and a cheap guard against
@@ -325,6 +342,7 @@ function toHtml(blocks) {
           const cls = b.language ? ` class="language-${esc(b.language)}"` : '';
           return `<pre class="page-code"><code${cls}>${esc(b.text)}</code></pre>`;
         }
+        case 'custom-html': return customHtml.render(b);
         case 'table': {
           const caption = b.caption ? `<caption>${inline(b.caption)}</caption>` : '';
           const head = '<thead><tr>'
@@ -514,6 +532,9 @@ function toBBCode(blocks) {
         break;
       case 'code':
         out.push('[code]' + (b.text || '') + '[/code]');
+        break;
+      case 'custom-html':
+        out.push('[code]' + b.html + (b.css ? '\n<style>' + b.css + '</style>' : '') + '[/code]');
         break;
       case 'table':
         out.push(tableToBBCode(b));

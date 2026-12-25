@@ -838,3 +838,6 @@ button { cursor: pointer; }
 @media (forced-colors: active) {
   .login-legal input[type="checkbox"] { appearance: auto; background: none; }
 }
+
+/* Passive, independently sandboxed custom page blocks. */
+.page-custom-html{display:block;width:100%;max-width:100%;border:0;border-radius:var(--tc-radius-lg,14px);margin-block:1rem;background:transparent}

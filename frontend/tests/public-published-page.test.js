@@ -34,3 +34,17 @@ test('unpublished and unsafe responses keep the static fallback', async () => {
     } finally { dom.window.close(); }
   }
 });
+
+test('only the exact passive custom HTML iframe wrapper can enter the public page', async () => {
+  const {createRequire} = await import('node:module');
+  const {render: renderBlock} = createRequire(import.meta.url)('../../backend/src/services/customPageHtml.js');
+  const markup=renderBlock({type:'custom-html', html:'<h2>Custom cards</h2>',css:'h2{color:var(--tc-brand)}',height:400});
+  const good=await render(markup);
+  assert.equal(good.window.document.querySelector('article iframe').getAttribute('sandbox'),'allow-popups allow-popups-to-escape-sandbox');
+  good.window.close();
+  for(const unsafe of [markup.replace('allow-popups allow-popups-to-escape-sandbox','allow-scripts allow-same-origin'),markup.replace('srcdoc="','onload="alert(1)" srcdoc="'),markup.replace('default-src','invalid-directive')]){
+    const dom=await render(unsafe);
+    assert.equal(dom.window.document.querySelector('article iframe'),null);
+    dom.window.close();
+  }
+});
