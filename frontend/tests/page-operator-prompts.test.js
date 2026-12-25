@@ -9,6 +9,7 @@ test('policy publication flags remaining placeholders without deleting prose', (
     { type: 'list', items: ['Support', 'OPERATOR: retention period'] },
     { type: 'code', text: 'OPERATOR: Example label in code' },
     { type: 'paragraph', text: 'The operator is Ember Test Cooperative.' },
+    { type: 'paragraph', text: 'Operator: Example Real Name' },
   ];
   const original = JSON.stringify(blocks);
   assert.deepEqual(pageOperatorPrompts(blocks), [1, 2, 3]);

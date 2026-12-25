@@ -15,7 +15,7 @@ import './admin-publishing.css';
 type Blocks = ReturnType<typeof pageSourceFormat.decode>['blocks'];
 type Document = {
   route: string; title: string; status: string; legal: boolean;
-  draft: Blocks; published: Blocks; draftAt?: string; publishedAt?: string;
+  draft: Blocks; published: Blocks; draftAt?: string; publishedAt?: string; hasPendingDraft?: boolean;
 };
 type Revision = { id: string; revision: number; state: string; createdAt?: string; title?: string; isPublished?: boolean; isDraft?: boolean };
 type Delta = { summary?: { added: number; removed: number; changed: number; unchanged: number }; titleChanged?: boolean;
@@ -32,7 +32,11 @@ export function AdminPublicPages({ route }: { route?: string }) {
 
 function pageState(page: Document) {
   if (page.status === 'PUBLISHED') {
-    return page.draft.length && pageSourceFormat.encode(page.draft) !== pageSourceFormat.encode(page.published) ? 'Draft update' : 'Published';
+    // The serialized editor source cannot identify a revision: a title-only
+    // change, a restored revision, or normalized blocks can have identical text.
+    const newerDraft = !!page.draftAt && (!page.publishedAt || Date.parse(page.draftAt) > Date.parse(page.publishedAt));
+    const pending = page.hasPendingDraft ?? (newerDraft || JSON.stringify(page.draft) !== JSON.stringify(page.published));
+    return page.draft.length && pending ? 'Draft update' : 'Published';
   }
   return page.draft.length ? 'Draft saved' : 'No saved draft';
 }
@@ -93,7 +97,12 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
   const dirty = source !== savedSource || title !== record.title;
   const valid = !!title.trim() && parsed.errors.length === 0 && parsed.blocks.length > 0;
   const pending = pageState(record) === 'Draft update';
-  const canPublish = valid && !prompts.length && !conflict && (dirty || pending || record.status !== 'PUBLISHED');
+  const publishBlocker = !valid ? 'Enter a title and valid page content before publishing.'
+    : prompts.length ? 'Remove the remaining operator instructions before publishing.'
+    : conflict ? 'Reload the saved revision before publishing.'
+    : !dirty && !pending && record.status === 'PUBLISHED' ? 'There is no unpublished draft.'
+    : '';
+  const canPublish = !publishBlocker;
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
@@ -108,7 +117,7 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
   }
 
   function draftChanged(fresh: Document) {
-    return fresh.title !== record.title || fresh.draftAt !== record.draftAt || pageSourceFormat.encode(fresh.draft) !== pageSourceFormat.encode(record.draft);
+    return fresh.title !== record.title || fresh.draftAt !== record.draftAt || JSON.stringify(fresh.draft) !== JSON.stringify(record.draft);
   }
 
   async function saveDraft(): Promise<Document> {
@@ -118,8 +127,9 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
       throw new Error('Someone changed this draft. Copy your edits before reloading the saved version.');
     }
     const next = await request<Document>('PUT', endpoint, { expectedBackend: openedBackend, body: { title: title.trim(), body: parsed.blocks } });
+    const canonicalSource = pageSourceFormat.encode(next.draft);
     setRecord(next); setTitle(next.title);
-    setSavedSource(source);
+    setSource(canonicalSource); setSavedSource(canonicalSource);
     return next;
   }
 
@@ -135,7 +145,7 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
   }
 
   async function publish() {
-    if (busyRef.current || !canPublish || confirm !== record.route) return;
+    if (busyRef.current || !canPublish || confirm.trim() !== record.route) return;
     busyRef.current = true;
     setBusy(true); setFailure(''); setStatus('');
     try {
@@ -147,8 +157,9 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
           throw new Error('This draft changed before you published it. Reload and review the saved version.');
         }
       }
-      const result = await request<Document>('POST', endpoint + '/publish', { expectedBackend: openedBackend, body: { confirm } });
-      setRecord(result); setSavedSource(source); setConfirmation(false);
+      const result = await request<Document>('POST', endpoint + '/publish', { expectedBackend: openedBackend, body: { confirm: confirm.trim() } });
+      const canonicalSource = pageSourceFormat.encode(result.draft);
+      setRecord(result); setTitle(result.title); setSource(canonicalSource); setSavedSource(canonicalSource); setConfirmation(false);
       setStatus('Published. The public page now uses this revision.');
     } catch (error) { setFailure(readable(error)); }
     finally { busyRef.current = false; setBusy(false); }
@@ -222,9 +233,10 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
               <div><dt>Last published</dt><dd>{record.publishedAt ? <DateLabel value={record.publishedAt} /> : 'No published revision'}</dd></div>
             </dl>
             <p className="tap-help">{pending ? 'The saved draft has changes visitors cannot see yet.' : dirty ? 'Publishing will save these edits and make them public.' : 'The public page only changes after you confirm publication.'}</p>
-            <Button type="button" tone="quiet" disabled={busy || !canPublish} onClick={() => {
+            <Button type="button" tone="quiet" disabled={busy || !canPublish} aria-describedby={publishBlocker ? 'publish-blocker' : undefined} onClick={() => {
               setConfirm(''); setFailure(''); setConfirmation(true);
             }}>{record.status === 'PUBLISHED' ? 'Publish update' : 'Publish page'}</Button>
+            {publishBlocker ? <p className="tap-help" id="publish-blocker" role="status">{publishBlocker}</p> : null}
             {livePages.has(record.route) ? <a href={'/' + record.route} target="_blank" rel="noopener noreferrer">Open live page</a> : null}
             {record.status === 'PUBLISHED' ? <Button type="button" tone="danger" disabled={busy}
               onClick={() => { setFailure(''); setSecondary('unpublish'); }}>Unpublish</Button> : null}
@@ -262,7 +274,7 @@ function Editor({ initial, reload }: { initial: Document; reload: () => void }) 
       description="Everyone who visits this page will see this revision. The prior version stays in history."
       onClose={() => { if (!busy) { setConfirmation(false); setFailure(''); } }} actions={<>
         <Button type="button" tone="quiet" disabled={busy} onClick={() => setConfirmation(false)}>Cancel</Button>
-        <Button type="button" disabled={busy || confirm !== record.route} onClick={() => void publish()}>{busy ? 'Publishing…' : 'Confirm publish'}</Button>
+        <Button type="button" disabled={busy || !canPublish || confirm.trim() !== record.route} onClick={() => void publish()}>{busy ? 'Publishing…' : 'Confirm publish'}</Button>
       </>}>
       <label className="ui-field">Type {record.route} to confirm<input className="ui-input" value={confirm}
         onChange={event => setConfirm(event.target.value)} disabled={busy} /></label>

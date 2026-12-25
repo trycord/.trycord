@@ -26,3 +26,23 @@ test('published policy neutralizes explicit private draft prompts, not configure
   const preview=await owner.put(url,{preview:true,body:blocks});
   assert.match(preview.data.html,/OPERATOR: configure recovery contact/);
 });
+
+test('split public site reads only published content, including after a new draft and unpublish', async t => {
+  const instance = await startInstance({env:{ADMIN_USERNAMES:'policy_owner'}});
+  t.after(() => instance.stop());
+  const owner = await registerUser(instance,'policy_owner');
+  const admin = '/api/admin/pages/privacy';
+  const publicUrl = instance.baseUrl + '/api/pages/published/privacy';
+  const read = async () => (await fetch(publicUrl)).json();
+  assert.deepEqual(await read(), {html:null});
+  await owner.put(admin, {body:[{type:'paragraph',text:'Approved policy.'}]});
+  assert.deepEqual(await read(), {html:null});
+  await owner.post(admin + '/publish', {confirm:'privacy'});
+  assert.match((await read()).html, /Approved policy/);
+  await owner.put(admin, {body:[{type:'paragraph',text:'PRIVATE UNPUBLISHED DRAFT'}]});
+  assert.doesNotMatch((await read()).html, /PRIVATE UNPUBLISHED DRAFT/);
+  assert.match((await read()).html, /Approved policy/);
+  await owner.post(admin + '/unpublish');
+  assert.deepEqual(await read(), {html:null});
+  assert.equal((await fetch(instance.baseUrl+'/api/pages/published/unknown')).status, 404);
+});

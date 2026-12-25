@@ -87,3 +87,25 @@ test('comparing two revisions', async (t) => {
     assert.equal(res.data.error.code, 'VALIDATION_ERROR');
   });
 });
+
+test('saved revisions remain publishable even with unchanged body or title-only edits', async (t) => {
+  const instance = await startInstance({ env: { ADMIN_USERNAMES: 'owner' } });
+  t.after(() => instance.stop());
+  const owner = await registerUser(instance, 'owner');
+  const route = '/api/admin/pages/privacy';
+  let res = await owner.put(route, {title:'Original', body:FIRST});
+  assert.equal(res.data.hasPendingDraft, true);
+  res = await owner.post(route + '/publish', {confirm:'privacy'});
+  assert.equal(res.status, 200);
+  assert.equal(res.data.hasPendingDraft, false);
+  res = await owner.put(route, {title:'New title', body:FIRST});
+  assert.equal(res.data.hasPendingDraft, true);
+  assert.equal((await owner.get(route)).data.hasPendingDraft, true);
+  const list = await owner.get('/api/admin/pages');
+  assert.equal(list.data.find(page => page.route === 'privacy').hasPendingDraft, true);
+  res = await owner.post(route + '/publish', {confirm:'privacy'});
+  assert.equal(res.data.hasPendingDraft, false);
+  res = await owner.post(route + '/revisions/1/restore');
+  assert.equal(res.data.hasPendingDraft, true);
+  assert.equal(res.data.title, 'Original');
+});

@@ -445,6 +445,15 @@ async function boot(options = {}) {
     });
   });
 
+  // Static public sites read only the currently published body, never drafts
+  // or revision history. The same renderer supplies self-hosted HTML.
+  app.get('/api/pages/published/:route', require('./middleware/ratelimit')({ windowMs: 60000, max: 120, key: 'published-pages' }), async (req, res) => {
+    const pages = require('./services/pages');
+    if (!pages.EDITABLE_ROUTES.includes(req.params.route)) return require('./errors').fail(res, 'NOT_FOUND', 'page not found');
+    const html = await pages.publishedHtml(req.params.route);
+    res.set('Cache-Control', 'no-store').json({ html });
+  });
+
   app.use('/api/auth', require('./routes/auth'));
   app.use('/api/users', require('./routes/users'));
   app.use('/api/servers/:serverId/template', require('./routes/communityTemplates').ownerRoutes);

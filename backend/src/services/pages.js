@@ -78,6 +78,9 @@ function toPublic(row) {
     legal: !!row.legal,
     status: row.status,
     hasDraft: draft.length > 0,
+    hasPendingDraft: draft.length > 0 && (row.status !== 'PUBLISHED'
+      || Number(row.draft_revision || 0) > Number(row.published_revision || 0)
+      || JSON.stringify(draft) !== JSON.stringify(published)),
     hasPublished: published.length > 0,
     draft: draft,
     published: published,
@@ -102,6 +105,7 @@ function placeholder(p) {
     legal: p.legal,
     status: 'UNTOUCHED',
     hasDraft: false,
+    hasPendingDraft: false,
     hasPublished: false,
     draft: [],
     published: [],
@@ -113,14 +117,20 @@ function placeholder(p) {
   };
 }
 
+// Revision numbers, not timestamps, determine which saved draft is newer.
+const PAGE_WITH_REVISIONS = `SELECT p.*,
+  (SELECT MAX(revision) FROM page_revisions WHERE page_id = p.id AND state = 'DRAFT') AS draft_revision,
+  (SELECT MAX(revision) FROM page_revisions WHERE page_id = p.id AND state = 'PUBLISHED') AS published_revision
+  FROM pages p`;
+
 async function get(route) {
   const p = known(route);
-  const row = await db.get('SELECT * FROM pages WHERE route = ?', [p.route]);
+  const row = await db.get(PAGE_WITH_REVISIONS + ' WHERE p.route = ?', [p.route]);
   return row ? toPublic(row) : placeholder(p);
 }
 
 async function list() {
-  const rows = await db.all('SELECT * FROM pages ORDER BY route');
+  const rows = await db.all(PAGE_WITH_REVISIONS + ' ORDER BY p.route');
   const byRoute = new Map(rows.map((r) => [r.route, toPublic(r)]));
   // Every editable page appears, even one that has never been saved, so the
   // console lists the full set rather than only what someone has touched.
@@ -271,8 +281,8 @@ async function restore({ route, revision, actorId }) {
   const description = content.descriptionOf(staysPublished ? parse(row.published_body) : parse(rev.body));
   await db.transaction(async (t) => {
     await t.run(
-      'UPDATE pages SET description = ?, draft_body = ?, draft_author = ?, draft_at = ?, status = ? WHERE id = ?',
-      [description, rev.body, actorId, ts, staysPublished ? 'PUBLISHED' : 'DRAFT', row.id]
+      'UPDATE pages SET title = ?, description = ?, draft_body = ?, draft_author = ?, draft_at = ?, status = ? WHERE id = ?',
+      [rev.title, description, rev.body, actorId, ts, staysPublished ? 'PUBLISHED' : 'DRAFT', row.id]
     );
     await t.run(
       'INSERT INTO page_revisions (id, page_id, revision, body, title, state, author_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',

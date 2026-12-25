@@ -47,6 +47,29 @@ describe('admin publishing workflows', () => {
     expect(button('Publish update').disabled).toBe(true);
   });
 
+  it('publishes a saved title-only draft containing a real operator label', async () => {
+    signIn();
+    const body = blocks('Operator: Example Real Name');
+    let record = { ...page, draft: body, published: body };
+    const call = vi.spyOn(api, 'request').mockImplementation(async (method) => {
+      if (method === 'PUT') record = {...record, title: 'Updated privacy policy', draftAt: '2026-12-25'};
+      if (method === 'POST') record = {...record, publishedAt: '2026-12-26'};
+      return record as never;
+    });
+    render(<PlatformAdmin section="pages" item="privacy" />);
+    const title = await screen.findByLabelText('Page title');
+    fireEvent.change(title, {target: {value: 'Updated privacy policy'}});
+    fireEvent.click(button('Save draft'));
+    await screen.findByText('Draft saved on this instance. The public page has not changed.');
+    expect(button('Publish update').disabled).toBe(false);
+    fireEvent.click(button('Publish update'));
+    fireEvent.change(screen.getByLabelText('Type privacy to confirm'), {target:{value:' privacy '}});
+    fireEvent.click(button('Confirm publish'));
+    await screen.findByText('Published. The public page now uses this revision.');
+    expect(call.mock.calls.map(([method]) => method)).toEqual(['GET','GET','PUT','GET','POST']);
+    expect(button('Publish update').disabled).toBe(true);
+  });
+
   it('blocks operator-placeholder publication and retains drafts when a concurrent edit is found', async () => {
     signIn();
     const call = vi.spyOn(api, 'request').mockResolvedValueOnce(page).mockResolvedValue({ ...page, draft: blocks('Concurrent edit.') });
