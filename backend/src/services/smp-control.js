@@ -4,6 +4,7 @@ const exec=require('node:util').promisify(require('node:child_process').execFile
 const {isIP}=require('node:net');
 const files=require('./smp-files');
 const {createPluginStaging}=require('./smp-plugin-staging');
+const worldBackups=require('./smp-world-backups');
 const PROCESS='trycord-smp',ACTIONS=new Set(['start','stop','restart','console']);
 const VERBS=new Set(['list','say','save-all','whitelist','op','deop','kick','ban','pardon','banlist','gamerule','difficulty','time','weather','tp','teleport','give','gamemode','help','seed','plugins','version','tps','mspt']);
 const deny=(code,message)=>{throw {code,message};};
@@ -88,5 +89,26 @@ async function installPlugin(body,audit){
  await verify();return await pluginStaging.install(c.dir,body,verify);
  }finally{pending=false;}
 }
-return {status,act,readManagement,manage,pluginCapabilities,pluginStatus,stagePlugin,installPlugin};}
+let backupJob=null;
+async function backupStatus(){const c=await local();if(c.error)deny('FEATURE_DISABLED',c.error);return {backups:await worldBackups.backupList(c.dir),job:backupJob,status:c.pe.status,maxArchiveBytes:worldBackups.MAX_ARCHIVE};}
+async function createBackup(body,audit){
+ if(body?.confirmation!=='create-world-backup')deny('VALIDATION_ERROR','Explicit offline world backup confirmation is required.');
+ if(pending)deny('CONFLICT','A Minecraft operation is already in progress.');
+ pending=true;try{
+ const c=await local();if(c.error)deny('FEATURE_DISABLED',c.error);
+ if(c.pe.status!=='stopped'||Number(c.p.pid)!==0)deny('CONFLICT','Stop Minecraft before creating a world backup.');
+ await audit({action:'create-world-backup'});
+ const verify=async()=>{const fresh=await local();if(fresh.error||fresh.dir!==c.dir||fresh.p.pm_id!==c.p.pm_id||fresh.pe.status!=='stopped'||Number(fresh.p.pid)!==0)deny('CONFLICT','Minecraft started or the local service changed during backup.');};
+ await verify();backupJob={status:'running',startedAt:Date.now(),files:0,total:null};
+ void worldBackups.createWorldBackup(c.dir,verify,progress=>{backupJob={...backupJob,...progress};}).then(result=>{backupJob={status:'complete',result};}).catch(error=>{backupJob={status:'failed',message:error?.message||'Backup failed.'};}).finally(()=>{pending=false;});
+ return {accepted:true,job:backupJob};
+ }catch(e){pending=false;throw e;}
+}
+async function removeBackup(id,body,audit){
+ if(body?.confirmation!=='delete-world-backup'||body?.id!==id||typeof id!=='string'||!/^world-\d{8}T\d{6}Z-[a-f0-9]{16}\.tar\.gz$/.test(id))deny('VALIDATION_ERROR','Confirm the exact backup to delete.');
+ if(pending)deny('CONFLICT','A Minecraft operation is already in progress.');
+ pending=true;try{const c=await local();if(c.error)deny('FEATURE_DISABLED',c.error);await audit({action:'delete-world-backup',id});return await worldBackups.deleteBackup(c.dir,id);}finally{pending=false;}
+}
+async function downloadBackup(id,audit){if(typeof id!=='string'||!/^world-\d{8}T\d{6}Z-[a-f0-9]{16}\.tar\.gz$/.test(id))deny('VALIDATION_ERROR','Invalid backup ID.');const c=await local();if(c.error)deny('FEATURE_DISABLED',c.error);if(pending)deny('CONFLICT','A Minecraft operation is already in progress.');await audit({action:'download-world-backup',id});return worldBackups.openBackup(c.dir,id);}
+return {status,act,readManagement,manage,pluginCapabilities,pluginStatus,stagePlugin,installPlugin,backupStatus,createBackup,removeBackup,downloadBackup};}
 module.exports={createSmpController,validateCommand,redact,logTail};

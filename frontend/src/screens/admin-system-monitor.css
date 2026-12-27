@@ -31,3 +31,13 @@
 .ta-smp-stage button{justify-self:start}
 .ta-smp-plugin-panel .ta-system-confirm input.ui-input{width:100%;margin-bottom:8px;min-width:0}
 .ta-smp-plugin-panel .ta-system-actions label{overflow-wrap:anywhere;min-width:0}
+.ta-smp-backups .ta-smp-stage strong{overflow-wrap:anywhere}
+.ta-host-files{min-width:0}
+.ta-host-file-breadcrumb{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.ta-host-file-list{display:grid;gap:3px;margin:12px 0 20px}
+.ta-host-file-row{display:grid;grid-template-columns:4rem minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;background:transparent;color:inherit;border:0;border-bottom:1px solid var(--ui-border,#363840);padding:11px 6px}
+.ta-host-file-row:hover{background:#ff4d2410}
+.ta-host-file-row strong,.ta-host-file-editor h4{overflow-wrap:anywhere;min-width:0}
+.ta-host-file-row span,.ta-host-file-row small{opacity:.7}
+.ta-host-file-editor{margin-top:20px;min-width:0}
+.ta-host-file-editor textarea{width:100%;min-width:0;font-family:monospace;white-space:pre;resize:vertical;overflow:auto}

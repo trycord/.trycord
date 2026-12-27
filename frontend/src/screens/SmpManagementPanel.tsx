@@ -2,17 +2,19 @@ import {useEffect,useState} from 'react';
 import {request} from '../platform/api';
 import {Button,Notice} from '../ui/primitives';
 import {SmpPluginPanel} from './SmpPluginPanel';
+import {SmpBackupPanel} from './SmpBackupPanel';
 const endpoint='/api/admin/diagnostics/system-monitor/smp/manage';
 type Field={key:string;value:string;label:string;group:string;type:string;choices?:string[];editable:boolean;min?:number;max?:number;maxLength?:number};
 type Properties={version:string;fields:Field[]};
 type RawFile={id:string;version:string;text:string};
 type Player={name:string;expires?:string};
 type Data={files?:{id:string}[];plugins?:{name:string}[];whitelist?:Player[];banned?:Player[];operators?:Player[]};
-type View='players'|'properties'|'files'|'plugins';
+type View='players'|'properties'|'files'|'plugins'|'backups';
 export function SmpManagementPanel({backend,status,pending,onCommand,refresh}:{backend:string;status:string;pending:boolean;onCommand:(command:string)=>void;refresh:number}){
  const [view,setView]=useState<View>('players'),[data,setData]=useState<Data|null>(null),[props,setProps]=useState<Properties|null>(null),[raw,setRaw]=useState<RawFile|null>(null),[text,setText]=useState(''),[changes,setChanges]=useState<Record<string,string>>({}),[error,setError]=useState(''),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0),[confirm,setConfirm]=useState(false),[player,setPlayer]=useState('');
  const writable=status==='stopped'&&!pending&&!busy,online=status==='online'&&!pending;
  useEffect(()=>{const ctrl=new AbortController();let alive=true;setError('');setData(null);setProps(null);setRaw(null);setChanges({});setConfirm(false);
+ if(view==='backups')return()=>ctrl.abort();
  request<Properties & Data>('GET',endpoint+'/'+view,{expectedBackend:backend,cache:'no-store',signal:ctrl.signal}).then(v=>{if(alive){if(view==='properties')setProps(v);else setData(v);}}).catch(e=>{if(alive)setError(e.message||'Management view unavailable.');});
  return()=>{alive=false;ctrl.abort();};
  },[view,backend,reload,refresh]);
@@ -20,7 +22,7 @@ export function SmpManagementPanel({backend,status,pending,onCommand,refresh}:{b
  async function save(){if(!writable)return;setBusy(true);setError('');setConfirm(false);try{await request('POST',endpoint+'/'+(view==='properties'?'properties':'file'),{expectedBackend:backend,body:view==='properties'?{confirmation:'save-properties',version:props?.version,changes}:{confirmation:'save-file',id:raw?.id,version:raw?.version,text}});setNote('Saved. Configuration will be loaded the next time Minecraft starts.');setReload(v=>v+1);}catch(e){setError(e instanceof Error?e.message:'Save failed.');}finally{setBusy(false);}}
  const dirty=view==='properties'?Object.keys(changes).length>0:!!raw&&text!==raw.text;
  function switchView(v:View){if(dirty&&!window.confirm('Discard unsaved configuration changes?'))return;setNote('');setView(v);}
- return <section className="ta-smp-management" aria-label="Minecraft server management"><h3>Server management</h3><nav className="ta-system-tabs" aria-label="Minecraft management views">{([['players','Players'],['properties','Server properties'],['files','Configuration files'],['plugins','Plugins']] as const).map(([v,label])=><button type="button" key={v} disabled={busy} aria-pressed={view===v} onClick={()=>switchView(v)}>{label}</button>)}</nav>
+ return <section className="ta-smp-management" aria-label="Minecraft server management"><h3>Server management</h3><nav className="ta-system-tabs" aria-label="Minecraft management views">{([['players','Players'],['properties','Server properties'],['files','Configuration files'],['plugins','Plugins'],['backups','Backups']] as const).map(([v,label])=><button type="button" key={v} disabled={busy} aria-pressed={view===v} onClick={()=>switchView(v)}>{label}</button>)}</nav>
  {error?<Notice tone="bad">{error}</Notice>:null}{note?<Notice>{note}</Notice>:null}
  <div className="ta-system-actions"><Button tone="quiet" disabled={busy} onClick={()=>{if(!dirty||window.confirm('Discard unsaved configuration changes?'))setReload(v=>v+1);}}>Reload view</Button></div>
  {view==='players'?<><p>Manage the current player lists through Minecraft's own console. The service must be running to apply changes.</p><div className="ta-smp-player-actions"><label>Player name<input className="ui-input" value={player} maxLength={17} onChange={e=>setPlayer(e.target.value)}/></label>{['whitelist add','whitelist remove','ban','pardon','op','deop','kick'].map(action=><Button key={action} tone="quiet" disabled={!online||!/^\.?[A-Za-z0-9_]{1,16}$/.test(player)} onClick={()=>onCommand(action+' '+player)}>{action}</Button>)}<Button tone="quiet" disabled={!online} onClick={()=>onCommand('list')}>Online players</Button></div>
@@ -29,5 +31,6 @@ export function SmpManagementPanel({backend,status,pending,onCommand,refresh}:{b
  {view==='files'?<><p>Browse approved Paper, Bukkit, Spigot and plugin configuration files. Files containing secret or executable settings are blocked. Only bounded existing UTF-8 YAML/JSON files can be saved.</p><div className="ta-smp-files">{data?.files?.map(f=><button type="button" key={f.id} disabled={busy} aria-pressed={raw?.id===f.id} onClick={()=>{if(!dirty||window.confirm('Discard unsaved configuration changes?'))void open(f.id);}}>{f.id}</button>)}</div>{raw?<label className="ta-smp-editor">{raw.id}<textarea className="ui-input" aria-label={'Edit '+raw.id} spellCheck={false} rows={18} value={text} readOnly={!writable} onChange={e=>setText(e.target.value)}/></label>:null}</>:null}
  {view==='plugins'?<><p>Installed JAR inventory (not live plugin state). Use the Minecraft console to inspect loaded plugins.</p><Button tone="quiet" disabled={!online} onClick={()=>onCommand('plugins')}>List loaded plugins</Button><ul>{data?.plugins?.map(p=><li key={p.name}>{p.name}</li>)}</ul><SmpPluginPanel backend={backend} status={status} pending={pending}/></>:null}
  {(view==='files'||view==='properties')&&dirty?<div className="ta-system-actions">{confirm?<><p>Save changes to the stopped server? Configuration takes effect at next start.</p><Button disabled={!writable} onClick={()=>void save()}>Confirm save</Button><Button tone="quiet" onClick={()=>setConfirm(false)}>Cancel</Button></>:<Button disabled={!writable} onClick={()=>setConfirm(true)}>Save configuration</Button>}</div>:null}
- {!data&&!props&&!error?<p role="status">Reading management view…</p>:null}</section>;
+ {view==='backups'?<SmpBackupPanel backend={backend} status={status} pending={pending}/>:null}
+ {view!=='backups'&&!data&&!props&&!error?<p role="status">Reading management view…</p>:null}</section>;
 }

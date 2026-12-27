@@ -1,0 +1,23 @@
+'use strict';
+const fs=require('node:fs/promises'),path=require('node:path');
+const assert=require('node:assert/strict'),test=require('node:test');
+const {startInstance,apiClient,registerUser}=require('../helpers/instance');
+test('host file HTTP endpoints require admin, local root configuration and revision confirmation; service token cannot reach them',async t=>{
+ const instance=await startInstance({jobs:false,client:false,publicSite:false,env:{ADMIN_USERNAMES:'owner',RATE_LIMIT_MAX:'60'}});t.after(()=>instance.stop());
+ const owner=await registerUser(instance,'owner'),member=await registerUser(instance,'ordinary'),anonymous=apiClient(instance.baseUrl),base='/api/admin/host-files';
+ assert.equal((await anonymous.get(base+'/roots')).status,401);assert.equal((await member.get(base+'/roots')).status,403);assert.equal((await owner.get(base+'/roots')).status,403);
+ const wiki=path.join(instance.dir,'wiki');await fs.mkdir(wiki);await fs.writeFile(path.join(wiki,'index.html'),'<h1>Wiki</h1>');
+ const env={TRYCORD_HOST_FILES_ENABLED:'true',TRYCORD_HOST_FILES_ROOTS:JSON.stringify([{id:'wiki',label:'Wiki',path:wiki,kind:'wiki',mode:'write',allowHtml:true}])};
+ instance.app.locals.hostFiles=require('../../src/services/host-files').createHostFiles({home:instance.dir,env});
+ const roots=await owner.get(base+'/roots');assert.equal(roots.status,200);assert.doesNotMatch(JSON.stringify(roots.data),/tmp/);
+ const file=await owner.get(base+'/file?root=wiki&path=index.html');assert.equal(file.status,200,JSON.stringify(file.data));
+ assert.equal((await member.post(base+'/save',{root:'wiki',path:'index.html',text:'bad',version:file.data.version,confirmation:'save-file'})).status,403);
+ assert.equal((await owner.post(base+'/save',{root:'wiki',path:'index.html',text:'<h1>New</h1>',version:file.data.version,confirmation:'save-file'})).status,200);
+ const upload=new FormData();upload.append('file',new Blob(['Public']), 'notes.md');upload.append('confirmation','upload-file');
+ const uploaded=await owner.post(base+'/upload?root=wiki&path=',upload);assert.equal(uploaded.status,201,JSON.stringify(uploaded.data));
+ assert.equal((await owner.get(base+'/file?root=wiki&path=../.env')).status,403);
+ const download=await fetch(instance.baseUrl+base+'/download?root=wiki&path=notes.md',{headers:{Authorization:'Bearer '+owner.token}});assert.equal(download.status,200);assert.equal(await download.text(),'Public');
+ const note=await owner.get(base+'/file?root=wiki&path=notes.md');
+ assert.equal((await owner.post(base+'/delete',{root:'wiki',path:'notes.md',version:note.data.version,confirmation:'delete-file'})).status,200);
+ assert.equal((await owner.get(base+'/file?root=wiki&path=notes.md')).status,404);
+});

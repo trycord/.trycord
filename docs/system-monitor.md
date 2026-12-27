@@ -24,7 +24,7 @@ descriptors, no-follow opens, bounded UTF-8 reads, and atomic replacement.
 Secret-bearing or execution-related configuration files are rejected; arbitrary
 filesystem paths, JAR upload/execution, password-bearing settings and host shell
 commands are not supported. The next server startup applies settings. Keep a
-local backup before editing. A dedicated world-backup manager is not yet available.
+local backup before editing. See the offline world-backup manager below.
 
 
 ### Plugin deployment and service credentials (RC25)
@@ -76,3 +76,47 @@ Credentials do not authorize lifecycle operations or access to the host file
 manager. The backend's existing authentication and rate limits continue to
 protect administrative issuance and revocation. No arbitrary download URLs or
 remote shells are accepted.
+
+### Offline world backups and host file manager (RC26)
+
+The Minecraft Backups tab creates a bounded, asynchronous gzip/tar archive
+of the configured Minecraft world plus existing Nether and End folders. Paper
+must be stopped with a zero PID. The dashboard shares the Minecraft operation
+lock and regularly verifies the local PM2 identity while archiving, aborting
+if it changes. Archives contain world data only: server credentials, plugin
+files and session locks are excluded. Symlinks and special files are rejected.
+Keep a maximum of five archives, at most 30,000 entries, 1 GiB source data and
+256 MiB compressed; an additional 128 MiB free disk reserve is required.
+The compression job is time-bounded. Interrupted temporary files are cleaned
+on future backup attempts; complete archives are never automatically deleted.
+Admin-only downloads and explicit revision-specific deletion are available.
+There is no automated restore: restore manually into a separate stopped
+server environment and verify the world before replacing a production world.
+
+The separate Host files tab is disabled by default and has no access to the
+service-token API. Configure explicit local roots in the backend environment:
+
+```bash
+TRYCORD_HOST_FILES_ENABLED=true
+TRYCORD_HOST_FILES_ROOTS=[{"id":"wiki","label":"BS wiki","kind":"wiki","mode":"write","path":"/home/USER/trycord-wiki","allowHtml":false},{"id":"smp","label":"SMP config","kind":"smp","mode":"read","path":"/home/USER/trycord-smp"},{"id":"site","label":"Trycord static deployment","kind":"deployment","mode":"read","path":"/home/USER/.trycord/frontend"}]
+```
+
+Replace the example paths with actual canonical directories owned by the
+non-root backend account. Roots must be under that account's home, /srv, or
+/var/www, and cannot point to the home itself or system/sensitive directories.
+SMP and deployment roots are read-only; the existing Minecraft configuration
+editor is the correct way to make stopped-server configuration edits. A
+writable wiki root must be a dedicated static output directory, not a Git
+checkout, executable application, or server root. Set `allowHtml:true` only
+if the owner explicitly accepts writes to active browser content.
+
+Browse existing permitted files, edit UTF-8 text up to 256 KiB with revision
+checks, upload bounded files up to 8 MiB without overwriting existing names,
+create directories, download permitted files and explicitly delete individual
+files. No recursively destructive operations, unrestricted shell, executables,
+SSH credentials, JARs, SVGs or arbitrary OS paths. The manager rejects linked
+files, reserved secrets/code directories, sensitive text and invalid raster
+signatures. The scanner is defense in depth, not a proof that content is
+public: configure only roots whose contents you are willing to expose to
+platform administrators. File paths and operation metadata, never file
+contents, are audited. Absolute root paths are not returned to the frontend.
