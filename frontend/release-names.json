@@ -13,5 +13,6 @@
   { "version": "1.0.0-rc19", "name": "Ember Canvas" },
   { "version": "1.0.0-rc20", "name": "Ember Harbor" },
   { "version": "1.0.0-rc21", "name": "Ember Meridian" },
-  { "version": "1.0.0-rc22", "name": "Ember Watch" }
+  { "version": "1.0.0-rc22", "name": "Ember Watch" },
+  { "version": "1.0.0-rc23", "name": "Ember Sentinel" }
 ]
