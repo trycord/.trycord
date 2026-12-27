@@ -24,12 +24,19 @@ const stressStopLimit = rateLimit({ windowMs: 60000, max: 30, key: 'stress-stop'
 const db = require('../db');
 const { uuid, now } = require('../util');
 
+const systemMonitor = require('../services/system-monitor');
+const {createSmpController} = require('../services/smp-control');
+const smpController = createSmpController();
+const systemReadLimit = rateLimit({windowMs:60000,max:36,key:'system-monitor-read'});
+const smpReadLimit = rateLimit({windowMs:60000,max:24,key:'smp-status-read'});
+const smpActionLimit = rateLimit({windowMs:60000,max:12,key:'smp-action'});
+
 const router = express.Router();
 router.use(adminGuard);
 const diagnosticLimit = rateLimit({ windowMs: 60000, max: 60 });
 const resourceLimit = rateLimit({ windowMs: 60000, max: 60, key: 'admin-resource-metrics' });
 // Polling the live dashboard must not exhaust the restart/diagnostics budget.
-router.use((req,res,next) => req.path.startsWith('/stress-test') ? next() : (req.path === '/resources' || req.path === '/resources/' ? resourceLimit : diagnosticLimit)(req,res,next));
+router.use((req,res,next) => (req.path.startsWith('/stress-test') || req.path.startsWith('/system-monitor')) ? next() : (req.path === '/resources' || req.path === '/resources/' ? resourceLimit : diagnosticLimit)(req,res,next));
 
 router.get('/', wrap(async (req, res) => {
   const report = await diagnostics.report();
@@ -59,6 +66,17 @@ router.get('/resources', wrap(async (req, res) => {
       .catch(() => { if (live && liveAudit.get(actor) === time) liveAudit.delete(actor); });
   }
   res.set('Cache-Control', 'no-store').json(snapshot);
+}));
+
+router.get('/system-monitor', systemReadLimit, wrap(async (req,res) => {
+  res.set('Cache-Control','no-store').json(await systemMonitor.snapshot());
+}));
+router.get('/system-monitor/smp', smpReadLimit, wrap(async (req,res) => {
+  res.set('Cache-Control','no-store').json(await (req.app.locals.smpController || smpController).status());
+}));
+router.post('/system-monitor/smp', smpActionLimit, wrap(async (req,res) => {
+  const result=await (req.app.locals.smpController || smpController).act(req.body,details=>require('../services/audit').record(req.user.id,'manage_trycord_smp','instance',null,JSON.stringify(details)));
+  res.status(202).set('Cache-Control','no-store').json(result);
 }));
 
 const stress = req => req.app.locals.runtimeStress || disabledStress;

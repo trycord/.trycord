@@ -94,7 +94,7 @@ describe('platform administration', () => {
     const routes = () => nav().getAllByRole('link').map(link => link.getAttribute('href')).filter(route => route?.startsWith('/admin')).sort();
     await screen.findByRole('navigation', { name: 'Administration sections' });
     expect(routes()).toEqual(['/admin', '/admin/settings?area=features', '/admin/settings', '/admin/approvals', '/admin/roles',
-      '/admin/voice', '/admin/mail', '/admin/announcements', '/admin/pages', '/admin/observatory', '/admin/diagnostics', '/admin/database', '/admin/credentials',
+      '/admin/voice', '/admin/mail', '/admin/announcements', '/admin/pages', '/admin/system-monitor', '/admin/observatory', '/admin/diagnostics', '/admin/database', '/admin/credentials',
       '/admin/federation', '/admin/incidents'].sort());
     rerender(<PlatformAdmin section="trust" />);
     expect(routes()).toEqual(['/admin/trust', '/admin/users', '/admin/communities', '/admin/reports', '/admin/federated-reports',

@@ -10,6 +10,7 @@ import { Dialog } from '../ui/overlays';
 import { Button, Card, Notice } from '../ui/primitives';
 import { DateLabel, LoadState, PageLink, readable, useRead } from './PageDirectory';
 import { AdminPublicPages } from './AdminPublicPages';
+import { AdminSystemMonitor } from './AdminSystemMonitor';
 import { AdminConfiguration, configurationAreaDestination } from './AdminConfiguration';
 import { navigate } from '../platform/router';
 import { AdminAccountApproval } from './AdminAccountApproval';
@@ -43,6 +44,7 @@ const sections = [
   { id: 'credentials', name: 'Service credentials', icon: 'lock', permission: 'platform.admin', group: 'Infrastructure', summary: 'Add or rotate saved credentials for mail, storage, and voice without revealing them.' },
   { id: 'settings', name: 'Configuration Centre', icon: 'settings', permission: 'platform.admin', group: 'Configuration', summary: 'Edit instance settings, see what the host controls, and check what needs a restart.' },
   { id: 'federation', name: 'Instance federation', icon: 'globe', permission: 'platform.admin', group: 'Infrastructure', summary: 'Link Trycord peers and manage how signed events are exchanged.' },
+  { id: 'system-monitor', name: 'System Monitor', icon: 'activity', permission: 'platform.admin', group: 'Infrastructure', summary: 'Whole host CPU, memory, storage, network, temperatures and Minecraft service.' },
   { id: 'observatory', name: 'Observatory', icon: 'activity', permission: 'platform.admin', group: 'Infrastructure', summary: 'Live resource graphs, worker budgets, and backend performance.' },
   { id: 'diagnostics', name: 'Diagnostics', icon: 'activity', permission: 'platform.admin', group: 'Infrastructure', summary: 'Inspect the instance runtime and deployment checks.' },
   { id: 'database', name: 'Database', icon: 'database', permission: 'platform.admin', group: 'Infrastructure', summary: 'Check the active database connection and available host backups.' },
@@ -122,7 +124,7 @@ const toolCategories = [
   { id: 'features', name: 'Features', icon: 'settings', workspace: 'instance', tools: ['feature-availability', 'settings'] },
   { id: 'access', name: 'People & access', icon: 'users', workspace: 'instance', tools: ['approvals', 'roles'] },
   { id: 'communications', name: 'Communications', icon: 'message', workspace: 'instance', tools: ['voice', 'mail', 'announcements', 'pages'] },
-  { id: 'infrastructure', name: 'Infrastructure', icon: 'database', workspace: 'instance', tools: ['observatory', 'diagnostics', 'database', 'credentials', 'federation', 'incidents'] },
+  { id: 'infrastructure', name: 'Infrastructure', icon: 'database', workspace: 'instance', tools: ['system-monitor', 'observatory', 'diagnostics', 'database', 'credentials', 'federation', 'incidents'] },
   { id: 'overview', name: 'Overview', icon: 'home', workspace: 'trust', tools: ['trust'] },
   { id: 'safety', name: 'People & safety', icon: 'shield', workspace: 'trust', tools: ['users', 'communities', 'reports', 'federated-reports', 'cases', 'appeals'] },
   { id: 'records', name: 'Support & records', icon: 'book', workspace: 'trust', tools: ['support', 'gdpr', 'audit'] },
@@ -216,6 +218,7 @@ function ToolIndex({ area, current, categories, mobile, mobileCategory, basic }:
       {tokens.length ? <section className="ta-tool-group" aria-label="Matching tools">{renderLinks(filtered.flatMap(category => category.items), true)}</section>
         : mobileCategory ? <section className="ta-tool-group" aria-label={mobileCategory.name}>{renderLinks(mobileCategory.items, true)}</section>
           : <ul className="ta-category-list">
+            {categories.some(group => group.items.some(entry => entry.id === 'system-monitor')) ? <li><Link to={adminRoute('system-monitor')}><Icon name="activity" size={19} /><strong>System Monitor</strong><Icon name="chevron-right" size={16} /></Link></li> : null}
             {categories.some(group => group.items.some(entry => entry.id === 'observatory')) ? <li>
               <Link to={adminRoute('observatory')} data-observatory-native-quick="true"><Icon name="activity" size={19} /><strong>Observatory</strong><Icon name="chevron-right" size={16} /></Link>
             </li> : null}
@@ -347,6 +350,7 @@ function AdminBody({ identity, section, item, lists, presentation, routeArea }: 
   if (section === 'overview') return <InstanceOverview identity={identity} />;
   if (section === 'trust') return <TrustOverview identity={identity} />;
   if (section === 'announcements') return <AdminAnnouncements embedded />;
+  if (section === 'system-monitor') return <AdminSystemMonitor />;
   if (section === 'observatory') return <AdminConfiguration routeArea="limits" basic={false} credentialsAvailable={false} observatory />;
   if (section === 'settings') return <AdminConfiguration routeArea={routeArea} basic={presentation === 'basic'} credentialsAvailable={identity.capabilities?.serviceCredentials === true} />;
   if (section === 'database') return <DatabaseView />;
