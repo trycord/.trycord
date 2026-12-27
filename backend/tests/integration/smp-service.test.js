@@ -1,0 +1,28 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path');
+const {startInstance,apiClient,registerUser}=require('../helpers/instance');const {jar}=require('../helpers/plugin-jar');
+test('admin issues scoped credential; real HTTP stage and install require local opt-in and stopped Paper; no general admin access',async t=>{
+ const instance=await startInstance({jobs:false,client:false,publicSite:false,env:{ADMIN_USERNAMES:'owner',RATE_LIMIT_MAX:'60'}});t.after(()=>instance.stop());
+ const owner=await registerUser(instance,'owner'),member=await registerUser(instance,'ordinary'),anonymous=apiClient(instance.baseUrl);
+ const admin='/api/admin/smp-plugins',service='/api/smp-service';
+ assert.equal((await anonymous.get(admin+'/tokens')).status,401);assert.equal((await member.get(admin+'/tokens')).status,403);
+ assert.equal((await owner.post(admin+'/tokens',{label:'a',scopes:['read'],minutes:5,confirmation:'issue-service-token'})).status,403);
+ const dir=path.join(instance.dir,'smp');await fs.mkdir(path.join(dir,'plugins'),{recursive:true});
+ const state={name:'trycord-smp',pm_id:5,pid:100,monit:{},pm2_env:{status:'online',exec_mode:'fork_mode',pm_cwd:dir,pm_exec_path:'/usr/bin/java',args:['-jar','paper.jar'],kill_timeout:60000}};
+ const env={TRYCORD_SMP_ENABLED:'true',TRYCORD_SMP_DIRECTORY:dir,TRYCORD_SMP_PM2_HOME:'/home/.pm2',TRYCORD_SMP_PM2_BINARY:'/pm2/bin/pm2',TRYCORD_SMP_SERVICE_TOKENS_ENABLED:'true',TRYCORD_SMP_PLUGIN_STAGE_ENABLED:'true',TRYCORD_SMP_PLUGIN_INSTALL_ENABLED:'true'};
+ instance.app.locals.smpController=require('../../src/services/smp-control').createSmpController({uid:1000,env,realpath:async p=>p,stat:async p=>p.endsWith('rpc.sock')?{isSocket:()=>true,uid:1000}:{isFile:()=>true,mode:0o755},commandRunner:async()=>({stdout:JSON.stringify([state])})});
+ assert.equal((await owner.post(admin+'/tokens',{label:'unsafe',scopes:['install'],minutes:5,confirmation:'issue-service-token'})).status,403);
+ env.TRYCORD_SMP_ALLOW_SAME_UID_PLUGIN_INSTALL='true';
+ const issued=await owner.post(admin+'/tokens',{label:'deploy',scopes:['read','stage','install'],minutes:5,confirmation:'issue-service-token'});
+ assert.equal(issued.status,201,JSON.stringify(issued.data));const scoped=apiClient(instance.baseUrl,issued.data.token);
+ assert.equal((await scoped.get(service+'/status')).status,200);assert.equal((await scoped.get('/api/admin/diagnostics/system-monitor')).status,401);
+ const list=await owner.get(admin+'/tokens');assert.equal(JSON.stringify(list.data).includes(issued.data.token),false);
+ const data=new FormData();data.append('plugin',new Blob([jar()]),'fixture.jar');
+ const staged=await scoped.post(service+'/stage',data);assert.equal(staged.status,201,JSON.stringify(staged.data));
+ const body={id:staged.data.id,sha256:staged.data.sha256,confirmation:'install-plugin'};
+ assert.equal((await scoped.post(service+'/install',body)).status,409);
+ state.pm2_env.status='stopped';state.pid=0;
+ const installed=await scoped.post(service+'/install',body);assert.equal(installed.status,200,JSON.stringify(installed.data));
+ assert.deepEqual(await fs.readFile(path.join(dir,'plugins/fixture.jar')),jar());
+ assert.equal((await owner.delete(admin+'/tokens/'+issued.data.id)).status,200);assert.equal((await scoped.get(service+'/status')).status,401);
+});

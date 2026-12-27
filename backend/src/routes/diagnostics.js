@@ -25,8 +25,7 @@ const db = require('../db');
 const { uuid, now } = require('../util');
 
 const systemMonitor = require('../services/system-monitor');
-const {createSmpController} = require('../services/smp-control');
-const smpController = createSmpController();
+const smpController = require('../services/smp-runtime').controller;
 const systemReadLimit = rateLimit({windowMs:60000,max:36,key:'system-monitor-read'});
 const smpReadLimit = rateLimit({windowMs:60000,max:24,key:'smp-status-read'});
 const smpActionLimit = rateLimit({windowMs:60000,max:12,key:'smp-action'});

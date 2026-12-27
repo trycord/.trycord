@@ -15,5 +15,6 @@
   { "version": "1.0.0-rc21", "name": "Ember Meridian" },
   { "version": "1.0.0-rc22", "name": "Ember Watch" },
   { "version": "1.0.0-rc23", "name": "Ember Sentinel" },
-  { "version": "1.0.0-rc24", "name": "Ember Steward" }
+  { "version": "1.0.0-rc24", "name": "Ember Steward" },
+  { "version": "1.0.0-rc25", "name": "Ember Gatekeeper" }
 ]

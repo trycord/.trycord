@@ -554,6 +554,8 @@ async function boot(options = {}) {
   app.use('/api/account', require('./routes/accountDeletion'));
   // Diagnostics has its own stricter platform-admin guard and separate rate
   // buckets; live graph reads must not spend the general admin budget.
+  app.use('/api/admin/smp-plugins', require('./routes/smp-service').admin);
+  app.use('/api/smp-service', require('./routes/smp-service').service);
   app.use('/api/admin/diagnostics', require('./routes/diagnostics'));
   app.use('/api/admin', require('./routes/admin'));
   // The provider catalogue: what each subsystem can be configured to use, which

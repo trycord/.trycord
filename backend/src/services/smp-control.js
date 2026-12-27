@@ -3,6 +3,7 @@ const fs=require('node:fs/promises'),{constants}=require('node:fs'),path=require
 const exec=require('node:util').promisify(require('node:child_process').execFile);
 const {isIP}=require('node:net');
 const files=require('./smp-files');
+const {createPluginStaging}=require('./smp-plugin-staging');
 const PROCESS='trycord-smp',ACTIONS=new Set(['start','stop','restart','console']);
 const VERBS=new Set(['list','say','save-all','whitelist','op','deop','kick','ban','pardon','banlist','gamerule','difficulty','time','weather','tp','teleport','give','gamemode','help','seed','plugins','version','tps','mspt']);
 const deny=(code,message)=>{throw {code,message};};
@@ -22,7 +23,7 @@ function redact(line){
     .replace(/\b[A-Za-z0-9_-]{32,}\b/g,'[redacted]');
 }
 async function logTail(dir){let fh;try{const logs=await fs.realpath(path.join(dir,'logs'));if(logs!==path.join(dir,'logs'))return [];fh=await fs.open(path.join(logs,'latest.log'),constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);const s=await fh.stat();if(!s.isFile())return [];const n=Math.min(s.size,48*1024),b=Buffer.alloc(n),{bytesRead}=await fh.read(b,0,n,Math.max(0,s.size-n));return b.subarray(0,bytesRead).toString('utf8').split(/\r?\n/).slice(s.size>n?1:0).slice(-200).filter(Boolean).map(redact);}catch{return [];}finally{await fh?.close().catch(()=>{});}}
-function createSmpController({env=process.env,commandRunner=exec,realpath=fs.realpath,stat=fs.stat,readFile=fs.readFile,tail=logTail,uid=process.getuid?.()}={}){let pending=false;function config(){
+function createSmpController({env=process.env,commandRunner=exec,realpath=fs.realpath,stat=fs.stat,readFile=fs.readFile,tail=logTail,uid=process.getuid?.(),pluginStaging=createPluginStaging()}={}){let pending=false;function config(){
   if(env.TRYCORD_SMP_ENABLED!=='true')return {error:'SMP controls are disabled. Set TRYCORD_SMP_ENABLED=true on the local backend host.'};
   if(uid===0||uid===undefined)return {error:'SMP controls require the same non-root Linux account as the Minecraft PM2 service.'};
   const dir=env.TRYCORD_SMP_DIRECTORY,pm2Home=env.TRYCORD_SMP_PM2_HOME||env.PM2_HOME||path.join(os.homedir(),'.pm2'),binary=env.TRYCORD_SMP_PM2_BINARY;
@@ -59,5 +60,33 @@ async function manage(kind,body,audit){
     return await (kind==='properties'?files.writeProperties(fresh.dir,body):files.writeRaw(fresh.dir,body));
   }finally{pending=false;}
 }
-return {status,act,readManagement,manage};}
+function pluginCapabilities(){
+  const stage=env.TRYCORD_SMP_PLUGIN_STAGE_ENABLED==='true';
+  const install=stage&&env.TRYCORD_SMP_PLUGIN_INSTALL_ENABLED==='true'&&env.TRYCORD_SMP_ALLOW_SAME_UID_PLUGIN_INSTALL==='true';
+  return {stage,install,tokens:env.TRYCORD_SMP_SERVICE_TOKENS_ENABLED==='true',maxUploadBytes:16*1024*1024,requiresStopped:true,sameUidRisk:true};
+}
+async function pluginStatus(){
+ const c=await local();if(c.error)deny('FEATURE_DISABLED',c.error);
+ return {...pluginCapabilities(),status:c.pe.status,staged:pluginStaging.list(),plugins:await files.pluginInventory(c.dir)};
+}
+async function stagePlugin(filename,bytes,audit,actor){
+ if(!pluginCapabilities().stage)deny('FEATURE_DISABLED','Plugin staging is disabled on this host.');
+ if(typeof filename!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.jar$/i.test(filename))deny('VALIDATION_ERROR','Use a simple .jar filename.');
+ if(pending)deny('CONFLICT','A Minecraft operation is already in progress.');
+ pending=true;try{const c=await local();if(c.error)deny('FEATURE_DISABLED',c.error);await audit({action:'stage-plugin',filename});return await pluginStaging.stage(c.dir,filename,bytes,actor);}finally{pending=false;}
+}
+async function installPlugin(body,audit){
+ if(!pluginCapabilities().install)deny('FEATURE_DISABLED','Plugin installation requires explicit local installation opt-in and same-UID risk acknowledgement.');
+ if(pending)deny('CONFLICT','A Minecraft operation is already in progress.');
+ pending=true;try{
+ const c=await local();if(c.error)deny('FEATURE_DISABLED',c.error);
+ if(c.pe.status!=='stopped'||Number(c.p.pid)!==0)deny('CONFLICT','Stop Minecraft before installing plugins.');
+ const chosen=pluginStaging.list().find(x=>x.id===body?.id);
+ if(!chosen||body?.confirmation!=='install-plugin'||body?.sha256!==chosen.sha256)deny('VALIDATION_ERROR','Confirm the staged plugin and its SHA-256 digest.');
+ await audit({action:'install-plugin',filename:chosen.filename,sha256:chosen.sha256,replace:body.replace===true});
+ const verify=async()=>{const fresh=await local();if(fresh.error||fresh.dir!==c.dir||fresh.p.pm_id!==c.p.pm_id||fresh.pe.status!=='stopped'||Number(fresh.p.pid)!==0)deny('CONFLICT','Local service changed. Refresh and retry.');};
+ await verify();return await pluginStaging.install(c.dir,body,verify);
+ }finally{pending=false;}
+}
+return {status,act,readManagement,manage,pluginCapabilities,pluginStatus,stagePlugin,installPlugin};}
 module.exports={createSmpController,validateCommand,redact,logTail};

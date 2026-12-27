@@ -25,3 +25,9 @@
 .ta-smp-files button{color:inherit;background:transparent;border:1px solid var(--ui-border,#363840);border-radius:6px;padding:8px;overflow-wrap:anywhere;max-width:100%;text-align:left}
 .ta-smp-files button[aria-pressed=true]{border-color:#ff4d24}
 .ta-smp-editor textarea{width:100%;resize:vertical;font-family:monospace;white-space:pre;overflow:auto;min-width:0}
+.ta-smp-plugin-panel{margin-top:20px;padding-top:16px;border-top:1px solid var(--ui-border,#363840)}
+.ta-smp-stage{display:grid;gap:8px;align-items:start;padding:12px 0;border-bottom:1px solid var(--ui-border,#363840)}
+.ta-smp-stage code,.ta-smp-digest{overflow-wrap:anywhere;white-space:normal;word-break:break-all}
+.ta-smp-stage button{justify-self:start}
+.ta-smp-plugin-panel .ta-system-confirm input.ui-input{width:100%;margin-bottom:8px;min-width:0}
+.ta-smp-plugin-panel .ta-system-actions label{overflow-wrap:anywhere;min-width:0}

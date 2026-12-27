@@ -24,5 +24,55 @@ descriptors, no-follow opens, bounded UTF-8 reads, and atomic replacement.
 Secret-bearing or execution-related configuration files are rejected; arbitrary
 filesystem paths, JAR upload/execution, password-bearing settings and host shell
 commands are not supported. The next server startup applies settings. Keep a
-local backup before editing. A dedicated backup manager and delegated plugin
-installation are not yet available.
+local backup before editing. A dedicated world-backup manager is not yet available.
+
+
+### Plugin deployment and service credentials (RC25)
+
+The Plugins tab stages a single JAR (16 MiB maximum, eight staged files,
+60-minute staging lifetime). It checks ZIP metadata, rejects path traversal,
+encrypted or duplicate entries and symlinks, and reads only the bounded Paper
+plugin descriptor. The SHA-256 digest identifies the reviewed upload; it **does
+not** establish trust or prove the plugin's behavior or compatibility.
+
+Local environment switches, disabled by default:
+
+* `TRYCORD_SMP_PLUGIN_STAGE_ENABLED=true`
+* `TRYCORD_SMP_PLUGIN_INSTALL_ENABLED=true`
+* `TRYCORD_SMP_ALLOW_SAME_UID_PLUGIN_INSTALL=true`
+* `TRYCORD_SMP_SERVICE_TOKENS_ENABLED=true`
+
+The existing SMP local PM2 verification must also pass. The third switch
+explicitly acknowledges that the backend and Minecraft presently share one OS
+account: arbitrary plugin code can access that account's data, including
+Trycord files. Prefer a separate Minecraft account and isolated hosting
+architecture before delegating installations; this release does not provide
+cross-account process control. Do not enable installation for untrusted tools.
+
+Stop Paper normally, review its staged digest, explicitly confirm installation,
+and optionally approve replacement of an existing filename. Replacement makes
+a bounded local backup in `.trycord-plugin-backup`. Installation does not start
+or restart Minecraft. The plugin inventory reports files, not loaded status.
+
+Service credentials are temporary, revocable and bound to this backend process
+and the fixed trycord-smp service; they are not Trycord sessions, cannot use
+general admin endpoints, and become invalid on backend restart or when their
+issuer loses platform administration permission. They are stored as SHA-256
+hashes in process memory; the secret is shown once at issuance. Use a secure
+credential manager, never chat or logs. Scopes are read, stage, install. TTL is
+5–120 minutes, maximum ten active credentials.
+
+The credential-specific API expects `Authorization: Bearer <service token>`:
+
+* `GET /api/smp-service/status` (read scope)
+* `POST /api/smp-service/stage` multipart form: field `plugin`, JAR file
+  (stage scope). Returns ID, plugin metadata and digest.
+* `POST /api/smp-service/install` JSON:
+  `{"id":"<staged-id>","sha256":"<reviewed-digest>","confirmation":"install-plugin","replace":false}`
+  (install scope, stopped Paper, explicit local risk opt-in).
+* Revoke credentials through the authenticated administration panel.
+
+Credentials do not authorize lifecycle operations or access to the host file
+manager. The backend's existing authentication and rate limits continue to
+protect administrative issuance and revocation. No arbitrary download URLs or
+remote shells are accepted.
