@@ -31,6 +31,8 @@ const systemReadLimit = rateLimit({windowMs:60000,max:36,key:'system-monitor-rea
 const smpReadLimit = rateLimit({windowMs:60000,max:24,key:'smp-status-read'});
 const smpActionLimit = rateLimit({windowMs:60000,max:12,key:'smp-action'});
 
+const smpManageReadLimit=rateLimit({windowMs:60000,max:30,key:'smp-manage-read'});
+const smpManageWriteLimit=rateLimit({windowMs:60000,max:10,key:'smp-manage-write'});
 const router = express.Router();
 router.use(adminGuard);
 const diagnosticLimit = rateLimit({ windowMs: 60000, max: 60 });
@@ -77,6 +79,14 @@ router.get('/system-monitor/smp', smpReadLimit, wrap(async (req,res) => {
 router.post('/system-monitor/smp', smpActionLimit, wrap(async (req,res) => {
   const result=await (req.app.locals.smpController || smpController).act(req.body,details=>require('../services/audit').record(req.user.id,'manage_trycord_smp','instance',null,JSON.stringify(details)));
   res.status(202).set('Cache-Control','no-store').json(result);
+}));
+
+router.get('/system-monitor/smp/manage/:kind',smpManageReadLimit,wrap(async(req,res)=>{
+  res.set('Cache-Control','no-store').json(await (req.app.locals.smpController||smpController).readManagement(req.params.kind,req.query.id));
+}));
+router.post('/system-monitor/smp/manage/:kind',smpManageWriteLimit,wrap(async(req,res)=>{
+  const result=await (req.app.locals.smpController||smpController).manage(req.params.kind,req.body,details=>require('../services/audit').record(req.user.id,'manage_trycord_smp','instance',null,JSON.stringify(details)));
+  res.set('Cache-Control','no-store').json(result);
 }));
 
 const stress = req => req.app.locals.runtimeStress || disabledStress;

@@ -26,3 +26,17 @@ test('log sanitizer removes login IPv4, IPv6, mapped IPv4, scope and ports while
   for(const line of lines){const safe=redact(line);assert.match(safe,/\[12:34:56 INFO\]: Player/);assert.match(safe,/\[IP address\]/);assert.doesNotMatch(safe,/192\.0\.2\.1|2001:db8|fe80::abcd|25565|eth0/);assert.match(safe,/logged in with entity id 31/);}
   assert.equal(redact('[12:34:56 INFO]: Player joined the game'),'[12:34:56 INFO]: Player joined the game');
 });
+test('management writes require stopped service, zero PID, confirmation, and audit',async t=>{
+ const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'smp-control-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ await fs.writeFile(path.join(root,'server.properties'),'max-players=10\n');
+ const {c,state,audit,audits}=fixture({env:{TRYCORD_SMP_ENABLED:'true',TRYCORD_SMP_DIRECTORY:root,TRYCORD_SMP_PM2_HOME:'/home/.pm2',TRYCORD_SMP_PM2_BINARY:'/pm2/bin/pm2'}});
+ state.pm2_env.pm_cwd=root;const data=await c.readManagement('properties');const body={confirmation:'save-properties',version:data.version,changes:{'max-players':'20'}};
+ await assert.rejects(c.manage('properties',body,audit),{code:'CONFLICT'});
+ state.pm2_env.status='stopped';await assert.rejects(c.manage('properties',body,audit),{code:'CONFLICT'});
+ state.pid=0;await assert.rejects(c.manage('properties',{...body,confirmation:''},audit),{code:'VALIDATION_ERROR'});
+ await assert.rejects(c.manage('properties',body,async()=>{throw Error('audit');}),{code:'CONFLICT'});
+ assert.equal((await c.manage('properties',body,audit)).changed,true);
+ assert.deepEqual(audits,[{action:'save-properties',file:'server.properties'}]);
+ assert.equal(await fs.readFile(path.join(root,'server.properties'),'utf8'),'max-players=20\n');
+});

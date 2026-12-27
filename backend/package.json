@@ -1,6 +1,6 @@
 {
   "name": "backend",
-  "version": "1.0.0-rc23",
+  "version": "1.0.0-rc24",
   "description": "Trycord backend: REST API, realtime WebSocket gateway, and the static server for the web client",
   "main": "src/server.js",
   "repository": {
@@ -54,7 +54,8 @@
     "mysql2": "^3.11.0",
     "nodemailer": "^10.0.10",
     "parse5": "8.0.1",
-    "ws": "^8.21.3"
+    "ws": "^8.21.3",
+    "yaml": "2.8.2"
   },
   "engines": {
     "node": ">=22"
