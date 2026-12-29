@@ -587,7 +587,10 @@ npm ci
 npm run build
 cd /opt/trycord/backend
 npm ci --omit=dev
+npm run doctor:dependencies
 ```
+
+After a backend update, run `npm ci --omit=dev` and `npm run doctor:dependencies` before restarting the API. The doctor checks the installed packages and native modules using an in-memory SQLite database; it never reads or modifies the configured database. If it reports missing packages or a native module failure, fix the installation before restarting.
 
 Rebuild `frontend/dist` after pulling frontend updates. The web server does
 not fall back to the old source or Electron client if the build is missing.

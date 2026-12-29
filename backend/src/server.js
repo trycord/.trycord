@@ -9,6 +9,14 @@
 // moves it, which is what a deployment that keeps its configuration somewhere
 // else wants, and what a verification run uses to be sure it is measuring the
 // instance it started rather than the one the machine happens to be serving.
+if (require.main === module) {
+  const { checkDependencies, formatFailure } = require('./dependency-preflight');
+  const preflight = checkDependencies();
+  if (!preflight.ok) {
+    console.error(formatFailure(preflight));
+    process.exit(1);
+  }
+}
 require('dotenv').config(process.env.DOTENV_CONFIG_PATH
   ? { path: process.env.DOTENV_CONFIG_PATH, quiet: true }
   : { quiet: true });
