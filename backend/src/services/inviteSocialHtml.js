@@ -29,7 +29,7 @@ function injectInviteMeta(html, { origin, path, apiBase, code, info }) {
   const primary = banner || icon || origin + '/assets/trycord-assets/app/trycord-pwa-512.png';
   const attrs = [
     ['og:type','website'], ['og:site_name','Trycord'], ['og:title',title],
-    ['og:description',description], ['og:url',origin+path], ['og:image',primary],
+    ['og:description',description], ...(valid ? [['og:url',origin+path]] : []), ['og:image',primary],
     ['og:image:alt', banner ? 'Community banner' : icon ? 'Community icon' : 'Trycord'],
     ...(banner && icon ? [['og:image',icon],['og:image:alt','Community icon']] : []),
   ].map(([k,v])=>'<meta property="'+esc(k)+'" content="'+esc(v)+'">');

@@ -48,7 +48,7 @@ test('server HTML carries real name, description, member count, both identity im
 });
 test('unavailable preview contains no server identity and missing banner selects icon',()=>{
  let h=html.injectInviteMeta(shell,{...args,info:null});
- assert.match(h,/You’re invited to Trycord/);assert.doesNotMatch(h,/\/social\//);
+ assert.match(h,/You’re invited to Trycord/);assert.doesNotMatch(h,/\/social\/|\/invite\/abc/);
  h=html.injectInviteMeta(shell,{...args,info:{name:'Only icon',banner:false,icon:true}});
  assert.match(h,/twitter:card" content="summary"/);assert.match(h,/\/social\/icon/);assert.doesNotMatch(h,/\/social\/banner/);
 });
