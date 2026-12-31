@@ -40,3 +40,45 @@
   .tc-new-year, .tc-new-year-clock > span { border: 1px solid CanvasText; background: Canvas; color: CanvasText; box-shadow: none; }
   .tc-new-year p, .tc-new-year-kicker, .tc-new-year-clock small { color: CanvasText; }
 }
+
+/* Quiet, contained digital fireworks: no sound, no full-screen flashes. */
+.tc-new-year-fireworks { display: none; }
+.tc-new-year[data-phase="celebrate"] .tc-new-year-fireworks {
+  display: block;
+  position: absolute;
+  inset: 0 0 0 44%;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 26%);
+}
+.tc-new-year-fireworks i {
+  --spark: #ffb477;
+  --delay: 0s;
+  position: absolute;
+  top: 50%;
+  left: 30%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--spark);
+  box-shadow: 0 -43px var(--spark), 21px -37px var(--spark),
+    37px -21px var(--spark), 43px 0 var(--spark), 37px 21px var(--spark),
+    21px 37px var(--spark), 0 43px var(--spark), -21px 37px var(--spark),
+    -37px 21px var(--spark), -43px 0 var(--spark), -37px -21px var(--spark),
+    -21px -37px var(--spark);
+  animation: tc-new-year-burst 2.8s var(--delay) ease-out 3 both;
+}
+.tc-new-year-fireworks i:nth-child(2) { --spark:#ffe0a2; --delay:.7s; left:73%; top:34%; }
+.tc-new-year-fireworks i:nth-child(3) { --spark:#ff754c; --delay:1.35s; left:92%; top:74%; }
+@keyframes tc-new-year-burst {
+  0% { transform:scale(.06); opacity:0; }
+  19% { opacity:.9; }
+  63% { opacity:.64; }
+  100% { transform:scale(1.5); opacity:0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc-new-year-fireworks i { animation:none; transform:scale(.8); opacity:.4; }
+}
+:root:is([data-visual-effects="minimal"], [data-visual-contrast="high"], [data-visual-motion="reduced"]) .tc-new-year-fireworks { display:none !important; }
+@media (forced-colors: active) { .tc-new-year-fireworks { display:none !important; } }

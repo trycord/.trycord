@@ -8,6 +8,7 @@ export function NewYearCountdown() {
   if (state.phase === 'hidden') return null;
   const celebrate = state.phase === 'celebrate';
   return <aside className="tc-new-year" data-phase={state.phase} aria-label="Trycord New Year celebration">
+    {celebrate && <div className="tc-new-year-fireworks" aria-hidden="true"><i /><i /><i /></div>}
     <div>
       <span className="tc-new-year-kicker">Trycord · New Year 2027</span>
       <h2>{celebrate ? 'Happy New Year!' : 'Counting down to 2027'}</h2>

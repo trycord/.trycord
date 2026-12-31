@@ -14,6 +14,7 @@ describe('New Year countdown', () => {
     expect(screen.getByRole('timer').textContent).toContain('01Seconds');
     act(() => vi.advanceTimersByTime(1000));
     expect(screen.queryByRole('timer')).toBeNull();
+    expect(document.querySelectorAll('.tc-new-year-fireworks i')).toHaveLength(3);
     expect(screen.getByText('Happy New Year!')).toBeTruthy();
     act(() => {
       vi.setSystemTime(new Date('2027-01-02T00:00:00+02:00'));
