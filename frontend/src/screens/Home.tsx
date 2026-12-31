@@ -6,6 +6,7 @@ import { useStore } from '../platform/useStore';
 import { Icon } from '../ui/Icon';
 import { Link } from '../ui/Link';
 import { Button, Card, Notice } from '../ui/primitives';
+import { NewYearCountdown } from '../features/appearance/NewYearCountdown';
 import './home.css';
 
 export function Home({ user }: { user: SessionUser | null }) {
@@ -23,6 +24,7 @@ export function Home({ user }: { user: SessionUser | null }) {
       </div>
     </header>
 
+    <NewYearCountdown />
     <nav className="thome-doors" aria-label="Get around Trycord">
       <Link to="/dms" className="thome-door" aria-label="Direct messages" aria-describedby="thome-dm-hint">
         <span className="thome-door-mark"><Icon name="message" size={19} /></span>
