@@ -386,7 +386,7 @@ export interface DmReaction {
 }
 
 export interface MessageLinkEmbed {
-  kind?: 'link' | 'image' | 'video' | 'code';
+  kind?: 'link' | 'image' | 'video' | 'code' | 'invite';
   url: string;
   siteName?: string | null;
   title?: string | null;

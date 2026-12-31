@@ -15,6 +15,9 @@ const db = require('../db');
 const { now, uuid } = require('../util');
 const { assertPublicHost, fetchHtml } = require('./netguard');
 const jobs = require('./jobs');
+const { configuredInviteCode } = require('./inviteLinks');
+const { clientUrl } = require('./clientLinks');
+const nativeInvite = url => configuredInviteCode(url, { clientBase: clientUrl(), clientOrigins: process.env.CLIENT_ORIGIN });
 
 const FETCH_TIMEOUT_MS = 4000;
 const MAX_BYTES = 512 * 1024;
@@ -166,6 +169,8 @@ function absolute(raw, base) {
 }
 
 async function describe(url) {
+  // Persist only a marker, never private community metadata or presence in chat history.
+  if (nativeInvite(url)) return { status: 'ok', kind: 'invite' };
   try {
     const got = await fetchHead(url);
     if (got.error) return { status: 'unavailable', kind: 'link' };
@@ -294,6 +299,8 @@ async function handleEmbedBackfill(payload) {
   const { keyCol, keyVal, urls } = payload || {};
   if (!keyCol || !keyVal || !Array.isArray(urls)) return;
   for (const url of urls) {
+    // Older queued backfills also lack proof of a send with previews enabled.
+    if (nativeInvite(url)) continue;
     const existing = await db.get(
       'SELECT id FROM message_embeds WHERE ' + keyCol + ' IS ? AND url = ?',
       [keyVal, url]
@@ -387,9 +394,12 @@ async function backfill(limit = 25) {
      WHERE e.id IS NULL AND m.content LIKE '%http%'
      ORDER BY m.created_at DESC LIMIT ?`, [limit]
   );
-  for (const m of rows) await jobs.enqueue('embed_backfill', {
-    keyCol: 'message_id', keyVal: m.id, urls: extractUrls(m.content)
-  });
+  for (const m of rows) {
+    // Legacy backfill cannot distinguish a suppressed preview from a missing one.
+    // Do not create native invite cards from old history; only explicit sends can.
+    const urls = extractUrls(m.content).filter(url => !nativeInvite(url));
+    if (urls.length) await jobs.enqueue('embed_backfill', { keyCol: 'message_id', keyVal: m.id, urls });
+  }
   return rows.length;
 }
 

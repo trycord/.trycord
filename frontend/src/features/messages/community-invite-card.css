@@ -1,0 +1,12 @@
+.tc-community-invite{border:1px solid var(--edge, #36373c);border-radius:16px;max-width:100%;width:340px;overflow:hidden;background:var(--surface, #222329);color:var(--text, #f3f3f5);font-size:13px;line-height:1.45;box-sizing:border-box}
+.tc-invite-banner{height:92px;background:linear-gradient(115deg,#23191b,#553027 55%,#a7482f);position:relative;overflow:hidden}
+.tc-invite-banner-img{width:100%;height:100%;object-fit:cover;display:block}
+.tc-invite-body{position:relative;padding:16px;overflow-wrap:anywhere}
+.tc-invite-icon{display:grid;place-items:center;position:relative;overflow:hidden;margin-top:-44px;margin-bottom:10px;width:62px;height:62px;border-radius:17px;border:4px solid var(--surface,#222329);background:#342c2b;color:#ffb477;font-size:20px;font-weight:800;box-sizing:border-box}
+.tc-invite-icon-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.tc-invite-kicker{font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--text-dim,#9899a3)}
+.tc-community-invite h3{margin:4px 0;font-size:17px;line-height:1.3}.tc-invite-counts{display:flex;flex-wrap:wrap;gap:12px;color:var(--text-dim,#a1a1ab)}
+.tc-invite-counts span::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#a1a1aa;margin-right:5px}.tc-invite-counts .tc-invite-online::before{background:#45c68a}
+.tc-invite-date{margin-top:4px;color:var(--text-dim,#a1a1ab)}.tc-community-invite p{margin:10px 0;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.tc-invite-join{display:block;width:100%;border:0;border-radius:8px;margin-top:14px;padding:10px;background:#ff4d24;color:#171719;font:inherit;font-weight:800;cursor:pointer}.tc-invite-join:disabled{opacity:.6;cursor:wait}.tc-invite-review{display:block;margin-top:9px;text-align:center;color:var(--text-dim,#aaaab3);font-size:12px}.tc-community-invite :is(a,button):focus-visible{outline:2px solid #ffb477;outline-offset:3px}
+
+.tc-invite-footer{display:flex;justify-content:center;gap:14px;align-items:baseline}.tc-invite-refresh{border:0;background:none;color:var(--text-dim,#aaaab3);font:inherit;font-size:12px;padding:0;cursor:pointer;text-decoration:underline}

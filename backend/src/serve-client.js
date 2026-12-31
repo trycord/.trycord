@@ -746,7 +746,7 @@ function mountPublicSite(app, opts) {
 // This is what makes the address bar safe to bookmark. Without it, every deep link is
 // a link that only works if you never refresh, which is the one thing a route is for.
 function mountSpaFallback(app, opts) {
-  const { clientDir, publicDir, appMount, mountOf } = opts;
+  const { clientDir, publicDir, appMount, mountOf, inviteMetadata } = opts;
 
   if (clientDir) {
     app.use((req, res, next) => {
@@ -817,7 +817,7 @@ function mountSpaFallback(app, opts) {
       // the Cloudflare deployment, which serves it statically with nothing to correct
       // it. Same rewriter as the front door, so a deep link and a cold visit cannot
       // disagree about the mount.
-      fs.readFile(path.join(clientDir, 'index.html'), 'utf8', (err, html) => {
+      fs.readFile(path.join(clientDir, 'index.html'), 'utf8', async (err, html) => {
         if (err) { if (!res.headersSent) next(err); return; }
         // The base is the client's own mount, not the route's prefix. A root-level
         // app route (/login, /home) is still served by the client tree, and stamping
@@ -825,7 +825,20 @@ function mountSpaFallback(app, opts) {
         // that also serves a public site is the site's theme, and the module graph
         // died on a missing export before the first paint.
         res.set('Cache-Control', 'no-store');
-        if (AUTH_ENTRY_PREFIXES.has(seg)) setAuthEntryHeaders(res);
+        if (AUTH_ENTRY_PREFIXES.has(seg) || seg === 'invite') setAuthEntryHeaders(res);
+        const social = require('./services/inviteSocialHtml');
+        const code = social.codeFromPath(rest);
+        if (code) {
+          const origin = apiOriginOnly(originOf(req));
+          const apiBase = configuredApiBase() || origin;
+          if (origin && apiBase) {
+            let info = null;
+            try {
+              info = inviteMetadata ? await inviteMetadata(code) : await social.fetchMetadata(apiBase, code);
+            } catch { /* Fail closed to generic invite metadata. */ }
+            html = social.injectInviteMeta(html, { origin, path: req.path, apiBase, code, info });
+          }
+        }
         allowClientCapture(allowChatMedia(res)).status(200).type('html')
           .send(html.replace(/<base href="[^"]*">/i, `<base href="${appMount || ''}/">`));
       });

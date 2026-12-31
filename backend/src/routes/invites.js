@@ -72,11 +72,14 @@ managed.post('/:inviteId/notify', auth.requireVerified,
 
 // --- code-scoped: preview (authed) + join (authed, validated, atomic) ---
 const byCode = express.Router();
+let gateway;
+function setGateway(value) { gateway = value; }
 byCode.use(auth, rateLimit({ windowMs: 60000, max: 120 }));
 
 byCode.get('/:code/preview', async (req, res, next) => {
   try {
-    const p = await invites.preview(req.params.code);
+    res.set('Cache-Control', 'private, no-store');
+    const p = await invites.preview(req.params.code, { viewerId: req.user.id, gateway });
     if (!p) return fail(res, 'INVITE_INVALID', 'invite not found');
     res.json(p);
   } catch (e) { next(e); }
@@ -90,4 +93,4 @@ byCode.post('/:code/join', auth.requireVerified, rateLimit({ windowMs: 60000, ma
   } catch (e) { serviceError(res, e); }
 });
 
-module.exports = { managed, byCode };
+module.exports = { managed, byCode, setGateway };

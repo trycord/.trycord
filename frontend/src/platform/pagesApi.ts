@@ -55,6 +55,7 @@ export interface NotificationRow {
   referenceId?: string;
   context?: { serverId?: string; channelId?: string; conversationId?: string; messageId?: string };
 }
+export type CommunityInvitePreview = { server: (DiscoveryRow & { created_at?: string; online_count?: number; is_member?: boolean }) | null; invite?: { code: string; state: string } };
 export interface InviteRow { id: string; code: string; uses?: number; maxUses?: number; max_uses?: number; revoked?: boolean; expiresAt?: string; expires_at?: string }
 export interface RoleRow { id: string; name: string; color?: string | null; position?: number; permissions?: string[]; is_default?: boolean | number; heldByCaller?: boolean }
 export interface CategoryRow { id: string; name: string; position?: number }
@@ -119,7 +120,7 @@ export const PagesApi = {
   createInvite: (serverId: string) => request('POST', server(serverId) + '/invites', { body: {} }),
   revokeInvite: (serverId: string, inviteId: string) => request('DELETE', server(serverId) + '/invites/' + id(inviteId)),
   invitePreview: (code: string, signal?: AbortSignal) =>
-    request<{ server: DiscoveryRow; invite?: { code: string; state: string } }>('GET', '/api/invites/' + id(code) + '/preview', { signal }),
+    request<CommunityInvitePreview>('GET', '/api/invites/' + id(code) + '/preview', { signal }),
   acceptInvite: (code: string) =>
     request<{ id?: string; serverId?: string; server?: { id: string } }>('POST', '/api/invites/' + id(code) + '/join'),
 };

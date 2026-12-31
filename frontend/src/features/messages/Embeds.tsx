@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { BotMessageEmbed, DmMessage, MessageLinkEmbed } from '../../platform/api';
 import { Icon } from '../../ui/Icon';
+import { CommunityInviteCard, localInviteCode } from './CommunityInviteCard';
 
 const LINK = /\bhttps?:\/\/[^\s<>"']+/gi;
 const PUNCTUATION = /[.,;:!?)\]]+$/;
@@ -165,7 +166,11 @@ export function MessageEmbeds({ message }: { message: DmMessage }) {
   if (!authored.length && !links.length) return null;
   return <div className="tb-embeds">
     {authored.map((card, index) => <BotEmbedCard key={'bot-card-' + index} card={card} />)}
-    {links.map(card => <EmbedCard key={card.url + '|' + card.imageUrl + '|' + card.videoUrl} card={card} />)}
+    {links.map(card => {
+      const code = card.kind === 'invite' ? localInviteCode(card.url) : null;
+      return code ? <CommunityInviteCard key={card.url} code={code} />
+        : <EmbedCard key={card.url + '|' + card.imageUrl + '|' + card.videoUrl} card={card} />;
+    })}
   </div>;
 }
 

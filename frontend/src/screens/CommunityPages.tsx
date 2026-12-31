@@ -540,7 +540,7 @@ function LocalInvite({ code }: { code: string }) {
 
   return <>
     <LoadState waiting={result.waiting && 'Checking the invitation…'} error={result.error} retry={result.retry} />
-    {preview && state === 'valid' ? <Card title={preview.server.name}>
+    {preview?.server && state === 'valid' ? <Card title={preview.server.name}>
       {preview.server.description ? <p className="tp-description">{preview.server.description}</p> : null}
       <p className="tp-meta">Invitation to a community on this Trycord instance.</p>
       {issue === 'verification_required' ? <Notice tone="bad">

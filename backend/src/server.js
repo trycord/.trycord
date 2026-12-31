@@ -497,6 +497,7 @@ async function boot(options = {}) {
   // chain - resolveServer, requireMember, requirePerm - rather than inventing
   // a second notion of who may see what.
   app.use('/api/servers/:serverId', require('./routes/workspace'));
+  app.use('/api/invites', require('./routes/inviteSocial'));
   app.use('/api/invites', inviteRoutes.byCode);
   app.use('/api/community-templates', require('./routes/communityTemplates').publicRoutes);
   app.use('/api/discover', require('./routes/discover'));
@@ -690,6 +691,7 @@ async function boot(options = {}) {
   app.use('/api/announcements', require('./routes/announcements'));
   require('./routes/dms').setGateway({ broadcastDm, sendToUser, isOnline, getPresence });
   require('./routes/friends').setGateway({ sendToUser, getPresence });
+  inviteRoutes.setGateway({ getPresence });
   require('./routes/users').setGateway({ getPresence, announcePresence });
   require('./routes/privacy').setGateway({ refreshPresence });
   require('./routes/admin').setGateway({ disconnectUser });
@@ -744,6 +746,7 @@ async function boot(options = {}) {
     publicDir,
     appMount: listen.mount,
     mountOf: (reqPath) => requestAppMount(listen.mount, reqPath),
+    inviteMetadata: require('./services/inviteSocial').metadata,
   });
 
 

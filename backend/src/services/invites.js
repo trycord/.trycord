@@ -100,17 +100,35 @@ function stateOf(invite) {
 }
 
 // Minimal safe info for pre-join display (never leaks settings, members, or messages).
-async function preview(code) {
+async function preview(code, { viewerId, gateway } = {}) {
   const invite = await getByCode(code);
   if (!invite) return null;
+  const state = stateOf(invite);
+  if (state !== 'valid') return { invite: { code: invite.code, state }, server: null };
   const srv = await db.get(
-    `SELECT s.id, s.name, s.description, s.is_public, s.created_at,
+    `SELECT s.id, s.name, s.description, s.is_public, s.created_at, s.icon_url, s.banner_url,
       (SELECT COUNT(*) FROM server_members m WHERE m.server_id = s.id) AS member_count
     FROM servers s WHERE s.id = ? AND s.enforcement_state IS NULL`,
     [invite.server_id]
   );
   if (!srv) return null;
-  return { invite: { code: invite.code, state: stateOf(invite) }, server: srv };
+  const isMember = viewerId ? !!(await db.get('SELECT 1 FROM server_members WHERE server_id = ? AND user_id = ?', [srv.id, viewerId])) : false;
+  // Presence is aggregate only and for public communities or existing members.
+  // Never publish invisible users; bound work and omit a count if it's not known.
+  if ((Number(srv.is_public) === 1 || isMember) && gateway?.getPresence && Number(srv.member_count) <= 1000) {
+    try {
+      const members = await db.all(`SELECT m.user_id FROM server_members m JOIN users u ON u.id = m.user_id
+        WHERE m.server_id = ? AND COALESCE(u.presence_status, 'online') <> 'invisible' LIMIT 1001`, [srv.id]);
+      if (members.length <= 1000) {
+        const ids = members.map(row => String(row.user_id));
+        const statuses = gateway.getPresence(ids);
+        if (statuses && ids.every(id => ['online', 'offline'].includes(statuses[id]))) {
+          srv.online_count = ids.filter(id => statuses[id] === 'online').length;
+        }
+      }
+    } catch { /* No fabricated online count if presence is unavailable. */ }
+  }
+  return { invite: { code: invite.code, state }, server: { ...srv, is_member: isMember } };
 }
 
 async function joinWithCode(code, user) {
