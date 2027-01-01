@@ -538,6 +538,24 @@ async function boot(options = {}) {
     app.use(playtest.mount, playtest.files);
   }
 
+  // The beta bundle is separate from all public static trees. Its HTML and every
+  // generated asset require the exact owner account and a fresh authenticated session.
+  {
+    const betaRoot = path.resolve(__dirname, '../private/game-beta');
+    const configuredRoot = String(process.env.TRYCORD_CLIENT_DIR || '').trim();
+    if (configuredRoot && fs.existsSync(betaRoot)) {
+      const clientRoot = path.resolve(__dirname, '..', configuredRoot);
+      const relative = path.relative(fs.existsSync(clientRoot) ? fs.realpathSync(clientRoot) : clientRoot, fs.realpathSync(betaRoot));
+      if (!relative || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative))) throw new Error('Games beta must remain outside the public client tree');
+    }
+    const beta = require('./routes/gamesBeta').create({
+      dir: fs.existsSync(betaRoot) ? betaRoot : null, db,
+      auth: require('./middleware/auth'), platformRoles: require('./services/platformRoles'),
+    });
+    app.use('/api/game-beta', beta.api);
+    app.use(beta.mount, beta.files);
+  }
+
   app.use('/api/dms', require('./routes/dms'));
   // The versioned developer surface: /api/v1. A contracted subset, generated
   // from the same definitions the OpenAPI document is generated from, so a

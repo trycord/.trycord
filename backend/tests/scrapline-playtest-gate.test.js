@@ -7,7 +7,7 @@ const test = require('node:test');
 const express = require('express');
 const { create } = require('../src/routes/scraplinePlaytest');
 
-test('private bundle requires a current admin or Tester session on every request', async () => {
+test('legacy private bundle requires the current exact owner session on every request', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tc-playtest-'));
   fs.mkdirSync(path.join(dir, 'assets'));
   fs.writeFileSync(path.join(dir, 'index.html'), '<base href="/">private-playtest');
@@ -25,11 +25,11 @@ test('private bundle requires a current admin or Tester session on every request
   const db = {
     ignoreKeyword:'OR IGNORE',
     async get(sql,[value]) {
-      return sql.includes('instance_settings') ? grants.has(value) : active.has(value) ? {is_bot:false} : null;
+      return sql.includes('instance_settings') ? grants.has(value) : active.has(value) ? {is_bot:false,username:value==='admin'?'trycord_administrator':value} : null;
     },
     async run(sql,[key]) { if (sql.startsWith('DELETE')) grants.delete(key); else grants.add(key); },
   };
-  const roles = { get: async id => id==='admin', allows: role => role };
+  const roles = { get: async id => id==='admin'?{username:'trycord_administrator'}:null, allows: role => !!role };
   const playtest = create({dir,auth,admin,db,platformRoles:roles,clock:()=>clock});
   const app = express();
   app.use('/api/playtest/scrapline',playtest.api);
@@ -47,22 +47,21 @@ test('private bundle requires a current admin or Tester session on every request
     assert.equal((await request('/assets/game.js')).status,404);
     assert.equal((await session('member')).status,403);
     assert.equal((await manage('PUT','community-owner')).status,403);
-    assert.equal((await manage('PUT','admin')).status,200);
+    assert.equal((await manage('PUT','admin')).status,403);
     const adminSession = await session('admin');
     const tester = await session('tester');
     assert.equal(adminSession.status,200);
-    assert.equal(tester.status,200);
-    assert.match(tester.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Strict/);
+    assert.equal(tester.status,403);
+    assert.match(adminSession.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Strict/);
     const read = (url,res) => request(url,{headers:{cookie:res.headers.get('set-cookie').split(';')[0]}});
-    const page = await read(game,tester);
+    const page = await read(game,adminSession);
     assert.equal(page.status,200);
     assert.match(await page.text(),/base href="\/playtest\/scrapline\/"/);
-    const file = await read(asset,tester);
+    const file = await read(asset,adminSession);
     assert.equal(file.status,200);
     assert.equal(file.headers.get('cache-control'),'private, no-store');
     assert.equal(await file.text(),'private-game');
-    assert.equal((await manage('DELETE','admin')).status,204);
-    assert.equal((await read(asset,tester)).status,403);
+    assert.equal((await manage('DELETE','admin')).status,403);
     assert.equal((await read(asset,adminSession)).status,200);
     active.delete('admin');
     assert.equal((await read(asset,adminSession)).status,401);

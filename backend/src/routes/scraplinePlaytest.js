@@ -5,12 +5,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { fail, wrap } = require('../errors');
+const { isOwner } = require('./gamesBeta');
 
 const mount = '/playtest/scrapline';
 const cookie = 'trycord_scrapline_preview';
 const lifetime = 10 * 60 * 1000;
 const maxGrants = 500;
-const rolePrefix = 'playtest.scrapline.tester.';
 const userIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
 
 function create({ dir, auth, db, admin, platformRoles, clock = Date.now }) {
@@ -27,11 +27,10 @@ function create({ dir, auth, db, admin, platformRoles, clock = Date.now }) {
   files.use(noCache);
   async function eligible(id) {
     if (!userIdPattern.test(id || '')) return false;
-    const user = await db.get('SELECT is_bot FROM users WHERE id = ?', [id]);
+    const user = await db.get('SELECT username, is_bot FROM users WHERE id = ?', [id]);
     if (!user || user.is_bot) return false;
     const role = await platformRoles.get(id);
-    return platformRoles.allows(role, 'platform.admin') ||
-      !!(await db.get('SELECT 1 FROM instance_settings WHERE `key` = ?', [rolePrefix + id]));
+    return isOwner(role, user, platformRoles);
   }
   async function requirePlaytester(req, res, next) {
     try {
@@ -42,26 +41,12 @@ function create({ dir, auth, db, admin, platformRoles, clock = Date.now }) {
   api.get('/status', auth, wrap(async (req, res) => {
     res.json({
       allowed: await eligible(req.user.id),
-      canManage: platformRoles.allows(await platformRoles.get(req.user.id), 'platform.admin'),
+      canManage: false,
     });
   }));
-  api.put('/testers/:id', admin, wrap(async (req, res) => {
-    const id = req.params.id;
-    if (!userIdPattern.test(id)) return fail(res, 'VALIDATION_ERROR', 'Invalid Trycord account ID', 400);
-    const target = await db.get('SELECT is_bot FROM users WHERE id = ?', [id]);
-    if (!target || target.is_bot) return fail(res, 'NOT_FOUND', 'Human account not found', 404);
-    await db.run(
-      `INSERT ${db.ignoreKeyword} INTO instance_settings (` + '`key`, value, updated_at, updated_by) VALUES (?, ?, ?, ?)',
-      [rolePrefix + id, 'true', new Date(clock()).toISOString(), req.user.id],
-    );
-    res.json({ userId: id, role: 'TESTER' });
-  }));
-  api.delete('/testers/:id', admin, wrap(async (req, res) => {
-    const id = req.params.id;
-    if (!userIdPattern.test(id)) return fail(res, 'VALIDATION_ERROR', 'Invalid Trycord account ID', 400);
-    await db.run('DELETE FROM instance_settings WHERE `key` = ?', [rolePrefix + id]);
-    res.status(204).end();
-  }));
+  // Invitations are suspended for the owner-only beta. Existing records stay intact.
+  api.put('/testers/:id', admin, (_req,res)=>fail(res,'PERMISSION_DENIED','Owner-only beta',403));
+  api.delete('/testers/:id', admin, (_req,res)=>fail(res,'PERMISSION_DENIED','Owner-only beta',403));
   api.get('/entry', auth, requirePlaytester, (_req, res) => {
     if (!dir) return fail(res, 'NOT_FOUND', 'Playtest unavailable', 404);
     res.json({ activity: 'scrapline', mode: 'playtest' });

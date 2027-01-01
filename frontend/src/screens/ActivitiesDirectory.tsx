@@ -8,6 +8,7 @@ import { session } from '../platform/session';
 import { Link } from '../ui/Link';
 import { Icon } from '../ui/Icon';
 import './activities-directory.css';
+import GamesBetaDirectory from '../features/activities/GamesBetaDirectory';
 import { LoadState, PageLink, useRead } from './PageDirectory';
 
 type Flags = { relayDefense?:boolean;relayMissions?:boolean; blackoutSolo?:boolean; sovereignSolo?:boolean; velocitySolo?:boolean; containmentSolo?:boolean; bridgeMultiplayer?: boolean; andromedaSolo?: boolean; bridgeSolo?: boolean; sketch?: boolean; relayPractice?: boolean; relayVersus?: boolean; relayQuickPlay?: boolean };
@@ -81,6 +82,7 @@ export function ActivitiesDirectory() {
         <p className="tb-lede">Find a game to play solo or with others.</p></div>
       {roomActivities ? <a href="#ef-room-activities" className="ui-button ui-button--quiet"><Icon name="headphones" /> Play in a voice channel</a> : null}
     </header>
+    <GamesBetaDirectory />
     <LoadState waiting={flags.waiting && 'Checking available activities…'} error={flags.error} retry={flags.retry}
       empty={data && !games.length && !roomActivities ? 'No activities are enabled on this instance.' : undefined} />
     {featured ? <section className="ef-activity-feature" aria-labelledby="ef-featured-title">

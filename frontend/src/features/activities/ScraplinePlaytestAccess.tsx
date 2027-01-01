@@ -37,14 +37,14 @@ export default function ScraplinePlaytestAccess() {
         method:'POST', headers:{Authorization:'Bearer '+token},
         credentials:'same-origin', cache:'no-store',
       });
-      if (response.status===403) { setMessage('A platform administrator must grant you the Tester role.'); return; }
+      if (response.status===403) { setMessage('Only the Trycord owner can open this private beta.'); return; }
       if (!response.ok) { setMessage('This instance does not have a playtest available.'); return; }
       location.assign('/playtest/scrapline/home/scrapline');
     } catch { setMessage('Could not reach the playtest.'); }
     finally { setBusy(false); }
   }
   return <section><h1>Scrapline Playtest</h1>
-    <p>Private desktop preview for platform administrators and invited testers.</p>
+    <p>Owner-only legacy preview.</p>
     <button type="button" disabled={busy} onClick={() => void open()}>Open playtest</button>
     {canManage && <fieldset><legend>Manage Tester access</legend>
       <label>Trycord account ID <input value={tester} onChange={event => setTester(event.target.value)} maxLength={64} /></label>
