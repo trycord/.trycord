@@ -24,7 +24,7 @@ const bootstrapScript = `(() => {
 })();`;
 const games = Object.freeze([
   { id: 'relay', title: 'Relay Beta', description: 'Private visual and solo practice preview.' },
-  { id: 'scrapline', title: 'Scrapline', description: 'Private workshop and local skirmish.' },
+  { id: 'scrapline', title: 'Scrapline', description: 'Private workshop, local skirmish and experimental playtests.' },
   { id: 'terraforge', title: 'Terraforge', description: 'Private first-person voxel sandbox.' },
 ]);
 function isOwner(role, player, platformRoles) {

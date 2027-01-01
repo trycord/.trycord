@@ -1,0 +1,2340 @@
+diff --git a/backend/src/services/activities/voxels/chunks.d.mts b/backend/src/services/activities/voxels/chunks.d.mts
+new file mode 100644
+index 0000000..e99f624
+--- /dev/null
++++ b/backend/src/services/activities/voxels/chunks.d.mts
+@@ -0,0 +1,10 @@
++export const CHUNK_SIZE: 16;
++export const CHUNK_VOLUME: 4096;
++export const TERRAIN_REVISION: 1;
++export const BLOCK: Readonly<{AIR: 0; STONE: 1; LOAM: 2; GRASS: 3; SAND: 4; ORE: 5}>;
++export function splitVoxel(value: number): {chunk: number; local: number};
++export function voxelIndex(x: number, y: number, z: number): number;
++export function assertChunk(cells: unknown): asserts cells is Uint16Array;
++export function generateChunk(seed: number, cx: number, cy: number, cz: number): Uint16Array;
++export function encodeChunk(cells: Uint16Array): Uint8Array;
++export function decodeChunk(bytes: Uint8Array): Uint16Array;
+diff --git a/backend/src/services/activities/voxels/chunks.mjs b/backend/src/services/activities/voxels/chunks.mjs
+new file mode 100644
+index 0000000..551b000
+--- /dev/null
++++ b/backend/src/services/activities/voxels/chunks.mjs
+@@ -0,0 +1,99 @@
++// Shared Aether voxel data, usable from Node, a browser or a Web Worker.
++// Terrain revision must be pinned in any persisted world before changing it.
++export const CHUNK_SIZE = 16;
++export const CHUNK_VOLUME = CHUNK_SIZE ** 3;
++export const TERRAIN_REVISION = 1;
++export const BLOCK = Object.freeze({ AIR: 0, STONE: 1, LOAM: 2, GRASS: 3, SAND: 4, ORE: 5 });
++const S = CHUNK_SIZE;
++const MAX_CELL = 16_000_000;
++
++function axis(value, limit = MAX_CELL) {
++  if (!Number.isSafeInteger(value) || Math.abs(value) > limit) throw new RangeError('Voxel coordinate out of range');
++  return value;
++}
++
++export function splitVoxel(value) {
++  const block = axis(value);
++  const chunk = Math.floor(block / S);
++  return { chunk, local: block - chunk * S };
++}
++
++export function voxelIndex(x, y, z) {
++  if ([x, y, z].some(n => !Number.isInteger(n) || n < 0 || n >= S)) throw new RangeError('Expected chunk-local coordinates');
++  return x + S * (y + S * z);
++}
++
++export function assertChunk(cells) {
++  if (!(cells instanceof Uint16Array) || cells.length !== CHUNK_VOLUME) throw new TypeError('Expected one Uint16 voxel chunk');
++}
++
++function mix(n) {
++  n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
++  n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
++  return (n ^ (n >>> 16)) >>> 0;
++}
++function hash(seed, x, y, z) {
++  return mix(seed ^ Math.imul(x, 0x1f123bb5) ^ Math.imul(y, 0x42c31b61) ^ Math.imul(z, 0x5f356495));
++}
++function noise(seed, x, z, scale) {
++  const cornerX = Math.floor(x / scale), cornerZ = Math.floor(z / scale);
++  const tx = x - cornerX * scale, tz = z - cornerZ * scale;
++  const at = (dx, dz) => hash(seed, cornerX + dx, 0, cornerZ + dz) & 255;
++  return Math.floor((at(0, 0) * (scale-tx) * (scale-tz) + at(1, 0) * tx * (scale-tz)
++    + at(0, 1) * (scale-tx) * tz + at(1, 1) * tx * tz) / scale ** 2);
++}
++
++export function generateChunk(seed, cx, cy, cz) {
++  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('Seed must be an unsigned 32-bit integer');
++  const bound = MAX_CELL / S - 1;
++  const ox = axis(cx, bound) * S, oy = axis(cy, bound) * S, oz = axis(cz, bound) * S;
++  const cells = new Uint16Array(CHUNK_VOLUME);
++  for (let z = 0; z < S; z++) for (let x = 0; x < S; x++) {
++    const wx = ox + x, wz = oz + z;
++    const h = Math.floor(noise(seed, wx, wz, 64) / 10 + noise(seed ^ 8179, wx, wz, 16) / 36) - 5;
++    for (let y = 0; y < S; y++) {
++      const wy = oy + y;
++      if (wy > h) continue;
++      const depth = h - wy;
++      cells[x + S * (y + S * z)] = depth === 0 ? (h < 5 ? BLOCK.SAND : BLOCK.GRASS)
++        : depth <= 3 ? BLOCK.LOAM
++          : (hash(seed, wx, wy, wz) % 79 === 0 ? BLOCK.ORE : BLOCK.STONE);
++    }
++  }
++  return cells;
++}
++
++// A bounded format: version 1 + little-endian (run length, block id) pairs.
++// Only use it for complete snapshots; network deltas are a different format.
++export function encodeChunk(cells) {
++  assertChunk(cells);
++  const bytes = new Uint8Array(1 + CHUNK_VOLUME * 4);
++  const view = new DataView(bytes.buffer);
++  bytes[0] = 1;
++  let offset = 1;
++  for (let start = 0; start < cells.length;) {
++    let end = start + 1;
++    while (end < cells.length && cells[end] === cells[start]) end++;
++    view.setUint16(offset, end - start, true);
++    view.setUint16(offset + 2, cells[start], true);
++    offset += 4;
++    start = end;
++  }
++  return bytes.slice(0, offset);
++}
++
++export function decodeChunk(bytes) {
++  if (!(bytes instanceof Uint8Array) || bytes.length < 5 || bytes.length > 1 + CHUNK_VOLUME * 4
++    || (bytes.length - 1) % 4 !== 0 || bytes[0] !== 1) throw new TypeError('Invalid voxel snapshot');
++  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
++  const cells = new Uint16Array(CHUNK_VOLUME);
++  let index = 0;
++  for (let offset = 1; offset < bytes.length; offset += 4) {
++    const run = view.getUint16(offset, true);
++    if (!run || index + run > CHUNK_VOLUME) throw new RangeError('Invalid voxel run');
++    cells.fill(view.getUint16(offset + 2, true), index, index + run);
++    index += run;
++  }
++  if (index !== CHUNK_VOLUME) throw new RangeError('Incomplete voxel snapshot');
++  return cells;
++}
+diff --git a/backend/src/services/activities/voxels/mesh.d.mts b/backend/src/services/activities/voxels/mesh.d.mts
+new file mode 100644
+index 0000000..5638846
+--- /dev/null
++++ b/backend/src/services/activities/voxels/mesh.d.mts
+@@ -0,0 +1,8 @@
++export interface AetherVoxelMesh {
++  positions: Float32Array;
++  normals: Int8Array;
++  indices: Uint32Array;
++  materials: Uint16Array;
++  quadCount: number;
++}
++export function meshChunk(cells: Uint16Array, outside?: (x: number, y: number, z: number) => number): AetherVoxelMesh;
+diff --git a/backend/src/services/activities/voxels/mesh.mjs b/backend/src/services/activities/voxels/mesh.mjs
+new file mode 100644
+index 0000000..ab7a745
+--- /dev/null
++++ b/backend/src/services/activities/voxels/mesh.mjs
+@@ -0,0 +1,51 @@
++// Greedy opaque meshing. Neighbor samples are advisory geometry, never authority.
++import { CHUNK_SIZE as S, assertChunk } from './chunks.mjs';
++
++export function meshChunk(cells, outside = () => 0) {
++  assertChunk(cells);
++  const positions = [], normals = [], indices = [], materials = [];
++  const mask = new Int32Array(S * S);
++  const p = [0, 0, 0];
++  const sample = (axis, coordinate) => {
++    p[axis] = coordinate;
++    if (coordinate < 0 || coordinate >= S) return outside(...p) !== 0;
++    return cells[p[0] + S * (p[1] + S * p[2])];
++  };
++  for (let d = 0; d < 3; d++) {
++    const u = (d + 1) % 3, v = (d + 2) % 3;
++    for (let cut = 0; cut <= S; cut++) {
++      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
++        p[u] = i; p[v] = j;
++        const a = sample(d, cut - 1), b = sample(d, cut);
++        mask[i + j*S] = a && !b && cut > 0 ? a : b && !a && cut < S ? -b : 0;
++      }
++      for (let j = 0; j < S; j++) for (let i = 0; i < S;) {
++        const face = mask[i + j*S];
++        if (!face) { i++; continue; }
++        let w = 1, h = 1;
++        while (i+w < S && mask[i+w+j*S] === face) w++;
++        height: while (j+h < S) {
++          for (let k = 0; k < w; k++) if (mask[i+k+(j+h)*S] !== face) break height;
++          h++;
++        }
++        const start = positions.length / 3;
++        const p0 = [0, 0, 0], n = [0, 0, 0];
++        p0[d] = cut; p0[u] = i; p0[v] = j;
++        n[d] = Math.sign(face);
++        for (const [du, dv] of [[0,0],[w,0],[w,h],[0,h]]) {
++          const corner = p0.slice(); corner[u] += du; corner[v] += dv;
++          positions.push(...corner); normals.push(...n); materials.push(Math.abs(face));
++        }
++        if (face > 0) indices.push(start,start+1,start+2,start,start+2,start+3);
++        else indices.push(start,start+2,start+1,start,start+3,start+2);
++        for (let row = 0; row < h; row++) mask.fill(0, i+(j+row)*S, i+w+(j+row)*S);
++        i += w;
++      }
++    }
++  }
++  return {
++    positions: Float32Array.from(positions), normals: Int8Array.from(normals),
++    indices: Uint32Array.from(indices), materials: Uint16Array.from(materials),
++    quadCount: indices.length / 6,
++  };
++}
+diff --git a/backend/src/services/activities/voxels/query.d.mts b/backend/src/services/activities/voxels/query.d.mts
+new file mode 100644
+index 0000000..83da018
+--- /dev/null
++++ b/backend/src/services/activities/voxels/query.d.mts
+@@ -0,0 +1,16 @@
++export type VoxelPoint = [number, number, number];
++export type EditResult = { status: 'unloaded' } | { status: 'unchanged'; previous: number }
++  | { status: 'changed'; previous: number; remesh: VoxelPoint[] };
++export class LoadedVoxelChunks {
++  constructor(options?: { capacity?: number });
++  get size(): number;
++  load(x: number, y: number, z: number, cells: Uint16Array): void;
++  unload(x: number, y: number, z: number): boolean;
++  snapshot(x: number, y: number, z: number): Uint16Array | undefined;
++  getBlock(x: number, y: number, z: number): number | undefined;
++  editBlock(x: number, y: number, z: number, id: number): EditResult;
++}
++export function raycastVoxel(getBlock: (x: number, y: number, z: number) => number | undefined,
++  origin: Readonly<VoxelPoint>, direction: Readonly<VoxelPoint>, reach: number):
++  { status: 'miss' } | { status: 'unloaded'; cell: VoxelPoint; distance: number }
++  | { status: 'hit'; id: number; cell: VoxelPoint; distance: number; normal: VoxelPoint | null };
+diff --git a/backend/src/services/activities/voxels/query.mjs b/backend/src/services/activities/voxels/query.mjs
+new file mode 100644
+index 0000000..b51d37a
+--- /dev/null
++++ b/backend/src/services/activities/voxels/query.mjs
+@@ -0,0 +1,104 @@
++import { assertChunk, BLOCK, CHUNK_SIZE, splitVoxel, voxelIndex } from './chunks.mjs';
++
++const key = (x, y, z) => `${x}:${y}:${z}`;
++const axes = [0, 1, 2];
++const MAX_RAY_REACH = 128;
++
++function chunkKey(x, y, z) {
++  for (const n of [x, y, z]) {
++    if (!Number.isInteger(n)) throw new RangeError('Expected integer chunk coordinates');
++    splitVoxel((Math.abs(n) + 1) * CHUNK_SIZE);
++  }
++  return key(x, y, z);
++}
++
++function address(x, y, z) {
++  const a = splitVoxel(x), b = splitVoxel(y), c = splitVoxel(z);
++  return { chunk: [a.chunk, b.chunk, c.chunk], local: [a.local, b.local, c.local] };
++}
++
++// Stream ownership stays with the caller. Missing chunks are unknown, not air.
++export class LoadedVoxelChunks {
++  #chunks = new Map();
++  #capacity;
++
++  constructor({ capacity = 256 } = {}) {
++    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 4096) throw new RangeError('Invalid loaded voxel chunk limit');
++    this.#capacity = capacity;
++  }
++
++  get size() { return this.#chunks.size; }
++
++  load(x, y, z, cells) {
++    const k = chunkKey(x, y, z);
++    assertChunk(cells);
++    if (!this.#chunks.has(k) && this.size >= this.#capacity) throw new RangeError('Loaded voxel chunk limit reached');
++    this.#chunks.set(k, cells.slice());
++  }
++
++  unload(x, y, z) { return this.#chunks.delete(chunkKey(x, y, z)); }
++
++  snapshot(x, y, z) { return this.#chunks.get(chunkKey(x, y, z))?.slice(); }
++
++  getBlock(x, y, z) {
++    const { chunk, local } = address(x, y, z);
++    return this.#chunks.get(key(...chunk))?.[voxelIndex(...local)];
++  }
++
++  // This changes loaded data only. It does not imply persistence or authorization.
++  editBlock(x, y, z, id) {
++    if (!Number.isInteger(id) || id < 0 || id > 0xffff) throw new RangeError('Invalid voxel block id');
++    const { chunk, local } = address(x, y, z);
++    const cells = this.#chunks.get(key(...chunk));
++    if (!cells) return { status: 'unloaded' };
++    const index = voxelIndex(...local), previous = cells[index];
++    if (previous === id) return { status: 'unchanged', previous };
++    cells[index] = id;
++    const remesh = [chunk];
++    if ((previous === BLOCK.AIR) !== (id === BLOCK.AIR)) for (const axis of axes) {
++      const delta = local[axis] === 0 ? -1 : local[axis] === CHUNK_SIZE - 1 ? 1 : 0;
++      if (!delta) continue;
++      const neighbor = [...chunk];
++      neighbor[axis] += delta;
++      if (this.#chunks.has(key(...neighbor))) remesh.push(neighbor);
++    }
++    return { status: 'changed', previous, remesh };
++  }
++}
++
++function finiteVector(value) {
++  return Array.isArray(value) && value.length === 3 && axes.every(i => Number.isFinite(value[i]));
++}
++
++// Grid DDA uses normalized distance. A corner tie enters only the cell with
++// nonzero interior along the ray; X, then Y, then Z breaks ties for hit face.
++export function raycastVoxel(getBlock, origin, direction, reach) {
++  if (typeof getBlock !== 'function' || !finiteVector(origin) || !finiteVector(direction)) {
++    throw new TypeError('Expected a voxel sampler and two finite vectors');
++  }
++  if (!Number.isFinite(reach) || reach < 0 || reach > MAX_RAY_REACH) throw new RangeError('Voxel ray reach out of range');
++  const length = Math.hypot(...direction);
++  if (!Number.isFinite(length) || length === 0) throw new RangeError('Expected nonzero finite ray direction');
++  const unit = direction.map(n => n / length);
++  const step = unit.map(Math.sign);
++  const cell = origin.map((n, i) => Math.floor(n) - Number(Number.isInteger(n) && step[i] < 0));
++  const next = unit.map((d, i) => d > 0 ? (cell[i] + 1 - origin[i]) / d
++    : d < 0 ? (cell[i] - origin[i]) / d : Infinity);
++  const increment = unit.map(d => d === 0 ? Infinity : 1 / Math.abs(d));
++  let distance = 0, normal = null;
++  while (true) {
++    const id = getBlock(...cell);
++    if (id === undefined) return { status: 'unloaded', cell, distance };
++    if (id !== BLOCK.AIR) return { status: 'hit', id, cell, normal, distance };
++    distance = Math.min(...next);
++    if (distance > reach) return { status: 'miss' };
++    normal = [0, 0, 0];
++    let face = false;
++    for (const i of axes) {
++      if (next[i] !== distance) continue;
++      cell[i] += step[i];
++      next[i] += increment[i];
++      if (!face) { normal[i] = -step[i]; face = true; }
++    }
++  }
++}
+diff --git a/frontend/beta.vite.config.ts b/frontend/beta.vite.config.ts
+index 27caf05..b1eb2a0 100644
+--- a/frontend/beta.vite.config.ts
++++ b/frontend/beta.vite.config.ts
+@@ -2,4 +2,12 @@ import { fileURLToPath } from 'node:url';
+ import { defineConfig } from 'vite';
+ import react from '@vitejs/plugin-react';
+ import { releaseDefines } from './build-version';
+-export default defineConfig({define:releaseDefines,base:'/playtest/games/',publicDir:false,plugins:[react()],build:{outDir:'dist-games-beta',emptyOutDir:true,rollupOptions:{input:fileURLToPath(new URL('./beta.html',import.meta.url))}}});
++export default defineConfig({define:releaseDefines,base:'/playtest/games/',publicDir:false,plugins:[react(),{
++  name:'private-practice-lens',
++  transform(code,id){
++    if(!id.endsWith('/voice/relay-projectiles.mjs'))return;
++    const lens='right:9,up:-9,forward:32';
++    if(!code.includes(lens))throw Error('Check practice lens against updated simulation');
++    return code.replace(lens,'right:3.5,up:-3.5,forward:32');
++  }
++}],build:{outDir:'dist-games-beta',emptyOutDir:true,rollupOptions:{input:fileURLToPath(new URL('./beta.html',import.meta.url))}}});
+diff --git a/frontend/src/beta.tsx b/frontend/src/beta.tsx
+index 213014f..a8f42fd 100644
+--- a/frontend/src/beta.tsx
++++ b/frontend/src/beta.tsx
+@@ -5,6 +5,12 @@ import { createScraplineBrowserStorage } from './features/activities/scraplineHo
+ import './styles/tokens.css';
+ import './styles/base.css';
+ import './styles/emberglass.css';
++import {skimmerFrame} from './features/activities/scraplineAssembly';
++const Avalos=lazy(()=>import('./features/activities/AvalosShipDesigner'));
++const Chaotic=lazy(()=>import('./features/activities/ScraplineWorkshop'));
++const Andromeda=lazy(()=>import('./features/activities/AndromedaActivity'));
++const Bridge=lazy(()=>import('./features/activities/BridgeActivity'));
++const Velocity=lazy(()=>import('./features/activities/VelocityActivity'));
+ const Relay = lazy(() => import('./features/activities/RelayPractice'));
+ const Scrapline = lazy(() => import('./features/activities/ScraplineTitle'));
+ const Terraforge = lazy(() => import('./features/activities/terraforge/TerraforgePreview'));
+@@ -13,6 +19,8 @@ const selected = location.pathname.slice(root.length).replace(/\/$/, '');
+ const titles = { relay:'Relay Beta', scrapline:'Scrapline', terraforge:'Terraforge' } as const;
+ const exit = () => { location.assign('https://trycord.dev/home/activities'); };
+ function App(){
++ const [preview,setPreview]=useState<'Andromeda'|'Bridge'|'Velocity'|'Avalos Conquest'|'Chaotic Assembly'|null>(null);
++ const back=()=>setPreview(null);
+  const [user,setUser]=useState<string|null>(null),[error,setError]=useState('');
+  const storage=useMemo(()=>createScraplineBrowserStorage(window),[]);
+  useEffect(()=>{const abort=new AbortController();let alive=true;
+@@ -22,8 +30,12 @@ function App(){
+  if(!id||error)return <main style={{padding:24}}><h1>Private games beta</h1><p>{error||'Unknown game.'}</p><button onClick={exit}>Back to Trycord</button></main>;
+  if(!user)return <main style={{padding:24}}>Verifying private beta access…</main>;
+  const scope='beta:'+encodeURIComponent(location.origin)+':'+encodeURIComponent(user);
+- return <ActivityViewport title={titles[id]}><Suspense fallback={<div role="status">Loading {titles[id]}…</div>}>
+-  {id==='relay'?<Relay onClose={exit} practiceEnabled/>:id==='scrapline'?<Scrapline blueprintKey={'trycord.scrapline.blueprint.1:'+scope} onExit={exit} storage={storage}/>:<TerraforgePreviewAlias storageScope={scope} onExit={exit}/>}
++ return <ActivityViewport title={preview??titles[id]}><Suspense fallback={<div role="status">Loading {titles[id]}…</div>}>
++  {preview==='Avalos Conquest'?<Avalos storageKey={'andromeda:private:'+scope+':avalos-blueprints-v1'} onClose={back} standalone/>:
++   preview==='Chaotic Assembly'?<Chaotic chaotic initialBlueprint={skimmerFrame} blueprintKey={'chaotic:1:'+scope} onExit={back} storage={storage}/>:
++   preview==='Andromeda'?<Andromeda saveKey={'andromeda:private:'+scope} onExit={back}/>:
++   preview==='Bridge'?<Bridge onExit={back}/>:preview==='Velocity'?<Velocity onExit={back}/>:
++   id==='relay'?<Relay onClose={exit} practiceEnabled/>:id==='scrapline'?<Scrapline onPreview={setPreview} blueprintKey={'trycord.scrapline.blueprint.1:'+scope} onExit={exit} storage={storage}/>:<TerraforgePreviewAlias storageScope={scope} onExit={exit}/>}
+  </Suspense></ActivityViewport>;
+ }
+ const TerraforgePreviewAlias=Terraforge;
+diff --git a/frontend/src/features/activities/AndromedaActivity.tsx b/frontend/src/features/activities/AndromedaActivity.tsx
+index fc33cec..77c271b 100644
+--- a/frontend/src/features/activities/AndromedaActivity.tsx
++++ b/frontend/src/features/activities/AndromedaActivity.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
++import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+ import { advanceCampaign, advanceCampaignDay, campaignDate, CAMPAIGN_CALENDAR, CAMPAIGN_LIMITS, CAMPAIGN_RULES, createCampaign, loadCampaign,
+   projectCampaign, saveCampaign, submitOrder, type CampaignState, type CampaignView, type Order,
+ } from '../../../../backend/src/services/activities/andromeda/campaign.mjs';
+@@ -12,6 +12,8 @@ import { AndromedaEconomyLedger } from './AndromedaEconomyLedger';
+ import { ActivityNativeDisplayButton } from './ActivityViewport';
+ import './andromeda-activity.css';
+ 
++const AvalosShipDesigner=lazy(()=>import('./AvalosShipDesigner'));
++
+ const names={surveyor:'Surveyor',colonyVessel:'Colony vessel',foundry:'Foundry',
+   surveyNetwork:'Survey network',industrialEcology:'Industrial ecology'};
+ const districtNames={agriculture:'Agriculture',housing:'Housing',industry:'Industry',research:'Research campus'};
+@@ -194,7 +196,20 @@ function GalaxyMap({view,selected,select,shape,seed,renderScale,focusVersion,ord
+   const focused=stellar?selectedBody:selected===null?null:String(selected);
+   return <section className="tc-andromeda-map" aria-label="Three-dimensional space navigation">
+     <div className="tc-andromeda-map-surface">
+-      <div className="tc-andromeda-chart" ref={viewport} aria-label={shipPreview&&stellar?'3D ship visual preview':stellar?'3D stellar system':'3D galaxy'} role="img"/>
++      <div className="tc-andromeda-chart" ref={viewport} tabIndex={0} title="Arrow keys orbit and zoom · F focuses · Home resets" onKeyDown={event=>{
++        if(event.ctrlKey||event.metaKey||event.altKey)return;
++        const chart=renderer.current;if(!chart)return;
++        switch(event.key.toLowerCase()){
++          case 'arrowleft':chart.orbit(-.4);break;
++          case 'arrowright':chart.orbit(.4);break;
++          case 'arrowup':chart.zoom(.86);break;
++          case 'arrowdown':chart.zoom(1/.86);break;
++          case 'f':if(focused)chart.focus(focused);break;
++          case 'home':chart.reset();break;
++          default:return;
++        }
++        event.preventDefault();
++      }} aria-label={shipPreview&&stellar?'3D ship visual preview':stellar?'3D stellar system':'3D galaxy'} role="img"/>
+       {graphics==='loading'?<p className="tc-andromeda-space-status" role="status">Opening the 3D star chart…</p>:null}
+       {unavailable?<div className="tc-andromeda-space-status"><p role="status">The 3D view requires WebGPU or WebGL 2. Your campaign is still available.</p>
+         <button type="button" onClick={()=>{setGraphics('loading');setAttempt(value=>value+1);}}>Retry 3D view</button></div>:null}
+@@ -273,6 +288,9 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+   const [menu,setMenu]=useState(true);
+   const [confirmExit,setConfirmExit]=useState(false);
+   const [settings,setSettings]=useState(false);
++  const [designer,setDesigner]=useState(false);
++  const designerButton=useRef<HTMLButtonElement>(null);
++  function closeDesigner(){setDesigner(false);requestAnimationFrame(()=>designerButton.current?.focus({preventScroll:true}));}
+   const scaleKey=saveKey+':render-scale';
+   const [renderScale,setRenderScale]=useState(()=>{
+     try{const saved=Number(localStorage.getItem(scaleKey));return [.5,.75,1].includes(saved)?saved:1;}catch{return 1;}
+@@ -313,6 +331,17 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+   const [hasSave,setHasSave]=useState(()=>{try{return localStorage.getItem(saveKey)!==null;}catch{return false;}});
+   // Daily ticks share the economic snapshot. Reproject only when it changes.
+   const view=useMemo(()=>state?projectCampaign(state):null,[state?.factions,state?.round]);
++  const headerRef=useRef<HTMLElement>(null),railRef=useRef<HTMLElement>(null);
++  useEffect(()=>{
++    const header=headerRef.current,rail=railRef.current,stage=header?.closest<HTMLElement>('.tc-andromeda');
++    if(!header||!rail||!stage||typeof ResizeObserver==='undefined')return;
++    const measure=()=>{
++      stage.style.setProperty('--space-header-real',header.offsetHeight+'px');
++      stage.style.setProperty('--space-rail-real',rail.offsetHeight+'px');
++    };
++    const observer=new ResizeObserver(measure);observer.observe(header);observer.observe(rail);measure();
++    return ()=>{observer.disconnect();stage.style.removeProperty('--space-header-real');stage.style.removeProperty('--space-rail-real');};
++  },[!!view]);
+   const date=state?campaignDate(state):null;
+   useEffect(()=>{
+     if(view?.complete){setSpeed(0);setDrawer(null);setShowOrders(true);}
+@@ -327,6 +356,17 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+     },1000/speed);
+     return ()=>window.clearInterval(tick);
+   },[menu,speed,!!state,view?.complete]);
++  useEffect(()=>{
++    if(menu||designer||!state||view?.complete)return;
++    const timeKey=(event:KeyboardEvent)=>{
++      if(event.repeat||event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||
++        (event.target instanceof HTMLElement&&event.target.closest('button,input,select,textarea,[contenteditable]')))return;
++      if(event.code==='Space'){event.preventDefault();changeSpeed(speed?0:lastSpeed.current);}
++      if(event.code==='Period'&&!speed){event.preventDefault();setState(old=>old?advanceCampaignDay(old):old);}
++    };
++    window.addEventListener('keydown',timeKey);
++    return ()=>window.removeEventListener('keydown',timeKey);
++  },[menu,designer,!!state,view?.complete,speed]);
+   function advance(){
+     setMessage('');
+     setState(prev=>prev?advanceCampaign(prev):prev);
+@@ -370,7 +410,9 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+       ' · '+Math.max(0,(job.finishesAt-(view?.round??0))*CAMPAIGN_CALENDAR.daysPerMonth-(state?.dayOfMonth??0))+' days left';
+   }
+   const showMenu=menu||!view;
+-  const screen=showMenu?<div className="tc-andromeda-menu">
++  const screen=designer?<Suspense fallback={<div className="tc-aether-boot" role="status">Opening the ship designer…</div>}>
++    <AvalosShipDesigner storageKey={saveKey+':avalos-blueprints-v1'} onClose={closeDesigner}/>
++  </Suspense>:showMenu?<div className="tc-andromeda-menu">
+     {confirmExit?<section className="tc-andromeda-brief" role="dialog" aria-modal="true" aria-labelledby="andromeda-exit-title">
+       <small>COMMAND TRANSFER</small><h2 id="andromeda-exit-title">Leave the campaign?</h2>
+       <p>Changes since your last save will be lost.</p>
+@@ -408,7 +450,7 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+         {state?<button type="button" onClick={()=>{setSpeed(0);setMenu(false);}}>Resume</button>:null}
+         {hasSave?<button type="button" onClick={load}>Load local save</button>:null}
+         <button type="button" onClick={()=>setSettings(true)}>Settings</button>
+-        <button type="button" onClick={()=>state?setConfirmExit(true):onExit()}>Return to Trycord</button>
++        <button type="button" onClick={()=>state?setConfirmExit(true):onExit()}>Leave campaign</button>
+       </div>
+       <p className="tc-andromeda-message" aria-live="polite">{message}</p>
+     </div>}
+@@ -416,7 +458,7 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+   const lastNotice=view?.messages.at(-1);
+   const statusText=message||(lastNotice?notice(lastNotice.kind,lastNotice.value):'Your home system is charted. Select a frontier system to begin.');
+   const hud=view?<div className="tc-andromeda-instruments">
+-      <header className="tc-andromeda-bar">
++      <header ref={headerRef} className="tc-andromeda-bar">
+         <h2>Andromeda</h2>
+         <div className="tc-andromeda-resources" aria-label="Resources">
+           <span title="Alloy stockpile"><i aria-hidden="true">◆</i> Alloy <strong>{view.alloy}</strong><small title="Alloy production per month">+{view.income.alloy}</small></span>
+@@ -435,7 +477,7 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+           <button type="button" disabled={view.complete||speed!==0} onClick={advance}>Next month</button>
+         </div>
+       </header>
+-      <nav className="tc-andromeda-rail" aria-label="Empire commands">
++      <nav ref={railRef} className="tc-andromeda-rail" aria-label="Empire commands">
+         <button type="button" aria-expanded={showOrders} aria-controls="andromeda-orders" onClick={()=>{if(narrowHud())setDrawer(null);setShowOrders(value=>!value);}}>Outliner</button>
+         <button type="button" aria-pressed={drawer==='economy'} onClick={()=>{if(narrowHud())setShowOrders(false);setDrawer(value=>value==='economy'?null:'economy');}}>Economy</button>
+         <button type="button" aria-pressed={drawer==='industry'} onClick={()=>{if(narrowHud())setShowOrders(false);setDrawer(value=>value==='industry'?null:'industry');}}>Shipyards</button>
+@@ -489,7 +531,7 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+                 Build {districtNames[district]} ({colony.districts[district]}) · {costs(rule)}
+               </button>;
+             })}</>:null}
+-        </section>:drawer==='industry'?<section><h3>Industry</h3><p>{view.ships.surveyor} surveyors · {view.ships.colonyVessel} colony vessels · {view.foundries} foundries</p>
++        </section>:drawer==='industry'?<section><h3>Industry</h3><button ref={designerButton} type="button" onClick={()=>{setSpeed(0);setDesigner(true);}}>Open ship designer</button><p>{view.ships.surveyor} surveyors · {view.ships.colonyVessel} colony vessels · {view.foundries} foundries</p>
+             {view.jobs.industry?<p>{jobTitle(view.jobs.industry)}</p>:null}
+             {(Object.keys(CAMPAIGN_RULES.production) as (keyof typeof CAMPAIGN_RULES.production)[]).map(item=>{
+               const rule=CAMPAIGN_RULES.production[item];
+@@ -513,7 +555,8 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+     dayOfMonth={state.dayOfMonth}
+     view={view} selected={selected} select={setSelected} shape={state.options.shape} seed={String(state.options.seed)} renderScale={renderScale} focusVersion={focusVersion} />:null;
+   return <AetherGameStage title="Andromeda activity" className="tc-andromeda" scene={scene} hud={hud} screen={screen} onEscape={()=>{
+-    if(confirmExit)setConfirmExit(false);
++    if(designer)closeDesigner();
++    else if(confirmExit)setConfirmExit(false);
+     else if(settings)setSettings(false);
+     else if(menu&&state)setMenu(false);
+     else if(drawer)setDrawer(null);
+diff --git a/frontend/src/features/activities/AvalosShipDesigner.tsx b/frontend/src/features/activities/AvalosShipDesigner.tsx
+new file mode 100644
+index 0000000..7785913
+--- /dev/null
++++ b/frontend/src/features/activities/AvalosShipDesigner.tsx
+@@ -0,0 +1,208 @@
++import { useEffect, useRef, useState } from 'react';
++import { designStats, defaultBlueprint, HULLS, MAX_BLUEPRINTS, MAX_NAME, MODULES, readBlueprints, SLOT_NAMES,
++  writeBlueprint, type Blueprint, type HullId, type Slot } from './avalosBlueprint';
++import { COMPONENTS, DOCTRINES, HARDPOINT_NAMES, SECTIONS, STATION_NAMES, defaultSections, doctrineSections,
++  partsFor, stationsFor, swapSection, type ComponentId, type Doctrine, type SectionId, type Station } from './avalosSections';
++import './avalos-ship-designer.css';
++
++type Drydock=Awaited<ReturnType<typeof import('./avalosDrydock')['mountAvalosDrydock']>>;
++const slots:Slot[]=['drive','core','utility'];
++const hulls=Object.keys(HULLS) as HullId[];
++const editable=(plan:Blueprint):Blueprint=>plan.sections?plan:{...plan,sections:defaultSections(plan.hull)};
++export default function AvalosShipDesigner({storageKey,onClose,standalone=false}:{standalone?:boolean;storageKey:string;onClose:()=>void}) {
++  const close=useRef<HTMLButtonElement>(null), viewport=useRef<HTMLDivElement>(null), dock=useRef<Drydock>(undefined);
++  const [library,setLibrary]=useState(()=>{
++    try{return readBlueprints(localStorage.getItem(storageKey));}catch{return [];}
++  });
++  const [draft,setDraft]=useState<Blueprint>(()=>editable(library[0]??defaultBlueprint));
++  const [state,setState]=useState<'loading'|'ready'|'unavailable'>('loading');
++  const [attempt,setAttempt]=useState(0);
++  const [notice,setNotice]=useState('');
++  const [libraryNotice,setLibraryNotice]=useState('');
++  const latest=useRef(draft);latest.current=draft;
++  const stats=designStats(draft);
++  const [trial,setTrial]=useState({turn:0,range:80,hull:0,enemy:60,charge:0});
++  const result=trial.enemy<=0?'Passage secured':trial.hull<=0||trial.turn>10?'Convoy lost':'';
++  function maneuver(action:'close'|'brace'|'fire'){
++    const turn=trial.turn;
++    const distance=Math.max(0,trial.range-(action==='close'?Math.ceil(10+stats.acceleration*9):4));
++    const damage=action==='fire'?Math.max(1,stats.rating)+trial.charge:0;
++    const strike=turn%3===0?36:12;
++    const loss=trial.enemy<=damage?0:action==='brace'?Math.max(0,strike-28):strike;
++    setTrial({turn:turn+1,hull:trial.hull-loss,range:distance,enemy:trial.enemy-damage,
++      charge:action==='brace'?Math.min(24,trial.charge+6+Math.floor(stats.margin/3)):action==='fire'?0:trial.charge});
++  }
++  useEffect(()=>setTrial(old=>({...old,turn:0})),[draft]);
++  const sections=draft.sections??defaultSections(draft.hull);
++  const [picked,setPicked]=useState<{station:Station;index:number}|null>(null);
++  const pickedSection=picked?sections[picked.station]:undefined;
++  const pickedKind=picked&&pickedSection?SECTIONS[pickedSection.section].slots[picked.index]:undefined;
++  const [doctrine,setDoctrine]=useState<Doctrine>('escort');
++  const overwrite=library.some(plan=>plan.name.toLowerCase()===draft.name.trim().toLowerCase());
++  useEffect(()=>{close.current?.focus({preventScroll:true});},[]);
++  useEffect(()=>{
++    const abort=new AbortController();
++    void import('./avalosDrydock').then(async ({mountAvalosDrydock})=>{
++      if(!viewport.current||abort.signal.aborted)return;
++      const mounted=await mountAvalosDrydock(viewport.current,latest.current,abort.signal,()=>{
++        if(!abort.signal.aborted)setState('unavailable');
++      });
++      if(abort.signal.aborted){mounted.dispose();return;}
++      dock.current=mounted;
++      mounted.update(latest.current);
++      setState('ready');
++    }).catch(()=>{if(!abort.signal.aborted)setState('unavailable');});
++    return ()=>{dock.current?.dispose();dock.current=undefined;abort.abort();};
++  },[attempt]);
++  useEffect(()=>{dock.current?.update(latest.current);},[draft.hull,draft.drive,draft.core,draft.utility,draft.sections]);
++  function save() {
++    const next=writeBlueprint(library,draft);
++    if(!next.ok){setLibraryNotice(next.reason);return;}
++    try {
++      localStorage.setItem(storageKey,JSON.stringify({version:1,blueprints:next.blueprints}));
++      setLibrary(next.blueprints);setLibraryNotice('Blueprint saved on this device.');
++    } catch {setLibraryNotice('This device could not save the blueprint.');}
++  }
++  function change<K extends keyof Blueprint>(key:K,value:Blueprint[K]){
++    setNotice('');setDraft(prior=>({...prior,[key]:value}));
++  }
++  function changeHull(hull:HullId){
++    if(hull===draft.hull)return;
++    setPicked(null);setNotice('Hull changed. Core systems kept; hardpoints reset.');
++    setDraft(prior=>({...prior,hull,sections:defaultSections(hull)}));
++  }
++  function changeSection(station:Station,section:SectionId){
++    const previous=sections[station];
++    if(!previous||previous.section===section)return;
++    setPicked(null);
++    const next=swapSection(previous,section);
++    const removed=previous.parts.filter(Boolean).length-next.parts.filter(Boolean).length;
++    change('sections',{...sections,[station]:next});
++    setNotice(removed?`Section changed; ${removed} incompatible fitting${removed===1?'':'s'} removed.`:'Section changed; compatible fittings kept.');
++  }
++  function fit(component:ComponentId|null){
++    if(!picked||!pickedSection||!pickedKind||(component&&COMPONENTS[component].kind!==pickedKind))return;
++    const parts=[...pickedSection.parts];parts[picked.index]=component;
++    change('sections',{...sections,[picked.station]:{...pickedSection,parts}});
++  }
++  function applyDoctrine(){
++    const kit=doctrine==='strike'?{drive:'flare',core:'stellar',utility:'scanner'}:
++      doctrine==='expedition'?{drive:'arc',core:'stellar',utility:'cargo'}:{drive:'arc',core:'stellar',utility:'shield'};
++    const next={...draft,...kit,sections:doctrineSections(draft.hull,doctrine)} as Blueprint;
++    setDraft(next);setPicked(null);setNotice(`${DOCTRINES[doctrine].name} fitted. Adjust any slot before saving.`);
++  }
++  return <section className="tc-avalos-drydock" role="dialog" aria-modal="true" aria-labelledby="avalos-designer-title">
++    <header className="tc-avalos-header">
++      <div><small>AVALOS CONQUEST / NAVAL ARCHITECTURE</small><h2 id="avalos-designer-title">Ship designer</h2></div>
++      <button type="button" className="tc-avalos-exit" ref={close} onClick={onClose}>{standalone?'Return to launch bay':'Back to campaign'}</button>
++    </header>
++    <div className="tc-avalos-layout">
++      <div className="tc-avalos-hangar">
++        <div className="tc-avalos-viewport" ref={viewport} role="img" aria-label="Interactive 3D ship preview" />
++        <div className="tc-avalos-hull-title"><small>DRYDOCK / {HULLS[draft.hull].role.toUpperCase()}</small><strong>{HULLS[draft.hull].name}</strong></div>
++        <nav className="tc-avalos-map" aria-label="Focus ship section">
++          {stationsFor(draft.hull).map(([station])=><button type="button" key={station} onClick={()=>{
++            const target=document.getElementById(`avalos-section-${station}`);
++            target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest'});
++          }}><span>{STATION_NAMES[station]}</span><strong>{SECTIONS[sections[station]!.section].name}</strong></button>)}
++        </nav>
++        {state==='loading'?<p className="tc-avalos-graphics" role="status">Opening the Aether viewport…</p>:null}
++        {state==='unavailable'?<div className="tc-avalos-graphics" role="status">3D preview unavailable. Blueprint editing still works.
++          <button type="button" onClick={()=>{setState('loading');setAttempt(x=>x+1);}}>Retry 3D preview</button></div>:null}
++        {state==='ready'?<div className="tc-avalos-orbit"><span>Drag to orbit · scroll or pinch to zoom</span>
++          <div><button type="button" onClick={()=>dock.current?.reset(true)}>Stern</button> <button type="button" onClick={()=>dock.current?.reset()}>Reset view</button></div></div>:null}
++      </div>
++      <div className="tc-avalos-fit">
++        <div className="tc-avalos-power" aria-label="Reactor budget">
++          <strong>REACTOR</strong><span className={stats.margin<0?'tc-avalos-power-bad':'tc-avalos-power-ok'} role="status">{stats.margin<0
++            ?`Power deficit: ${-stats.margin}` : `Power headroom: +${stats.margin}`} · {stats.draw} / {stats.output}</span>
++          <meter min={0} max={stats.output} value={Math.min(stats.draw,stats.output)} aria-label="Reactor utilization"/>
++        </div>
++        <section className="tc-avalos-fit-section" aria-label="Convoy trial">
++          <h3>Passage 04 · Convoy trial</h3>
++          {!trial.turn||result?<><strong>{trial.turn?result:'Break the blockade in ten turns.'}</strong>
++            <button type="button" disabled={stats.margin<0||!stats.rating}
++              onClick={()=>setTrial({turn:1,range:80,hull:stats.integrity,enemy:60,charge:0})}>Launch trial</button>
++            {!stats.rating?<small>Fit weapons with Apply preset first.</small>:null}</>:<>
++            <strong>Turn {trial.turn}/10 · Hull {trial.hull} · Blockade {trial.enemy}</strong>
++            <progress max={60} value={trial.enemy}/>
++            <p>Distance {trial.range} · Reach {stats.reach} · Incoming {trial.turn%3===0?36:12}</p>
++            <button type="button" onClick={()=>maneuver('close')}>Close distance</button>
++            <button type="button" onClick={()=>maneuver('brace')}>Brace + charge</button>
++            <button type="button" disabled={trial.range>stats.reach} onClick={()=>maneuver('fire')}>Fire · {stats.rating+trial.charge}</button>
++            <small>Refitting ends the trial.</small></>}
++        </section>
++        <section aria-label="Frame"  className="tc-avalos-fit-section">
++          <h3><span>01</span> Frame</h3>
++          <div className="tc-avalos-frames">{hulls.map(hull=><button type="button" aria-pressed={draft.hull===hull} key={hull} onClick={()=>changeHull(hull)}>
++            <strong>{HULLS[hull].name}</strong><span>{HULLS[hull].role}</span></button>)}</div>
++          <p>{HULLS[draft.hull].note}</p>
++        </section>
++        <section aria-label="Hull sections" className="tc-avalos-fit-section">
++          <h3><span>02</span> Sections &amp; hardpoints</h3>
++          <div className="tc-avalos-preset"><label>Role preset<select value={doctrine} onChange={event=>setDoctrine(event.currentTarget.value as Doctrine)}>
++            {Object.entries(DOCTRINES).map(([id,entry])=><option key={id} value={id}>{entry.name}</option>)}
++          </select></label><button type="button" onClick={applyDoctrine}>Apply preset</button></div>
++          <p>{DOCTRINES[doctrine].note} Applying replaces the current fitting.</p>
++          {stationsFor(draft.hull).map(([station,choices])=>{
++            const fitted=sections[station]!, section=SECTIONS[fitted.section];
++            return <div key={station} className="tc-avalos-station" id={`avalos-section-${station}`} tabIndex={-1}>
++              <label>{STATION_NAMES[station]} section<select value={fitted.section} onChange={event=>changeSection(station,event.currentTarget.value as SectionId)}>
++                {choices.map(id=><option key={id} value={id}>{SECTIONS[id].name}</option>)}
++              </select></label>
++              <p>{section.note}</p>
++              <div className="tc-avalos-hardpoints">{section.slots.map((kind,index)=>{
++                const id=fitted.parts[index];
++                return <button key={index} type="button" aria-pressed={picked?.station===station&&picked.index===index}
++                  onClick={()=>setPicked(prior=>prior?.station===station&&prior.index===index?null:{station,index})}>
++                  <small>{HARDPOINT_NAMES[kind]} {index+1}</small><strong>{id?COMPONENTS[id].name:'Empty'}</strong>
++                </button>;
++              })}</div>
++              {picked?.station===station&&pickedKind?<div className="tc-avalos-components" aria-label={`${STATION_NAMES[station]} compatible components`}>
++                {partsFor(pickedKind).map(([id,part])=><button key={id} type="button" aria-pressed={pickedSection?.parts[picked.index]===id} onClick={()=>fit(id)}>
++                  <strong>{part.name}</strong><small>{part.alloy} alloy · {part.draw<0?`+${-part.draw} output`:`${part.draw} draw`}{part.integrity?` · +${part.integrity} integrity`:''}{part.reach?` · ${part.reach} reach`:''}</small>
++                </button>)}
++                <button type="button" onClick={()=>fit(null)} disabled={!pickedSection?.parts[picked.index]}>Clear hardpoint</button>
++              </div>:null}
++            </div>;
++          })}
++          <p role="status" className="tc-avalos-notice">{notice}</p>
++        </section>
++        <section aria-label="Fitting" className="tc-avalos-fit-section">
++          <h3><span>03</span> Core systems</h3>
++          <div className="tc-avalos-slots">{slots.map(slot=><label key={slot}><span>{SLOT_NAMES[slot]}</span>
++            <select value={draft[slot]} onChange={event=>{
++              const value=event.currentTarget.value;
++              if(Object.hasOwn(MODULES[slot],value)) change(slot,value as Blueprint[typeof slot]);
++            }}>
++              {Object.entries(MODULES[slot]).map(([id,module])=><option key={id} value={id}>{module.name}</option>)}
++            </select>
++            <small>{(MODULES[slot] as Record<string,{note:string}>)[draft[slot]]?.note}</small>
++          </label>)}</div>
++        </section>
++        <section className="tc-avalos-fit-section" aria-label="Fitting statistics">
++          <h3><span>04</span> Engineering</h3>
++          <dl className="tc-avalos-stats">
++            <div><dt>Alloy estimate</dt><dd>{stats.alloy}</dd></div><div><dt>Integrity</dt><dd>{stats.integrity}</dd></div>
++            <div><dt>Mass</dt><dd>{stats.mass}</dd></div><div><dt>Acceleration</dt><dd>{stats.acceleration.toFixed(2)}</dd></div>
++            <div><dt>Survey reach</dt><dd>{stats.survey}</dd></div><div><dt>Weapon reach</dt><dd>{stats.reach||'—'}</dd></div>
++          </dl>
++        </section>
++        <section className="tc-avalos-fit-section tc-avalos-save" aria-label="Blueprint library">
++          <h3><span>05</span> Blueprint</h3>
++          <label>Blueprint name<input maxLength={MAX_NAME} value={draft.name} onChange={event=>change('name',event.currentTarget.value)}/></label>
++          <button type="button" disabled={!draft.name.trim()||stats.margin<0||(!overwrite&&library.length>=MAX_BLUEPRINTS)} onClick={save}>
++            {overwrite?'Update saved blueprint':'Save blueprint'}</button>
++          {library.length?<label>Load saved blueprint<select value="" onChange={event=>{
++            const plan=library[Number(event.currentTarget.value)];
++            if(plan){setDraft(editable(plan));setPicked(null);setLibraryNotice('Blueprint loaded.');}
++          }}><option value="" disabled>Local library · {library.length}/{MAX_BLUEPRINTS}</option>
++            {library.map((plan,index)=><option value={index} key={plan.name.toLowerCase()}>{plan.name} · {HULLS[plan.hull].name}</option>)}
++          </select></label>:null}
++          <p>Saved locally. Blueprints don’t queue ships or spend campaign resources yet.</p>
++          <p role="status" className="tc-avalos-notice">{libraryNotice}</p>
++        </section>
++      </div>
++    </div>
++  </section>;
++}
+diff --git a/frontend/src/features/activities/BridgeActivity.tsx b/frontend/src/features/activities/BridgeActivity.tsx
+index 662babc..c5300de 100644
+--- a/frontend/src/features/activities/BridgeActivity.tsx
++++ b/frontend/src/features/activities/BridgeActivity.tsx
+@@ -117,6 +117,16 @@ export default function BridgeActivity({onExit}:{onExit:()=>void}){
+     },50);
+     return ()=>window.clearInterval(run);
+   },[active,assignment]);
++  useEffect(()=>{
++    if(!active)return;
++    function stationKey(e:KeyboardEvent){
++      if(e.defaultPrevented||e.repeat||e.ctrlKey||e.altKey||e.metaKey||!/^Digit[1-6]$/.test(e.code)||
++        (e.target instanceof HTMLElement&&e.target.closest('input,select,textarea')))return;
++      e.preventDefault();selectStation(stations[Number(e.code.slice(-1))-1]!,true);setShowConsole(true);
++    }
++    window.addEventListener('keydown',stationKey);
++    return ()=>window.removeEventListener('keydown',stationKey);
++  },[active]);
+   function start(reset:boolean){
+     if(reset){current.current=bridgeMission();setShip(current.current);}
+     setPage('flight');
+@@ -128,12 +138,14 @@ export default function BridgeActivity({onExit}:{onExit:()=>void}){
+     <header className="tc-bridge-flight-bar"><div><span className="tc-bridge-eyebrow">TSV Wayfarer</span><strong>{objectives[ship.phase]}</strong></div>
+       <time aria-label="Seconds remaining">{Math.max(0,Math.ceil(MISSION_SECONDS-ship.time))} s</time>
+       <div className="tc-bridge-flight-actions">
+-        <button type="button" aria-controls="bridge-station-drawer" aria-expanded={showConsole} onClick={()=>setShowConsole(v=>!v)}>Stations</button>
++        <button type="button" aria-controls="bridge-station-drawer" aria-expanded={showConsole} onClick={()=>setShowConsole(v=>!v)}>Stations · 1–6</button>
+         <button type="button" onClick={()=>setPage('paused')}>Pause</button>
+       </div>
+     </header>
+       <dl className="tc-bridge-gauges">
+         <div><dt>Hull</dt><dd><meter aria-label="Hull integrity" min={0} max={100} value={ship.hull}/>{Math.ceil(ship.hull)}%</dd></div>
++        {ship.phase==='outbound'||ship.phase==='return'?<div><dt>{ship.phase==='return'?'Home':'Pod'}</dt>
++          <dd><progress max={1} value={ship.leg}/>{Math.floor(ship.leg*100)}%</dd></div>:null}
+         <div><dt>Speed</dt><dd>{Math.round(ship.velocity*100)}%</dd></div>
+         <div><dt>Heat</dt><dd><meter aria-label="Reactor heat" min={0} max={100} low={70} high={90} optimum={0} value={ship.heat}/>{Math.floor(ship.heat)}%</dd></div>
+         {ship.phase==='rescue'?<div><dt>Transfer</dt><dd><progress aria-label="Rescue progress" max={rescueDuration} value={ship.recovered}/></dd></div>:null}
+@@ -141,7 +153,7 @@ export default function BridgeActivity({onExit}:{onExit:()=>void}){
+       <aside className="tc-bridge-console tc-bridge-drawer" id="bridge-station-drawer" aria-label="Station controls" hidden={!showConsole}>
+         <button className="tc-bridge-drawer-close" type="button" onClick={()=>setShowConsole(false)}>Close stations</button>
+       <div className="tc-bridge-stations" aria-label="Stations">
+-        {stations.map(name=><button type="button" key={name} onClick={()=>selectStation(name,true)} aria-label={name+' '+(assignment[name]==='crew'?'Crew':'You')} aria-pressed={station===name}>{name}<small>{assignment[name]==='crew'?'Crew':'You'}</small></button>)}
++        {stations.map((name,i)=><button type="button" key={name} onClick={()=>selectStation(name,true)} aria-label={name+' '+(assignment[name]==='crew'?'Crew':'You')} aria-pressed={station===name}>{i+1} {name}<small>{assignment[name]==='crew'?'Crew':'You'}</small></button>)}
+       </div>
+       <section className="tc-bridge-role" aria-label={station+' station'}>
+         <header><div><h3>{station}</h3><p>{roles[station]}</p></div>
+diff --git a/frontend/src/features/activities/RelayGraphics.tsx b/frontend/src/features/activities/RelayGraphics.tsx
+index d3eb26f..5de68f7 100644
+--- a/frontend/src/features/activities/RelayGraphics.tsx
++++ b/frontend/src/features/activities/RelayGraphics.tsx
+@@ -43,7 +43,7 @@ export function useRelayGraphics(){
+       const current=localStorage.getItem(storageKey);
+       if(isQuality(current))return current;
+     } catch { /* still allow an in-memory preference */ }
+-    return window.matchMedia('(pointer: coarse)').matches?'performance':'balanced';
++    return window.matchMedia('(pointer: coarse)').matches?'performance':'high';
+   });
+   const choose=(value:RelayQuality)=>{
+     setQuality(value);
+diff --git a/frontend/src/features/activities/RelayPractice.tsx b/frontend/src/features/activities/RelayPractice.tsx
+index cc8ad52..b73db4a 100644
+--- a/frontend/src/features/activities/RelayPractice.tsx
++++ b/frontend/src/features/activities/RelayPractice.tsx
+@@ -18,7 +18,7 @@ import RelayMapPicker from './RelayMapPicker';
+ import RelayTaggerPicker from './RelayTaggerPicker';
+ import { loadoutProfile, relayRangeLabel } from './relayLoadouts';
+ import { taggerName, type Tagger } from './relayModels';
+-import { defaultRelayMap } from './relayMaps';
++import { defaultRelayMap,sightline } from './relayMaps';
+ import { arenaScale, arenaScene, fire, newRound, newSignalRound, relayTouchAimSpeed, render, step, type RelayPracticeFormat } from './relayEngine';
+ import { useRelayAudio } from './relayAudio';
+ import RelayAudioSettings from './RelayAudioSettings';
+@@ -32,7 +32,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
+   const mission=mode==='signal-recovery';
+   const canvas=useRef<HTMLCanvasElement>(null);
+   useEffect(()=>{const surface=canvas.current;return ()=>{if(surface)disposeRelayWorld(surface);};},[]);
+-  const model=useRef(mission?newSignalRound(true):newRound(undefined,true));
++  const model=useRef(mission?newSignalRound(true):newRound(sightline.id,true));
+   const keys=useRef(new Set<string>());
+   const stick=useRef(neutralTouch);
+   const jump=useRef(false);
+@@ -50,7 +50,7 @@ export default function RelayPractice({onClose,rooms,initialPage='main',practice
+   const [contrast,setContrast]=useRelayPreference('contrast',false);
+   const [minimap,setMinimap]=useRelayPreference('minimap',true);
+   const [practiceFormat,setPracticeFormat]=useState<RelayPracticeFormat>('trial');
+-  const [mapId,setMapId]=useState(defaultRelayMap.id);
++  const [mapId,setMapId]=useState(sightline.id);
+   const enhancedRound=enhanced||isRelayLocalMap(mapId);
+   const [unsupported,setUnsupported]=useState(false);
+   const lastSummary=useRef({hit:0,total:5,seconds:45,finished:false,format:'trial' as RelayPracticeFormat,tags:0,hits:0,shots:0,energy:5 as number|null,mission:model.current.mission?signalView(model.current.mission,model.current.player,model.current.yaw):null});
+diff --git a/frontend/src/features/activities/ScraplineAssemblyView.tsx b/frontend/src/features/activities/ScraplineAssemblyView.tsx
+index 38262d3..7f17746 100644
+--- a/frontend/src/features/activities/ScraplineAssemblyView.tsx
++++ b/frontend/src/features/activities/ScraplineAssemblyView.tsx
+@@ -12,7 +12,7 @@ type Props={
+   pose:RefObject<ScraplineConstructionPose|null>;
+   firstPerson:boolean;controls:ScraplineConstructionControls;onTogglePerspective:()=>void;
+   cursorRelease:number;onWheel:(direction:number)=>void;onCapture:(locked:boolean)=>void;
+-  ghost:{part:ScraplinePart;valid:boolean}|null;
++  selection:ScraplineCell[];ghost:{parts:ScraplinePart[];valid:boolean}|null;
+   onSelect:(cell:ScraplineCell,pointer?:Pointer)=>void;
+   onFacePick:(pick:FacePick,pointer?:Pointer)=>void;
+   onHover:(cell:ScraplineCell|null,pick?:FacePick)=>void;
+@@ -26,9 +26,10 @@ export default function ScraplineAssemblyView(props:Props){
+   const current=useRef(props);
+   current.current=props;
+   useEffect(()=>{view.current?.setBlueprint(build);},[build]);
++  useEffect(()=>{view.current?.setSelection(props.selection);},[props.selection]);
+   useEffect(()=>{view.current?.setSelected(cursor);},[cursor]);
+   useEffect(()=>{view.current?.setLayer(layer);},[layer]);
+-  useEffect(()=>{view.current?.setGhost(ghost?.part??null,ghost?.valid);},[ghost]);
++  useEffect(()=>{view.current?.setGhost(ghost?.parts??null,ghost?.valid);},[ghost]);
+   useEffect(()=>{view.current?.setFirstPerson(firstPerson);},[firstPerson]);
+   useEffect(()=>{view.current?.setControls(controls);},[controls]);
+   useEffect(()=>{if(cursorRelease)view.current?.releaseBuildLock();},[cursorRelease]);
+@@ -49,9 +50,10 @@ export default function ScraplineAssemblyView(props:Props){
+       if(controller.signal.aborted){scene.dispose();return;}
+       view.current=scene;
+       scene.setBlueprint(current.current.build);
++      scene.setSelection(current.current.selection);
+       scene.setSelected(current.current.cursor);
+       scene.setLayer(current.current.layer);
+-      scene.setGhost(current.current.ghost?.part??null,current.current.ghost?.valid);
++      scene.setGhost(current.current.ghost?.parts??null,current.current.ghost?.valid);
+       scene.setFirstPerson(current.current.firstPerson);
+       scene.setControls(current.current.controls);
+       setState('ready');
+diff --git a/frontend/src/features/activities/ScraplineCombatHud.tsx b/frontend/src/features/activities/ScraplineCombatHud.tsx
+index e38608a..a86d914 100644
+--- a/frontend/src/features/activities/ScraplineCombatHud.tsx
++++ b/frontend/src/features/activities/ScraplineCombatHud.tsx
+@@ -22,17 +22,25 @@ function TacticalMap({x,z,yaw,rival,extent}:{x:number;z:number;yaw:number;rival:
+   </svg>;
+ }
+ 
+-export function ScraplineCombatHud({view,score,rival,extent,combat,flightRig,notice,onExit,onRestart,onFault,onRepair}:{
++export function ScraplineCombatHud({view,score,rival,extent,combat,flightRig,notice,trial,onExit,onRestart,onFault,onRepair}:{
++  trial?:{gate:{x:number;z:number;name:string};number:number;total:number;time:number;best:number};
+   view:Snapshot;score:Score;rival:Rival;extent:number;combat:boolean;flightRig:boolean;notice:string;
+   onExit:()=>void;onRestart:()=>void;onFault:()=>void;onRepair:()=>void;
+ }){
+   const charge=view.capacity>0?Math.max(0,Math.min(1,view.charge/view.capacity)):0;
++  const dx=(rival?.x??0)-view.x,dz=(rival?.z??0)-view.z;
++  const bearing=Math.atan2(dx,dz)-view.yaw;
+   return <div className="sc-combat-hud">
+     <div className="sc-combat-top">
+       <div className="sc-combat-banner">
+         <small>{combat?'SOLO SKIRMISH':'PRACTICE'}</small><strong>{combat?'Red Basin':'Proving ground'}</strong>
+       </div>
+       {combat?<div className="sc-combat-score" aria-label="Skirmish score"><b>{score.player}</b><time>{clock(score.time)}</time><b>{score.bot}</b></div>:null}
++      {rival?<div className="sc-bearing">
++        <b style={{display:'inline-block',transform:'rotate('+bearing+'rad)'}}>↑</b>
++        <span>{trial?trial.number+'/'+trial.total+' '+trial.gate.name:'Rival · '+score.botParts+' online'} · {Math.round(Math.hypot(dx,dz))} m
++        {trial?<small>{trial.time.toFixed(1)} s · {trial.best?'Best '+trial.best.toFixed(1)+' s':'Pass within 3.5 m'}</small>:null}</span>
++      </div>:null}
+       <button type="button" onClick={onExit}>Return to workshop <kbd>ESC</kbd></button>
+     </div>
+     {combat?<div className="sc-combat-reticle" aria-hidden="true"><i/><i/><i/><i/></div>:null}
+diff --git a/frontend/src/features/activities/ScraplineDriveReview.tsx b/frontend/src/features/activities/ScraplineDriveReview.tsx
+index a214b01..327cf45 100644
+--- a/frontend/src/features/activities/ScraplineDriveReview.tsx
++++ b/frontend/src/features/activities/ScraplineDriveReview.tsx
+@@ -20,13 +20,16 @@ const provingGroundExtent=SCRAPLINE_PROVING_GROUND_HALF_EXTENT_METRES;
+ function scenePose({x,y,z,yaw,pitch,roll}:ScraplineBody){
+   return {x:x/SCRAPLINE_CELL_METRES,y:y/SCRAPLINE_CELL_METRES,z:z/SCRAPLINE_CELL_METRES,yaw,pitch,roll};
+ }
+-export default function ScraplineDriveReview({blueprint,onExit,combat=false,onResearchAward}:{
+-  blueprint:ScraplineBlueprint;onExit:()=>void;combat?:boolean;onResearchAward?:(event:ResearchAward)=>boolean;
++import {advanceCircuit,newCircuit,provingCircuit} from './scraplineProvingGround';
++export default function ScraplineDriveReview({chaotic=false,blueprint,onExit,combat=false,onResearchAward}:{
++  chaotic?:boolean;blueprint:ScraplineBlueprint;onExit:()=>void;combat?:boolean;onResearchAward?:(event:ResearchAward)=>boolean;
+ }){
+   const sceneNode=useRef<HTMLDivElement>(null),viewport=useRef<HTMLDivElement>(null);
+   const scene=useRef<ScraplineWorkshopScene|undefined>(undefined),inputs=useRef(new Set<string>());
+   const [match,resetMatch]=useState(()=>combat?createScraplineLocalMatch(blueprint):null);
+   const [practice]=useState(()=>createScraplineSimulation(blueprint,{arenaHalfExtent:provingGroundExtent,groundHeight:sampleScraplineProvingGround,spawn:SCRAPLINE_PROVING_GROUND_SPAWN}));
++  const [run]=useState(newCircuit);
++  const challenge=useRef(0);
+   const sim=match?.player??practice;
+   const [view,setView]=useState(()=>({x:sim.body.x,y:sim.body.y,z:sim.body.z,yaw:sim.body.yaw,speed:Math.abs(sim.body.speed),...scraplineDriveStats(sim)}));
+   const [score,setScore]=useState({player:0,bot:0,time:45,outcome:null as string|null,signal:'No pulses yet',roundParts:sim.blueprint.length,botParts:0,ready:1,pulseOnline:!!scraplinePulsePart(sim.blueprint),rival:null as {x:number;z:number}|null});
+@@ -76,7 +79,15 @@ export default function ScraplineDriveReview({blueprint,onExit,combat=false,onRe
+             onResearchAward?.(match.outcome==='player'?'victory':'round');
+           }
+         }else{
+-          stepScraplineSimulation(sim,input,count);
++          stepScraplineSimulation(sim,input,count);advanceCircuit(run,sim.body,sim.tick);
++          if(chaotic&&flightRig){
++            const flight=scraplineDriveStats(sim);
++            if(!challenge.current&&flight.altitude>=2){
++              challenge.current=1;setNotice('Altitude reached · cut thrust and brake on landing below 8 km/h');
++            }else if(challenge.current===1&&!flight.airborne&&sim.body.speed<8/3.6){
++              challenge.current=2;setNotice('Skimmer trial complete · Repair to retry');
++            }
++          }
+           if(onResearchAward&&input.throttle>0){
+             const award=(id:ResearchAward,message:string)=>{
+               if(certifications.current.has(id))return;
+@@ -92,6 +103,7 @@ export default function ScraplineDriveReview({blueprint,onExit,combat=false,onRe
+       if(shown!==sim.blueprint){shown=sim.blueprint;scene.current?.setBlueprint(shown);}
+       const {x,y,z,yaw,speed}=sim.body;
+       scene.current?.setDrivePose(scenePose(sim.body));
++      if(!match)scene.current?.setGate(provingCircuit[run.index]!);
+       if(match){
+         if(opponent!==match.bot.blueprint){opponent=match.bot.blueprint;scene.current?.setOpponent(opponent,scenePose(match.bot.body));}
+         scene.current?.setOpponentPose(opponent?.length?scenePose(match.bot.body):null);
+@@ -129,9 +141,10 @@ export default function ScraplineDriveReview({blueprint,onExit,combat=false,onRe
+       <div ref={sceneNode} className="sc-drive-render" data-renderer={renderer==='ready'?'webgl2':renderer}/>
+       {renderer==='fallback'?<div className="sc-drive-fallback" role="status">WebGL2 is unavailable. Keyboard driving and diagnostics still work.</div>:null}
+     </div>}
+-    hud={<ScraplineCombatHud view={view} score={score} rival={score.rival}
++    hud={<ScraplineCombatHud view={view} score={score} rival={combat?score.rival:provingCircuit[run.index]!}
++      trial={combat?undefined:{gate:provingCircuit[run.index]!,number:run.index+1,total:provingCircuit.length,time:run.start<0?0:(sim.tick-run.start)/60,best:run.best}}
+       extent={combat?SCRAPLINE_MATCH_HALF_EXTENT:provingGroundExtent} combat={combat} flightRig={flightRig} notice={notice}
+       onExit={onExit} onFault={simulateFault}
+       onRestart={()=>{inputs.current.clear();resetMatch(createScraplineLocalMatch(blueprint));viewport.current?.focus();}}
+-      onRepair={()=>{repairScraplineSimulation(sim);setNotice('Original build repaired.');viewport.current?.focus();}}/>}/>;
++      onRepair={()=>{repairScraplineSimulation(sim);challenge.current=0;Object.assign(run,newCircuit(),{best:run.best});setNotice('Original build repaired.');viewport.current?.focus();}}/>}/>;
+ }
+diff --git a/frontend/src/features/activities/ScraplineTitle.tsx b/frontend/src/features/activities/ScraplineTitle.tsx
+index 37136e8..e4e9448 100644
+--- a/frontend/src/features/activities/ScraplineTitle.tsx
++++ b/frontend/src/features/activities/ScraplineTitle.tsx
+@@ -5,14 +5,14 @@ import {earnScraplineResearch,lockedScraplineParts,readScraplineResearch,unlockS
+ import ScraplineGaragePanel from './ScraplineGaragePanel';
+ import { changeScraplineGarage,readScraplineGarage,scraplineGarageKey,scraplineGarageDraftKey,type ScraplineGarageChange } from './scraplineGarage';
+ import type { ScraplineWorkshopScene } from './scraplineWorkshopScene';
+-import { inspectScraplineBlueprint } from './scraplineAssembly';
++import { inspectScraplineBlueprint,switchbackFrame } from './scraplineAssembly';
+ import type { ScraplineStorage } from './scraplineHostStorage';
+ import './scrapline-title.css';
+ 
+ const Workshop=lazy(()=>import('./ScraplineWorkshop'));
+ 
+ type Destination='workshop'|'practice'|'combat';
+-type Panel='garage'|'settings'|'research';
++type Panel='previews'|'garage'|'settings'|'research';
+ type TitleOption={label:string;detail:string} & ({to:Destination}|{panel:Panel}|{exit:true});
+ const entries:readonly TitleOption[]=[
+   {label:'Workshop',detail:'Build a machine',to:'workshop'},
+@@ -21,6 +21,7 @@ const entries:readonly TitleOption[]=[
+   {label:'Garage',detail:'Manage chassis slots',panel:'garage'},
+   {label:'Technology',detail:'Research parts',panel:'research'},
+   {label:'Settings',detail:'Presentation',panel:'settings'},
++  {label:'Private playtests',detail:'Trycord activities',panel:'previews'},
+   {label:'Exit',detail:'Return to Activities',exit:true},
+ ];
+ const motionKey='trycord.scrapline.menu-motion';
+@@ -28,7 +29,7 @@ function readLocal(storage:ScraplineStorage|null,key:string){
+   try{return storage?.getItem(key)??null;}catch{return null;}
+ }
+ 
+-export default function ScraplineTitle({blueprintKey,onExit,storage}:{blueprintKey?:string;onExit:()=>void;storage:ScraplineStorage|null}){
++export default function ScraplineTitle({blueprintKey,onExit,storage,onPreview}:{onPreview?:(game:'Andromeda'|'Bridge'|'Velocity'|'Avalos Conquest'|'Chaotic Assembly')=>void;blueprintKey?:string;onExit:()=>void;storage:ScraplineStorage|null}){
+   const [destination,setDestination]=useState<Destination|null>(null);
+   const [panel,setPanel]=useState<Panel|null>(null);
+   const [motion,setMotion]=useState(()=>readLocal(storage,motionKey)!=='off');
+@@ -37,7 +38,8 @@ export default function ScraplineTitle({blueprintKey,onExit,storage}:{blueprintK
+   const initialFocus=useRef<HTMLButtonElement>(null),backFocus=useRef<HTMLButtonElement>(null);
+   const [garage,setGarage]=useState(()=>readScraplineGarage(blueprintKey,storage));
+   const active=garage.slots.find(slot=>slot.id===garage.active)??garage.slots[0]!;
+-  const saved=active.build;
++  const starter=active.id==='original'&&active.draftStatus==='blank';
++  const saved=starter?switchbackFrame:active.build;
+   const [research,setResearch]=useState(()=>readScraplineResearch(blueprintKey,storage));
+   const [researchMessage,setResearchMessage]=useState('');
+   const award=useCallback((event:ResearchAward)=>{
+@@ -125,7 +127,7 @@ export default function ScraplineTitle({blueprintKey,onExit,storage}:{blueprintK
+         <h1>SCRAPLINE<span>.</span></h1>
+         <p className="sc-title-tagline">Build it from scrap. Put it on the line.</p>
+         {!panel?<nav aria-label="Scrapline main menu" className="sc-title-options">
+-          {entries.map((entry,i)=><button key={entry.label} ref={i===0?initialFocus:undefined} type="button" aria-label={entry.label} aria-description={'to' in entry&&entry.to==='combat'&&!deployable?(locked.length?'Research these skirmish parts: '+locked.join(', '):'Save a powered chassis with an upright PIP-2 in the Workshop'):entry.detail}
++          {entries.filter(e=>onPreview||!('panel' in e&&e.panel==='previews')).map((entry,i)=><button key={entry.label} ref={i===0?initialFocus:undefined} type="button" aria-label={entry.label} aria-description={'to' in entry&&entry.to==='combat'&&!deployable?(locked.length?'Research these skirmish parts: '+locked.join(', '):'Save a powered chassis with an upright PIP-2 in the Workshop'):entry.detail}
+             disabled={'to' in entry&&entry.to==='combat'&&!deployable} onClick={event=>{
+             returnFocus.current=event.currentTarget;
+             if('exit' in entry)onExit();
+@@ -136,8 +138,9 @@ export default function ScraplineTitle({blueprintKey,onExit,storage}:{blueprintK
+             <strong>{entry.label}</strong><small>{entry.detail}</small><span className="sc-title-arrow" aria-hidden="true">›</span>
+           </button>)}
+         </nav>:<section className={panel==='garage'?'sc-title-panel sc-title-garage-panel':panel==='research'?'sc-title-panel sc-title-garage-panel sc-title-research':'sc-title-panel'} aria-label="Menu details">
+-          <h2>{panel==='garage'?'Garage':panel==='research'?'Technology':'Settings'}</h2>
+-          {panel==='garage'?<ScraplineGaragePanel garage={garage} onChange={garageChange} onOpen={()=>setDestination('workshop')}/>:panel==='research'?<>
++          <h2>{panel==='previews'?'Private playtests':panel==='garage'?'Garage':panel==='research'?'Technology':'Settings'}</h2>
++          {panel==='previews'?(['Andromeda','Bridge','Velocity','Avalos Conquest','Chaotic Assembly'] as const).map(game=>
++            <button type="button" key={game} onClick={()=>onPreview?.(game)}>{game}</button>):panel==='garage'?<ScraplineGaragePanel garage={garage} onChange={garageChange} onOpen={()=>setDestination('workshop')}/>:panel==='research'?<>
+             <ScraplineResearchPanel state={research} onUnlock={id=>{
+               const next=unlockScraplineResearch(blueprintKey,storage,id);
+               if(next){setResearch(next);setResearchMessage('Research unlocked.');}
+@@ -149,7 +152,7 @@ export default function ScraplineTitle({blueprintKey,onExit,storage}:{blueprintK
+         </section>}
+       </div>
+       <footer className="sc-title-footer"><span>ASSEMBLY DIVISION</span>
+-        <span>{sceneState==='fallback'?'3D hangar unavailable on this device':saved?'SAVED CHASSIS ON DECK':'ASSEMBLY PAD CLEAR'}</span>
++        <span>{sceneState==='fallback'?'3D hangar unavailable on this device':starter?'SWITCHBACK · STARTER CHASSIS':saved?'SAVED CHASSIS ON DECK':'ASSEMBLY PAD CLEAR'}</span>
+       </footer>
+     </div>}/>
+ }
+diff --git a/frontend/src/features/activities/ScraplineWorkshop.tsx b/frontend/src/features/activities/ScraplineWorkshop.tsx
+index cd46806..8aee2a0 100644
+--- a/frontend/src/features/activities/ScraplineWorkshop.tsx
++++ b/frontend/src/features/activities/ScraplineWorkshop.tsx
+@@ -4,10 +4,10 @@ import ScraplineAssemblyView from './ScraplineAssemblyView';
+ import ScraplineDriveReview from './ScraplineDriveReview';
+ import {
+   inspectScraplineBlueprint,newScraplineBlueprint,parseScraplineBlueprint,serializeScraplineBlueprint,
+-  SCRAPLINE_BOUNDS,SCRAPLINE_CAPACITY_TIERS,SCRAPLINE_PART_LIMIT,type ScraplineBlueprint,type ScraplineKind,type ScraplinePart,
++  switchbackFrame,SCRAPLINE_BOUNDS,SCRAPLINE_CAPACITY_TIERS,SCRAPLINE_PART_LIMIT,type ScraplineBlueprint,type ScraplineKind,type ScraplinePart,
+ } from './scraplineAssembly';
+ import {
+-  copyScrapline,editScrapline,makeScraplineEditor,mirroredScraplineEdits,pasteScrapline,
++  planScraplineStamp,copyScrapline,editScrapline,makeScraplineEditor,mirroredScraplineEdits,pasteScrapline,
+   redoScrapline,scraplineKey,undoScrapline,type ScraplineCell,type ScraplineEdit,
+ } from './scraplineEditor';
+ import {turnScraplineRotation,type ScraplineAxis} from './scraplineOrientation';
+@@ -40,8 +40,8 @@ const withBounds=(at:ScraplineCell):ScraplineCell=>({
+ });
+ function displayName(part:ScraplineKind){return part==='core'?'Control core':modules.find(x=>x.id===part)?.label??part;}
+ 
+-export default function ScraplineWorkshop({onExit,blueprintKey,initialMode,initialBlueprint,storage,research,onResearchAward}:{
+-  onExit:()=>void;blueprintKey?:string;storage:ScraplineStorage|null;initialMode?:'test'|'combat';initialBlueprint?:ScraplineBlueprint;
++export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,initialMode,initialBlueprint,storage,research,onResearchAward}:{
++  chaotic?:boolean;onExit:()=>void;blueprintKey?:string;storage:ScraplineStorage|null;initialMode?:'test'|'combat';initialBlueprint?:ScraplineBlueprint;
+   research?:ScraplineResearch;onResearchAward?:(event:ResearchAward)=>boolean;
+ }){
+   const [openedDraft]=useState(()=>openScraplineDraft(storage,blueprintKey,initialBlueprint));
+@@ -70,7 +70,7 @@ export default function ScraplineWorkshop({onExit,blueprintKey,initialMode,initi
+   const frame=useRef<HTMLDivElement>(null),viewport=useRef<HTMLDivElement>(null);
+   const [hover,setHover]=useState<null|ScraplineCell>(null);
+   const [drawer,setDrawer]=useState<null|'blueprint'|'engineering'|'help'|'inventory'>(null);
+-  const [firstPerson,setFirstPerson]=useState(true),[captured,setCaptured]=useState(false);
++  const [firstPerson,setFirstPerson]=useState(false),[captured,setCaptured]=useState(false);
+   const [cursorRelease,setCursorRelease]=useState(0),[filter,setFilter]=useState('');
+   const [category,setCategory]=useState<'all'|ScraplineCatalogCategory>('all');
+   const [controls,setControls]=useState(()=>readScraplineControls(storage));
+@@ -97,7 +97,7 @@ export default function ScraplineWorkshop({onExit,blueprintKey,initialMode,initi
+   };
+   const [tool,setTool]=useState<Tool>('cube'),[rotation,setRotation]=useState(0),[paint,setPaint]=useState(0);
+   const [mirror,setMirror]=useState<readonly ScraplineAxis[]>([]),[selected,setSelected]=useState<ReadonlySet<string>>(()=>new Set());
+-  const [clipboard,setClipboard]=useState<ReturnType<typeof copyScrapline>>([]),[status,setStatus]=useState('Aim at a face to attach a part.');
++  const [clipboard,setClipboard]=useState<ReturnType<typeof copyScrapline>>([]),[status,setStatus]=useState(chaotic?'Skimmer trial · Fly above 2 m, then land below 8 km/h. W thrust · Q nose up · Space brake':'Click a face to attach · right-click removes · drag to orbit · right-drag pans');
+   const byCell=useMemo(()=>new Map(editor.now.map(part=>[scraplineKey(part),part])),[editor.now]);
+   const design=useMemo(()=>inspectScraplineBlueprint(editor.now),[editor.now]);
+   const locked=research?lockedScraplineParts(editor.now,research??EMPTY_RESEARCH):[];
+@@ -134,7 +134,12 @@ export default function ScraplineWorkshop({onExit,blueprintKey,initialMode,initi
+       apply(edits);setStatus(edits.length===1?'Part painted.':edits.length+' parts painted.');return;
+     }
+     if(core(at)){setStatus('The control core stays in place.');return;}
+-    const item={...at,part:operation==='remove'?null:{...at,kind:operation,rotation,paint}};
++    if(operation!=='remove'){
++      const stamp=planScraplineStamp(editor,{...at,kind:operation,rotation,paint},mirror);
++      if(!stamp.next){setStatus(stamp.reason);return;}
++      setEditor(stamp.next);setStatus(stamp.parts.length+' × '+displayName(operation)+' attached');return;
++    }
++    const item={...at,part:null};
+     apply(mirroredScraplineEdits(item,mirror));
+   }
+   function copy(){
+@@ -218,15 +223,14 @@ export default function ScraplineWorkshop({onExit,blueprintKey,initialMode,initi
+         z:cursor.z+Number(k==='arrowdown')-Number(k==='arrowup'),
+       }),event.shiftKey);
+     }
+-    if(k==='enter'&&!event.repeat){event.preventDefault();event.shiftKey?select(cursor,true):place(cursor);}
++    if(k==='enter'&&!event.repeat){event.preventDefault();event.shiftKey?select(cursor,true):place(brush??cursor);}
+     if((k==='delete'||k==='backspace')&&!event.repeat){event.preventDefault();place(cursor,'remove');}
+   }
+   const brush=firstPerson?hover:hover??cursor;
+   const ghost=useMemo(()=>{
+     if(!brush||tool==='paint'||tool==='remove'||core(brush)||byCell.has(scraplineKey(brush)))return null;
+     const part:ScraplinePart={...brush,kind:tool,paint,rotation};
+-    const edit={...brush,part};
+-    return {part,valid:!!editScrapline(editor,mirroredScraplineEdits(edit,mirror))};
++    return planScraplineStamp(editor,part,mirror);
+   },[brush,byCell,editor,mirror,paint,rotation,tool]);
+   function direct(at:ScraplineCell,occupied:ScraplineCell|undefined,pointer?:{button:number;shiftKey:boolean}){
+     viewport.current?.focus({preventScroll:true});
+@@ -247,14 +251,16 @@ export default function ScraplineWorkshop({onExit,blueprintKey,initialMode,initi
+   const start=(mode:'test'|'combat')=>{if(mode==='combat'&&!canFight)return;setHover(null);setCaptured(false);setTestDrive(mode);};
+   const drawerButton=(name:NonNullable<typeof drawer>,label:string)=><button type="button" aria-expanded={drawer===name}
+     onClick={()=>openDrawer(name)}>{label}</button>;
+-  const target=byCell.get(scraplineKey(cursor));
++  const focus=brush??cursor;
++  const target=byCell.get(scraplineKey(focus));
++  const selection=useMemo(()=>editor.now.filter(p=>selected.has(scraplineKey(p))),[editor.now,selected]);
+   return <div ref={frame} className="sc-workshop-frame" onContextMenu={event=>event.preventDefault()}>
+-    {testDrive?<ScraplineDriveReview blueprint={editor.now} combat={testDrive==='combat'} onResearchAward={onResearchAward} onExit={()=>setTestDrive(null)}/>:
++    {testDrive?<ScraplineDriveReview blueprint={editor.now} chaotic={chaotic} combat={testDrive==='combat'} onResearchAward={onResearchAward} onExit={()=>setTestDrive(null)}/>:
+     <div className="sc-workshop-interaction" onKeyDown={keyDown}>
+     <AetherGameStage title="Scrapline" className="sc-workshop" onEscape={()=>{
+       if(exitPending)stay();else if(captured)captureRelease();else if(drawer)setDrawer(null);else if(selected.size)setSelected(new Set());
+     }}
+-    scene={<ScraplineAssemblyView build={editor.now} cursor={hover??cursor} layer={cursor.y} viewportRef={viewport} ghost={ghost} pose={pose} controls={controls} firstPerson={firstPerson}
++    scene={<ScraplineAssemblyView build={editor.now} selection={selection} cursor={hover??cursor} layer={cursor.y} viewportRef={viewport} ghost={ghost} pose={pose} controls={controls} firstPerson={firstPerson}
+       cursorRelease={cursorRelease} onWheel={cycleHotbar} onCapture={value=>{setCaptured(value);if(value)viewport.current?.focus({preventScroll:true});}}
+       onTogglePerspective={()=>{setHover(null);setCaptured(false);setFirstPerson(old=>!old);}}
+       onSelect={(cell,pointer)=>direct(cell,byCell.has(scraplineKey(cell))?cell:undefined,pointer)}
+@@ -265,7 +271,7 @@ export default function ScraplineWorkshop({onExit,blueprintKey,initialMode,initi
+       })}/>}
+     hud={<main className="sc-console">
+       <header className="sc-top">
+-        <div className="sc-identity"><span className="sc-insignia" aria-hidden="true">S</span><div><h1>Scrapline</h1><p>Workshop · Local</p></div></div>
++        <div className="sc-identity"><span className="sc-insignia" aria-hidden="true">S</span><div><h1>{chaotic?'Chaotic Assembly':'Scrapline'}</h1><p>Workshop · Local</p></div></div>
+         <div className="sc-readiness" data-ready={canFight}><strong>{locked.length&&design.ready?'Research required':canFight?'Ready to deploy':design.capacity>capacityTier?'Over construction capacity':design.ready&&!design.pulses?'Fit an upright pulse repeater':design.flightReady?'Ready for flight test':'Build in progress'}</strong>
+           <span>{editor.now.length} {editor.now.length===1?'part':'parts'} · {design.capacity}/{capacityTier} cap · {fixed(design.mass)} mass</span><small className="sc-draft-badge" data-dirty={dirty}>{dirty?'UNSAVED CHANGES':revision.current.status==='saved'?'DRAFT SAVED':'LOCAL DRAFT'}</small></div>
+         <div className="sc-row sc-actions"><button type="button" onClick={()=>start('test')}>Test drive</button>
+@@ -301,7 +307,11 @@ export default function ScraplineWorkshop({onExit,blueprintKey,initialMode,initi
+             <button type="button" onClick={save}>Save locally</button>
+             <button type="button" onClick={reopen}>Load saved</button>
+             <button type="button" onClick={download}>Export blueprint</button>
+-            <button type="button" onClick={()=>{setEditor(old=>({now:newScraplineBlueprint(),undo:[...old.undo.slice(-31),old.now],redo:[]}));setSelected(new Set());setClipboard([]);setStatus('Blank blueprint opened. Undo restores the previous draft.');}}>New blank draft</button>
++            <button type="button" onClick={()=>{
++              setEditor(old=>({now:switchbackFrame,undo:[...old.undo.slice(-31),old.now],redo:[]}));
++              setSelected(new Set());setDrawer(null);setStatus('Switchback loaded · Undo restores the previous draft.');
++            }}>Load Switchback starter</button>
++          <button type="button" onClick={()=>{setEditor(old=>({now:newScraplineBlueprint(),undo:[...old.undo.slice(-31),old.now],redo:[]}));setSelected(new Set());setClipboard([]);setStatus('Blank blueprint opened. Undo restores the previous draft.');}}>New blank draft</button>
+             <label className="sc-import">Import blueprint<input type="file" accept=".json,application/json" onChange={async event=>{
+               const input=event.currentTarget,file=input.files?.[0];input.value='';if(!file)return;
+               if(file.size>160_000){setStatus('Import is too large.');return;}
+@@ -332,7 +342,7 @@ export default function ScraplineWorkshop({onExit,blueprintKey,initialMode,initi
+           <dl><dt>Build</dt><dd>Look at a face. Left-click attaches, right-click removes, middle-click copies the part. Alt-click selects.</dd>
+             <dt>Flight</dt><dd>WASD · Space up · Left Ctrl down · Shift boost · Alt precision. Esc releases mouse.</dd>
+             <dt>Hotkeys</dt><dd>Wheel or 1–8 selects parts. Q/R/E turns local X/Y/Z; hold Shift to reverse. Tab opens Inventory.</dd>
+-            <dt>Orbit</dt><dd>Optional inspection: drag to orbit and scroll to zoom.</dd>
++            <dt>Orbit</dt><dd>Drag to orbit · right-drag to pan · scroll to zoom · middle-click to sample.</dd>
+             <dt>Keyboard build</dt><dd>Focus the assembly surface. Arrows move · Page Up/Down changes height · Enter applies · Delete removes.</dd>
+             <dt>History</dt><dd>Ctrl/⌘ Z undo · Ctrl/⌘ Shift Z redo · Ctrl/⌘ C / V copy and paste · Ctrl/⌘ S save.</dd>
+           </dl>
+@@ -347,7 +357,7 @@ export default function ScraplineWorkshop({onExit,blueprintKey,initialMode,initi
+       </aside>:null}
+       <footer className="sc-bottom">
+         <div className="sc-build-status"><p role="status">{status}</p>
+-          <span aria-label="Assembly cursor">Cell {cursor.x}, {cursor.y}, {cursor.z} · {target?displayName(target.kind):'empty'} · {selected.size} selected</span></div>
++          <span aria-label="Assembly cursor">Cell {focus.x}, {focus.y}, {focus.z} · {ghost?<b style={{color:ghost.valid?'#86f4df':'#ff9b99'}}>{ghost.parts.length} × {displayName(ghost.parts[0]!.kind)} · {ghost.reason}</b>:target?displayName(target.kind):'empty'} · {selected.size} selected</span></div>
+         <div className="sc-tools-controls sc-row">
+           {(['x','y','z'] as const).map(axis=><button type="button" key={axis} aria-pressed={mirror.includes(axis)} onClick={()=>flipMirror(axis)}>Mirror {axis.toUpperCase()}</button>)}
+           {(['x','y','z'] as const).map((axis,i)=><button type="button" key={axis} onClick={()=>rotate(axis)}>Turn {axis.toUpperCase()} <kbd>{'QRE'[i]}</kbd></button>)}
+diff --git a/frontend/src/features/activities/VelocityActivity.tsx b/frontend/src/features/activities/VelocityActivity.tsx
+index 050ee3e..8f9e969 100644
+--- a/frontend/src/features/activities/VelocityActivity.tsx
++++ b/frontend/src/features/activities/VelocityActivity.tsx
+@@ -14,13 +14,16 @@ function sceneFor(track:Track){
+   if(!scene){scene=buildVelocityCircuit(track);scenes.set(track.id,scene);}
+   return scene;
+ }
+-function CircuitPreview({track}:{track:Track}){
++function CircuitPreview({track,live}:{track:Track;live?:RaceView}){
+   const xs=track.gates.map(g=>g.x/1000),zs=track.gates.map(g=>-g.z/1000);
+   const x=Math.min(...xs)-16,z=Math.min(...zs)-16;
+   const outline=xs.map((px,i)=>`${i?'L':'M'}${px} ${zs[i]}`).join(' ')+'Z';
+   return <svg className="tc-velocity-circuit-preview" aria-hidden="true"
+     viewBox={`${x} ${z} ${Math.max(...xs)-x+16} ${Math.max(...zs)-z+16}`}>
+     <path d={outline}/><circle cx={xs[0]} cy={zs[0]} r={5}/>
++    {live?.standings.map(d=><circle key={d.id} cx={d.x/1000} cy={-d.z/1000} r={d.id==='player'?10:6}
++      style={{fill:d.id==='player'?'#65ffe2':'#ff794e',stroke:'#182431',strokeWidth:2}}/>)}
++    {live?.standings.filter(d=>d.id==='player').map(d=><circle key="goal" cx={xs[d.nextGate]} cy={zs[d.nextGate]} r={12} style={{fill:'none',stroke:'#ffdf77',strokeWidth:4}}/>)}
+   </svg>;
+ }
+ const keyboard:Record<string,'throttle'|'brake'|'left'|'right'|'recover'>={
+@@ -70,8 +73,8 @@ export default function VelocityActivity({onExit}:{onExit:()=>void}){
+             }
+           }
+         }
+-        const w=Math.min(1700,Math.max(260,Math.round(c.clientWidth*.91)));
+-        const h=Math.min(930,Math.max(190,Math.round(c.clientHeight*.91)));
++        const w=Math.min(1700,Math.max(260,Math.round(c.clientWidth*Math.min(devicePixelRatio,1.35))));
++        const h=Math.min(930,Math.max(190,Math.round(c.clientHeight*Math.min(devicePixelRatio,1.35))));
+         if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+         const cars=mode==='racing'?model.current.cars.map((d,i)=>mix(previous[i],d,Math.min(1,carry/TICK_MS))):model.current.cars;
+         const circuit=TRACKS[model.current.track],scene=sceneFor(circuit);
+@@ -85,7 +88,7 @@ export default function VelocityActivity({onExit}:{onExit:()=>void}){
+           paintSceneFallback(context,camera,scene,actors,w,h);
+         if(mode==='racing'&&now-lastHud>=100){lastHud=now;setView(projectRace(model.current));}
+       }
+-      last=now;
++      last=document.visibilityState==='visible'?now:0;
+       if(mode==='racing')frame=requestAnimationFrame(draw);
+       else timer=window.setTimeout(()=>draw(performance.now()),240);
+     }
+@@ -125,7 +128,10 @@ export default function VelocityActivity({onExit}:{onExit:()=>void}){
+         <p>Time <strong>{time(view.elapsedMs)}</strong></p>
+         <button type="button" onClick={pause}>Pause</button>
+       </div>
+-      <div className="tc-velocity-split">{player.offTrack?'Off track':view.track.gates[player.nextGate]?.name}</div>
++      <aside className="race-telemetry"><CircuitPreview track={view.track} live={view}/>
++        <strong>{Math.round(Math.hypot(view.track.gates[player.nextGate]!.x-player.x,view.track.gates[player.nextGate]!.z-player.z)/1000)} m · next gate</strong>
++      </aside>
++      <div className="tc-velocity-split">{player.offTrack?'Off track · R to recover':view.track.gates[player.nextGate]?.name}</div>
+       <div className="tc-velocity-touch" aria-label="Touch driving controls">
+         <button type="button" aria-label="Steer left" {...hold('left')}>←</button>
+         <button type="button" aria-label="Steer right" {...hold('right')}>→</button>
+diff --git a/frontend/src/features/activities/andromeda-activity.css b/frontend/src/features/activities/andromeda-activity.css
+index 8cba178..74840e1 100644
+--- a/frontend/src/features/activities/andromeda-activity.css
++++ b/frontend/src/features/activities/andromeda-activity.css
+@@ -193,3 +193,21 @@
+ .tc-andromeda-ledger li { display:grid;gap:.12rem; }
+ .tc-andromeda-ledger li span { color:var(--space-muted); }
+ .tc-andromeda-orbital progress { max-width:9rem;accent-color:var(--space-ice); }
++
++/* The bar wraps differently by device, text and campaign resource set. Use
++   its measured height so the command rail never blocks the clock controls. */
++.tc-andromeda {
++  --space-command-offset:max(var(--space-hud-depth),calc(var(--space-header-real,0px) + .35rem));
++}
++.tc-andromeda-rail,.tc-andromeda aside.tc-andromeda-drawer,.tc-andromeda #andromeda-orders {
++  top:calc(var(--space-top) + var(--space-command-offset));
++}
++@media (max-width:760px) {
++  .tc-andromeda { --space-panel-offset:calc(var(--space-command-offset) + max(3.65rem,calc(var(--space-rail-real,0px) + .35rem))); }
++  .tc-andromeda aside.tc-andromeda-drawer,.tc-andromeda #andromeda-orders,.tc-andromeda-feed {
++    top:calc(var(--space-top) + var(--space-panel-offset));
++  }
++  .tc-andromeda aside.tc-andromeda-drawer,.tc-andromeda #andromeda-orders {
++    max-height:max(3rem,calc(100% - var(--space-top) - var(--space-panel-offset) - var(--space-bottom) - max(var(--space-nav-depth),var(--space-chart-height,0px))));
++  }
++}
+diff --git a/frontend/src/features/activities/avalos-ship-designer.css b/frontend/src/features/activities/avalos-ship-designer.css
+new file mode 100644
+index 0000000..3c4dff5
+--- /dev/null
++++ b/frontend/src/features/activities/avalos-ship-designer.css
+@@ -0,0 +1,81 @@
++.tc-avalos-drydock {
++  --avalos-ink:#e7f2fe; --avalos-sub:#a6bacf; --avalos-line:#283c50; --avalos-hot:#f7ae7b; color:var(--avalos-ink);
++  height:100%; min-height:0; display:grid; grid-template-rows:auto minmax(0,1fr);
++  background:#0c1622; font-family:inherit;
++}
++.tc-avalos-drydock * { box-sizing:border-box; }
++.tc-avalos-header {
++  padding:max(.85rem,env(safe-area-inset-top)) max(1.25rem,env(safe-area-inset-right)) .72rem max(1.25rem,env(safe-area-inset-left));
++  border-bottom:1px solid var(--avalos-line); display:flex; align-items:center; justify-content:space-between; gap:.7rem; background:#0e1b29;
++}
++.tc-avalos-header h2 { margin:.12rem 0 0; font-size:clamp(1.25rem,2.4vw,1.9rem); }
++.tc-avalos-header small,.tc-avalos-hull-title small { color:#8db6cd; font:600 .68rem/1.35 ui-monospace,monospace; letter-spacing:.12em; }
++.tc-avalos-layout { display:grid; grid-template-columns:minmax(0,1fr) clamp(20rem,31vw,30rem); min-height:0; }
++.tc-avalos-hangar { position:relative; min-width:0; min-height:0; border-right:1px solid var(--avalos-line); background:#08121e; }
++.tc-avalos-viewport { position:absolute; inset:0; touch-action:none; }
++.tc-avalos-hull-title,.tc-avalos-orbit { position:absolute; inset-inline:clamp(.65rem,2.2vw,2rem); pointer-events:none; }
++.tc-avalos-hull-title { inset-block-start:clamp(.65rem,2vw,1.5rem); display:grid; }
++.tc-avalos-hull-title strong { font-size:clamp(1.45rem,4vw,2.65rem); letter-spacing:.02em; }
++.tc-avalos-orbit { bottom:clamp(.6rem,2vw,1.35rem); display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
++.tc-avalos-orbit span { padding:.28rem .4rem; border-radius:.25rem; background:#08121edb; color:var(--avalos-sub); font-size:.72rem; }
++.tc-avalos-orbit button { pointer-events:auto; }
++.tc-avalos-graphics { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:min(80%,26ch); text-align:center; }
++.tc-avalos-graphics button { margin:.6rem auto 0; }
++.tc-avalos-fit { padding:.25rem 1.15rem max(.7rem,env(safe-area-inset-bottom)); overflow:auto; min-width:0; }
++.tc-avalos-fit-section { padding:.9rem 0; border-bottom:1px solid var(--avalos-line); }
++.tc-avalos-fit-section h3 { margin:0 0 .58rem; font-size:.95rem; }
++.tc-avalos-fit-section h3 span { color:var(--avalos-hot); margin-right:.4rem; font:600 .71rem ui-monospace,monospace; }
++.tc-avalos-fit-section p,.tc-avalos-slots small { color:var(--avalos-sub); font-size:.76rem; margin:.48rem 0 0; }
++.tc-avalos-drydock :is(button,input,select) { font:inherit; font-size:.83rem; color:inherit; border:1px solid #405872; border-radius:.35rem; background:#142437; min-height:2.55rem; padding:.46rem .58rem; }
++.tc-avalos-drydock :is(button,select):not(:disabled) { cursor:pointer; }
++.tc-avalos-drydock :focus-visible { outline:2px solid #f7ae7b; outline-offset:2px; }
++.tc-avalos-drydock button:disabled { opacity:.55; }
++.tc-avalos-exit { flex:0 0 auto; }
++.tc-avalos-frames { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.37rem; }
++.tc-avalos-frames button { text-align:left; min-width:0; padding:.52rem .42rem; }
++.tc-avalos-frames button[aria-pressed=true] { border-color:#f7ae7b; color:#ffe2ca; background:#3a2a27; }
++.tc-avalos-frames span { display:block; font-size:.68rem; margin-top:.16rem; }
++.tc-avalos-slots,.tc-avalos-save { display:grid; gap:.45rem; }
++.tc-avalos-slots label { display:grid; grid-template-columns:4.15rem minmax(0,1fr); align-items:center; gap:.12rem .45rem; font-size:.8rem; }
++.tc-avalos-slots label small { grid-column:2; margin:.04rem 0 .19rem; }
++.tc-avalos-fit-section .tc-avalos-power-ok { color:#91e7ca; }
++.tc-avalos-fit-section .tc-avalos-power-bad { color:#ffc19a; }
++.tc-avalos-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.34rem; margin:.55rem 0 0; }
++.tc-avalos-stats div { border-left:1px solid #40546b; padding-left:.36rem; }
++.tc-avalos-stats dt { color:var(--avalos-sub); font-size:.68rem; }.tc-avalos-stats dd { margin:0; font-size:.94rem; font-weight:650; }
++.tc-avalos-save label { display:grid; gap:.24rem; font-size:.78rem; }.tc-avalos-save input,.tc-avalos-save select { width:100%; }
++.tc-avalos-save > button:not(:disabled) { border-color:#bd8664; background:#493125; color:#ffe5d4; }
++.tc-avalos-notice { min-height:1em; }
++@media (max-width:760px) {
++  .tc-avalos-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(12rem,37%) minmax(0,1fr); }
++  .tc-avalos-header { padding-inline:.7rem; }.tc-avalos-header small { font-size:.56rem; }
++  .tc-avalos-hangar { border-right:0; border-bottom:1px solid var(--avalos-line); }
++  .tc-avalos-fit { padding-inline:.85rem; }
++}
++@media (max-height:490px) and (orientation:landscape) {
++  .tc-avalos-header { padding-block:.36rem; }.tc-avalos-layout { grid-template-columns:minmax(0,1fr) minmax(17rem,45%); grid-template-rows:minmax(0,1fr); }
++}
++.tc-avalos-power { position:sticky; top:0; z-index:2; margin:-.25rem -1.15rem 0; padding:.7rem 1.15rem .5rem; border-bottom:1px solid var(--avalos-line); background:#0c1622; display:grid; grid-template-columns:auto 1fr; align-items:center; gap:.3rem .55rem; }
++.tc-avalos-power strong { font:600 .66rem ui-monospace,monospace; color:var(--avalos-sub); letter-spacing:.12em; }
++.tc-avalos-power span { text-align:right; font-size:.75rem; }
++.tc-avalos-power .tc-avalos-power-ok { color:#91e7ca; }.tc-avalos-power .tc-avalos-power-bad { color:#ffc19a; }
++.tc-avalos-power meter { grid-column:1/-1; width:100%; height:.45rem; }
++.tc-avalos-preset,.tc-avalos-station label { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.4rem; align-items:center; font-size:.78rem; }
++.tc-avalos-preset label { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:.4rem; }
++.tc-avalos-station { margin-top:.68rem; padding:.6rem; border:1px solid var(--avalos-line); border-radius:.4rem; background:#0f1d2b; }
++.tc-avalos-station label { grid-template-columns:minmax(4.5rem,1fr) minmax(0,1.8fr); }
++.tc-avalos-drydock :is(select,input) { min-width:0; }
++.tc-avalos-station p { margin:.3rem 0 .45rem; }
++.tc-avalos-hardpoints,.tc-avalos-components { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; }
++.tc-avalos-hardpoints button,.tc-avalos-components button { min-width:0; text-align:left; overflow-wrap:anywhere; }
++.tc-avalos-hardpoints button small,.tc-avalos-components button small { display:block; font-size:.67rem; color:var(--avalos-sub); }
++.tc-avalos-hardpoints button[aria-pressed=true],.tc-avalos-components button[aria-pressed=true] { border-color:var(--avalos-hot); background:#3a2a27; }
++.tc-avalos-components { margin-top:.46rem; border-top:1px solid var(--avalos-line); padding-top:.46rem; }
++@media (max-width:760px){.tc-avalos-power{margin-inline:-.85rem;padding-inline:.85rem;}}
++.tc-avalos-map { position:absolute; inset-inline:clamp(.65rem,2.2vw,2rem); bottom:3.85rem; display:flex; gap:.3rem; pointer-events:none; }
++.tc-avalos-map button { display:grid; text-align:left; pointer-events:auto; background:#0e1b29e8; padding:.3rem .5rem; min-width:0; }
++.tc-avalos-map span { color:var(--avalos-sub); font:600 .61rem ui-monospace,monospace; text-transform:uppercase; }
++.tc-avalos-map strong { font-size:.75rem; }
++.tc-avalos-station { scroll-margin-block:4.2rem .5rem; }
++@media (max-width:760px){.tc-avalos-map{bottom:3.35rem}.tc-avalos-map strong{font-size:.64rem}}
++@media (max-height:490px) and (orientation:landscape){.tc-avalos-map{bottom:3.5rem}}
+diff --git a/frontend/src/features/activities/avalosBlueprint.ts b/frontend/src/features/activities/avalosBlueprint.ts
+new file mode 100644
+index 0000000..9cc560b
+--- /dev/null
++++ b/frontend/src/features/activities/avalosBlueprint.ts
+@@ -0,0 +1,83 @@
++import { COMPONENTS, SECTIONS, parseSections, type Sections } from './avalosSections';
++
++export const HULLS = {
++  thorn: { name: 'Thorn', role: 'Corvette', note: 'Fast frontier escort', alloy: 40, mass: 24, integrity: 78, budget: 18 },
++  rift: { name: 'Rift', role: 'Destroyer', note: 'Modular fleet interceptor', alloy: 73, mass: 42, integrity: 125, budget: 25 },
++  bastion: { name: 'Bastion', role: 'Cruiser', note: 'Heavy expedition hull', alloy: 118, mass: 69, integrity: 188, budget: 33 },
++} as const;
++export type HullId = keyof typeof HULLS;
++export type Slot = 'drive'|'core'|'utility';
++export const MODULES = {
++  drive: {
++    arc: { name: 'Arc drive', note: 'Balanced thrust', draw: 11, mass: 7, alloy: 10, thrust: 74 },
++    flare: { name: 'Flare vector drive', note: 'Fast, power hungry', draw: 25, mass: 12, alloy: 20, thrust: 133 },
++  },
++  core: {
++    compact: { name: 'Compact reactor', note: 'Light and inexpensive', output: 13, mass: 5, alloy: 8 },
++    stellar: { name: 'Stellar reactor', note: 'More output at higher mass', output: 30, mass: 13, alloy: 24 },
++  },
++  utility: {
++    scanner: { name: 'Survey array', note: 'Wide sensor reach', draw: 4, mass: 3, alloy: 5, scan: 9, integrity: 0 },
++    shield: { name: 'Shield lattice', note: 'Extra effective hull', draw: 14, mass: 9, alloy: 15, scan: 3, integrity: 36 },
++    cargo: { name: 'Cargo spine', note: 'Low-power utility module', draw: 2, mass: 15, alloy: 12, scan: 3, integrity: 10 },
++  },
++} as const;
++export type Blueprint = {name:string;hull:HullId;drive:keyof typeof MODULES.drive;core:keyof typeof MODULES.core;utility:keyof typeof MODULES.utility;sections?:Sections};
++export const defaultBlueprint:Blueprint={name:'Pathfinder',hull:'thorn',drive:'arc',core:'compact',utility:'scanner'};
++const roles:Record<Slot,string>={drive:'Drive',core:'Reactor',utility:'Utility'};
++export const SLOT_NAMES=roles;
++export const MAX_BLUEPRINTS=12;
++export const MAX_NAME=32;
++export function designStats(plan:Blueprint) {
++  const hull=HULLS[plan.hull],drive=MODULES.drive[plan.drive],core=MODULES.core[plan.core],utility=MODULES.utility[plan.utility];
++  let output=hull.budget+core.output, draw=drive.draw+utility.draw, mass=hull.mass+drive.mass+core.mass+utility.mass;
++  let alloy=hull.alloy+drive.alloy+core.alloy+utility.alloy, integrity=hull.integrity+utility.integrity, rating=0, reach=0;
++  for(const fitted of Object.values(plan.sections??{})){
++    alloy+=SECTIONS[fitted.section].alloy;mass+=SECTIONS[fitted.section].mass;
++    for(const id of fitted.parts){
++      if(!id)continue;
++      const p=COMPONENTS[id];
++      if(p.draw<0)output-=p.draw;else draw+=p.draw;
++      mass+=p.mass;alloy+=p.alloy;integrity+=p.integrity;rating+=p.rating;reach=Math.max(reach,p.reach);
++    }
++  }
++  return {output,draw,margin:output-draw,mass,alloy,integrity,rating,reach,
++    acceleration:Math.round(drive.thrust*100/mass)/100,survey:utility.scan};
++}
++const known=(o:object,v:unknown):v is string=>typeof v==='string'&&Object.hasOwn(o,v);
++export function parseBlueprint(raw:unknown):Blueprint|null {
++  if(!raw||typeof raw!=='object')return null;
++  const {name,hull,drive,core,utility,sections}=raw as Record<string,unknown>;
++  if(typeof name!=='string'||!name.trim()||name.trim().length>MAX_NAME||/[\u0000-\u001f\u007f]/.test(name)||
++    !known(HULLS,hull)||!known(MODULES.drive,drive)||!known(MODULES.core,core)||!known(MODULES.utility,utility))return null;
++  const plan={name:name.trim(),hull,drive,core,utility} as Blueprint;
++  if(sections!==undefined){
++    const parsed=parseSections(plan.hull,sections);
++    if(!parsed)return null;
++    plan.sections=parsed;
++  }
++  return designStats(plan).margin<0?null:plan;
++}
++export function readBlueprints(serialized:string|null):Blueprint[] {
++  if(!serialized||serialized.length>16_384)return [];
++  try {
++    const data=JSON.parse(serialized);
++    if(data?.version!==1||!Array.isArray(data.blueprints))return [];
++    const result:Blueprint[]=[], keys=new Set<string>();
++    for(const entry of data.blueprints.slice(0,MAX_BLUEPRINTS)){
++      const plan=parseBlueprint(entry);
++      if(!plan||keys.has(plan.name.toLowerCase()))continue;
++      keys.add(plan.name.toLowerCase());result.push(plan);
++    }
++    return result;
++  }catch{return [];}
++}
++export function writeBlueprint(current:Blueprint[], draft:Blueprint) {
++  const plan=parseBlueprint(draft);
++  if(!plan)return {ok:false,reason:'Resolve the power deficit and enter a valid name.'} as const;
++  const index=current.findIndex(x=>x.name.toLowerCase()===plan.name.toLowerCase());
++  if(index<0&&current.length>=MAX_BLUEPRINTS)return {ok:false,reason:'The blueprint library is full. Update an existing design.'} as const;
++  const blueprints=[...current];
++  if(index<0)blueprints.push(plan);else blueprints[index]=plan;
++  return {ok:true,blueprints} as const;
++}
+diff --git a/frontend/src/features/activities/avalosDrydock.ts b/frontend/src/features/activities/avalosDrydock.ts
+new file mode 100644
+index 0000000..0b00a43
+--- /dev/null
++++ b/frontend/src/features/activities/avalosDrydock.ts
+@@ -0,0 +1,181 @@
++import { AmbientLight, BoxGeometry, Color, CylinderGeometry, DirectionalLight, ExtrudeGeometry, GridHelper,
++  Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Shape, type BufferGeometry, type Material } from 'three';
++import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
++import { openAetherThreeRenderer } from './clientThreeRenderer';
++import type { Blueprint, HullId } from './avalosBlueprint';
++import { COMPONENTS, defaultSections } from './avalosSections';
++
++const profiles:Record<HullId, { edge:[number,number][]; height:number; color:string; engines:readonly number[] }> = {
++  thorn: {edge:[[-2.8,-.52],[-2.25,-1.05],[-1.4,-1.22],[-.65,-.69],[1.55,-.34],[2.65,-.12],[2.82,0]],height:.45,color:'#96b7c8',engines:[-.67,.67]},
++  rift: {edge:[[-2.65,-.71],[-2.25,-1.23],[-.6,-1.42],[.25,-1.26],[1.35,-.67],[2.42,-.45],[2.74,-.21],[2.74,0]],height:.68,color:'#82a3b8',engines:[-.85,0,.85]},
++  bastion: {edge:[[-2.64,-.83],[-2.3,-1.4],[-1.05,-1.63],[1.14,-1.41],[1.46,-1.12],[2.49,-.91],[2.86,-.56],[2.97,0]],height:.88,color:'#b3bbc4',engines:[-1.10,-.43,.43,1.10]},
++};
++function makeShip(plan:Blueprint) {
++  const materials:Material[]=[], geometries:BufferGeometry[]=[];
++  const hull=profiles[plan.hull];
++  const material=(color:string,emissive?:string)=>{const m=new MeshStandardMaterial({color,roughness:.48,metalness:.42,
++    ...(emissive?{emissive,emissiveIntensity:1.55}:{})});materials.push(m);return m;};
++  const geometry=<T extends BufferGeometry>(g:T)=>{geometries.push(g);return g;};
++  const ship=new Group(), base=material('#273345'), plating=material(hull.color), accent=material('#ad6245');
++  const trim=material('#4d6170'), engine=plan.drive==='flare'?material('#ffae74','#ff5e30'):material('#9eeaff','#38baff');
++  const signal=material('#acf3f3','#2ad9ca');
++  const fit=plan.sections??defaultSections(plan.hull);
++  const hullShape=new Shape();
++  const edge=[...hull.edge,...hull.edge.slice(0,-1).reverse().map(([x,z]):[number,number]=>[x,-z])];
++  edge.forEach(([rawX,rawZ],i)=>{
++    const x=fit.bow?.section==='lance' && rawX>0?rawX*1.17:rawX;
++    const spread=rawX>0.6&&fit.bow?.section==='screen'?1.26:rawX < -1.65&&fit.stern?.section==='battery'?1.22:1;
++    const z=rawZ*spread;
++    if(i)hullShape.lineTo(x,z);else hullShape.moveTo(x,z);
++  });
++  hullShape.closePath();
++  const profile=geometry(new ExtrudeGeometry(hullShape,{depth:hull.height,bevelEnabled:true,bevelThickness:.1,bevelSize:.11,bevelSegments:2,steps:1}));
++  profile.rotateX(Math.PI/2);
++  // A pinched, recessed keel rather than a vertical extruded perimeter.
++  const positions=profile.getAttribute('position');
++  for(let i=0;i<positions.count;i++){
++    const y=positions.getY(i), depth=Math.max(0,Math.min(1,-y/hull.height));
++    positions.setXYZ(i,positions.getX(i)*(1-depth*.15)-depth*.12,y*.65,positions.getZ(i)*(1-depth*.43));
++  }
++  positions.needsUpdate=true;profile.computeVertexNormals();profile.computeBoundingSphere();
++  const hullMesh=new Mesh(profile,base); hullMesh.position.y=hull.height*.40; ship.add(hullMesh);
++  const deck=new Mesh(profile,plating);deck.scale.set(.92,.47,.86);deck.position.y=hull.height*.58;ship.add(deck);
++  const box=geometry(new BoxGeometry()), cylinder=geometry(new CylinderGeometry(1,1,1,12));
++  function part(m:Material,s:[number,number,number],p:[number,number,number],g:BufferGeometry=box,roll=0) {
++    const mesh=new Mesh(g,m);mesh.scale.set(...s);mesh.position.set(...p);mesh.rotation.z=roll;ship.add(mesh);return mesh;
++  }
++  const y=hull.height*.60;
++  for(const sign of [-1,1]){
++    const bastion=plan.hull==='bastion', wide=bastion?1.15:plan.hull==='rift'?.93:.64;
++    part(trim,[bastion?2.36:1.55,.18,.28],[-.60,.045,wide*sign]);
++    part(plating,[bastion?1.7:1.14,.095,.16],[-.25,.17,(wide+.016)*sign]);
++    part(accent,[bastion?.70:.47,.067,.11],[-1.28,.25,wide*sign]);
++    part(base,[bastion?1.1:.58,.17,.22],[-1.66,.14,(wide-.11)*sign]);
++    part(signal,[bastion?.76:.33,.026,.027],[-.48,.236,wide*sign]);
++    if(bastion){
++      part(trim,[1.72,.175,.44],[.28,y+.014,.62*sign]);
++      part(plating,[1.26,.105,.27],[.51,y+.122,.62*sign]);
++      part(base,[.57,.14,.12],[.28,y+.13,.79*sign]);
++    }
++  }
++  part(trim,[2,.14,.53],[.05,y,.0]);
++  part(base,[.69,.22,.46],[.58,y+.14,0]);
++  part(plating,[.27,.14,.67],[.39,y+.16,0]);
++  part(signal,[.48,.055,.33],[.69,y+.275,0]);
++  for (const z of hull.engines) {
++    part(base,[.30,.76,.30],[-2.34,-.03,z],cylinder,Math.PI/2);
++    part(accent,[.32,.11,.32],[-2.70,-.03,z],cylinder,Math.PI/2);
++    part(engine,[plan.drive==='flare'?.25:.18,.14,plan.drive==='flare'?.25:.18],[-2.78,-.03,z],cylinder,Math.PI/2);
++    if(plan.drive==='flare')part(plating,[.48,.08,.42],[-2.15,.29,z]);
++  }
++  for(const z of [-1,1]) {
++    const w=plan.hull==='thorn'?.60:plan.hull==='rift'?.88:1.14;
++    part(trim,[1.34,.10,.27],[-.85,y-.035,w*z]);
++    part(accent,[.33,.115,.28],[-1.25,y-.01,w*z]);
++    part(signal,[.38,.03,.042],[-.46,y+.035,w*z]);
++    for(let i=0;i<5;i++)part(base,[.04,.04,.16],[-1.24+i*.1,y+.055,w*z]);
++  }
++  const coreSize=plan.core==='stellar'?.37:.25;
++  part(base,[.69,.19,.53],[-.83,y+.12,0]);
++  part(plan.core==='stellar'?engine:signal,[coreSize,.19,coreSize],[-.83,y+.28,0],cylinder);
++  if(plan.utility==='scanner') {
++    part(trim,[.13,.37,.13],[1.48,y+.11,0],cylinder);
++    part(signal,[.28,.065,.28],[1.48,y+.33,0],cylinder);
++    part(plating,[.39,.08,.39],[1.48,y+.38,0],cylinder);
++  } else if(plan.utility==='shield') {
++    for(const z of [-.27,.27]){
++      part(trim,[.63,.24,.25],[1.27,y+.095,z]);
++      part(signal,[.49,.045,.080],[1.28,y+.24,z]);
++    }
++  } else {
++    for(let i=0;i<3;i++)part(accent,[.30,.19,.57],[-.02+i*.37,y+.1,0]);
++  }
++  if(fit.midship?.section==='deck'){
++    for(const z of [-1,1]){
++      part(base,[1.34,.24,.64],[.03,y+.015,1.30*z]);
++      part(plating,[1.12,.069,.51],[.03,y+.16,1.35*z]);
++      part(accent,[.66,.018,.12],[.08,y+.204,1.45*z]);
++      part(signal,[.82,.018,.027],[.04,y+.207,1.56*z]);
++    }
++  } else if(fit.midship?.section==='keel'){
++    part(plating,[1.15,.22,.71],[-.13,y+.22,0]);
++  }
++  const stationXs={bow:1.9,midship:-.14,stern:-1.64};
++  for(const station of ['bow','midship','stern'] as const){
++    const equipped=fit[station];if(!equipped)continue;
++    equipped.parts.forEach((id,index)=>{
++      const x=stationXs[station]+(equipped.section==='lance'?.26:0),z=equipped.parts.length===1?0:(index===0?-.44:.44);
++      part(base,[.26,.105,.26],[x,y+.065,z],cylinder);
++      if(!id)return;
++      const item=COMPONENTS[id], glow=id==='shard'||id==='nova'?engine:signal;
++      if(item.kind==='heavy'||item.kind==='light'){
++        const heavy=item.kind==='heavy';
++        part(trim,[heavy?.54:.31,.16,heavy?.36:.20],[x,y+.17,z]);
++        part(glow,[heavy?.79:.44,.065,.09],[x+.25,y+.24,z]);
++      }else if(item.kind==='hangar'){
++        part(trim,[.61,.14,.49],[x,y+.15,z]);
++        part(glow,[.59,.04,.05],[x+.08,y+.24,z-.17]);
++      }else if(item.kind==='defense'){
++        part(plating,[.36,.17,.27],[x,y+.19,z]);
++        if(item.draw>0)part(glow,[.30,.036,.10],[x,y+.29,z]);
++      }else{
++        part(id==='cap'?signal:plating,[.17,.23,.17],[x,y+.19,z],cylinder);
++      }
++    });
++  }
++  return {ship,dispose(){for(const g of geometries)g.dispose();for(const m of materials)m.dispose();}};
++}
++
++/** Avalos owns the geometry. Aether owns backend selection, resize caps and recovery. */
++export async function mountAvalosDrydock(root:HTMLElement,initial:Blueprint,signal:AbortSignal,onUnavailable:()=>void) {
++  const win=root.ownerDocument.defaultView;
++  if(!win)throw Error('Missing drydock viewport');
++  let draw=()=>{}, lost=false;
++  const renderer=await openAetherThreeRenderer(root,{signal,maxPixelRatio:1.5,onBackendChange:()=>draw(),
++    onError:()=>{lost=true;onUnavailable();}});
++  if(signal.aborted||lost){renderer.dispose();signal.throwIfAborted();throw Error('Aether unavailable');}
++  const scene=new Scene();scene.background=new Color('#08121e');
++  scene.add(new AmbientLight('#b7cdee',1.25));
++  const key=new DirectionalLight('#eaf3ff',2.45);key.position.set(1,6,4);scene.add(key);
++  const rim=new DirectionalLight('#4aa5ce',1.85);rim.position.set(-5,3,-4);scene.add(rim);
++  const grid=new GridHelper(25,34,'#315269','#172e42');
++  grid.position.y=-1.05;scene.add(grid);
++  const camera=new PerspectiveCamera(38,1,.05,110);
++  const controls=new OrbitControls(camera,root);
++  controls.enablePan=false;controls.enableDamping=false;controls.minDistance=5;controls.maxDistance=20;
++  controls.minPolarAngle=.13;controls.maxPolarAngle=Math.PI*.80;
++  let model=makeShip(initial);scene.add(model.ship);
++  let frame=0,stopped=false,width=0,height=0, last='';
++  function reset(stern=false){
++    controls.target.set(0,.1,0);
++    const narrow=root.clientWidth<480;
++    camera.position.set((narrow?8.3:6.7)*(stern?-1:1),narrow?6.6:5.1,narrow?9:7.6);
++    controls.update();draw();
++  }
++  draw=()=>{
++    if(stopped||lost||frame)return;
++    frame=win.requestAnimationFrame(()=>{
++      frame=0;
++      const w=root.clientWidth,h=root.clientHeight;
++      if(!w||!h||stopped||lost)return;
++      if(w!==width||h!==height||last!==renderer.backend){
++        width=w;height=h;last=renderer.backend;camera.aspect=w/h;camera.updateProjectionMatrix();
++        renderer.resize(w,h,Math.min(win.devicePixelRatio,1.5));
++      }
++      try {
++        renderer.render(scene,camera);
++        root.dataset.renderer=renderer.backend;
++      } catch {
++        lost=true;onUnavailable();
++      }
++    });
++  };
++  controls.addEventListener('change',draw);
++  const measure=new ResizeObserver(draw);measure.observe(root);
++  reset();draw();
++  return { update(next:Blueprint){const nextModel=makeShip(next);scene.remove(model.ship);model.dispose();model=nextModel;scene.add(model.ship);draw();},
++    reset,dispose(){
++      if(stopped)return;stopped=true;win.cancelAnimationFrame(frame);measure.disconnect();controls.dispose();
++      model.dispose();grid.dispose();root.removeAttribute('data-renderer');renderer.dispose();
++    }};
++}
+diff --git a/frontend/src/features/activities/avalosSections.ts b/frontend/src/features/activities/avalosSections.ts
+new file mode 100644
+index 0000000..c04121e
+--- /dev/null
++++ b/frontend/src/features/activities/avalosSections.ts
+@@ -0,0 +1,95 @@
++export type Station = 'bow' | 'midship' | 'stern';
++export type Hardpoint = 'light' | 'heavy' | 'defense' | 'hangar' | 'aux';
++export const STATION_NAMES = {bow:'Bow',midship:'Midship',stern:'Stern'};
++export const HARDPOINT_NAMES:Record<Hardpoint,string> = {light:'Light',heavy:'Heavy',defense:'Defense',hangar:'Hangar',aux:'Auxiliary'};
++
++type Section = {name:string;note:string;station:Station;slots:readonly Hardpoint[];mass:number;alloy:number};
++export const SECTIONS = {
++  dart:{name:'Dart prow',note:'Compact nose with one light mount.',station:'bow',slots:['light'],mass:2,alloy:4},
++  screen:{name:'Breakwater prow',note:'Wider nose with a defensive mount.',station:'bow',slots:['light','defense'],mass:5,alloy:8},
++  lance:{name:'Longbow prow',note:'Extended keel with a heavy mount.',station:'bow',slots:['heavy'],mass:7,alloy:12},
++  keel:{name:'Armored keel',note:'Protected midship with two defensive mounts.',station:'midship',slots:['defense','defense'],mass:8,alloy:14},
++  deck:{name:'Flight deck',note:'Wide midship with a hangar and defensive mount.',station:'midship',slots:['hangar','defense'],mass:11,alloy:19},
++  cutter:{name:'Cutter tail',note:'Narrow aft profile with an auxiliary mount.',station:'stern',slots:['aux'],mass:3,alloy:5},
++  battery:{name:'Twin-mount tail',note:'Expanded stern with a light and auxiliary mount.',station:'stern',slots:['light','aux'],mass:6,alloy:10},
++} as const satisfies Record<string,Section>;
++export type SectionId=keyof typeof SECTIONS;
++export const FRAMES={
++  thorn:{bow:['dart','screen'],stern:['cutter']},
++  rift:{bow:['screen','lance'],stern:['cutter','battery']},
++  bastion:{bow:['screen','lance'],midship:['keel','deck'],stern:['battery','cutter']},
++} as const satisfies Record<string,Partial<Record<Station,readonly SectionId[]>>>;
++export type Frame=keyof typeof FRAMES;
++export function stationsFor(frame:Frame) {
++  return Object.entries(FRAMES[frame]) as [Station,readonly [SectionId,...SectionId[]]][];
++}
++
++type Component={name:string;kind:Hardpoint;draw:number;alloy:number;mass:number;integrity:number;reach:number;rating:number};
++export const COMPONENTS={
++  needle:{name:'Needle pulse',kind:'light',draw:4,alloy:5,mass:2,integrity:0,reach:18,rating:6},
++  shard:{name:'Shard battery',kind:'light',draw:7,alloy:9,mass:3,integrity:0,reach:36,rating:8},
++  rail:{name:'Meridian driver',kind:'heavy',draw:16,alloy:22,mass:8,integrity:0,reach:80,rating:22},
++  nova:{name:'Nova projector',kind:'heavy',draw:23,alloy:28,mass:10,integrity:0,reach:52,rating:29},
++  bulkhead:{name:'Reactive bulkhead',kind:'defense',draw:0,alloy:7,mass:6,integrity:18,reach:0,rating:0},
++  aegis:{name:'Aegis screen',kind:'defense',draw:8,alloy:12,mass:3,integrity:27,reach:0,rating:0},
++  wing:{name:'Kestrel wing',kind:'hangar',draw:14,alloy:19,mass:7,integrity:0,reach:65,rating:16},
++  tender:{name:'Mender flight',kind:'hangar',draw:9,alloy:14,mass:5,integrity:24,reach:0,rating:0},
++  cap:{name:'Reserve capacitor',kind:'aux',draw:-7,alloy:10,mass:4,integrity:0,reach:0,rating:0},
++  braces:{name:'Keel bracing',kind:'aux',draw:0,alloy:9,mass:4,integrity:14,reach:0,rating:0},
++} as const satisfies Record<string,Component>;
++export type ComponentId=keyof typeof COMPONENTS;
++export type FittedSection={section:SectionId;parts:(ComponentId|null)[]};
++export type Sections=Partial<Record<Station,FittedSection>>;
++const owns=(obj:object,key:unknown):key is string=>typeof key==='string'&&Object.hasOwn(obj,key);
++export function partsFor(kind:Hardpoint){
++  return (Object.entries(COMPONENTS) as [ComponentId,Component][]).filter(([,p])=>p.kind===kind);
++}
++export function emptySection(section:SectionId):FittedSection {
++  return {section,parts:SECTIONS[section].slots.map(()=>null)};
++}
++export function defaultSections(frame:Frame):Sections {
++  return Object.fromEntries(stationsFor(frame).map(([station,choices])=>[station,emptySection(choices[0])]));
++}
++export function swapSection(previous:FittedSection,section:SectionId):FittedSection {
++  const available=[...previous.parts];
++  return {section,parts:SECTIONS[section].slots.map(kind=>{
++    const i=available.findIndex(p=>p && COMPONENTS[p].kind===kind);
++    return i<0?null:available.splice(i,1)[0]??null;
++  })};
++}
++export function parseSections(frame:Frame,raw:unknown):Sections|null {
++  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
++  const data=raw as Record<string,unknown>, stations=stationsFor(frame);
++  if(Object.keys(data).length!==stations.length)return null;
++  const valid:Sections={};
++  for(const [station,choices] of stations){
++    const value=data[station] as {section?:unknown;parts?:unknown}|undefined;
++    if(!value||!owns(SECTIONS,value.section)||!choices.includes(value.section as SectionId)||!Array.isArray(value.parts))return null;
++    const section=value.section as SectionId;
++    const slots=SECTIONS[section].slots, parts=value.parts;
++    if(parts.length!==slots.length||!slots.every((slot,i)=>parts[i]===null||
++        (owns(COMPONENTS,parts[i])&&COMPONENTS[parts[i] as ComponentId].kind===slot)))return null;
++    valid[station]={section,parts:[...parts]};
++  }
++  return valid;
++}
++
++export const DOCTRINES={
++  escort:{name:'Escort',note:'Short-range mounts with defensive screening.'},
++  strike:{name:'Strike',note:'Prioritizes reach and offensive mounts.'},
++  expedition:{name:'Expedition',note:'Favors durability and support equipment.'},
++} as const;
++export type Doctrine=keyof typeof DOCTRINES;
++const picks:Record<Doctrine,Record<Hardpoint,ComponentId>>={
++  escort:{light:'needle',heavy:'rail',defense:'aegis',hangar:'tender',aux:'cap'},
++  strike:{light:'shard',heavy:'rail',defense:'bulkhead',hangar:'wing',aux:'cap'},
++  expedition:{light:'needle',heavy:'rail',defense:'bulkhead',hangar:'tender',aux:'braces'},
++};
++export function doctrineSections(frame:Frame,doctrine:Doctrine):Sections{
++  return Object.fromEntries(stationsFor(frame).map(([station,choices])=>{
++    const section=station==='bow'&&doctrine==='strike'&&choices.includes('lance')?'lance':
++      station==='bow'&&doctrine!=='strike'&&choices.includes('screen')?'screen':
++      station==='midship'&&doctrine!=='escort'&&choices.includes('deck')?'deck':choices[0];
++    return [station,{section,parts:SECTIONS[section].slots.map(kind=>picks[doctrine][kind])}];
++  }));
++}
+diff --git a/frontend/src/features/activities/relay-game-viewport.css b/frontend/src/features/activities/relay-game-viewport.css
+index 2ede36c..19f2f4a 100644
+--- a/frontend/src/features/activities/relay-game-viewport.css
++++ b/frontend/src/features/activities/relay-game-viewport.css
+@@ -214,3 +214,7 @@ body:has(.tc-game-viewport[data-display="expanded"]) { overflow:hidden; overscro
+ .tc-game-viewport .tc-relay-score-team[data-team="frost"] {background:linear-gradient(90deg,#386b954d,#27395110);}
+ .tc-game-viewport[data-contrast="high"] .tc-relay-slot-stack li > *,
+ .tc-game-viewport[data-contrast="high"] .tc-relay-charge {background:#0b111b;}
++
++@media(pointer:fine) and (min-width:800px){
++.tc-relay-loadout-hud:not(:has(.tc-relay-vitals)) .tc-relay-slot-stack{inset-inline:auto auto;left:16px;transform-origin:bottom left}
++}
+diff --git a/frontend/src/features/activities/relayCheckpointFirstPerson.ts b/frontend/src/features/activities/relayCheckpointFirstPerson.ts
+index 2324509..e1cabaf 100644
+--- a/frontend/src/features/activities/relayCheckpointFirstPerson.ts
++++ b/frontend/src/features/activities/relayCheckpointFirstPerson.ts
+@@ -34,7 +34,7 @@ export function createRelayCheckpointFirstPerson(canvas:HTMLCanvasElement,contex
+   scene.environment=probe;scene.environmentIntensity=2.9;
+   const hemi=new HemisphereLight('#deedff','#68534a',2.2);scene.add(hemi);
+   const key=new DirectionalLight('#fff0dc',3.1);key.position.set(-4,7,5);scene.add(key);
+-  const cool=new DirectionalLight('#c2d9fa',1.5);cool.position.set(6,4,-3);scene.add(cool);
++  const cool=new DirectionalLight('#99daff',2.45);cool.position.set(6,4,-3);scene.add(cool);
+   const frontFill=new DirectionalLight('#d1dce8',1.1);frontFill.position.set(.4,1.3,4);scene.add(frontFill);
+   const originalSky=new Color('#deedff'),fogTint=new Color();
+   const pool=createClientRiggedAssets(new URL('./',urls.carbine),Object.fromEntries(
+@@ -73,7 +73,7 @@ export function createRelayCheckpointFirstPerson(canvas:HTMLCanvasElement,contex
+       root.position.set(x+(sway.x+sway.recoil*5)*unit*meters,
+         y-(sway.y+sway.recoil*6)*unit*meters,z);
+       // Exact CP15 order: T * Ry * Rz * Rx * S.
+-      root.quaternion.setFromAxisAngle(axes.y,yaw*rad)
++      root.quaternion.setFromAxisAngle(axes.y,(yaw+(id==='arc-blade'?0:id.includes('pistol')||id==='sidearm'?10:12))*rad)
+         .multiply(rotation.setFromAxisAngle(axes.z,(roll+rollBias)*rad+sway.roll))
+         .multiply(rotation.setFromAxisAngle(axes.x,(pitch+pitchBias)*rad));
+       // One uniform visual root keeps the authored hands and prop aligned.
+@@ -98,7 +98,7 @@ export function createRelayCheckpointFirstPerson(canvas:HTMLCanvasElement,contex
+         // existing off-hand gesture is a cosmetic translation only (not IK).
+         offset.set(sway.offhandX*unit*meters,-sway.offhandY*unit*meters,0)
+           .applyQuaternion(inverse.copy(root.quaternion).invert()).divideScalar(root.scale.x);
+-        left.position.add(offset);
++        left.position.add(offset.clampLength(0,.085));
+       }
+       root.updateMatrixWorld(true);effect.getWorldPosition(marker).project(camera);
+       const emitter={x:(marker.x+1)*width*.5,y:(1-marker.y)*height*.5};
+diff --git a/frontend/src/features/activities/relayEngine.ts b/frontend/src/features/activities/relayEngine.ts
+index 58ec9e8..61e00fe 100644
+--- a/frontend/src/features/activities/relayEngine.ts
++++ b/frontend/src/features/activities/relayEngine.ts
+@@ -178,7 +178,7 @@ export function fire(state: State) {
+   }
+   const shot=launchRelayBolt(arena,{...aim,damage:profile.damage,boltSpeed:profile.boltSpeed,radius:relayBoltRadius(profile.coneDegrees)});
+   state.bolts??=[];
+-  if(state.bolts.length<8&&shot.bolt)state.bolts.push(shot.bolt);
++  if(state.bolts.length<16&&shot.bolt)state.bolts.push(shot.bolt);
+   if(shot.impact)state.pendingLaunchImpact=shot.impact;
+   return true;
+ }
+diff --git a/frontend/src/features/activities/relayFirstPersonPresentation.ts b/frontend/src/features/activities/relayFirstPersonPresentation.ts
+index 903cfae..ac4a949 100644
+--- a/frontend/src/features/activities/relayFirstPersonPresentation.ts
++++ b/frontend/src/features/activities/relayFirstPersonPresentation.ts
+@@ -15,7 +15,7 @@ export const relayCheckpoint15Poses:Readonly<Record<RelayArtId,CheckpointPose>>=
+   'forge-hmg':[.36,-.30,-.80,99,-3,4,.25,60],
+ };
+ export function relayCheckpoint15Eligible(frost:boolean,quality:number,width:number,height:number){
+-  return !frost&&quality>=3&&Number.isFinite(width)&&Number.isFinite(height)&&height>0&&width/height>=1.2;
++  return !frost&&quality>=2&&Number.isFinite(width)&&Number.isFinite(height)&&height>0&&width/height>=1.2;
+ }
+ /** Perspective-local pixels are converted at one chosen camera depth; this
+  * does not affect the authoritative world projection or any input. */
+diff --git a/frontend/src/features/activities/relayLoadouts.ts b/frontend/src/features/activities/relayLoadouts.ts
+index dc2a721..54d682a 100644
+--- a/frontend/src/features/activities/relayLoadouts.ts
++++ b/frontend/src/features/activities/relayLoadouts.ts
+@@ -5,7 +5,16 @@ export type RelayLoadoutProfile={
+   range:number;coneDegrees:number;cycleMs:number;damage:number;style:string;boltSpeed?:number;delivery?:'melee';
+ };
+ export type RelayLoadoutId=keyof typeof loadoutTable;
+-const profiles=loadoutTable as Record<RelayLoadoutId,RelayLoadoutProfile>;
++// Isolated practice bundle only. Keep the server loadouts immutable.
++const meters:Record<RelayLoadoutId,number>={
++  carbine:42,sidearm:24,compact:18,bullpup:35,scout:66,'arc-pistol':29,
++  'ion-pistol':44,'arc-blade':1.4,'coil-lmg':40,'forge-hmg':50
++};
++const profiles=Object.fromEntries(Object.entries(loadoutTable).map(([key,row])=>{
++  const id=key as RelayLoadoutId;
++  return [id,id==='arc-blade'?row:{...row,range:Math.round(meters[id]/.025),
++    boltSpeed:id==='scout'?1200:id==='compact'?880:id==='ion-pistol'?940:1080}];
++})) as Record<RelayLoadoutId,RelayLoadoutProfile>;
+ export const loadoutProfile=(type:Tagger|RelayLoadoutId|undefined)=>{
+   const id=type??'carbine';
+   return Object.hasOwn(profiles,id)?profiles[id]:profiles.carbine;
+diff --git a/frontend/src/features/activities/relayMaps.ts b/frontend/src/features/activities/relayMaps.ts
+index d1ff009..9390843 100644
+--- a/frontend/src/features/activities/relayMaps.ts
++++ b/frontend/src/features/activities/relayMaps.ts
+@@ -15,12 +15,19 @@ export type Arena = {
+   walls: Array<{ x: number; y: number; w: number; h: number; kind?:string }>;
+ };
+ export const relayMaps = maps;
+-export const relayPracticeMaps = [...relayMaps, relayFoundryMap, relayTerminalMap, relayFrostlineMap];
++export const sightline={
++  id:'sightline-local',relief:undefined,name:'Sightline · distance drill',
++  description:'Face the 36 m center drone. Flank the baffles for the 12, 24 and 52 m targets. Use Scout for the far lane.',
++  accent:'#63dcd9',surface:'#384656',width:2400,height:800,
++  walls:[{x:440,y:120,w:24,h:140},{x:760,y:540,w:24,h:140},{x:1480,y:280,w:32,h:60}],
++  drones:[[1520,400],[560,180],[1040,620],[2160,300]]
++};
++export const relayPracticeMaps = [sightline,...relayMaps, relayFoundryMap, relayTerminalMap, relayFrostlineMap];
+ export function isRelayLocalMap(id?:string) {
+-  return id===relayFoundryMap.id||id===relayTerminalMap.id||id===relayFrostlineMap.id;
++  return id===sightline.id||id===relayFoundryMap.id||id===relayTerminalMap.id||id===relayFrostlineMap.id;
+ }
+ export function relayLocalSpawn(id?:string) {
+-  return id===relayFrostlineMap.id?relayFrostlineMap.practiceSpawn:
++  return id===sightline.id?{x:80,y:400}:id===relayFrostlineMap.id?relayFrostlineMap.practiceSpawn:
+     id===relayTerminalMap.id?relayTerminalMap.practiceSpawn:undefined;
+ }
+ export function localRelayTimer(id?:string) {
+diff --git a/frontend/src/features/activities/scrapline-combat-hud.css b/frontend/src/features/activities/scrapline-combat-hud.css
+index df58c29..81665d6 100644
+--- a/frontend/src/features/activities/scrapline-combat-hud.css
++++ b/frontend/src/features/activities/scrapline-combat-hud.css
+@@ -35,3 +35,10 @@
+ .sc-combat-result p{margin:0 0 1em;color:#d5e0da}
+ .sc-combat-result div{display:flex;gap:7px;justify-content:center}
+ .sc-combat-pulse meter{width:37px;height:7px;letter-spacing:normal}
++
++.sc-bearing{display:flex;align-items:center;gap:10px;font:600 13px system-ui;color:#fff;background:#101c26ed;padding:6px 12px;border:1px solid #536571;border-radius:8px;font-variant-numeric:tabular-nums}
++.sc-bearing b{font-size:25px;color:#ff9472;line-height:1}
++.sc-bearing small{display:block;color:#a6e9df}
++@media(max-width:850px){.sc-bearing{position:absolute;top:70px;left:50%;transform:translateX(-50%);white-space:nowrap}}
++
++.sc-combat-score+.sc-bearing{position:absolute;top:55px;left:50%;transform:translateX(-50%);white-space:nowrap}
+diff --git a/frontend/src/features/activities/scraplineAssembly.ts b/frontend/src/features/activities/scraplineAssembly.ts
+index 356d806..b84cfa6 100644
+--- a/frontend/src/features/activities/scraplineAssembly.ts
++++ b/frontend/src/features/activities/scraplineAssembly.ts
+@@ -164,7 +164,10 @@ export function inspectScraplineBlueprint(build:ScraplineBlueprint){
+   }
+   const dimensions={x:0,y:0,z:0};
+   if(parts.length)for(const axis of axes)dimensions[axis]=bounds.max[axis]-bounds.min[axis]+1;
+-  const ready=connected&&wheels+tracks+hover>=2&&!wings&&!thrusters&&powerDraw<=powerSupply;
++  // The simulator only drives from forward-facing contacts on the bottom layer.
++  const drives=parts.filter(p=>p.y===bounds.min.y&&(p.kind==='hover'||
++    ((p.kind==='wheel'||p.kind==='track')&&(p.rotation===0||p.rotation===2)))).length;
++  const ready=connected&&drives>=2&&!wings&&!thrusters&&powerDraw<=powerSupply;
+   const flightReady=connected&&thrusters>0&&wings>=2&&powerDraw<=powerSupply;
+   return {mass,centerOfMass,inertia,bounds,dimensions,powerDraw,powerSupply,wheels,tracks,hover,wings,thrusters,pulses,cost,capacity,occupiedCells,connected,
+     ready,flightReady,combatReady:ready&&pulses>0};
+@@ -221,3 +224,30 @@ export function damageScraplineAssembly(build:ScraplineBlueprint,hits:readonly S
+   }
+   return {blueprint:stillAttached,health,broken:blueprintOf(broken),islands,coreDestroyed:!kept.size};
+ }
++
++/** First launch only. A compact, repairable frame with two independent axles. */
++export const switchbackFrame:ScraplineBlueprint=[
++  ...newScraplineBlueprint(),
++  {kind:'battery',x:0,y:0,z:-1,rotation:0,paint:2},
++  {kind:'beam',x:0,y:0,z:1,rotation:0,paint:6},
++  {kind:'pulse',x:0,y:1,z:0,rotation:0,paint:1},
++  {kind:'wedge',x:0,y:0,z:2,rotation:0,paint:1},
++  ...[-1,1].flatMap((x):ScraplinePart[]=>[
++    {kind:'wheel',x,y:0,z:1,rotation:0,paint:6},
++    {kind:'wheel',x,y:0,z:-1,rotation:0,paint:6},
++    {kind:'armor',x,y:0,z:0,rotation:0,paint:1},
++  ]),
++];
++
++/** Chaotic Assembly's experimental dual-purpose crawler. Independent save scope. */
++export const skimmerFrame:ScraplineBlueprint=[
++  ...newScraplineBlueprint(),
++  {kind:'battery',x:0,y:0,z:1,rotation:0,paint:4},
++  {kind:'battery',x:0,y:0,z:-1,rotation:0,paint:2},
++  ...[-1,1].flatMap((x):ScraplinePart[]=>[
++    {kind:'track',x,y:0,z:0,rotation:0,paint:6},
++    {kind:'thruster',x,y:0,z:-1,rotation:0,paint:3},
++    {kind:'wing',x,y:0,z:1,rotation:0,paint:2},
++    {kind:'wing',x:x*2,y:0,z:1,rotation:0,paint:7},
++  ]),
++];
+diff --git a/frontend/src/features/activities/scraplineDriveArena.ts b/frontend/src/features/activities/scraplineDriveArena.ts
+index 6eb2615..afb003c 100644
+--- a/frontend/src/features/activities/scraplineDriveArena.ts
++++ b/frontend/src/features/activities/scraplineDriveArena.ts
+@@ -344,8 +344,16 @@ export function mountScraplineDriveArena(
+   for(const spot of contacts){
+     spot.rotation.x=-Math.PI/2;spot.position.y=.019;spot.visible=false;group.add(spot);
+   }
++  const ring=practice?new Mesh(new CylinderGeometry(3.5/SCRAPLINE_CELL_METRES,3.5/SCRAPLINE_CELL_METRES,1.3,48,1,true),
++    new MeshBasicMaterial({color:0x5fffe3,transparent:true,opacity:.44,depthWrite:false,side:DoubleSide})):null;
++  if(ring){ring.visible=false;group.add(ring);}
+   return {
+     group,
++    setGate({x,z}:{x:number;z:number}){
++      if(!ring)return;
++      ring.visible=true;
++      ring.position.set(x/SCRAPLINE_CELL_METRES,.66+sampleScraplineProvingGround(x,z)/SCRAPLINE_CELL_METRES,z/SCRAPLINE_CELL_METRES);
++    },
+     setContact(slot:0|1,x:number,z:number,diameter:number,visible=true){
+       const spot=contacts[slot]!;spot.visible=visible;
+       spot.position.x=x;spot.position.z=z;spot.scale.set(diameter,diameter,1);
+@@ -355,7 +363,7 @@ export function mountScraplineDriveArena(
+       }
+     },
+     dispose(){
+-      disposePractice?.();disposeHorizon();
++      ring?.geometry.dispose();ring?.material.dispose();disposePractice?.();disposeHorizon();
+       group.removeFromParent();for(const batch of batches)batch.dispose();
+       for(const value of [...Object.values(stock),paving,sign,...Object.values(materials),...misc,base,contactMaterial,...textures])value.dispose();
+     },
+@@ -370,7 +378,7 @@ export function scraplineChaseFrame(position:Vec, yaw:number, scale:number, exte
+   const safe=Math.max(4.5,Math.min(range,extent+4.0-Math.max(Math.abs(position[0]),Math.abs(position[2]))+range*.28));
+   return {
+     eye:[position[0]-forwardX*safe, Math.max(4.3,position[1]+safe*.38+1), position[2]-forwardZ*safe] as Vec,
+-    target:[position[0]+forwardX*Math.max(3.2,safe*.56),position[1]+1.66,
++    target:[position[0]+forwardX*Math.max(3.2,safe*.56),position[1]+.92,
+       position[2]+forwardZ*Math.max(3.2,safe*.56)] as Vec,
+   };
+ }
+diff --git a/frontend/src/features/activities/scraplineEditor.ts b/frontend/src/features/activities/scraplineEditor.ts
+index 8639e97..d50dc9f 100644
+--- a/frontend/src/features/activities/scraplineEditor.ts
++++ b/frontend/src/features/activities/scraplineEditor.ts
+@@ -66,3 +66,13 @@ export function pasteScrapline(editor:ScraplineEditor,parts:readonly ScraplinePa
+ }
+ 
+ export const scraplineKey=key;
++
++// Validate the full stamp before committing. Reflections must never replace a module.
++export function planScraplineStamp(editor:ScraplineEditor,part:ScraplinePart,axes:readonly ScraplineAxis[]){
++  const edits=mirroredScraplineEdits({...part,part},axes);
++  const occupied=new Set(editor.now.map(key));
++  const overlap=edits.some(edit=>occupied.has(key(edit)));
++  const next=overlap?null:editScrapline(editor,edits);
++  return {parts:edits.map(edit=>edit.part!),next,valid:!!next,
++    reason:overlap?'Occupied cell — check mirror clearance':next?'Connected':'Attach to the core within build limits'};
++}
+diff --git a/frontend/src/features/activities/scraplineProvingGround.ts b/frontend/src/features/activities/scraplineProvingGround.ts
+index e2ddf9d..08e7f98 100644
+--- a/frontend/src/features/activities/scraplineProvingGround.ts
++++ b/frontend/src/features/activities/scraplineProvingGround.ts
+@@ -89,3 +89,23 @@ export function planScraplineProvingMarks(){
+   for(let i=-1;i<=1;i++)marks.push([9.8+i*1.15,-11.2,10.45+i*1.15,-10.60,.14,'primer']);
+   return marks;
+ }
++
++export const provingCircuit=[
++  {x:0,z:13,name:'Sprint'}, {x:-12,z:7,name:'Crest'},
++  {x:-12,z:-12,name:'Descent'}, {x:12,z:-12,name:'Crossing'},
++  {x:12,z:11,name:'Rough lane'}, {x:0,z:-16,name:'Home'}
++] as const;
++export function newCircuit(){return {index:0,start:-1,best:0,last:0};}
++export function advanceCircuit(run:ReturnType<typeof newCircuit>,body:{x:number;z:number;speed:number},tick:number){
++  if(run.start<0){
++    if(body.speed<.25)return;
++    run.start=tick;
++  }
++  const gate=provingCircuit[run.index]!;
++  if(Math.hypot(body.x-gate.x,body.z-gate.z)>3.5)return;
++  if(++run.index===provingCircuit.length){
++    run.last=(tick-run.start)/60;
++    run.best=run.best?Math.min(run.best,run.last):run.last;
++    run.index=0;run.start=tick;
++  }
++}
+diff --git a/frontend/src/features/activities/scraplineSimulation.ts b/frontend/src/features/activities/scraplineSimulation.ts
+index 289511d..7823cff 100644
+--- a/frontend/src/features/activities/scraplineSimulation.ts
++++ b/frontend/src/features/activities/scraplineSimulation.ts
+@@ -220,7 +220,7 @@ export function stepScraplineSimulation(sim:ScraplineSimulation,input:ScraplineI
+       const height=sampleGround(sim.options,x,z);
+       heightSum+=height;
+       const delta=height+c.bottom+.045-b.y;
+-      if(part.drive&&delta>=-hoverLift*.22){
++      if(part.drive&&part.y+c.bottom<=CELL*.86&&delta>=-hoverLift*.22){
+         if(part.kind==='track'){
+           trackContact++;
+           if(part.x<0)left++;else if(part.x>0)right++;
+@@ -264,8 +264,9 @@ export function stepScraplineSimulation(sim:ScraplineSimulation,input:ScraplineI
+     const groundNow=sampleGround(sim.options,b.x,b.z)+c.bottom;
+     const ride=Math.max(groundNow,contactGround)+hoverLift*hPower;
+     const supported=b.y<ride+.36;
+-    const force=(ride-b.y)*(c.hover?56:90)+(supported?GRAVITY:0);
+-    b.vy+=(force-GRAVITY-b.vy*7.9)*DT;
++    // Suspension can push against terrain, never pull a falling chassis down.
++    const force=supported?Math.max(0,(ride-b.y)*(c.hover?56:90)+GRAVITY-b.vy*7.9):0;
++    b.vy+=(force-GRAVITY)*DT;
+     b.y+=b.vy*DT;
+     if(b.y<groundNow-.065){b.y=groundNow-.065;b.vy=Math.max(0,b.vy);}
+     b.roll+=(clamp(-lateral*.10-b.omega*side*.035-c.centerOfMass.x*.035,-.24,.24)-b.roll)*DT*7;
+diff --git a/frontend/src/features/activities/scraplineWorkshopScene.ts b/frontend/src/features/activities/scraplineWorkshopScene.ts
+index 1f144b4..dca42a6 100644
+--- a/frontend/src/features/activities/scraplineWorkshopScene.ts
++++ b/frontend/src/features/activities/scraplineWorkshopScene.ts
+@@ -301,13 +301,23 @@ export async function openScraplineWorkshopScene(root:HTMLElement, options:Optio
+   const g=new BoxGeometry(1.026,1.026,1.026), wire=new EdgesGeometry(g);g.dispose();
+   const wireMat=new LineBasicMaterial({color:0xffb781});
+   const selected=new LineSegments(wire,wireMat);selected.visible=false;scene.add(selected);
++  const outlines=new Group();scene.add(outlines);
++  const selectionInk=new LineBasicMaterial({color:0xffcb51,transparent:true,opacity:.85,depthTest:false,depthWrite:false});
++  function setSelection(cells:readonly WorkshopCell[]){
++    outlines.clear();
++    for(const cell of cells){
++      const edge=new LineSegments(wire,selectionInk);
++      edge.position.set(cell.x,level(cell.y),cell.z);edge.renderOrder=10;outlines.add(edge);
++    }
++    invalidate();
++  }
+   const ghostGroup=new Group();scene.add(ghostGroup);ghostGroup.visible=false;
+   const ghostMat=new MeshStandardMaterial({
+     color:0x93e2e8,emissive:0x156c74,transparent:true,opacity:.46,depthWrite:false,roughness:.48,
+   });
+   const ghostInk=new LineBasicMaterial({color:0x87e9e9,transparent:true,opacity:.85,depthWrite:false});
+   const ghostWire=new LineSegments(wire,ghostInk);ghostGroup.add(ghostWire);
+-  const ghostBatches=mountBatches(ghostGroup,undefined,1,ghostMat);
++  const ghostBatches=mountBatches(ghostGroup,undefined,8,ghostMat);
+   let ghost:WorkshopBlock|null=null;
+   const otherOutline=new LineSegments(wire,redCoreMat);otherOutline.position.y=level(0);
+   otherOutline.visible=false;
+@@ -621,10 +631,10 @@ export async function openScraplineWorkshopScene(root:HTMLElement, options:Optio
+     else if(pose)setOpponentPose(pose);
+     else {syncOpponent();invalidate();}
+   }
+-  function setGhost(block:WorkshopBlock|null,ready=true){
++  function setGhost(block:WorkshopBlock|WorkshopBlock[]|null,ready=true){
+     if(!live||presentation)return;
+-    const layout=block?workshopLayout([block]):[];
+-    ghost=layout.length?block:null;
++    const layout=block?workshopLayout(Array.isArray(block)?block:[block]):[];
++    ghost=layout[0]??null;
+     ghostGroup.visible=!drive&&!!ghost;
+     if(ghost){
+       ghostMat.color.setHex(ready?0x99e2e8:0xff8093);
+@@ -759,7 +769,8 @@ export async function openScraplineWorkshopScene(root:HTMLElement, options:Optio
+   const down=(event:PointerEvent)=>{
+     if(drive||presentation||!event.isPrimary||!(event.target instanceof HTMLCanvasElement))return;
+     if(firstPerson){firstPersonDown(event);return;}
+-    if((event.button!==0&&event.button!==2)||gesture)return;
++    if(event.button===1)event.preventDefault();
++    if(event.button>2||gesture)return;
+     gesture={id:event.pointerId,x:event.clientX,y:event.clientY,originX:event.clientX,originY:event.clientY,drag:false,button:event.button};
+     root.setPointerCapture?.(event.pointerId);
+   };
+@@ -769,7 +780,13 @@ export async function openScraplineWorkshopScene(root:HTMLElement, options:Optio
+     const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y;
+     if(!gesture.drag && Math.hypot(event.clientX-gesture.originX,event.clientY-gesture.originY)<4)return;
+     gesture.drag=true;gesture.x=event.clientX;gesture.y=event.clientY;
+-    leave();if(gesture.button!==0)return;
++    leave();
++    if(gesture.button!==0){
++      const units=2*camera.position.distanceTo(target)*Math.tan(camera.fov*Math.PI/360)/Math.max(1,root.clientHeight);
++      target.addScaledVector(positionScratch.setFromMatrixColumn(camera.matrixWorld,0),-dx*units);
++      target.addScaledVector(positionScratch.setFromMatrixColumn(camera.matrixWorld,1),dy*units);
++      invalidate();return;
++    }
+     orient(-dx*.009,dy*.007);
+   };
+   const upPointer=(event:PointerEvent)=>{
+@@ -788,7 +805,7 @@ export async function openScraplineWorkshopScene(root:HTMLElement, options:Optio
+   const wheel=(event:WheelEvent)=>{
+     if(drive||presentation||!(event.target instanceof HTMLCanvasElement))return;
+     if(firstPerson){if(isLocked()){event.preventDefault();options.onHotbarWheel?.(Math.sign(event.deltaY));}return;}
+-    event.preventDefault();zoom(event.deltaY/180);
++    event.preventDefault();leave();zoom(event.deltaY/180);
+   };
+   doc.addEventListener('pointerlockchange',updateCapture);doc.addEventListener('pointerlockerror',captureFailure);
+   doc.addEventListener('mousemove',mouseLook);
+@@ -824,12 +841,12 @@ export async function openScraplineWorkshopScene(root:HTMLElement, options:Optio
+     gridTileMap.dispose();deckGrid.geometry.dispose();deckGrid.material.dispose();
+     deckContactTexture.dispose();deckContact.geometry.dispose();deckContact.material.dispose();
+     for(const value of [...Object.values(geometry),plane,gridPlane,wire,forwardMark])value.dispose();
+-    for(const value of [...Object.values(finishes),floorMat,baseMat,wireMat,markMat,layerPlateMat,redIndicator,redCoreMat,stageBorder.material,ghostMat,ghostInk])value.dispose();
++    for(const value of [...Object.values(finishes),floorMat,baseMat,selectionInk,wireMat,markMat,layerPlateMat,redIndicator,redCoreMat,stageBorder.material,ghostMat,ghostInk])value.dispose();
+     floorGrid.dispose();editGrid.dispose();driveArena?.dispose();renderer.dispose();
+   }
+   signal?.addEventListener('abort',dispose,{once:true});
+   return {
+-    setBlueprint,showHalfGridPreview,setNativeGrid,setNativeGhost,setOpponent,setOpponentPose,setGhost,requestBuildLock,releaseBuildLock,
++    setBlueprint,showHalfGridPreview,setNativeGrid,setNativeGhost,setOpponent,setOpponentPose,setSelection,setGhost,requestBuildLock,releaseBuildLock,
+     constructionPose(){return {...eye};},
+     setControls(next:ScraplineConstructionControls){controls=next;clearBuildKeys();invalidate();},
+     setFirstPerson(next:boolean){
+@@ -847,6 +864,7 @@ export async function openScraplineWorkshopScene(root:HTMLElement, options:Optio
+       invalidate();
+     },
+     /** Pose position is the simulated core center in cell units; angles are radians. */
++    setGate(gate:{x:number;z:number}){driveArena?.setGate?.(gate);},
+     setDrivePose(pose:ScraplineDrivePose|null){
+       if(!live||nativeGrid||pose&&!poseValid(pose))return;
+       const changedMode=!!pose!==!!drive;
+diff --git a/frontend/src/features/activities/terraforge/TerraforgePreview.tsx b/frontend/src/features/activities/terraforge/TerraforgePreview.tsx
+index 167c173..427e62e 100644
+--- a/frontend/src/features/activities/terraforge/TerraforgePreview.tsx
++++ b/frontend/src/features/activities/terraforge/TerraforgePreview.tsx
+@@ -30,6 +30,7 @@ export default function TerraforgePreview({ storageScope, onExit }: { storageSco
+   const { world } = initial;
+   const mount = useRef<HTMLDivElement>(null);
+   const scene = useRef<TerraforgeScene | null>(null);
++  const [laid,setLaid]=useState(0);
+   const [status, notice] = useState('Mine two stone blocks to make your first forge brick.');
+   const [saveState, setSaveState] = useState(initial.saved);
+   const [, refreshInventory] = useState(0);
+@@ -139,6 +140,7 @@ export default function TerraforgePreview({ storageScope, onExit }: { storageSco
+     const change = action === 'mine' ? world.mine(position) : world.place(position, item);
+     notice(change.message);
+     if (change.remesh) {
++      if(action==='place'&&item===BRICK)setLaid(n=>n+1);
+       // The logical block edits are immediate. Chunk jobs are revision-safe.
+       scene.current.remesh(change.remesh);
+       scene.current.highlight();
+@@ -242,8 +244,9 @@ export default function TerraforgePreview({ storageScope, onExit }: { storageSco
+         <span className="tf-reticle" aria-hidden="true">+</span>
+         <aside className="tf-guide">
+           <span>FIELD NOTES</span>
+-          <strong>Work the basin</strong>
+-          <p>Expose stone, fire a forge brick, then build it back into the world.</p>
++          <strong>{laid>=3?'Mason challenge complete':world.count(BRICK)?'Lay a forge brick':recipeReady?'Fire a brick':'Excavate stone'}</strong>
++          <p>{laid>=3?'Build freely or search for copper.':world.count(BRICK)?'Select slot 6, then place on an exposed face.':recipeReady?'Use Craft brick below.':'Dig through the moss and loam. Stone '+world.count(BLOCK.STONE)+'/2'}</p>
++          <progress aria-label="Bricks laid this session" max={3} value={Math.min(3,laid)}/> {laid} laid
+           <small>WASD to walk · Space to jump · click to look · left click to mine · right click to place · 1–6 / wheel select · G or middle click picks a block · F uses selected tool</small>
+         </aside>
+         <nav className="tf-nav" aria-label="Movement controls">
+diff --git a/frontend/src/features/activities/terraforge/scene.ts b/frontend/src/features/activities/terraforge/scene.ts
+index f27c4b0..e13bd6d 100644
+--- a/frontend/src/features/activities/terraforge/scene.ts
++++ b/frontend/src/features/activities/terraforge/scene.ts
+@@ -22,10 +22,29 @@ export async function openTerraforgeScene(
+     backend: 'webgl2', signal, maxPixelRatio: 1.5, onError, onBackendChange: () => repaint(),
+   });
+   const scene = new Scene();
+-  scene.background = new Color(0x243849);
+-  scene.fog = new Fog(0x243849, 13, 30);
++  scene.background = new Color(0x94b8cc);
++  scene.fog = new Fog(0x94b8cc, 13, 30);
+   const camera = new PerspectiveCamera(68, 1, .045, 65);
+   const material = new MeshLambertMaterial({ vertexColors: true });
++  // Procedural strata and softened cell edges on the existing merged chunk mesh.
++  material.onBeforeCompile=shader=>{
++    const vary='varying vec3 vCell; varying vec3 vAxis;\n';
++    shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
++      #include <begin_vertex>
++      vCell=(modelMatrix*vec4(position,1.)).xyz;
++      vAxis=normal;`);
++    shader.fragmentShader=vary+shader.fragmentShader.replace('#include <color_fragment>',`
++      #include <color_fragment>
++      vec3 cell=floor(vCell-vAxis*.01);
++      vec3 d=abs(fract(vCell)-.5)*(1.-abs(vAxis));
++      float edge=max(d.x,max(d.y,d.z));
++      float fade=1.-smoothstep(.025,.12,fwidth(edge));
++      float seed=fract(dot(cell,vec3(.723,.443,.317)));
++      float fleck=fract(dot(floor(vCell*8.),vec3(.133,.461,.857)));
++      diffuseColor.rgb*=.91+.18*seed+fade*(.10*(fleck-.5)-.20*smoothstep(.455,.5,edge));
++      if(vAxis.y==0.)diffuseColor.rgb*=mix(vec3(.64,.69,.76),vec3(1.),fract(vCell.y));
++    `);
++  };
+   const map = new Map<string, Mesh>();
+   const tickets = new Map<string, object>();
+   // The initial 27 chunks fit with room for updates to replace queued work.
+@@ -48,7 +67,7 @@ export async function openTerraforgeScene(
+   const player = new FirstPersonVoxelPlayer([spawnX, terrain + 1, spawnZ], (x, y, z) =>
+     x < WORLD_MIN_XZ || x >= WORLD_MAX_XZ || z < WORLD_MIN_XZ || z >= WORLD_MAX_XZ || y < -16
+     || world.block(x, y, z) !== 0);
+-  player.look(.18, -.19);
++  player.look(.18, -.43);
+   const keys = new Map<string, readonly [number, number]>();
+   let active = true, paused = true, frame = 0, last = 0, dirty = true;
+ 
+diff --git a/frontend/src/features/activities/velocity-activity.css b/frontend/src/features/activities/velocity-activity.css
+index a5258bb..5071de9 100644
+--- a/frontend/src/features/activities/velocity-activity.css
++++ b/frontend/src/features/activities/velocity-activity.css
+@@ -17,3 +17,9 @@
+ .tc-velocity-track-row{display:flex;align-items:center;gap:.65rem;max-width:100%}.tc-velocity-track-row label{display:grid;gap:.22rem}
+ .tc-velocity-circuit-preview{width:clamp(54px,13vw,96px);height:48px;flex-shrink:0;color:#a6c4cf}
+ .tc-velocity-circuit-preview path{fill:none;stroke:currentColor;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}.tc-velocity-circuit-preview circle{fill:#ffd39e}
++
++.tc-velocity{height:100%;min-height:0;border:0;border-radius:0}
++.tc-velocity-menu{overflow:auto;align-content:safe center}
++.race-telemetry{position:absolute;left:15px;top:82px;padding:10px;background:#0c1a28dc;color:#e3faf7;border-radius:8px;display:grid;justify-items:center;gap:6px;pointer-events:none;font:12px monospace}
++.race-telemetry svg{width:clamp(110px,13vw,200px);height:clamp(70px,12vh,140px)}
++@media(max-height:500px){.race-telemetry{scale:.72;transform-origin:top left}}
+diff --git a/frontend/tests/parity/avalos-blueprint.test.ts b/frontend/tests/parity/avalos-blueprint.test.ts
+new file mode 100644
+index 0000000..c8dbc37
+--- /dev/null
++++ b/frontend/tests/parity/avalos-blueprint.test.ts
+@@ -0,0 +1,81 @@
++import {describe,expect,it} from 'vitest';
++import {defaultBlueprint,designStats,MAX_BLUEPRINTS,parseBlueprint,readBlueprints,writeBlueprint} from '../../src/features/activities/avalosBlueprint';
++
++describe('Avalos blueprint contract',()=>{
++  it('computes deterministic trade-offs without changing the draft',()=>{
++    const base=designStats(defaultBlueprint);
++    expect(base.margin).toBe(16);
++    const sprint=designStats({...defaultBlueprint,drive:'flare'});
++    expect(sprint.acceleration).toBeGreaterThan(base.acceleration);
++    expect(sprint.margin).toBeLessThan(base.margin);
++    const heavy=designStats({...defaultBlueprint,hull:'bastion',utility:'shield'});
++    expect(heavy.integrity).toBeGreaterThan(base.integrity);
++    expect(heavy.alloy).toBeGreaterThan(base.alloy);
++    expect(defaultBlueprint.hull).toBe('thorn');
++  });
++  it('refuses power deficits but a stronger reactor fixes one',()=>{
++    const deficit={...defaultBlueprint,drive:'flare',utility:'shield'} as const;
++    expect(designStats(deficit).margin).toBe(-8);
++    expect(writeBlueprint([],deficit)).toMatchObject({ok:false});
++    expect(writeBlueprint([],{...deficit,core:'stellar'})).toMatchObject({ok:true});
++  });
++  it('rejects unknown modules, malformed records and unsupported versions',()=>{
++    expect(parseBlueprint({...defaultBlueprint,hull:'constructor'})).toBeNull();
++    expect(parseBlueprint({...defaultBlueprint,utility:'missing'})).toBeNull();
++    expect(parseBlueprint({...defaultBlueprint,name:'\u0003'})).toBeNull();
++    expect(readBlueprints('{bad')).toEqual([]);
++    expect(readBlueprints(JSON.stringify({version:2,blueprints:[defaultBlueprint]}))).toEqual([]);
++    expect(readBlueprints(JSON.stringify({version:1,blueprints:[null,defaultBlueprint,{...defaultBlueprint,name:'PATHFINDER'}]})))
++      .toEqual([defaultBlueprint]);
++  });
++  it('caps the library while allowing a named update',()=>{
++    const library=Array.from({length:MAX_BLUEPRINTS},(_,i)=>({...defaultBlueprint,name:'Ship '+i}));
++    expect(writeBlueprint(library,defaultBlueprint)).toMatchObject({ok:false});
++    const result=writeBlueprint(library,{...defaultBlueprint,name:'  SHIP 3  ',hull:'rift'});
++    expect(result.ok).toBe(true);
++    if(!result.ok)throw Error('update failed');
++    expect(result.blueprints).toHaveLength(MAX_BLUEPRINTS);
++    expect(result.blueprints[3]).toMatchObject({name:'SHIP 3',hull:'rift'});
++    expect(library[3]?.hull).toBe('thorn');
++  });
++});
++
++import {defaultSections,doctrineSections,DOCTRINES,FRAMES,parseSections,swapSection,type Doctrine,type Frame} from '../../src/features/activities/avalosSections';
++
++describe('sectioned fits',()=>{
++  it('lets the hull dictate stations and each section dictate mount types',()=>{
++    expect(Object.keys(defaultSections('thorn'))).toEqual(['bow','stern']);
++    expect(Object.keys(defaultSections('bastion'))).toEqual(['bow','midship','stern']);
++    expect(parseSections('thorn',{bow:{section:'lance',parts:['rail']},stern:{section:'cutter',parts:['cap']}})).toBeNull();
++    expect(parseSections('thorn',{bow:{section:'dart',parts:['rail']},stern:{section:'cutter',parts:['cap']}})).toBeNull();
++    expect(parseSections('thorn',{bow:{section:'dart',parts:[null,null]},stern:{section:'cutter',parts:['cap']}})).toBeNull();
++  });
++  it('keeps compatible mounts and removes incompatible mounts when swapping a section',()=>{
++    expect(swapSection({section:'screen',parts:['needle','aegis']},'dart')).toEqual({section:'dart',parts:['needle']});
++    expect(swapSection({section:'screen',parts:['needle','aegis']},'lance')).toEqual({section:'lance',parts:[null]});
++  });
++  it('computes effects, blocks deficits and round-trips fitted blueprints alongside v1 plans',()=>{
++    const sections=defaultSections('rift');
++    const before={...defaultBlueprint,hull:'rift',utility:'shield',drive:'flare',sections} as const;
++    const after={...before,sections:{...sections,bow:{section:'lance',parts:['nova']}}} as Parameters<typeof designStats>[0];
++    expect(designStats(after).reach).toBe(52);
++    expect(designStats(after).draw-designStats(before).draw).toBe(23);
++    expect(designStats(after).alloy).toBeGreaterThan(designStats(before).alloy);
++    expect(writeBlueprint([],after)).toMatchObject({ok:false});
++    const repaired={...after,core:'stellar',utility:'scanner',name:'Northwatch'} as const;
++    const saved=writeBlueprint([defaultBlueprint],repaired);
++    if(!saved.ok)throw Error(saved.reason);
++    expect(readBlueprints(JSON.stringify({version:1,blueprints:saved.blueprints}))).toEqual([defaultBlueprint,repaired]);
++  });
++  it('provides a valid distinct editable starter fitting for each hull and doctrine',()=>{
++    for(const frame of Object.keys(FRAMES) as Frame[]){
++      const seen=new Set<string>();
++      for(const role of Object.keys(DOCTRINES) as Doctrine[]){
++        const sections=doctrineSections(frame,role);
++        expect(parseSections(frame,sections)).toEqual(sections);
++        expect(seen.has(JSON.stringify(sections))).toBe(false);
++        seen.add(JSON.stringify(sections));
++      }
++    }
++  });
++});
+diff --git a/frontend/tests/parity/beta-local.test.ts b/frontend/tests/parity/beta-local.test.ts
+new file mode 100644
+index 0000000..4679db7
+--- /dev/null
++++ b/frontend/tests/parity/beta-local.test.ts
+@@ -0,0 +1,46 @@
++import {it,expect} from 'vitest';
++import {newRound,step,fire} from '../../src/features/activities/relayEngine';
++import {makeScraplineEditor,planScraplineStamp,undoScrapline} from '../../src/features/activities/scraplineEditor';
++import {newScraplineBlueprint} from '../../src/features/activities/scraplineAssembly';
++import {newCircuit,advanceCircuit,provingCircuit} from '../../src/features/activities/scraplineProvingGround';
++it('mirrors atomically and protects existing parts and disconnected cells',()=>{
++ const ed=makeScraplineEditor(newScraplineBlueprint());
++ const part={kind:'cube' as const,x:1,y:0,z:0,rotation:0,paint:0};
++ const stamp=planScraplineStamp(ed,part,['x','y']);
++ expect(stamp.next?.now.length).toBe(3);
++ expect(undoScrapline(stamp.next!).now).toEqual(ed.now);
++ expect(planScraplineStamp(ed,{...part,x:2},[]).valid).toBe(false);
++ expect(planScraplineStamp(planScraplineStamp(ed,part,[]).next!,{...part,x:-1},['x']).valid).toBe(false);
++});
++it('times ordered gates in simulation seconds',()=>{
++ const run=newCircuit();
++ advanceCircuit(run,{x:0,z:-16,speed:1},0);
++ provingCircuit.forEach((g,i)=>advanceCircuit(run,{...g,speed:2},(i+1)*120));
++ expect(run.best).toBe(12);
++});
++it('hits at 36 m in playable Sightline and respects cover and short range',()=>{
++ for(const weapon of ['carbine','scout','ion-pistol','compact','arc-blade','cover'] as const){
++  const s=newRound('sightline-local',true,'range');s.state='playing';s.tagger=weapon==='cover'?'carbine':weapon;
++  if(weapon==='cover')s.arena={...s.arena!,walls:[{x:800,y:350,w:10,h:100}]};
++  expect(fire(s)).toBe(true);
++  for(let i=0;i<180;i++)step(s,1/60,0,0,0);
++  expect(s.practice?.hits,weapon).toBe(['carbine','scout','ion-pistol'].includes(weapon)?1:0);
++ }
++});
++import {switchbackFrame,skimmerFrame,inspectScraplineBlueprint} from '../../src/features/activities/scraplineAssembly';
++import {createScraplineSimulation,stepScraplineSimulation,scraplineDriveStats} from '../../src/features/activities/scraplineSimulation';
++it('drives Switchback and rejects sideways wheels',()=>{
++ const sim=createScraplineSimulation(switchbackFrame);
++ expect(inspectScraplineBlueprint(sim.blueprint).combatReady).toBe(true);
++ expect(inspectScraplineBlueprint(sim.blueprint.map(p=>p.kind==='wheel'?{...p,rotation:1}:p)).combatReady).toBe(false);
++ stepScraplineSimulation(sim,{throttle:1,steer:0},120);
++ expect(sim.body.speed).toBeGreaterThan(2);
++});
++it('launches and lands the experimental crawler',()=>{
++ const sim=createScraplineSimulation(skimmerFrame);
++ stepScraplineSimulation(sim,{throttle:1,steer:0,pitch:1},145);
++ expect(scraplineDriveStats(sim).altitude).toBeGreaterThan(2);
++ stepScraplineSimulation(sim,{throttle:0,steer:0,brake:true},600);
++ expect(scraplineDriveStats(sim).airborne).toBe(false);
++ expect(sim.body.speed).toBeLessThan(2);
++});

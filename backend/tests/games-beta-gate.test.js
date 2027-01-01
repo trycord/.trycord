@@ -74,3 +74,28 @@ test('cross-site backup launch exchanges a single-use ticket on the API origin',
   const concurrent=await Promise.all([redeem(invalid.ticket),redeem(invalid.ticket)]);assert.deepEqual(concurrent.map(r=>r.status).sort(),[200,401]);
  }finally{actors.owner.role='PLATFORM_ADMIN';await new Promise(resolve=>server.close(resolve));}
 });
+
+test('all RC2 compiled assets, including experimental activity chunks, require the owner cookie',async()=>{
+ const fs=require('node:fs');
+ const server=await new Promise(resolve=>{const s=fixture().listen(0,'127.0.0.1',()=>resolve(s));});
+ const req=(url,options={})=>fetch('http://127.0.0.1:'+server.address().port+url,options);
+ const assets=fs.readdirSync(path.join(dir,'assets'));
+ assert.ok(assets.some(name=>/^AvalosShipDesigner-.*\.js$/.test(name)));
+ assert.ok(assets.some(name=>/^AndromedaActivity-.*\.js$/.test(name)));
+ assert.ok(assets.some(name=>/^BridgeActivity-.*\.js$/.test(name)));
+ assert.ok(assets.some(name=>/^VelocityActivity-.*\.js$/.test(name)));
+ try{
+  const response=await req('/api/game-beta/session',{method:'POST',headers:{authorization:'Bearer owner','content-type':'application/json'},body:JSON.stringify({game:'scrapline'})});
+  assert.equal(response.status,200);
+  const cookie=response.headers.get('set-cookie').split(';')[0];
+  for(const name of assets){
+   const url='/playtest/games/assets/'+encodeURIComponent(name);
+   assert.equal((await req(url,{method:'HEAD'})).status,401,name);
+   assert.equal((await req(url,{method:'HEAD',headers:{cookie}})).status,200,name);
+   assert.equal((await req('/assets/'+encodeURIComponent(name),{method:'HEAD'})).status,404,name);
+  }
+  const sample='/playtest/games/assets/'+assets.find(name=>/^AvalosShipDesigner-.*\.js$/.test(name));
+  actors.owner.role='TRUST_SAFETY_ADMIN';
+  assert.equal((await req(sample,{method:'HEAD',headers:{cookie}})).status,403);
+ }finally{actors.owner.role='PLATFORM_ADMIN';await new Promise(resolve=>server.close(resolve));}
+});
