@@ -37,3 +37,40 @@ test('owner-only beta admission, asset reads, legacy public path isolation and r
  }finally{await new Promise(resolve=>server.close(resolve));}
 });
 module.exports={fixture};
+
+test('cross-site backup launch exchanges a single-use ticket on the API origin',async()=>{
+ const vm=require('node:vm');
+ const server=await new Promise(resolve=>{const s=fixture().listen(0,'127.0.0.1',()=>resolve(s));});
+ const req=(url,options={})=>fetch('http://127.0.0.1:'+server.address().port+url,options);
+ const api='/api/game-beta',mount='/playtest/games';
+ const launch=(id='owner',game='relay')=>req(api+'/session',{method:'POST',headers:{authorization:'Bearer '+id,'content-type':'application/json',origin:'https://trycord.dev'},body:JSON.stringify({game,handoff:true})});
+ const redeem=ticket=>req(mount+'/launch',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ticket})});
+ try{
+  assert.equal((await req(mount+'/launch')).status,200);
+  assert.equal((await req(mount+'/relay')).status,401);
+  for(const id of ['member','admin','moderator','bot'])assert.equal((await launch(id)).status,403);
+  const response=await launch();assert.equal(response.status,200);assert.equal(response.headers.get('set-cookie'),null);
+  const {ticket,path}=await response.json();assert.match(ticket,/^[a-f0-9]{64}$/);assert.equal(path,mount+'/relay');
+  // Exercise the real bootstrap script after top-level navigation, with a
+  // first-party fetch and no cookies carried from the launch API response.
+  const js=await(await req(mount+'/launch.js')).text();let cleared=false,redirected,header;
+  const location={hash:'#'+ticket,pathname:mount+'/launch',replace(value){redirected=value}};
+  const history={replaceState(_a,_b,url){assert.equal(url,mount+'/launch');cleared=true;location.hash=''}};
+  const document={getElementById(){return {textContent:''}}};
+  await new Promise((resolve,reject)=>{
+    const context={location,history,document,fetch:async(url,options)=>{
+      try{assert.ok(cleared);assert.equal(options.credentials,'same-origin');assert.equal(url,mount+'/launch');assert.deepEqual(JSON.parse(options.body),{ticket});const r=await req(url,options);header=r.headers.get('set-cookie');assert.equal(r.status,200);return r;}
+      catch(e){reject(e);throw e;}
+    }};
+    location.replace=value=>{redirected=value;resolve()};
+    vm.runInNewContext(js,context);setTimeout(()=>reject(Error('Bootstrap did not navigate')),1000).unref();
+  });
+  assert.equal(redirected,mount+'/relay');assert.match(header,/HttpOnly; Secure; SameSite=Strict/);
+  assert.equal((await redeem(ticket)).status,401);
+  const cookie=header.split(';')[0];assert.equal((await req(path,{headers:{cookie}})).status,200);
+  const expired=await(await launch()).json();time+=60001;assert.equal((await redeem(expired.ticket)).status,401);
+  const revoked=await(await launch()).json();actors.owner.role='TRUST_SAFETY_ADMIN';assert.equal((await redeem(revoked.ticket)).status,403);actors.owner.role='PLATFORM_ADMIN';
+  const invalid=await(await launch()).json();assert.equal((await redeem('f'.repeat(64))).status,401);
+  const concurrent=await Promise.all([redeem(invalid.ticket),redeem(invalid.ticket)]);assert.deepEqual(concurrent.map(r=>r.status).sort(),[200,401]);
+ }finally{actors.owner.role='PLATFORM_ADMIN';await new Promise(resolve=>server.close(resolve));}
+});

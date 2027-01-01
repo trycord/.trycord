@@ -20,10 +20,16 @@ export default function GamesBetaDirectory(){
   try{
    const backend=backendUrl(),token=readToken(backend);if(!token)throw Error('Sign in to Trycord first.');
    const root=backend.replace(/\/+$/,'');
-   const r=await fetch(root+'/api/game-beta/session',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({game:id}),credentials:'include',cache:'no-store',redirect:'error'});
+   const r=await fetch(root+'/api/game-beta/session',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({game:id,handoff:true}),credentials:'include',cache:'no-store',redirect:'error'});
    if(!r.ok)throw Error('The instance refused private beta access.');
-   const {path}=await r.json();if(path!=='/playtest/games/'+id||!/^\/[a-z0-9/-]+$/.test(path))throw Error('Invalid beta launch response.');
-   location.assign(root+path);
+   const {path,ticket}=await r.json();if(path!=='/playtest/games/'+id||!/^\/[a-z0-9/-]+$/.test(path))throw Error('Invalid beta launch response.');
+   if(typeof ticket==='string'&&/^[a-f0-9]{64}$/.test(ticket)){
+    // Navigate before setting the secure cookie: Wispbyte is a different site
+    // and may block cookies on the cross-site API request. The fragment is not
+    // sent to the server and the bootstrap removes it immediately.
+    location.assign(root+'/playtest/games/launch#'+ticket);
+   }else if(ticket===undefined){location.assign(root+path);}
+   else throw Error('Invalid beta launch ticket.');
   }catch(e){setMessage(e instanceof Error?e.message:'Could not open private beta.');}finally{setBusy(false);}
  }
  return <section className="ef-activity-list" aria-labelledby="ef-private-beta-title">
