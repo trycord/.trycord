@@ -1,0 +1,277 @@
+diff --git a/frontend/src/features/activities/ScraplineAssemblyView.tsx b/frontend/src/features/activities/ScraplineAssemblyView.tsx
+index a791755..a13de33 100644
+--- a/frontend/src/features/activities/ScraplineAssemblyView.tsx
++++ b/frontend/src/features/activities/ScraplineAssemblyView.tsx
+@@ -7,7 +7,7 @@ import type {ScraplineConstructionControls,ScraplineConstructionPose} from './sc
+ type Pointer={button:number;shiftKey:boolean};
+ type FacePick={cell:ScraplineCell;normal:ScraplineCell;adjacent:ScraplineCell};
+ type Props={
+-  build:ScraplineBlueprint;cursor:ScraplineCell;layer:number;
++  chaotic?:boolean;build:ScraplineBlueprint;cursor:ScraplineCell;layer:number;
+   viewportRef:RefObject<HTMLDivElement|null>;
+   pose:RefObject<ScraplineConstructionPose|null>;
+   firstPerson:boolean;controls:ScraplineConstructionControls;onTogglePerspective:()=>void;
+@@ -37,7 +37,7 @@ export default function ScraplineAssemblyView(props:Props){
+     const node=canvasHost.current;if(!node)return;
+     const controller=new AbortController();
+     void openScraplineWorkshopScene(node,{
+-      signal:controller.signal,
++      signal:controller.signal,chaotic:current.current.chaotic,
+       firstPerson:current.current.firstPerson,constructionPose:current.current.pose.current??undefined,controls:current.current.controls,
+       onError:()=>{if(!controller.signal.aborted)setState('fallback');},
+       onPointerLock:value=>{if(!controller.signal.aborted){setLocked(value);if(value)setCaptureError(false);current.current.onCapture(value);}},
+diff --git a/frontend/src/features/activities/ScraplineTitle.tsx b/frontend/src/features/activities/ScraplineTitle.tsx
+index af7e7d6..f518f96 100644
+--- a/frontend/src/features/activities/ScraplineTitle.tsx
++++ b/frontend/src/features/activities/ScraplineTitle.tsx
+@@ -83,7 +83,7 @@ export default function ScraplineTitle({blueprintKey,onExit,storage,legacyFlight
+     void import('./scraplineWorkshopScene').then(async ({openScraplineWorkshopScene})=>{
+       if(stop.signal.aborted)return;
+       const view=await openScraplineWorkshopScene(host,{
+-        signal:stop.signal,presentation:true,onError:()=>{if(!stop.signal.aborted)setSceneState('fallback');},
++        signal:stop.signal,chaotic:true,presentation:true,onError:()=>{if(!stop.signal.aborted)setSceneState('fallback');},
+       });
+       if(stop.signal.aborted){view.dispose();return;}
+       hangarScene.current=view;
+diff --git a/frontend/src/features/activities/ScraplineWorkshop.tsx b/frontend/src/features/activities/ScraplineWorkshop.tsx
+index 250e2e8..5288f99 100644
+--- a/frontend/src/features/activities/ScraplineWorkshop.tsx
++++ b/frontend/src/features/activities/ScraplineWorkshop.tsx
+@@ -8,7 +8,7 @@ import {
+ } from './scraplineAssembly';
+ import {
+   planScraplineStamp,copyScrapline,editScrapline,makeScraplineEditor,mirroredScraplineEdits,pasteScrapline,
+-  redoScrapline,scraplineKey,undoScrapline,type ScraplineCell,type ScraplineEdit,
++  redoScrapline,scraplineKey,undoScrapline,transformScraplineSelection,type ScraplineCell,type ScraplineEdit,
+ } from './scraplineEditor';
+ import {turnScraplineRotation,type ScraplineAxis} from './scraplineOrientation';
+ import {readScraplineControls,saveScraplineControls,type ScraplineConstructionPose} from './scraplineConstructionControls';
+@@ -98,6 +98,7 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+   const [tool,setTool]=useState<Tool>('cube'),[rotation,setRotation]=useState(0),[paint,setPaint]=useState(0);
+   const [selectMode,setSelectMode]=useState(false);
+   const [mirror,setMirror]=useState<readonly ScraplineAxis[]>([]),[selected,setSelected]=useState<ReadonlySet<string>>(()=>new Set());
++  const [groupOffset,setGroupOffset]=useState<ScraplineCell>({x:1,y:0,z:0});
+   const [clipboard,setClipboard]=useState<ReturnType<typeof copyScrapline>>([]),[status,setStatus]=useState('Click a face to attach · right-click removes · drag to orbit · right-drag pans');
+   const byCell=useMemo(()=>new Map(editor.now.map(part=>[scraplineKey(part),part])),[editor.now]);
+   const design=useMemo(()=>inspectScraplineBlueprint(editor.now),[editor.now]);
+@@ -153,6 +154,26 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+     if(!next){setStatus('Paste must fit without overlapping parts and connect to the core.');return;}
+     setEditor(next);setStatus(clipboard.length+' parts pasted.');
+   }
++  function transformGroup(mode:'move'|'duplicate'|'delete'){
++    const result=transformScraplineSelection(editor,selected,mode,groupOffset);
++    setStatus(result.reason);
++    if(result.next){setEditor(result.next);setSelected(result.selection);}
++  }
++  function selectMatching(){
++    const anchor=byCell.get(scraplineKey(cursor));
++    if(!anchor||anchor.kind==='core'){setStatus('Select a module first.');return;}
++    const same=editor.now.filter(p=>p.kind===anchor.kind);
++    setSelected(new Set(same.map(scraplineKey)));
++    setStatus(same.length+' matching modules selected.');
++  }
++  useEffect(()=>{
++    // Undo, redo, and draft loads can remove cells. Never leave a stale
++    // selection that acts on a different blueprint later.
++    setSelected(old=>{
++      const live=new Set(editor.now.filter(p=>p.kind!=='core'&&old.has(scraplineKey(p))).map(scraplineKey));
++      return live.size===old.size?old:live;
++    });
++  },[editor.now]);
+   function rotate(axis:ScraplineAxis='y',step=1){
+     const picked=editor.now.filter(p=>p.kind!=='core'&&selected.has(scraplineKey(p)));
+     if(!picked.length){setRotation(r=>turnScraplineRotation(r,axis,step));return;}
+@@ -178,7 +199,7 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+   function download() {
+     const text=serializeScraplineBlueprint(editor.now);if(!text){setStatus('Blueprint could not be exported.');return;}
+     const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+-    const a=Object.assign(document.createElement('a'),{href:url,download:'scrapline-blueprint.json'});
++    const a=Object.assign(document.createElement('a'),{href:url,download:chaotic?'chaotic-assembly-blueprint.json':'scrapline-blueprint.json'});
+     a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+     setStatus('Blueprint exported as JSON.');
+   }
+@@ -225,7 +246,7 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+       }),event.shiftKey);
+     }
+     if(k==='enter'&&!event.repeat){event.preventDefault();event.shiftKey?select(cursor,true):place(brush??cursor);}
+-    if((k==='delete'||k==='backspace')&&!event.repeat){event.preventDefault();place(cursor,'remove');}
++    if((k==='delete'||k==='backspace')&&!event.repeat){event.preventDefault();selected.size?transformGroup('delete'):place(cursor,'remove');}
+   }
+   const brush=firstPerson?hover:hover??cursor;
+   const ghost=useMemo(()=>{
+@@ -259,10 +280,10 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+   return <div ref={frame} className="sc-workshop-frame" onContextMenu={event=>event.preventDefault()}>
+     {testDrive?<ScraplineDriveReview blueprint={editor.now} chaotic={chaotic} combat={testDrive==='combat'} onResearchAward={onResearchAward} onExit={()=>setTestDrive(null)}/>:
+     <div className="sc-workshop-interaction" onKeyDown={keyDown}>
+-    <AetherGameStage title="Scrapline" className="sc-workshop" onEscape={()=>{
++    <AetherGameStage title={chaotic?'Chaotic Assembly':'Scrapline'} className="sc-workshop" onEscape={()=>{
+       if(exitPending)stay();else if(captured)captureRelease();else if(drawer)setDrawer(null);else if(selected.size)setSelected(new Set());
+     }}
+-    scene={<ScraplineAssemblyView build={editor.now} selection={selection} cursor={hover??cursor} layer={cursor.y} viewportRef={viewport} ghost={ghost} pose={pose} controls={controls} firstPerson={firstPerson}
++    scene={<ScraplineAssemblyView chaotic={chaotic} build={editor.now} selection={selection} cursor={hover??cursor} layer={cursor.y} viewportRef={viewport} ghost={ghost} pose={pose} controls={controls} firstPerson={firstPerson}
+       cursorRelease={cursorRelease} onWheel={cycleHotbar} onCapture={value=>{setCaptured(value);if(value)viewport.current?.focus({preventScroll:true});}}
+       onTogglePerspective={()=>{setHover(null);setCaptured(false);setFirstPerson(old=>!old);}}
+       onSelect={(cell,pointer)=>direct(cell,byCell.has(scraplineKey(cell))?cell:undefined,pointer)}
+@@ -376,7 +397,7 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+           {(['x','y','z'] as const).map((axis,i)=><button type="button" key={axis} onClick={()=>rotate(axis)}>Turn {axis.toUpperCase()} <kbd>{'QRE'[i]}</kbd></button>)}
+           <button type="button" disabled={!editor.undo.length} onClick={()=>setEditor(undoScrapline)}>Undo</button>
+           <button type="button" disabled={!editor.redo.length} onClick={()=>setEditor(redoScrapline)}>Redo</button>
+-          {selected.size?<><button type="button" onClick={copy}>Copy</button><button type="button" onClick={()=>setSelected(new Set())}>Clear selection</button></>:null}
++          {selected.size?<><button type="button" onClick={copy}>Copy</button><button type="button" onClick={selectMatching}>Select matching</button><button type="button" onClick={()=>setSelected(new Set())}>Clear selection</button></>:null}
+           {clipboard.length?<button type="button" onClick={paste}>Paste</button>:null}
+           {tool==='paint'?<div className="sc-paint-swatches" role="group" aria-label="Paint color">
+             {SCRAPLINE_PAINTS.map(({name,color},i)=><button type="button" key={name} title={name}
+@@ -385,6 +406,11 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+             </button>)}
+           </div>:null}
+         </div>
++        {selection.length>0?<section className="sc-group-edit" aria-label="Selected assembly tools">
++          <div className="sc-group-summary"><strong>{selection.length} modules</strong><small>{fixed(selection.reduce((n,p)=>n+scraplineCatalog[p.kind].mass,0))} mass · {selection.reduce((n,p)=>n+scraplineCatalog[p.kind].capacity,0)} cap</small></div>
++          <div className="sc-group-offset" aria-label="Group grid offset">{(['x','y','z'] as const).map(axis=><label key={axis}>{axis.toUpperCase()}<input aria-label={axis.toUpperCase()+' offset'} type="number" min={-32} max={32} step={1} value={groupOffset[axis]} onChange={event=>{const value=cap(Math.trunc(Number(event.currentTarget.value)||0),-32,32);setGroupOffset(old=>({...old,[axis]:value}));}}/></label>)}</div>
++          <div className="sc-row"><button type="button" onClick={()=>transformGroup('move')}>Move group</button><button type="button" onClick={()=>transformGroup('duplicate')}>Duplicate group</button><button type="button" onClick={()=>transformGroup('delete')}>Remove group</button></div>
++        </section>:null}
+         <div className="sc-palette" role="group" aria-label="Part library">
+           {modules.map((part,index)=><button type="button" className="sc-slot" aria-label={part.label} aria-pressed={tool===part.id} key={part.id} onClick={()=>{setTool(part.id);setSelectMode(false);}}>
+             <kbd>{part.id==='pulse'?'F':(index+1)%10}</kbd><ScraplineCatalogThumbnail kind={part.id} className="sc-hotbar-thumb"/><strong>{part.id==='battery'?'Energy':part.id==='wing'?'Aerofoil':part.id}</strong></button>)}
+diff --git a/frontend/src/features/activities/scrapline-workshop.css b/frontend/src/features/activities/scrapline-workshop.css
+index 4f85197..6b56891 100644
+--- a/frontend/src/features/activities/scrapline-workshop.css
++++ b/frontend/src/features/activities/scrapline-workshop.css
+@@ -180,3 +180,13 @@
+  .sc-drawer-nav{top:65px}.sc-camera{top:101px}.sc-drawer{top:136px;max-height:calc(100% - 245px)}
+  .sc-bottom .sc-build-status{max-height:32px;overflow:auto}
+ }
++
++.sc-group-edit{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 10px;margin:4px 0;background:rgba(15,26,34,.93);border:1px solid rgba(133,211,219,.28);border-radius:8px;pointer-events:auto}
++.sc-group-summary{display:grid;min-width:76px;gap:3px}
++.sc-group-summary strong{font-size:12px;color:#dcfcff}
++.sc-group-summary small{font-size:10px;color:#a6bbc4}
++.sc-group-offset{display:flex;gap:6px}
++.sc-group-offset label{display:grid;grid-template-columns:12px 49px;align-items:center;gap:3px;color:#a6bbc4;font-size:11px}
++.sc-group-offset input{box-sizing:border-box;min-width:0;width:49px;padding:5px 3px;color:#e4faff;background:#101b22;border:1px solid #536c75;border-radius:4px;font:inherit;pointer-events:auto}
++.sc-group-edit .sc-row button{min-height:32px}
++@media(max-width:600px){.sc-group-edit{gap:6px;padding:6px}.sc-group-summary{min-width:64px}.sc-group-edit .sc-row{flex-wrap:wrap}.sc-group-edit .sc-row button{min-height:36px;font-size:11px}}
+diff --git a/frontend/src/features/activities/scraplineEditor.ts b/frontend/src/features/activities/scraplineEditor.ts
+index d50dc9f..7f06799 100644
+--- a/frontend/src/features/activities/scraplineEditor.ts
++++ b/frontend/src/features/activities/scraplineEditor.ts
+@@ -76,3 +76,29 @@ export function planScraplineStamp(editor:ScraplineEditor,part:ScraplinePart,axe
+   return {parts:edits.map(edit=>edit.part!),next,valid:!!next,
+     reason:overlap?'Occupied cell — check mirror clearance':next?'Connected':'Attach to the core within build limits'};
+ }
++
++/** Edit a selected assembly in one transaction. The core cannot move, and
++ * the completed arrangement (not an intermediate delete) must stay connected. */
++export function transformScraplineSelection(editor:ScraplineEditor,selection:ReadonlySet<string>,
++    mode:'move'|'duplicate'|'delete',offset:ScraplineCell={x:0,y:0,z:0}){
++  const parts=editor.now.filter(p=>p.kind!=='core'&&selection.has(key(p)));
++  const selected=new Set(parts.map(key));
++  const result=(next:ScraplineEditor|null, cells:ReadonlySet<string>,reason:string)=>({next,selection:cells,reason});
++  if(!parts.length)return result(null,selected,'Select one or more movable parts first.');
++  if(mode==='delete'){
++    const next=editScrapline(editor,parts.map(p=>({x:p.x,y:p.y,z:p.z,part:null})));
++    return next?result(next,new Set<string>(),parts.length+' parts removed · Undo restores them.'):
++      result(null,selected,'Cannot remove: the remaining structure would disconnect.');
++  }
++  if(![offset.x,offset.y,offset.z].every(Number.isSafeInteger)||(!offset.x&&!offset.y&&!offset.z))
++    return result(null,selected,'Choose a non-zero grid offset.');
++  const occupied=new Set(editor.now.filter(p=>mode==='duplicate'||!selected.has(key(p))).map(key));
++  const destinations=parts.map(p=>({...p,x:p.x+offset.x,y:p.y+offset.y,z:p.z+offset.z}));
++  if(destinations.some(p=>occupied.has(key(p))))return result(null,selected,'Destination is occupied · no parts changed.');
++  const edits=new Map<string,ScraplineEdit>();
++  if(mode==='move')for(const p of parts)edits.set(key(p),{x:p.x,y:p.y,z:p.z,part:null});
++  for(const p of destinations)edits.set(key(p),{x:p.x,y:p.y,z:p.z,part:p});
++  const next=editScrapline(editor,[...edits.values()]);
++  return next?result(next,new Set(destinations.map(key)),parts.length+(mode==='move'?' parts moved.':' parts duplicated.')):
++    result(null,selected,'Cannot place group: check grid bounds, capacity and core connectivity.');
++}
+diff --git a/frontend/src/features/activities/scraplineHangarArt.ts b/frontend/src/features/activities/scraplineHangarArt.ts
+index d0639d1..eba94a3 100644
+--- a/frontend/src/features/activities/scraplineHangarArt.ts
++++ b/frontend/src/features/activities/scraplineHangarArt.ts
+@@ -8,7 +8,7 @@ const dark=(color:number,roughness=.66,metalness=.2)=>new MeshStandardMaterial({
+ const signal=(color:number)=>new MeshBasicMaterial({color});
+ 
+ /** Original game art for the editor bay. Nothing here participates in simulation. */
+-export function createScraplineHangarArt(plate:BufferGeometry) {
++export function createScraplineHangarArt(plate:BufferGeometry,chaotic=false) {
+   const group=new Group(),wallNorth=new Group(),wallWest=new Group(),overhead=new Group();
+   const owned=new Set<Material>(), meshes:InstancedMesh[]=[];
+   const base=dark(0x102641,.63,.24),black=dark(0x070f24,.81,.1),wall=dark(0x152a49,.76,.15);
+@@ -85,7 +85,7 @@ export function createScraplineHangarArt(plate:BufferGeometry) {
+   const ctx=label.getContext('2d')!;
+   ctx.fillStyle='#0c2342';ctx.fillRect(0,0,1024,240);
+   ctx.strokeStyle='#47c4fa';ctx.lineWidth=7;ctx.strokeRect(12,12,1000,216);
+-  ctx.fillStyle='#c1eaff';ctx.font='800 79px system-ui';ctx.fillText('S C R A P L I N E',55,115);
++  ctx.fillStyle='#c1eaff';ctx.font=chaotic?'800 68px system-ui':'800 79px system-ui';ctx.fillText(chaotic?'CHAOTIC ASSEMBLY':'S C R A P L I N E',55,115,914);
+   ctx.fillStyle='#e3a165';ctx.font='600 35px system-ui';ctx.fillText('ASSEMBLY DECK    /    BAY 07',58,177);
+   const ink=new CanvasTexture(label);ink.colorSpace=SRGBColorSpace;
+   const notice=new PlaneGeometry(9.8,2.296875),noticePaint=new MeshBasicMaterial({map:ink});
+diff --git a/frontend/src/features/activities/scraplineWorkshopScene.ts b/frontend/src/features/activities/scraplineWorkshopScene.ts
+index ea8647a..cb62e08 100644
+--- a/frontend/src/features/activities/scraplineWorkshopScene.ts
++++ b/frontend/src/features/activities/scraplineWorkshopScene.ts
+@@ -35,7 +35,7 @@ export type WorkshopNativeBlock = WorkshopBlock & {extent:1|2};
+ export type WorkshopFacePick={cell:WorkshopCell;normal:WorkshopCell;adjacent:WorkshopCell};
+ export type WorkshopPointer={button:number;shiftKey:boolean};
+ type Options = {
+-  signal?: AbortSignal; presentation?: boolean; skirmish?:boolean; driveArenaExtent?:number; driveTerrain?:'proving-ground'|'red-basin'; onError?(error: unknown): void;
++  signal?: AbortSignal; chaotic?:boolean; presentation?: boolean; skirmish?:boolean; driveArenaExtent?:number; driveTerrain?:'proving-ground'|'red-basin'; onError?(error: unknown): void;
+   /** Local developer fixture only; not a player route. */
+   benchmark?:{mode:'direct'|'hdr'};
+   nativeGrid?:boolean;
+@@ -260,7 +260,7 @@ export async function openScraplineWorkshopScene(root:HTMLElement, options:Optio
+   const redCoreMat=new LineBasicMaterial({color:0xf76f81});
+   const redTint=new Color(0xa73548);
+   const floor=new Group();scene.add(floor);
+-  const hangar=createScraplineHangarArt(geometry.plate);floor.add(hangar.group);
++  const hangar=createScraplineHangarArt(geometry.plate,options.chaotic);floor.add(hangar.group);
+   const plane=new PlaneGeometry(230,230);
+   const floorMat=surface(0x0d1d32,.88,.12),baseMat=surface(0x142644,.53,.27);
+   const gridTile=document.createElement('canvas');gridTile.width=gridTile.height=64;
+diff --git a/frontend/tests/parity/rc4-group-tools.test.ts b/frontend/tests/parity/rc4-group-tools.test.ts
+new file mode 100644
+index 0000000..4b8654e
+--- /dev/null
++++ b/frontend/tests/parity/rc4-group-tools.test.ts
+@@ -0,0 +1,40 @@
++import {describe,it,expect} from 'vitest';
++import {makeScraplineEditor,transformScraplineSelection,undoScrapline,redoScrapline,scraplineKey} from '../../src/features/activities/scraplineEditor';
++import {normalizeScraplineBlueprint,type ScraplinePart} from '../../src/features/activities/scraplineAssembly';
++const part=(x:number,y=0,z=0,kind:ScraplinePart['kind']='cube'):ScraplinePart=>({x,y,z,kind,rotation:0,paint:0});
++const editor=()=>makeScraplineEditor(normalizeScraplineBlueprint([part(0,0,0,'core'),part(1),part(2),part(3)])!);
++const selection=(...xs:number[])=>new Set(xs.map(x=>scraplineKey(part(x))));
++describe('Chaotic Assembly atomic group editing',()=>{
++  it('duplicates a whole group and preserves metadata and history',()=>{
++    const initial=editor(),result=transformScraplineSelection(initial,selection(2,3),'duplicate',{x:0,y:1,z:0});
++    expect(result.next?.now.length).toBe(6);expect(result.selection).toEqual(new Set(['2:1:0','3:1:0']));
++    expect(undoScrapline(result.next!).now).toEqual(initial.now);
++    expect(redoScrapline(undoScrapline(result.next!)).now).toEqual(result.next!.now);
++  });
++  it('moves a group into its previous cells without intermediate disconnection',()=>{
++    const initial=makeScraplineEditor(normalizeScraplineBlueprint([part(0,0,0,'core'),part(1),part(2),part(3),part(0,1),part(1,1),part(2,1)])!);
++    const result=transformScraplineSelection(initial,selection(2,3),'move',{x:-1,y:0,z:0});
++    expect(result.next).toBeNull(); // occupied by an unselected cell
++    const legal=transformScraplineSelection(initial,selection(1,2,3),'move',{x:-1,y:0,z:1});
++    expect(legal.next?.now.length).toBe(initial.now.length);
++    expect(legal.selection).toEqual(new Set(['0:0:1','1:0:1','2:0:1']));
++  });
++  it('allows overlapping source/destination for moved cells with support',()=>{
++    const initial=makeScraplineEditor(normalizeScraplineBlueprint([part(0,0,0,'core'),part(1),part(2),part(3),part(0,1),part(1,1),part(2,1)])!);
++    const result=transformScraplineSelection(initial,selection(1,2,3),'move',{x:1,y:0,z:0});
++    expect(result.next?.now.some(p=>p.x===4&&p.y===0)).toBe(true);
++    expect(result.next?.now.some(p=>p.x===1&&p.y===0)).toBe(false);
++  });
++  it('refuses overlap, disconnection, out of bounds, and zero movement',()=>{
++    const initial=editor();
++    for(const offset of [{x:-1,y:0,z:0},{x:0,y:10,z:0},{x:32,y:0,z:0},{x:0,y:0,z:0}])
++      expect(transformScraplineSelection(initial,selection(2,3),'duplicate',offset).next).toBeNull();
++    expect(transformScraplineSelection(initial,selection(1),'delete').next).toBeNull();
++    expect(initial.now.length).toBe(4);
++  });
++  it('deletes a branch and disregards the anchored core',()=>{
++    const initial=editor(),result=transformScraplineSelection(initial,selection(0,2,3),'delete');
++    expect(result.next?.now.map(p=>p.x)).toEqual([0,1]);expect(result.selection.size).toBe(0);
++    expect(undoScrapline(result.next!).now).toEqual(initial.now);
++  });
++});
