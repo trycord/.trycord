@@ -21,7 +21,7 @@ test('owner-only beta admission, asset reads, legacy public path isolation and r
   assert.equal((await req(mount+'/relay')).status,401);
   assert.equal((await req(mount+'/identity')).status,401);
   for(const id of ['member','admin','moderator','bot']){assert.deepEqual(await(await status(id)).json(),{allowed:false,games:[]});assert.equal((await launch(id)).status,403);}
-  const ownerStatus=await(await status('owner')).json();assert.deepEqual(ownerStatus.games.map(x=>x.id),['relay','scrapline','terraforge']);
+  const ownerStatus=await(await status('owner')).json();assert.deepEqual(ownerStatus.games.map(x=>x.id),['relay','chaotic-assembly','avalos-conquest','bridge','velocity','terraforge']);
   assert.equal((await launch('owner','unknown')).status,404);
   const response=await launch('owner');assert.equal(response.status,200);assert.equal((await response.json()).path,mount+'/relay');
   const header=response.headers.get('set-cookie');assert.match(header,/HttpOnly; Secure; SameSite=Strict/);
@@ -29,7 +29,12 @@ test('owner-only beta admission, asset reads, legacy public path isolation and r
   const page=await read(mount+'/relay');assert.equal(page.status,200);assert.equal(page.headers.get('cache-control'),'private, no-store');
   const html=await page.text();const asset=html.match(/src="([^"]+\.js)"/)[1];assert.ok(asset.startsWith(mount+'/assets/'));
   assert.equal((await req(asset)).status,401);assert.equal((await read(asset)).status,200);assert.equal((await req(asset.replace(mount,''))).status,404);
-  assert.equal((await read(mount+'/scrapline')).status,200);assert.equal((await read(mount+'/terraforge')).status,200);assert.equal((await read(mount+'/nonsense')).status,404);
+  for(const name of [...ownerStatus.games.map(g=>g.id),'scrapline','andromeda']){
+    assert.equal((await req(mount+'/'+name)).status,401,name);
+    assert.equal((await read(mount+'/'+name)).status,200,name);
+    const launched=await launch('owner',name);assert.equal(launched.status,200,name);assert.equal((await launched.json()).path,mount+'/'+name);
+    for(const id of ['member','admin','moderator','bot'])assert.equal((await launch(id,name)).status,403,name);
+  }assert.equal((await read(mount+'/nonsense')).status,404);
   assert.deepEqual(await(await read(mount+'/identity')).json(),{userId:'owner'});
   actors.owner.role='TRUST_SAFETY_ADMIN';assert.equal((await read(asset)).status,403);actors.owner.role='PLATFORM_ADMIN';
   const original=actors.owner;delete actors.owner;assert.equal((await read(asset)).status,401);actors.owner=original;
@@ -75,7 +80,7 @@ test('cross-site backup launch exchanges a single-use ticket on the API origin',
  }finally{actors.owner.role='PLATFORM_ADMIN';await new Promise(resolve=>server.close(resolve));}
 });
 
-test('all RC2 compiled assets, including experimental activity chunks, require the owner cookie',async()=>{
+test('all RC3 compiled assets, including every activity chunk, require the owner cookie',async()=>{
  const fs=require('node:fs');
  const server=await new Promise(resolve=>{const s=fixture().listen(0,'127.0.0.1',()=>resolve(s));});
  const req=(url,options={})=>fetch('http://127.0.0.1:'+server.address().port+url,options);

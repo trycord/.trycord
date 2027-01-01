@@ -20,13 +20,17 @@ const bootstrapScript = `(() => {
   const fail = () => { message.textContent = 'Private beta access expired or unavailable. Return to Trycord and open it again.'; };
   if (!/^[a-f0-9]{64}$/.test(ticket)) { fail(); return; }
   fetch('${mount}/launch', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ticket}), credentials:'same-origin', cache:'no-store', redirect:'error' })
-    .then(async r => { if (!r.ok) throw Error('Access refused'); const {path} = await r.json(); if (!/^\\/playtest\\/games\\/(relay|scrapline|terraforge)$/.test(path)) throw Error('Invalid game'); location.replace(path); }).catch(fail);
+    .then(async r => { if (!r.ok) throw Error('Access refused'); const {path} = await r.json(); if (!/^\\/playtest\\/games\\/(relay|chaotic-assembly|avalos-conquest|bridge|velocity|terraforge|scrapline|andromeda)$/.test(path)) throw Error('Invalid game'); location.replace(path); }).catch(fail);
 })();`;
 const games = Object.freeze([
   { id: 'relay', title: 'Relay Beta', description: 'Private visual and solo practice preview.' },
-  { id: 'scrapline', title: 'Scrapline', description: 'Private workshop, local skirmish and experimental playtests.' },
+  { id: 'chaotic-assembly', title: 'Chaotic Assembly', description: 'Modular ground and air vehicles, workshop and local skirmish.' },
+  { id: 'avalos-conquest', title: 'Avalos Conquest', description: '3D galactic strategy, ship designer and convoy trials.' },
+  { id: 'bridge', title: 'Bridge', description: 'Multistation starship crew simulation.' },
+  { id: 'velocity', title: 'Velocity', description: 'High-speed modular vehicle racing.' },
   { id: 'terraforge', title: 'Terraforge', description: 'Private first-person voxel sandbox.' },
 ]);
+const legacyGames = new Set(['scrapline','andromeda']);
 function isOwner(role, player, platformRoles) {
   return !!player && Number(player.is_bot ?? 1) === 0 && player.username === owner &&
     role?.username === owner && platformRoles.allows(role, 'platform.admin');
@@ -65,7 +69,8 @@ function create({ dir, auth, db, platformRoles, clock = Date.now }) {
     return true;
   }
   api.post('/session',auth,requireOwner,(req,res)=>{
-    const game = games.find(x=>x.id===req.body?.game);
+    const requested = req.body?.game;
+    const game = games.find(x=>x.id===requested)|| (legacyGames.has(requested)?{id:requested}:null);
     if(!available||!game)return fail(res,'NOT_FOUND','Game beta unavailable',404);
     const bearer=req.get('authorization');
     if(!bearer?.startsWith('Bearer '))return fail(res,'AUTH_REQUIRED','Sign in to Trycord first',401);
@@ -111,7 +116,7 @@ function create({ dir, auth, db, platformRoles, clock = Date.now }) {
   files.get('/identity',(req,res)=>res.json({userId:req.user.id}));
   if(available){
     const entry=fs.readFileSync(path.join(dir,'beta.html'),'utf8');
-    files.get(games.map(g=>'/'+g.id),(_req,res)=>res.type('html').send(entry));
+    files.get([...games.map(g=>'/'+g.id),...Array.from(legacyGames,g=>'/'+g)],(_req,res)=>res.type('html').send(entry));
     files.use('/assets',express.static(path.join(dir,'assets'),{dotfiles:'deny',index:false,redirect:false,cacheControl:false,fallthrough:true}));
   }
   files.use((_req,res)=>res.sendStatus(404));

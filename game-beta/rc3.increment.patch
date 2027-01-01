@@ -1,0 +1,1123 @@
+diff --git a/frontend/src/beta.tsx b/frontend/src/beta.tsx
+index a8f42fd..c198e0e 100644
+--- a/frontend/src/beta.tsx
++++ b/frontend/src/beta.tsx
+@@ -5,9 +5,6 @@ import { createScraplineBrowserStorage } from './features/activities/scraplineHo
+ import './styles/tokens.css';
+ import './styles/base.css';
+ import './styles/emberglass.css';
+-import {skimmerFrame} from './features/activities/scraplineAssembly';
+-const Avalos=lazy(()=>import('./features/activities/AvalosShipDesigner'));
+-const Chaotic=lazy(()=>import('./features/activities/ScraplineWorkshop'));
+ const Andromeda=lazy(()=>import('./features/activities/AndromedaActivity'));
+ const Bridge=lazy(()=>import('./features/activities/BridgeActivity'));
+ const Velocity=lazy(()=>import('./features/activities/VelocityActivity'));
+@@ -16,26 +13,27 @@ const Scrapline = lazy(() => import('./features/activities/ScraplineTitle'));
+ const Terraforge = lazy(() => import('./features/activities/terraforge/TerraforgePreview'));
+ const root = '/playtest/games/';
+ const selected = location.pathname.slice(root.length).replace(/\/$/, '');
+-const titles = { relay:'Relay Beta', scrapline:'Scrapline', terraforge:'Terraforge' } as const;
++const titles = {relay:'Relay Beta', 'chaotic-assembly':'Chaotic Assembly', 'avalos-conquest':'Avalos Conquest', bridge:'Bridge', velocity:'Velocity', terraforge:'Terraforge'} as const;
++const aliases:Record<string,string>={scrapline:'chaotic-assembly',andromeda:'avalos-conquest'};
+ const exit = () => { location.assign('https://trycord.dev/home/activities'); };
+ function App(){
+- const [preview,setPreview]=useState<'Andromeda'|'Bridge'|'Velocity'|'Avalos Conquest'|'Chaotic Assembly'|null>(null);
+- const back=()=>setPreview(null);
+  const [user,setUser]=useState<string|null>(null),[error,setError]=useState('');
+  const storage=useMemo(()=>createScraplineBrowserStorage(window),[]);
+  useEffect(()=>{const abort=new AbortController();let alive=true;
+   async function check(){try{const r=await fetch(root+'identity',{cache:'no-store',credentials:'same-origin',signal:abort.signal,redirect:'error'});if(!r.ok)throw Error('Beta access has expired.');const data=await r.json();if(typeof data.userId!=='string'||!data.userId)throw Error('Beta access is unavailable.');if(alive){setUser(data.userId);setError('');}}catch{if(alive){setUser(null);setError('Private beta access has expired. Reopen from Trycord.');}}}
+   void check();const timer=setInterval(()=>void check(),30_000);return()=>{alive=false;abort.abort();clearInterval(timer);};},[]);
+- const id=Object.hasOwn(titles,selected)?selected as keyof typeof titles:null;
++ const canonical=aliases[selected]??selected;
++ const id=Object.hasOwn(titles,canonical)?canonical as keyof typeof titles:null;
+  if(!id||error)return <main style={{padding:24}}><h1>Private games beta</h1><p>{error||'Unknown game.'}</p><button onClick={exit}>Back to Trycord</button></main>;
+  if(!user)return <main style={{padding:24}}>Verifying private beta access…</main>;
+  const scope='beta:'+encodeURIComponent(location.origin)+':'+encodeURIComponent(user);
+- return <ActivityViewport title={preview??titles[id]}><Suspense fallback={<div role="status">Loading {titles[id]}…</div>}>
+-  {preview==='Avalos Conquest'?<Avalos storageKey={'andromeda:private:'+scope+':avalos-blueprints-v1'} onClose={back} standalone/>:
+-   preview==='Chaotic Assembly'?<Chaotic chaotic initialBlueprint={skimmerFrame} blueprintKey={'chaotic:1:'+scope} onExit={back} storage={storage}/>:
+-   preview==='Andromeda'?<Andromeda saveKey={'andromeda:private:'+scope} onExit={back}/>:
+-   preview==='Bridge'?<Bridge onExit={back}/>:preview==='Velocity'?<Velocity onExit={back}/>:
+-   id==='relay'?<Relay onClose={exit} practiceEnabled/>:id==='scrapline'?<Scrapline onPreview={setPreview} blueprintKey={'trycord.scrapline.blueprint.1:'+scope} onExit={exit} storage={storage}/>:<TerraforgePreviewAlias storageScope={scope} onExit={exit}/>}
++ return <ActivityViewport title={titles[id]}><Suspense fallback={<div role="status">Loading {titles[id]}…</div>}>
++  {id==='relay'?<Relay onClose={exit} practiceEnabled/>:
++   id==='chaotic-assembly'?<Scrapline legacyFlightKey={'chaotic:1:'+scope} blueprintKey={'trycord.scrapline.blueprint.1:'+scope} onExit={exit} storage={storage}/>:
++   id==='avalos-conquest'?<Andromeda saveKey={'andromeda:private:'+scope} onExit={exit}/>:
++   id==='bridge'?<Bridge onExit={exit}/>:
++   id==='velocity'?<Velocity onExit={exit}/>:
++   <TerraforgePreviewAlias storageScope={scope} onExit={exit}/>}
+  </Suspense></ActivityViewport>;
+ }
+ const TerraforgePreviewAlias=Terraforge;
+diff --git a/frontend/src/features/activities/AndromedaActivity.tsx b/frontend/src/features/activities/AndromedaActivity.tsx
+index 77c271b..38a7364 100644
+--- a/frontend/src/features/activities/AndromedaActivity.tsx
++++ b/frontend/src/features/activities/AndromedaActivity.tsx
+@@ -284,6 +284,9 @@ function GalaxyMap({view,selected,select,shape,seed,renderScale,focusVersion,ord
+ 
+ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;saveKey:string}) {
+   const [state,setState]=useState<CampaignState|null>(null);
++  const [savedState,setSavedState]=useState<CampaignState|null>(null);
++  const dirty=!!state&&state!==savedState;
++  useEffect(()=>{if(!dirty)return;const guard=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard);},[dirty]);
+   const [campaignEpoch,setCampaignEpoch]=useState(0);
+   const [menu,setMenu]=useState(true);
+   const [confirmExit,setConfirmExit]=useState(false);
+@@ -377,16 +380,16 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+   }
+   function launch(event:FormEvent){
+     event.preventDefault();
+-    try{enter(createCampaign({seed:seed.trim(),shape,systemCount:size,rivals,endgameYear,victoryYear:sandbox?0:victoryYear}));}
++    try{const next=createCampaign({seed:seed.trim(),shape,systemCount:size,rivals,endgameYear,victoryYear:sandbox?0:victoryYear});setSavedState(null);enter(next);}
+     catch {setMessage('Check the seed, galaxy size, and campaign years. Victory cannot precede late game.');}
+   }
+   function save() {
+-    if(!state)return;
+-    try{localStorage.setItem(saveKey,JSON.stringify(saveCampaign(state)));setHasSave(true);setMessage('Saved on this device.');}
+-    catch{setMessage('This device could not save the campaign.');}
++    if(!state)return false;
++    try{localStorage.setItem(saveKey,JSON.stringify(saveCampaign(state)));setSavedState(state);setHasSave(true);setMessage('Saved on this device.');return true;}
++    catch{setMessage('This device could not save the campaign.');return false;}
+   }
+   function load() {
+-    try{const item=localStorage.getItem(saveKey);if(!item)throw new Error();enter(loadCampaign(JSON.parse(item)));}
++    try{const item=localStorage.getItem(saveKey);if(!item)throw new Error();const next=loadCampaign(JSON.parse(item));setSavedState(next);enter(next);}
+     catch{setMessage('This local save could not be loaded.');}
+   }
+   function order(command:Order) {
+@@ -417,9 +420,11 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+       <small>COMMAND TRANSFER</small><h2 id="andromeda-exit-title">Leave the campaign?</h2>
+       <p>Changes since your last save will be lost.</p>
+       <div className="tc-andromeda-actions">
+-        <button ref={stayButton} type="button" onClick={()=>setConfirmExit(false)}>Stay in Andromeda</button>
+-        <button type="button" onClick={onExit}>Exit game</button>
++        <button ref={stayButton} type="button" onClick={()=>setConfirmExit(false)}>Stay in Avalos Conquest</button>
++        <button type="button" onClick={()=>{if(save())onExit();}}>Save and exit</button>
++        <button type="button" onClick={onExit}>Exit without saving</button>
+       </div>
++      <p className="tc-andromeda-message" aria-live="polite">{message}</p>
+     </section>:settings?<section className="tc-andromeda-brief" aria-labelledby="andromeda-settings-title">
+       <small>FLIGHT DISPLAY</small><h2 id="andromeda-settings-title" ref={menuFocus} tabIndex={-1}>Settings</h2>
+       <label>3D render scale <select value={renderScale} onChange={event=>changeResolution(Number(event.target.value))}>
+@@ -431,7 +436,7 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+         <button type="button" onClick={()=>setSettings(false)}>Back to menu</button>
+       </div>
+     </section>:<div className="tc-andromeda-brief">
+-      <small>FRONTIER COMMAND / SOLO CAMPAIGN</small><h2 ref={menuFocus} tabIndex={-1}>{state?'Campaign paused':'Andromeda'}</h2>
++      <small>FRONTIER COMMAND / SOLO CAMPAIGN</small><h2 ref={menuFocus} tabIndex={-1}>{state?'Campaign paused':'Avalos Conquest'}</h2>
+       <p>Survey the frontier, develop your colonies, and expand before rival empires reach the same systems.</p>
+       <form onSubmit={launch}>
+         <label>Galaxy seed<input value={seed} maxLength={GALAXY_LIMITS.maxSeedLength} required onChange={event=>setSeed(event.currentTarget.value)}/></label>
+@@ -449,8 +454,9 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+       <div className="tc-andromeda-actions">
+         {state?<button type="button" onClick={()=>{setSpeed(0);setMenu(false);}}>Resume</button>:null}
+         {hasSave?<button type="button" onClick={load}>Load local save</button>:null}
++        <button ref={designerButton} type="button" onClick={()=>{setSpeed(0);setDesigner(true);}}>Ship designer &amp; convoy trial</button>
+         <button type="button" onClick={()=>setSettings(true)}>Settings</button>
+-        <button type="button" onClick={()=>state?setConfirmExit(true):onExit()}>Leave campaign</button>
++        <button type="button" onClick={()=>dirty?setConfirmExit(true):onExit()}>Leave campaign</button>
+       </div>
+       <p className="tc-andromeda-message" aria-live="polite">{message}</p>
+     </div>}
+@@ -459,7 +465,7 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+   const statusText=message||(lastNotice?notice(lastNotice.kind,lastNotice.value):'Your home system is charted. Select a frontier system to begin.');
+   const hud=view?<div className="tc-andromeda-instruments">
+       <header ref={headerRef} className="tc-andromeda-bar">
+-        <h2>Andromeda</h2>
++        <h2>Avalos Conquest</h2>
+         <div className="tc-andromeda-resources" aria-label="Resources">
+           <span title="Alloy stockpile"><i aria-hidden="true">◆</i> Alloy <strong>{view.alloy}</strong><small title="Alloy production per month">+{view.income.alloy}</small></span>
+           {view.expandedEconomy?<><span title="Energy stockpile"><i aria-hidden="true">ϟ</i> Energy <strong>{view.energy}</strong><small title="Net energy per month">{view.income.energy>=0?'+':''}{view.income.energy}</small></span>
+@@ -482,7 +488,7 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+         <button type="button" aria-pressed={drawer==='economy'} onClick={()=>{if(narrowHud())setShowOrders(false);setDrawer(value=>value==='economy'?null:'economy');}}>Economy</button>
+         <button type="button" aria-pressed={drawer==='industry'} onClick={()=>{if(narrowHud())setShowOrders(false);setDrawer(value=>value==='industry'?null:'industry');}}>Shipyards</button>
+         <button type="button" aria-pressed={drawer==='research'} onClick={()=>{if(narrowHud())setShowOrders(false);setDrawer(value=>value==='research'?null:'research');}}>Research</button>
+-        <button type="button" onClick={save}>Save</button>
++        <button type="button" onClick={save}>{dirty?'Save draft':'Saved'}</button>
+         <button ref={menuButton} type="button" onClick={()=>{setSpeed(0);setMenu(true);}}>Menu</button>
+       </nav>
+       <aside id="andromeda-orders" hidden={!showOrders} aria-label="Empire outliner">
+@@ -554,7 +560,7 @@ export default function AndromedaActivity({onExit,saveKey}:{onExit:()=>void;save
+     miningCost={costs(CAMPAIGN_RULES.miningStation)} miningAffordable={canAfford(CAMPAIGN_RULES.miningStation)}
+     dayOfMonth={state.dayOfMonth}
+     view={view} selected={selected} select={setSelected} shape={state.options.shape} seed={String(state.options.seed)} renderScale={renderScale} focusVersion={focusVersion} />:null;
+-  return <AetherGameStage title="Andromeda activity" className="tc-andromeda" scene={scene} hud={hud} screen={screen} onEscape={()=>{
++  return <AetherGameStage title="Avalos Conquest activity" className="tc-andromeda" scene={scene} hud={hud} screen={screen} onEscape={()=>{
+     if(designer)closeDesigner();
+     else if(confirmExit)setConfirmExit(false);
+     else if(settings)setSettings(false);
+diff --git a/frontend/src/features/activities/AvalosShipDesigner.tsx b/frontend/src/features/activities/AvalosShipDesigner.tsx
+index 7785913..3ee6b32 100644
+--- a/frontend/src/features/activities/AvalosShipDesigner.tsx
++++ b/frontend/src/features/activities/AvalosShipDesigner.tsx
+@@ -3,6 +3,7 @@ import { designStats, defaultBlueprint, HULLS, MAX_BLUEPRINTS, MAX_NAME, MODULES
+   writeBlueprint, type Blueprint, type HullId, type Slot } from './avalosBlueprint';
+ import { COMPONENTS, DOCTRINES, HARDPOINT_NAMES, SECTIONS, STATION_NAMES, defaultSections, doctrineSections,
+   partsFor, stationsFor, swapSection, type ComponentId, type Doctrine, type SectionId, type Station } from './avalosSections';
++import {initialConvoyTrial,startConvoyTrial,convoyResult,convoyIncoming,stepConvoyTrial,type ConvoyAction} from './avalosConvoyTrial';
+ import './avalos-ship-designer.css';
+ 
+ type Drydock=Awaited<ReturnType<typeof import('./avalosDrydock')['mountAvalosDrydock']>>;
+@@ -21,18 +22,10 @@ export default function AvalosShipDesigner({storageKey,onClose,standalone=false}
+   const [libraryNotice,setLibraryNotice]=useState('');
+   const latest=useRef(draft);latest.current=draft;
+   const stats=designStats(draft);
+-  const [trial,setTrial]=useState({turn:0,range:80,hull:0,enemy:60,charge:0});
+-  const result=trial.enemy<=0?'Passage secured':trial.hull<=0||trial.turn>10?'Convoy lost':'';
+-  function maneuver(action:'close'|'brace'|'fire'){
+-    const turn=trial.turn;
+-    const distance=Math.max(0,trial.range-(action==='close'?Math.ceil(10+stats.acceleration*9):4));
+-    const damage=action==='fire'?Math.max(1,stats.rating)+trial.charge:0;
+-    const strike=turn%3===0?36:12;
+-    const loss=trial.enemy<=damage?0:action==='brace'?Math.max(0,strike-28):strike;
+-    setTrial({turn:turn+1,hull:trial.hull-loss,range:distance,enemy:trial.enemy-damage,
+-      charge:action==='brace'?Math.min(24,trial.charge+6+Math.floor(stats.margin/3)):action==='fire'?0:trial.charge});
+-  }
+-  useEffect(()=>setTrial(old=>({...old,turn:0})),[draft]);
++  const [trial,setTrial]=useState(initialConvoyTrial);
++  const result=convoyResult(trial);
++  function maneuver(action:ConvoyAction){setTrial(previous=>stepConvoyTrial(previous,stats,action));}
++  useEffect(()=>setTrial(initialConvoyTrial()),[draft.hull,draft.drive,draft.core,draft.utility,draft.sections]);
+   const sections=draft.sections??defaultSections(draft.hull);
+   const [picked,setPicked]=useState<{station:Station;index:number}|null>(null);
+   const pickedSection=picked?sections[picked.station]:undefined;
+@@ -118,19 +111,28 @@ export default function AvalosShipDesigner({storageKey,onClose,standalone=false}
+             ?`Power deficit: ${-stats.margin}` : `Power headroom: +${stats.margin}`} · {stats.draw} / {stats.output}</span>
+           <meter min={0} max={stats.output} value={Math.min(stats.draw,stats.output)} aria-label="Reactor utilization"/>
+         </div>
+-        <section className="tc-avalos-fit-section" aria-label="Convoy trial">
++        <section className="tc-avalos-fit-section tc-avalos-trial" aria-label="Convoy trial">
+           <h3>Passage 04 · Convoy trial</h3>
+-          {!trial.turn||result?<><strong>{trial.turn?result:'Break the blockade in ten turns.'}</strong>
++          {!trial.turn||result?<><strong role="status">{trial.turn?result:'Break the blockade in ten turns.'}</strong>
++            {result?<p>{Math.min(10,trial.turn-1)} turns · Hull {trial.hull}/{trial.maxHull} · Blockade {trial.enemy}/60</p>:null}
+             <button type="button" disabled={stats.margin<0||!stats.rating}
+-              onClick={()=>setTrial({turn:1,range:80,hull:stats.integrity,enemy:60,charge:0})}>Launch trial</button>
++              onClick={()=>setTrial(startConvoyTrial(stats))}>{result?'Retry trial':'Launch trial'}</button>
+             {!stats.rating?<small>Fit weapons with Apply preset first.</small>:null}</>:<>
+-            <strong>Turn {trial.turn}/10 · Hull {trial.hull} · Blockade {trial.enemy}</strong>
+-            <progress max={60} value={trial.enemy}/>
+-            <p>Distance {trial.range} · Reach {stats.reach} · Incoming {trial.turn%3===0?36:12}</p>
+-            <button type="button" onClick={()=>maneuver('close')}>Close distance</button>
+-            <button type="button" onClick={()=>maneuver('brace')}>Brace + charge</button>
+-            <button type="button" disabled={trial.range>stats.reach} onClick={()=>maneuver('fire')}>Fire · {stats.rating+trial.charge}</button>
+-            <small>Refitting ends the trial.</small></>}
++            <strong>Turn {trial.turn}/10</strong>
++            <div className="tc-avalos-trial-meters">
++              <label>Hull {trial.hull}/{trial.maxHull}<progress aria-label="Convoy hull" max={trial.maxHull} value={trial.hull}/></label>
++              <label>Blockade {trial.enemy}/60<progress aria-label="Blockade strength" max={60} value={trial.enemy}/></label>
++              <label>Capacitor {trial.charge}/24<progress aria-label="Capacitor charge" max={24} value={trial.charge}/></label>
++            </div>
++            <p>Distance {trial.range} · Reach {stats.reach} · Incoming {convoyIncoming(trial.turn)}</p>
++            <div className="tc-avalos-trial-actions">
++              <button type="button" onClick={()=>maneuver('close')}>Close distance</button>
++              <button type="button" onClick={()=>maneuver('brace')}>Brace + charge</button>
++              <button type="button" disabled={trial.range>stats.reach} onClick={()=>maneuver('fire')}>Fire · {stats.rating+trial.charge}</button>
++            </div>
++            <small>{trial.range>stats.reach?'Outside range: close distance or brace before engaging.':'In range: fire, or brace against a heavy incoming strike.'} Refitting ends the trial.</small></>}
++          {trial.log.length?<ol className="tc-avalos-trial-log" aria-label="Convoy action log" aria-live="polite">
++            {trial.log.map((entry,i)=><li key={i}>{entry}</li>)}</ol>:null}
+         </section>
+         <section aria-label="Frame"  className="tc-avalos-fit-section">
+           <h3><span>01</span> Frame</h3>
+diff --git a/frontend/src/features/activities/BridgeActivity.tsx b/frontend/src/features/activities/BridgeActivity.tsx
+index c5300de..731ef8a 100644
+--- a/frontend/src/features/activities/BridgeActivity.tsx
++++ b/frontend/src/features/activities/BridgeActivity.tsx
+@@ -15,6 +15,8 @@ const objectives={
+   docking:'Request clearance and dock at low speed.',
+   won:'Survivors delivered',lost:'Rescue failed',
+ };
++const phases=['signal','outbound','rescue','return','docking'] as const;
++const phaseNames=['Beacon','Approach','Transfer','Return','Dock'] as const;
+ const roles:Record<Station,string>={
+   captain:'Issue the orders that advance the mission.',
+   navigation:'Plot your course and set the ship’s approach speed.',
+@@ -135,7 +137,7 @@ export default function BridgeActivity({onExit}:{onExit:()=>void}){
+     selectStation(value,false);setShowConsole(true);
+   }} quality={graphics.quality} showNearby={!showConsole}/>;
+   const hud=active?<div className="tc-bridge-instruments">
+-    <header className="tc-bridge-flight-bar"><div><span className="tc-bridge-eyebrow">TSV Wayfarer</span><strong>{objectives[ship.phase]}</strong></div>
++    <header className="tc-bridge-flight-bar"><div><span className="tc-bridge-eyebrow">TSV Wayfarer · {Math.max(1,phases.indexOf(ship.phase as typeof phases[number])+1)}/5</span><strong>{objectives[ship.phase]}</strong></div>
+       <time aria-label="Seconds remaining">{Math.max(0,Math.ceil(MISSION_SECONDS-ship.time))} s</time>
+       <div className="tc-bridge-flight-actions">
+         <button type="button" aria-controls="bridge-station-drawer" aria-expanded={showConsole} onClick={()=>setShowConsole(v=>!v)}>Stations · 1–6</button>
+@@ -143,6 +145,8 @@ export default function BridgeActivity({onExit}:{onExit:()=>void}){
+       </div>
+     </header>
+       <dl className="tc-bridge-gauges">
++        <div className="tc-bridge-mission-stages" aria-label="Rescue phases">{phaseNames.map((name,i)=><span key={name}
++          data-progress={i<phases.indexOf(ship.phase as typeof phases[number])?'done':phases[i]===ship.phase?'current':'pending'}>{name}</span>)}</div>
+         <div><dt>Hull</dt><dd><meter aria-label="Hull integrity" min={0} max={100} value={ship.hull}/>{Math.ceil(ship.hull)}%</dd></div>
+         {ship.phase==='outbound'||ship.phase==='return'?<div><dt>{ship.phase==='return'?'Home':'Pod'}</dt>
+           <dd><progress max={1} value={ship.leg}/>{Math.floor(ship.leg*100)}%</dd></div>:null}
+@@ -177,6 +181,11 @@ export default function BridgeActivity({onExit}:{onExit:()=>void}){
+       <p className="tc-bridge-eyebrow">Bridge / Solo</p>
+       <h2 ref={screenTitle} tabIndex={-1}>{terminal(ship)?objectives[ship.phase]:page==='paused'?'Flight paused':'The Hollow Passage'}</h2>
+       <p>{terminal(ship)?ship.log[0]:'Six stations. One ship. Walk with WASD, look with the mouse or arrow keys, and press E near a console. You can also focus a station directly.'}</p>
++      {terminal(ship)?<div className="tc-bridge-debrief" aria-label="Mission debrief">
++        <span><small>FINAL HULL</small><strong>{Math.ceil(ship.hull)}%</strong></span>
++        <span><small>ELAPSED</small><strong>{Math.ceil(ship.time)} s</strong></span>
++        <span><small>TRANSFER</small><strong>{Math.min(100,Math.floor(ship.recovered/rescueDuration*100))}%</strong></span>
++      </div>:null}
+       {!terminal(ship)?<div className="tc-bridge-assignments">{stations.map(name=><label key={name}>{name}
+         <select aria-label={name} value={assignment[name]} onChange={e=>assign(name,e.target.value as Assignment[Station])}><option value="player">Take station</option><option value="crew">Crew</option></select>
+       </label>)}</div>:null}
+diff --git a/frontend/src/features/activities/ScraplineAssemblyView.tsx b/frontend/src/features/activities/ScraplineAssemblyView.tsx
+index 7f17746..a791755 100644
+--- a/frontend/src/features/activities/ScraplineAssemblyView.tsx
++++ b/frontend/src/features/activities/ScraplineAssemblyView.tsx
+@@ -84,6 +84,8 @@ export default function ScraplineAssemblyView(props:Props){
+       {!firstPerson?<>
+         <button type="button" aria-label="Orbit left" title="Orbit left" disabled={state!=='ready'} onClick={()=>view.current?.orbit(-.34,0)}>↶</button>
+         <button type="button" aria-label="Orbit right" title="Orbit right" disabled={state!=='ready'} onClick={()=>view.current?.orbit(.34,0)}>↷</button>
++        <button type="button" aria-label="Zoom in" title="Zoom in" disabled={state!=='ready'} onClick={()=>view.current?.zoom(-.75)}>+</button>
++        <button type="button" aria-label="Zoom out" title="Zoom out" disabled={state!=='ready'} onClick={()=>view.current?.zoom(.75)}>−</button>
+         <button type="button" disabled={state!=='ready'} onClick={()=>view.current?.fit()}>Fit build</button>
+       </>:null}
+       <button type="button" disabled={state!=='ready'} onClick={props.onTogglePerspective}>{firstPerson?'Inspect in orbit':'First-person build'}</button>
+diff --git a/frontend/src/features/activities/ScraplineCombatHud.tsx b/frontend/src/features/activities/ScraplineCombatHud.tsx
+index a86d914..518d843 100644
+--- a/frontend/src/features/activities/ScraplineCombatHud.tsx
++++ b/frontend/src/features/activities/ScraplineCombatHud.tsx
+@@ -22,15 +22,15 @@ function TacticalMap({x,z,yaw,rival,extent}:{x:number;z:number;yaw:number;rival:
+   </svg>;
+ }
+ 
+-export function ScraplineCombatHud({view,score,rival,extent,combat,flightRig,notice,trial,onExit,onRestart,onFault,onRepair}:{
++export function ScraplineCombatHud({view,score,rival,extent,combat,flightRig,notice,trial,touchMode,onToggleTouch,onExit,onRestart,onFault,onRepair}:{
+   trial?:{gate:{x:number;z:number;name:string};number:number;total:number;time:number;best:number};
+   view:Snapshot;score:Score;rival:Rival;extent:number;combat:boolean;flightRig:boolean;notice:string;
+-  onExit:()=>void;onRestart:()=>void;onFault:()=>void;onRepair:()=>void;
++  touchMode:boolean;onToggleTouch:()=>void;onExit:()=>void;onRestart:()=>void;onFault:()=>void;onRepair:()=>void;
+ }){
+   const charge=view.capacity>0?Math.max(0,Math.min(1,view.charge/view.capacity)):0;
+   const dx=(rival?.x??0)-view.x,dz=(rival?.z??0)-view.z;
+   const bearing=Math.atan2(dx,dz)-view.yaw;
+-  return <div className="sc-combat-hud">
++  return <div className="sc-combat-hud" data-touch={touchMode}>
+     <div className="sc-combat-top">
+       <div className="sc-combat-banner">
+         <small>{combat?'SOLO SKIRMISH':'PRACTICE'}</small><strong>{combat?'Red Basin':'Proving ground'}</strong>
+@@ -41,7 +41,7 @@ export function ScraplineCombatHud({view,score,rival,extent,combat,flightRig,not
+         <span>{trial?trial.number+'/'+trial.total+' '+trial.gate.name:'Rival · '+score.botParts+' online'} · {Math.round(Math.hypot(dx,dz))} m
+         {trial?<small>{trial.time.toFixed(1)} s · {trial.best?'Best '+trial.best.toFixed(1)+' s':'Pass within 3.5 m'}</small>:null}</span>
+       </div>:null}
+-      <button type="button" onClick={onExit}>Return to workshop <kbd>ESC</kbd></button>
++      <div className="sc-combat-navigation"><button type="button" aria-pressed={touchMode} onClick={onToggleTouch}>Touch</button><button type="button" onClick={onExit}>Return to workshop <kbd>ESC</kbd></button></div>
+     </div>
+     {combat?<div className="sc-combat-reticle" aria-hidden="true"><i/><i/><i/><i/></div>:null}
+     {combat&&score.outcome?<section className="sc-combat-result" aria-label="Match results">
+diff --git a/frontend/src/features/activities/ScraplineDriveReview.tsx b/frontend/src/features/activities/ScraplineDriveReview.tsx
+index 327cf45..5feb66e 100644
+--- a/frontend/src/features/activities/ScraplineDriveReview.tsx
++++ b/frontend/src/features/activities/ScraplineDriveReview.tsx
+@@ -2,6 +2,8 @@ import {useEffect,useRef,useState} from 'react';
+ import { AetherGameStage } from './AetherGameStage';
+ import {createAetherFixedClock} from './clientFixedClock';
+ import { ScraplineCombatHud } from './ScraplineCombatHud';
++import {ScraplineTouchDrive} from './ScraplineTouchDrive';
++import {readScraplineDriveInput,type ScraplineDriveKey} from './scraplineDriveInput';
+ import { openScraplineWorkshopScene, type ScraplineWorkshopScene } from './scraplineWorkshopScene';
+ import {
+   sampleScraplineProvingGround,SCRAPLINE_PROVING_GROUND_HALF_EXTENT_METRES,SCRAPLINE_PROVING_GROUND_SPAWN,
+@@ -26,6 +28,8 @@ export default function ScraplineDriveReview({chaotic=false,blueprint,onExit,com
+ }){
+   const sceneNode=useRef<HTMLDivElement>(null),viewport=useRef<HTMLDivElement>(null);
+   const scene=useRef<ScraplineWorkshopScene|undefined>(undefined),inputs=useRef(new Set<string>());
++  const touch=useRef(new Map<number,ScraplineDriveKey>());
++  const [touchMode,setTouchMode]=useState(()=>window.matchMedia('(pointer:coarse)').matches);
+   const [match,resetMatch]=useState(()=>combat?createScraplineLocalMatch(blueprint):null);
+   const [practice]=useState(()=>createScraplineSimulation(blueprint,{arenaHalfExtent:provingGroundExtent,groundHeight:sampleScraplineProvingGround,spawn:SCRAPLINE_PROVING_GROUND_SPAWN}));
+   const [run]=useState(newCircuit);
+@@ -34,7 +38,7 @@ export default function ScraplineDriveReview({chaotic=false,blueprint,onExit,com
+   const [view,setView]=useState(()=>({x:sim.body.x,y:sim.body.y,z:sim.body.z,yaw:sim.body.yaw,speed:Math.abs(sim.body.speed),...scraplineDriveStats(sim)}));
+   const [score,setScore]=useState({player:0,bot:0,time:45,outcome:null as string|null,signal:'No pulses yet',roundParts:sim.blueprint.length,botParts:0,ready:1,pulseOnline:!!scraplinePulsePart(sim.blueprint),rival:null as {x:number;z:number}|null});
+   const flightRig=!combat&&practice.original.some(part=>part.kind==='wing'||part.kind==='thruster');
+-  const [notice,setNotice]=useState(combat?'WASD to drive · F to charge and fire':flightRig?'W throttle · A/D bank · Q/E pitch · Space brakes on the ground':'WASD or arrows to steer · Space brakes');
++  const [notice,setNotice]=useState(combat?'WASD to drive · F to charge and fire':flightRig?'Flight trial · climb above 2 m, then land below 8 km/h · W/Q to climb':'WASD or arrows to steer · Space brakes');
+   const reportedMatch=useRef<ScraplineLocalMatch|null>(null);
+   const certifications=useRef(new Set<ResearchAward>());
+   const [renderer,setRenderer]=useState<'loading'|'ready'|'fallback'>('loading');
+@@ -58,20 +62,14 @@ export default function ScraplineDriveReview({chaotic=false,blueprint,onExit,com
+     let frame=0,reported=0,lastDraw:number|undefined,shown=sim.blueprint,opponent=match?.bot.blueprint;
+ 
+     const clock=createAetherFixedClock();
+-    const clear=()=>{inputs.current.clear();clock.reset();lastDraw=undefined;};
++    const clear=()=>{inputs.current.clear();touch.current.clear();clock.reset();lastDraw=undefined;};
+     const draw=(at:number)=>{
+       const visible=document.visibilityState!=='hidden';
+       const dtSeconds=visible&&lastDraw!=null?Math.min(.075,Math.max(0,(at-lastDraw)/1000)):0;
+       lastDraw=visible?at:undefined;
+       const count=clock.advance(at,visible);
+       if(count){
+-        const held=(a:string,b:string)=>inputs.current.has(a)||inputs.current.has(b);
+-        const input={
+-          throttle:Number(held('w','arrowup'))-Number(held('s','arrowdown')),
+-          steer:Number(held('d','arrowright'))-Number(held('a','arrowleft')),
+-          pitch:Number(inputs.current.has('q'))-Number(inputs.current.has('e')),
+-          brake:inputs.current.has(' '),pulse:inputs.current.has('f'),
+-        };
++        const input=readScraplineDriveInput(inputs.current,touch.current);
+         if(match){
+           stepScraplineLocalMatch(match,input,count);
+           if(match.outcome&&reportedMatch.current!==match){
+@@ -79,12 +77,17 @@ export default function ScraplineDriveReview({chaotic=false,blueprint,onExit,com
+             onResearchAward?.(match.outcome==='player'?'victory':'round');
+           }
+         }else{
+-          stepScraplineSimulation(sim,input,count);advanceCircuit(run,sim.body,sim.tick);
++          stepScraplineSimulation(sim,input,count);
++          const previous=run.index;advanceCircuit(run,sim.body,sim.tick);
++          if(previous!==run.index){
++            if(run.index===0)setNotice('Circuit complete · '+run.last.toFixed(1)+' s · Best '+run.best.toFixed(1)+' s');
++            else if(!flightRig)setNotice('Gate '+run.index+'/'+provingCircuit.length+' cleared · '+provingCircuit[run.index]!.name+' next');
++          }
+           if(chaotic&&flightRig){
+             const flight=scraplineDriveStats(sim);
+             if(!challenge.current&&flight.altitude>=2){
+               challenge.current=1;setNotice('Altitude reached · cut thrust and brake on landing below 8 km/h');
+-            }else if(challenge.current===1&&!flight.airborne&&sim.body.speed<8/3.6){
++            }else if(challenge.current===1&&!flight.airborne&&Math.abs(sim.body.speed)<8/3.6){
+               challenge.current=2;setNotice('Skimmer trial complete · Repair to retry');
+             }
+           }
+@@ -134,17 +137,20 @@ export default function ScraplineDriveReview({chaotic=false,blueprint,onExit,com
+     setNotice(hit?'Removed '+part.kind+' · '+hit.islands.flat().length+' detached module(s). The saved blueprint is untouched.':'No module damage applied.');
+     viewport.current?.focus();
+   }
+-  return <AetherGameStage title={combat?"Scrapline skirmish":"Scrapline proving ground"} className="sc-drive" onEscape={onExit}
++  return <AetherGameStage title={combat?"Chaotic Assembly skirmish":"Chaotic Assembly proving ground"} className="sc-drive" onEscape={onExit}
+     scene={<div ref={viewport} tabIndex={0} aria-label="Drive field" className="sc-drive-field" onBlur={()=>inputs.current.clear()}
+       onKeyDown={event=>{const key=event.key.toLowerCase();if(bindings.has(key)||(combat&&key==='f')){event.preventDefault();inputs.current.add(key);}}}
+       onKeyUp={event=>inputs.current.delete(event.key.toLowerCase())}>
+       <div ref={sceneNode} className="sc-drive-render" data-renderer={renderer==='ready'?'webgl2':renderer}/>
+       {renderer==='fallback'?<div className="sc-drive-fallback" role="status">WebGL2 is unavailable. Keyboard driving and diagnostics still work.</div>:null}
+     </div>}
+-    hud={<ScraplineCombatHud view={view} score={score} rival={combat?score.rival:provingCircuit[run.index]!}
++    hud={<><ScraplineCombatHud view={view} score={score} rival={combat?score.rival:provingCircuit[run.index]!}
+       trial={combat?undefined:{gate:provingCircuit[run.index]!,number:run.index+1,total:provingCircuit.length,time:run.start<0?0:(sim.tick-run.start)/60,best:run.best}}
+-      extent={combat?SCRAPLINE_MATCH_HALF_EXTENT:provingGroundExtent} combat={combat} flightRig={flightRig} notice={notice}
++      extent={combat?SCRAPLINE_MATCH_HALF_EXTENT:provingGroundExtent} combat={combat} flightRig={flightRig} notice={touchMode&&!combat&&!flightRig&&notice.startsWith('WASD')?'Hold arrows to steer · Brake to stop':touchMode&&combat&&notice.startsWith('WASD')?'Hold arrows to steer · Pulse to charge':notice} touchMode={touchMode}
++      onToggleTouch={()=>{touch.current.clear();setTouchMode(value=>!value);viewport.current?.focus();}}
+       onExit={onExit} onFault={simulateFault}
+-      onRestart={()=>{inputs.current.clear();resetMatch(createScraplineLocalMatch(blueprint));viewport.current?.focus();}}
+-      onRepair={()=>{repairScraplineSimulation(sim);challenge.current=0;Object.assign(run,newCircuit(),{best:run.best});setNotice('Original build repaired.');viewport.current?.focus();}}/>}/>;
++      onRestart={()=>{inputs.current.clear();touch.current.clear();resetMatch(createScraplineLocalMatch(blueprint));viewport.current?.focus();}}
++      onRepair={()=>{inputs.current.clear();touch.current.clear();repairScraplineSimulation(sim);challenge.current=0;Object.assign(run,newCircuit(),{best:run.best});setNotice('Original build repaired.');viewport.current?.focus();}}/>
++      {touchMode&&(!combat||!score.outcome)?<ScraplineTouchDrive flight={flightRig} combat={combat}
++       onHold={(id,key)=>touch.current.set(id,key)} onRelease={id=>touch.current.delete(id)}/>:null}</>}/>;
+ }
+diff --git a/frontend/src/features/activities/ScraplineTitle.tsx b/frontend/src/features/activities/ScraplineTitle.tsx
+index e4e9448..af7e7d6 100644
+--- a/frontend/src/features/activities/ScraplineTitle.tsx
++++ b/frontend/src/features/activities/ScraplineTitle.tsx
+@@ -12,7 +12,7 @@ import './scrapline-title.css';
+ const Workshop=lazy(()=>import('./ScraplineWorkshop'));
+ 
+ type Destination='workshop'|'practice'|'combat';
+-type Panel='previews'|'garage'|'settings'|'research';
++type Panel='garage'|'settings'|'research';
+ type TitleOption={label:string;detail:string} & ({to:Destination}|{panel:Panel}|{exit:true});
+ const entries:readonly TitleOption[]=[
+   {label:'Workshop',detail:'Build a machine',to:'workshop'},
+@@ -21,7 +21,6 @@ const entries:readonly TitleOption[]=[
+   {label:'Garage',detail:'Manage chassis slots',panel:'garage'},
+   {label:'Technology',detail:'Research parts',panel:'research'},
+   {label:'Settings',detail:'Presentation',panel:'settings'},
+-  {label:'Private playtests',detail:'Trycord activities',panel:'previews'},
+   {label:'Exit',detail:'Return to Activities',exit:true},
+ ];
+ const motionKey='trycord.scrapline.menu-motion';
+@@ -29,7 +28,7 @@ function readLocal(storage:ScraplineStorage|null,key:string){
+   try{return storage?.getItem(key)??null;}catch{return null;}
+ }
+ 
+-export default function ScraplineTitle({blueprintKey,onExit,storage,onPreview}:{onPreview?:(game:'Andromeda'|'Bridge'|'Velocity'|'Avalos Conquest'|'Chaotic Assembly')=>void;blueprintKey?:string;onExit:()=>void;storage:ScraplineStorage|null}){
++export default function ScraplineTitle({blueprintKey,onExit,storage,legacyFlightKey}:{legacyFlightKey?:string;blueprintKey?:string;onExit:()=>void;storage:ScraplineStorage|null}){
+   const [destination,setDestination]=useState<Destination|null>(null);
+   const [panel,setPanel]=useState<Panel|null>(null);
+   const [motion,setMotion]=useState(()=>readLocal(storage,motionKey)!=='off');
+@@ -113,21 +112,21 @@ export default function ScraplineTitle({blueprintKey,onExit,storage,onPreview}:{
+     setMotion(next);
+     try{storage?.setItem(motionKey,next?'on':'off');}catch{}
+   }
+-  if(destination)return <Suspense fallback={<AetherGameBoot title="Scrapline"/>}>
+-    <Workshop key={activeKey} blueprintKey={activeKey} storage={storage} onExit={returnToTitle}
++  if(destination)return <Suspense fallback={<AetherGameBoot title="Chaotic Assembly"/>}>
++    <Workshop chaotic legacyFlightKey={legacyFlightKey} key={activeKey} blueprintKey={activeKey} storage={storage} onExit={returnToTitle}
+       initialMode={destination==='workshop'?undefined:destination==='practice'?'test':'combat'}
+       initialBlueprint={saved??undefined} research={research} onResearchAward={award}/>
+   </Suspense>;
+-  return <AetherGameStage title="Scrapline launch bay" className="sc-title" onEscape={panel?()=>setPanel(null):undefined}
++  return <AetherGameStage title="Chaotic Assembly launch bay" className="sc-title" onEscape={panel?()=>setPanel(null):undefined}
+     scene={<div ref={bay} className="sc-title-scene" data-renderer={sceneState==='ready'?'webgl2':sceneState}/>}
+     screen={<div className="sc-title-interface">
+       <div className="sc-title-mast"><span className="sc-title-logomark" aria-hidden="true">▰</span><span>AETHER<span> // </span>DESKTOP DIVISION</span></div>
+       <div className="sc-title-content">
+         <p className="sc-title-eyebrow"><span aria-hidden="true"/> ASSEMBLY BAY 07</p>
+-        <h1>SCRAPLINE<span>.</span></h1>
+-        <p className="sc-title-tagline">Build it from scrap. Put it on the line.</p>
+-        {!panel?<nav aria-label="Scrapline main menu" className="sc-title-options">
+-          {entries.filter(e=>onPreview||!('panel' in e&&e.panel==='previews')).map((entry,i)=><button key={entry.label} ref={i===0?initialFocus:undefined} type="button" aria-label={entry.label} aria-description={'to' in entry&&entry.to==='combat'&&!deployable?(locked.length?'Research these skirmish parts: '+locked.join(', '):'Save a powered chassis with an upright PIP-2 in the Workshop'):entry.detail}
++        <h1>CHAOTIC<br/>ASSEMBLY<span>.</span></h1>
++        <p className="sc-title-tagline">Build your machine. Own the ground and the sky.</p>
++        {!panel?<nav aria-label="Chaotic Assembly main menu" className="sc-title-options">
++          {entries.map((entry,i)=><button key={entry.label} ref={i===0?initialFocus:undefined} type="button" aria-label={entry.label} aria-description={'to' in entry&&entry.to==='combat'&&!deployable?(locked.length?'Research these skirmish parts: '+locked.join(', '):'Save a powered chassis with an upright PIP-2 in the Workshop'):entry.detail}
+             disabled={'to' in entry&&entry.to==='combat'&&!deployable} onClick={event=>{
+             returnFocus.current=event.currentTarget;
+             if('exit' in entry)onExit();
+@@ -138,9 +137,8 @@ export default function ScraplineTitle({blueprintKey,onExit,storage,onPreview}:{
+             <strong>{entry.label}</strong><small>{entry.detail}</small><span className="sc-title-arrow" aria-hidden="true">›</span>
+           </button>)}
+         </nav>:<section className={panel==='garage'?'sc-title-panel sc-title-garage-panel':panel==='research'?'sc-title-panel sc-title-garage-panel sc-title-research':'sc-title-panel'} aria-label="Menu details">
+-          <h2>{panel==='previews'?'Private playtests':panel==='garage'?'Garage':panel==='research'?'Technology':'Settings'}</h2>
+-          {panel==='previews'?(['Andromeda','Bridge','Velocity','Avalos Conquest','Chaotic Assembly'] as const).map(game=>
+-            <button type="button" key={game} onClick={()=>onPreview?.(game)}>{game}</button>):panel==='garage'?<ScraplineGaragePanel garage={garage} onChange={garageChange} onOpen={()=>setDestination('workshop')}/>:panel==='research'?<>
++          <h2>{panel==='garage'?'Garage':panel==='research'?'Technology':'Settings'}</h2>
++          {panel==='garage'?<ScraplineGaragePanel garage={garage} onChange={garageChange} onOpen={()=>setDestination('workshop')}/>:panel==='research'?<>
+             <ScraplineResearchPanel state={research} onUnlock={id=>{
+               const next=unlockScraplineResearch(blueprintKey,storage,id);
+               if(next){setResearch(next);setResearchMessage('Research unlocked.');}
+diff --git a/frontend/src/features/activities/ScraplineTouchDrive.tsx b/frontend/src/features/activities/ScraplineTouchDrive.tsx
+new file mode 100644
+index 0000000..4e98141
+--- /dev/null
++++ b/frontend/src/features/activities/ScraplineTouchDrive.tsx
+@@ -0,0 +1,32 @@
++import type {PointerEvent} from 'react';
++import type {ScraplineDriveKey} from './scraplineDriveInput';
++
++/** Multi-pointer buttons deliberately do not synthesize keyboard events. */
++export function ScraplineTouchDrive({flight,combat,onHold,onRelease}:{flight:boolean;combat:boolean;
++  onHold:(id:number,key:ScraplineDriveKey)=>void;onRelease:(id:number)=>void}){
++  const control=(key:ScraplineDriveKey,label:string,icon:string,area:string)=>{
++    const press=(event:PointerEvent<HTMLButtonElement>)=>{
++      if(event.button!==0)return;
++      event.preventDefault();
++      event.currentTarget.setPointerCapture(event.pointerId);
++      onHold(event.pointerId,key);
++    };
++    return <button type="button" className={'sc-touch-'+area} aria-label={label} onPointerDown={press}
++      onPointerUp={event=>onRelease(event.pointerId)} onPointerCancel={event=>onRelease(event.pointerId)}
++      onLostPointerCapture={event=>onRelease(event.pointerId)}
++      onContextMenu={event=>event.preventDefault()}><span aria-hidden="true">{icon}</span><small>{label}</small></button>;
++  };
++  return <div className="sc-touch-drive" aria-label="Touch driving controls">
++    <div className="sc-touch-direction">
++      {control('w',flight?'Thrust':'Forward','↑','forward')}
++      {control('a',flight?'Bank left':'Left','←','left')}
++      {control('s','Reverse','↓','reverse')}
++      {control('d',flight?'Bank right':'Right','→','right')}
++    </div>
++    <div className="sc-touch-actions">
++      {flight?<>{control('q','Nose up','↗','up')}{control('e','Nose down','↘','down')}</>:null}
++      {control(' ','Brake','■','brake')}
++      {combat?control('f','Pulse','◉','pulse'):null}
++    </div>
++  </div>;
++}
+diff --git a/frontend/src/features/activities/ScraplineWorkshop.tsx b/frontend/src/features/activities/ScraplineWorkshop.tsx
+index 8aee2a0..250e2e8 100644
+--- a/frontend/src/features/activities/ScraplineWorkshop.tsx
++++ b/frontend/src/features/activities/ScraplineWorkshop.tsx
+@@ -4,7 +4,7 @@ import ScraplineAssemblyView from './ScraplineAssemblyView';
+ import ScraplineDriveReview from './ScraplineDriveReview';
+ import {
+   inspectScraplineBlueprint,newScraplineBlueprint,parseScraplineBlueprint,serializeScraplineBlueprint,
+-  switchbackFrame,SCRAPLINE_BOUNDS,SCRAPLINE_CAPACITY_TIERS,SCRAPLINE_PART_LIMIT,type ScraplineBlueprint,type ScraplineKind,type ScraplinePart,
++  switchbackFrame,skimmerFrame,SCRAPLINE_BOUNDS,SCRAPLINE_CAPACITY_TIERS,SCRAPLINE_PART_LIMIT,type ScraplineBlueprint,type ScraplineKind,type ScraplinePart,
+ } from './scraplineAssembly';
+ import {
+   planScraplineStamp,copyScrapline,editScrapline,makeScraplineEditor,mirroredScraplineEdits,pasteScrapline,
+@@ -40,8 +40,8 @@ const withBounds=(at:ScraplineCell):ScraplineCell=>({
+ });
+ function displayName(part:ScraplineKind){return part==='core'?'Control core':modules.find(x=>x.id===part)?.label??part;}
+ 
+-export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,initialMode,initialBlueprint,storage,research,onResearchAward}:{
+-  chaotic?:boolean;onExit:()=>void;blueprintKey?:string;storage:ScraplineStorage|null;initialMode?:'test'|'combat';initialBlueprint?:ScraplineBlueprint;
++export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,initialMode,initialBlueprint,storage,research,onResearchAward,legacyFlightKey}:{
++  chaotic?:boolean;legacyFlightKey?:string;onExit:()=>void;blueprintKey?:string;storage:ScraplineStorage|null;initialMode?:'test'|'combat';initialBlueprint?:ScraplineBlueprint;
+   research?:ScraplineResearch;onResearchAward?:(event:ResearchAward)=>boolean;
+ }){
+   const [openedDraft]=useState(()=>openScraplineDraft(storage,blueprintKey,initialBlueprint));
+@@ -96,8 +96,9 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+     viewport.current?.focus({preventScroll:true});
+   };
+   const [tool,setTool]=useState<Tool>('cube'),[rotation,setRotation]=useState(0),[paint,setPaint]=useState(0);
++  const [selectMode,setSelectMode]=useState(false);
+   const [mirror,setMirror]=useState<readonly ScraplineAxis[]>([]),[selected,setSelected]=useState<ReadonlySet<string>>(()=>new Set());
+-  const [clipboard,setClipboard]=useState<ReturnType<typeof copyScrapline>>([]),[status,setStatus]=useState(chaotic?'Skimmer trial · Fly above 2 m, then land below 8 km/h. W thrust · Q nose up · Space brake':'Click a face to attach · right-click removes · drag to orbit · right-drag pans');
++  const [clipboard,setClipboard]=useState<ReturnType<typeof copyScrapline>>([]),[status,setStatus]=useState('Click a face to attach · right-click removes · drag to orbit · right-drag pans');
+   const byCell=useMemo(()=>new Map(editor.now.map(part=>[scraplineKey(part),part])),[editor.now]);
+   const design=useMemo(()=>inspectScraplineBlueprint(editor.now),[editor.now]);
+   const locked=research?lockedScraplineParts(editor.now,research??EMPTY_RESEARCH):[];
+@@ -228,10 +229,10 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+   }
+   const brush=firstPerson?hover:hover??cursor;
+   const ghost=useMemo(()=>{
+-    if(!brush||tool==='paint'||tool==='remove'||core(brush)||byCell.has(scraplineKey(brush)))return null;
++    if(!brush||selectMode||tool==='paint'||tool==='remove'||core(brush)||byCell.has(scraplineKey(brush)))return null;
+     const part:ScraplinePart={...brush,kind:tool,paint,rotation};
+     return planScraplineStamp(editor,part,mirror);
+-  },[brush,byCell,editor,mirror,paint,rotation,tool]);
++  },[brush,byCell,editor,mirror,paint,rotation,tool,selectMode]);
+   function direct(at:ScraplineCell,occupied:ScraplineCell|undefined,pointer?:{button:number;shiftKey:boolean}){
+     viewport.current?.focus({preventScroll:true});
+     if(pointer?.button===1){
+@@ -240,9 +241,10 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+       return;
+     }
+     const operation=pointer?.button===2?'remove':tool;
+-    const aim=operation==='paint'||operation==='remove'||pointer?.shiftKey?occupied??at:at;
+-    select(aim,pointer?.shiftKey);
+-    if(pointer?.shiftKey)return;
++    const picking=selectMode||!!pointer?.shiftKey;
++    const aim=operation==='paint'||operation==='remove'||picking?occupied??at:at;
++    select(aim,picking);
++    if(picking){setStatus('Selection mode · tap parts to toggle; disable Select to resume building.');return;}
+     if(operation!=='remove'&&operation!=='paint'&&byCell.has(scraplineKey(aim))){
+       setStatus('Use a visible face or empty cell to add a part.');return;
+     }
+@@ -266,7 +268,7 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+       onSelect={(cell,pointer)=>direct(cell,byCell.has(scraplineKey(cell))?cell:undefined,pointer)}
+       onFacePick={({cell,adjacent},pointer)=>direct(adjacent,cell,pointer)}
+       onHover={(cell,pick)=>setHover(old=>{
+-        const next=pick&&(tool==='remove'||tool==='paint')?pick.cell:cell;
++        const next=pick&&(tool==='remove'||tool==='paint'||selectMode)?pick.cell:cell;
+         return next&&old&&scraplineKey(next)===scraplineKey(old)?old:next;
+       })}/>}
+     hud={<main className="sc-console">
+@@ -295,7 +297,7 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+           <ul className="sc-component-rows">{modules.filter(v=>(category==='all'||category===scraplineCatalog[v.id].category)&&
+               (v.label+' '+scraplineCatalog[v.id].summary).toLowerCase().includes(filter.trim().toLowerCase())).map(v=>{
+             const info=scraplineCatalog[v.id];
+-            return <li key={v.id}><button type="button" aria-pressed={tool===v.id} onClick={()=>{setTool(v.id);setDrawer(null);}}>
++            return <li key={v.id}><button type="button" aria-pressed={tool===v.id} onClick={()=>{setTool(v.id);setSelectMode(false);setDrawer(null);}}>
+               <ScraplineCatalogThumbnail kind={v.id} className="sc-catalog-thumb"/>
+               <span><strong>{v.label}</strong><small>{info.capacity} cap · {info.mass} mass · {info.occupiedCells} cell</small>
+                 <small>{info.summary}</small>{research&&lockedScraplineParts([{kind:v.id,x:0,y:0,z:0,rotation:0,paint:0}],research).length?<small>Workshop and practice only until researched.</small>:null}</span>
+@@ -311,13 +313,23 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+               setEditor(old=>({now:switchbackFrame,undo:[...old.undo.slice(-31),old.now],redo:[]}));
+               setSelected(new Set());setDrawer(null);setStatus('Switchback loaded · Undo restores the previous draft.');
+             }}>Load Switchback starter</button>
++            <button type="button" onClick={()=>{
++              setEditor(old=>({now:skimmerFrame,undo:[...old.undo.slice(-31),old.now],redo:[]}));
++              setSelected(new Set());setDrawer(null);setStatus('Skimmer loaded · Test drive to fly and land. Undo restores the previous draft.');
++            }}>Load Skimmer starter</button>
++            {legacyFlightKey&&openScraplineDraft(storage,legacyFlightKey).revision.status==='saved'?<button type="button" onClick={()=>{
++              const previous=openScraplineDraft(storage,legacyFlightKey);
++              if(previous.revision.status!=='saved'){setStatus('Previous flight draft is unavailable.');return;}
++              setEditor(old=>({now:previous.blueprint,undo:[...old.undo.slice(-31),old.now],redo:[]}));
++              setSelected(new Set());setDrawer(null);setStatus('Previous experimental flight draft opened. Original save untouched.');
++            }}>Open previous flight draft</button>:null}
+           <button type="button" onClick={()=>{setEditor(old=>({now:newScraplineBlueprint(),undo:[...old.undo.slice(-31),old.now],redo:[]}));setSelected(new Set());setClipboard([]);setStatus('Blank blueprint opened. Undo restores the previous draft.');}}>New blank draft</button>
+             <label className="sc-import">Import blueprint<input type="file" accept=".json,application/json" onChange={async event=>{
+               const input=event.currentTarget,file=input.files?.[0];input.value='';if(!file)return;
+               if(file.size>160_000){setStatus('Import is too large.');return;}
+               try{
+                 const next=parseScraplineBlueprint(await file.text());
+-                if(!next){setStatus('This file is not a valid Scrapline blueprint.');return;}
++                if(!next){setStatus('This file is not a valid Chaotic Assembly blueprint.');return;}
+                 setEditor(old=>({now:next,undo:[...old.undo.slice(-31),old.now],redo:[]}));
+                 setSelected(new Set());setClipboard([]);setStatus('Blueprint imported. Undo restores the previous draft.');
+               }catch{setStatus('This blueprint file could not be opened.');}
+@@ -339,9 +351,9 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+           </select></label>
+         </>:<>
+           <h2>Workshop controls</h2>
+-          <dl><dt>Build</dt><dd>Look at a face. Left-click attaches, right-click removes, middle-click copies the part. Alt-click selects.</dd>
++          <dl><dt>Build</dt><dd>Look at a face. Left-click attaches, right-click removes, middle-click copies the part. Shift-click selects. On touchscreens tap Select, then tap parts.</dd>
+             <dt>Flight</dt><dd>WASD · Space up · Left Ctrl down · Shift boost · Alt precision. Esc releases mouse.</dd>
+-            <dt>Hotkeys</dt><dd>Wheel or 1–8 selects parts. Q/R/E turns local X/Y/Z; hold Shift to reverse. Tab opens Inventory.</dd>
++            <dt>Hotkeys</dt><dd>Wheel or 1–0 selects parts; F selects the pulse repeater. Q/R/E turns local X/Y/Z; hold Shift to reverse. Tab opens Inventory.</dd>
+             <dt>Orbit</dt><dd>Drag to orbit · right-drag to pan · scroll to zoom · middle-click to sample.</dd>
+             <dt>Keyboard build</dt><dd>Focus the assembly surface. Arrows move · Page Up/Down changes height · Enter applies · Delete removes.</dd>
+             <dt>History</dt><dd>Ctrl/⌘ Z undo · Ctrl/⌘ Shift Z redo · Ctrl/⌘ C / V copy and paste · Ctrl/⌘ S save.</dd>
+@@ -359,6 +371,7 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+         <div className="sc-build-status"><p role="status">{status}</p>
+           <span aria-label="Assembly cursor">Cell {focus.x}, {focus.y}, {focus.z} · {ghost?<b style={{color:ghost.valid?'#86f4df':'#ff9b99'}}>{ghost.parts.length} × {displayName(ghost.parts[0]!.kind)} · {ghost.reason}</b>:target?displayName(target.kind):'empty'} · {selected.size} selected</span></div>
+         <div className="sc-tools-controls sc-row">
++          <button type="button" aria-pressed={selectMode} onClick={()=>{setSelectMode(v=>!v);setStatus(selectMode?'Build mode restored.':'Selection mode · tap parts to select.');}}>Select</button>
+           {(['x','y','z'] as const).map(axis=><button type="button" key={axis} aria-pressed={mirror.includes(axis)} onClick={()=>flipMirror(axis)}>Mirror {axis.toUpperCase()}</button>)}
+           {(['x','y','z'] as const).map((axis,i)=><button type="button" key={axis} onClick={()=>rotate(axis)}>Turn {axis.toUpperCase()} <kbd>{'QRE'[i]}</kbd></button>)}
+           <button type="button" disabled={!editor.undo.length} onClick={()=>setEditor(undoScrapline)}>Undo</button>
+@@ -373,10 +386,10 @@ export default function ScraplineWorkshop({chaotic=false,onExit,blueprintKey,ini
+           </div>:null}
+         </div>
+         <div className="sc-palette" role="group" aria-label="Part library">
+-          {modules.map((part,index)=><button type="button" className="sc-slot" aria-label={part.label} aria-pressed={tool===part.id} key={part.id} onClick={()=>setTool(part.id)}>
++          {modules.map((part,index)=><button type="button" className="sc-slot" aria-label={part.label} aria-pressed={tool===part.id} key={part.id} onClick={()=>{setTool(part.id);setSelectMode(false);}}>
+             <kbd>{part.id==='pulse'?'F':(index+1)%10}</kbd><ScraplineCatalogThumbnail kind={part.id} className="sc-hotbar-thumb"/><strong>{part.id==='battery'?'Energy':part.id==='wing'?'Aerofoil':part.id}</strong></button>)}
+-          <button type="button" className="sc-slot sc-slot-utility" aria-pressed={tool==='remove'} onClick={()=>setTool('remove')}><kbd>X</kbd><span aria-hidden="true">×</span><strong>Remove</strong></button>
+-          <button type="button" className="sc-slot sc-slot-utility" aria-pressed={tool==='paint'} onClick={()=>setTool('paint')}><kbd>P</kbd><span aria-hidden="true">◈</span><strong>Paint</strong></button>
++          <button type="button" className="sc-slot sc-slot-utility" aria-pressed={tool==='remove'} onClick={()=>{setTool('remove');setSelectMode(false);}}><kbd>X</kbd><span aria-hidden="true">×</span><strong>Remove</strong></button>
++          <button type="button" className="sc-slot sc-slot-utility" aria-pressed={tool==='paint'} onClick={()=>{setTool('paint');setSelectMode(false);}}><kbd>P</kbd><span aria-hidden="true">◈</span><strong>Paint</strong></button>
+         </div>
+       </footer>
+     </main>} screen={exitPending?<div className="sc-exit-overlay">
+diff --git a/frontend/src/features/activities/VelocityActivity.tsx b/frontend/src/features/activities/VelocityActivity.tsx
+index 8f9e969..a129ef9 100644
+--- a/frontend/src/features/activities/VelocityActivity.tsx
++++ b/frontend/src/features/activities/VelocityActivity.tsx
+@@ -46,10 +46,11 @@ export default function VelocityActivity({onExit}:{onExit:()=>void}){
+   const [track,setTrack]=useState<TrackId>('meridian-loop');
+   const [mode,setMode]=useState<'menu'|'racing'|'paused'|'results'>('menu');
+   const [view,setView]=useState<RaceView>(()=>projectRace(createRace()));
+-  const canvas=useRef<HTMLCanvasElement>(null),model=useRef(createRace()),keys=useRef(new Set<Input>());
++  const canvas=useRef<HTMLCanvasElement>(null),model=useRef(createRace()),keys=useRef(new Set<Input>()),pointers=useRef(new Map<number,Input>());
++  const clearInputs=()=>{keys.current.clear();pointers.current.clear();};
+   function start(){
+     model.current=createRace({car,laps,rivals,track});
+-    setView(projectRace(model.current));keys.current.clear();setMode('racing');
++    setView(projectRace(model.current));clearInputs();setMode('racing');
+     canvas.current?.focus({preventScroll:true});
+   }
+   useEffect(()=>{
+@@ -63,12 +64,12 @@ export default function VelocityActivity({onExit}:{onExit:()=>void}){
+           carry+=last?Math.min(200,now-last):0;
+           while(carry>=TICK_MS){
+             previous=model.current.cars;
+-            const result=advanceRace(model.current,inputFrom(keys.current));
+-            keys.current.delete('recover');
++            const result=advanceRace(model.current,inputFrom(new Set([...keys.current,...pointers.current.values()])));
++            keys.current.delete('recover');for(const [id,key] of pointers.current)if(key==='recover')pointers.current.delete(id);
+             carry-=TICK_MS;
+             if(result.ok)model.current=result.state;
+             if(model.current.phase==='finished'||model.current.cars[0]?.finishTick!=null){
+-              setView(projectRace(model.current));setMode('results');keys.current.clear();
++              setView(projectRace(model.current));setMode('results');clearInputs();
+               break;
+             }
+           }
+@@ -92,7 +93,7 @@ export default function VelocityActivity({onExit}:{onExit:()=>void}){
+       if(mode==='racing')frame=requestAnimationFrame(draw);
+       else timer=window.setTimeout(()=>draw(performance.now()),240);
+     }
+-    function clear(){keys.current.clear();}
++    function clear(){clearInputs();}
+     window.addEventListener('blur',clear);
+     // Browser visibility changes never advance this solo simulation.
+     document.addEventListener('visibilitychange',clear);
+@@ -104,11 +105,11 @@ export default function VelocityActivity({onExit}:{onExit:()=>void}){
+   const player=view.standings.find(driver=>driver.id==='player')!;
+   const hold=(key:Input)=>({
+     onPointerDown:(event:PointerEvent<HTMLButtonElement>)=>{
+-      event.currentTarget.setPointerCapture(event.pointerId);keys.current.add(key);
+-    },onPointerUp:()=>keys.current.delete(key),onPointerCancel:()=>keys.current.delete(key),onLostPointerCapture:()=>keys.current.delete(key),
++      if(event.button!==0)return;event.preventDefault();event.currentTarget.setPointerCapture(event.pointerId);pointers.current.set(event.pointerId,key);
++    },onPointerUp:(e:PointerEvent<HTMLButtonElement>)=>pointers.current.delete(e.pointerId),onPointerCancel:(e:PointerEvent<HTMLButtonElement>)=>pointers.current.delete(e.pointerId),onLostPointerCapture:(e:PointerEvent<HTMLButtonElement>)=>pointers.current.delete(e.pointerId),
+   });
+-  const pause=()=>{keys.current.clear();setMode('paused');};
+-  const resume=()=>{keys.current.clear();setMode('racing');canvas.current?.focus({preventScroll:true});};
++  const pause=()=>{clearInputs();setMode('paused');};
++  const resume=()=>{clearInputs();setMode('racing');canvas.current?.focus({preventScroll:true});};
+   return <section className="tc-velocity" aria-label="Velocity activity" onKeyDown={e=>{
+     if(e.key==='Escape'&&mode==='racing'){e.preventDefault();e.stopPropagation();pause();}
+   }}>
+@@ -137,6 +138,7 @@ export default function VelocityActivity({onExit}:{onExit:()=>void}){
+         <button type="button" aria-label="Steer right" {...hold('right')}>→</button>
+         <button type="button" {...hold('brake')}>Brake</button>
+         <button type="button" {...hold('throttle')}>Throttle</button>
++        <button type="button" {...hold('recover')}>Recover</button>
+       </div>
+     </>:<div className="tc-velocity-menu">
+       <small>VELOCITY / {view.track.name.toUpperCase()}</small>
+diff --git a/frontend/src/features/activities/avalos-ship-designer.css b/frontend/src/features/activities/avalos-ship-designer.css
+index 3c4dff5..64bd69c 100644
+--- a/frontend/src/features/activities/avalos-ship-designer.css
++++ b/frontend/src/features/activities/avalos-ship-designer.css
+@@ -79,3 +79,12 @@
+ .tc-avalos-station { scroll-margin-block:4.2rem .5rem; }
+ @media (max-width:760px){.tc-avalos-map{bottom:3.35rem}.tc-avalos-map strong{font-size:.64rem}}
+ @media (max-height:490px) and (orientation:landscape){.tc-avalos-map{bottom:3.5rem}}
++
++.tc-avalos-trial-meters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:6px 0}
++.tc-avalos-trial-meters label{font-size:.7rem;display:grid;gap:4px;font-variant-numeric:tabular-nums}
++.tc-avalos-trial-meters progress{width:100%;height:8px;accent-color:#73e0ca}
++.tc-avalos-trial-meters label:nth-child(2) progress{accent-color:#ff8c70}
++.tc-avalos-trial-meters label:nth-child(3) progress{accent-color:#e4c274}
++.tc-avalos-trial-actions{display:flex;flex-wrap:wrap;gap:5px}
++.tc-avalos-trial-actions button{flex:1;min-width:105px}
++.tc-avalos-trial-log{list-style:none;padding:7px 8px;margin:6px 0 0;background:#111b26;border-left:2px solid #68baa9;display:grid;gap:5px;font:500 .68rem/1.35 ui-monospace,monospace;color:#d1dfed}
+diff --git a/frontend/src/features/activities/avalosConvoyTrial.ts b/frontend/src/features/activities/avalosConvoyTrial.ts
+new file mode 100644
+index 0000000..5f0ba44
+--- /dev/null
++++ b/frontend/src/features/activities/avalosConvoyTrial.ts
+@@ -0,0 +1,23 @@
++import type {designStats} from './avalosBlueprint';
++type Fit=ReturnType<typeof designStats>;
++export type ConvoyAction='close'|'brace'|'fire';
++export type ConvoyTrial={turn:number;range:number;hull:number;maxHull:number;enemy:number;charge:number;log:readonly string[]};
++export const initialConvoyTrial=():ConvoyTrial=>({turn:0,range:80,hull:0,maxHull:0,enemy:60,charge:0,log:[]});
++export function startConvoyTrial(fit:Fit):ConvoyTrial {
++  return fit.margin<0||!fit.rating?initialConvoyTrial():{...initialConvoyTrial(),turn:1,hull:fit.integrity,maxHull:fit.integrity,log:['Fleet deployed. Break the blockade within ten turns.']};
++}
++export function convoyResult(trial:ConvoyTrial):''|'Passage secured'|'Convoy lost'{
++  if(!trial.turn)return '';
++  return trial.enemy<=0?'Passage secured':trial.hull<=0||trial.turn>10?'Convoy lost':'';
++}
++export function convoyIncoming(turn:number){return turn%3===0?36:12;}
++export function stepConvoyTrial(trial:ConvoyTrial,fit:Fit,action:ConvoyAction):ConvoyTrial{
++  if(!trial.turn||convoyResult(trial)||fit.margin<0||!fit.rating||action==='fire'&&trial.range>fit.reach)return trial;
++  const distance=Math.max(0,trial.range-(action==='close'?Math.ceil(10+fit.acceleration*9):4));
++  const damage=action==='fire'?Math.max(1,fit.rating)+trial.charge:0;
++  const strike=convoyIncoming(trial.turn),loss=trial.enemy<=damage?0:action==='brace'?Math.max(0,strike-28):strike;
++  const charge=action==='brace'?Math.min(24,trial.charge+6+Math.floor(fit.margin/3)):action==='fire'?0:trial.charge;
++  const text=action==='close'?'Closed '+(trial.range-distance)+' distance':action==='brace'?'Braced · capacitor '+charge+'/24':'Volley · '+Math.min(damage,trial.enemy)+' blockade damage';
++  return {...trial,turn:trial.turn+1,hull:Math.max(0,trial.hull-loss),range:distance,enemy:Math.max(0,trial.enemy-damage),charge,
++    log:[...trial.log.slice(-3),'Turn '+trial.turn+': '+text+' · '+loss+' hull lost']};
++}
+diff --git a/frontend/src/features/activities/bridge-activity.css b/frontend/src/features/activities/bridge-activity.css
+index 49e4f68..2b0b1a1 100644
+--- a/frontend/src/features/activities/bridge-activity.css
++++ b/frontend/src/features/activities/bridge-activity.css
+@@ -115,3 +115,11 @@
+   .tc-bridge-stage .tc-bridge-flight-bar strong { font-size:.85rem; }
+ }
+ .tc-bridge-stage :is(.tc-bridge-brief,.tc-bridge-drawer) button { touch-action:pan-y; }
++
++.tc-bridge-mission-stages{grid-column:1/-1;display:flex!important;gap:.22rem;flex-wrap:wrap;margin-bottom:.3rem}
++.tc-bridge-mission-stages span{border-top:2px solid #536478;color:#aab8c5;padding:.2rem .28rem;font-size:.62rem;line-height:1.15}
++.tc-bridge-mission-stages [data-progress=done]{color:#a1e5d6;border-color:#76dfc3}
++.tc-bridge-mission-stages [data-progress=current]{color:#ffe0cc;border-color:#ffab85;background:#53352b}
++.tc-bridge-debrief{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
++.tc-bridge-debrief>span{display:grid;gap:.3rem;background:#12232e;border-top:2px solid #75c4c0;padding:.6rem}
++.tc-bridge-debrief small{font-size:.65rem;color:#b9c9d6;letter-spacing:.08em}.tc-bridge-debrief strong{font:700 1.35rem ui-monospace,monospace}
+diff --git a/frontend/src/features/activities/relayCheckpointFirstPerson.ts b/frontend/src/features/activities/relayCheckpointFirstPerson.ts
+index e1cabaf..48e0d91 100644
+--- a/frontend/src/features/activities/relayCheckpointFirstPerson.ts
++++ b/frontend/src/features/activities/relayCheckpointFirstPerson.ts
+@@ -28,14 +28,14 @@ export function createRelayCheckpointFirstPerson(canvas:HTMLCanvasElement,contex
+   const renderer=new WebGLRenderer({canvas,context,alpha:true,antialias:false});
+   renderer.autoClear=false;
+   renderer.toneMapping=ACESFilmicToneMapping;
+-  renderer.toneMappingExposure=1.12;
++  renderer.toneMappingExposure=1.02;
+   const camera=new PerspectiveCamera(58,1,.045,60), scene=new Scene();
+   const probe=createRelayOperativeProbe();
+-  scene.environment=probe;scene.environmentIntensity=2.9;
+-  const hemi=new HemisphereLight('#deedff','#68534a',2.2);scene.add(hemi);
+-  const key=new DirectionalLight('#fff0dc',3.1);key.position.set(-4,7,5);scene.add(key);
+-  const cool=new DirectionalLight('#99daff',2.45);cool.position.set(6,4,-3);scene.add(cool);
+-  const frontFill=new DirectionalLight('#d1dce8',1.1);frontFill.position.set(.4,1.3,4);scene.add(frontFill);
++  scene.environment=probe;scene.environmentIntensity=1.85;
++  const hemi=new HemisphereLight('#deedff','#68534a',1.25);scene.add(hemi);
++  const key=new DirectionalLight('#fff0dc',3.3);key.position.set(-4,7,5);scene.add(key);
++  const cool=new DirectionalLight('#99daff',2.65);cool.position.set(6,4,-3);scene.add(cool);
++  const frontFill=new DirectionalLight('#d1dce8',.72);frontFill.position.set(.4,1.3,4);scene.add(frontFill);
+   const originalSky=new Color('#deedff'),fogTint=new Color();
+   const pool=createClientRiggedAssets(new URL('./',urls.carbine),Object.fromEntries(
+     Object.entries(urls).map(([id,path])=>[id,{path:path.pathname.split('/').pop()!,maxBytes:4*1024*1024,maxDecodedTexels:3*2048*2048}]),
+@@ -98,7 +98,7 @@ export function createRelayCheckpointFirstPerson(canvas:HTMLCanvasElement,contex
+         // existing off-hand gesture is a cosmetic translation only (not IK).
+         offset.set(sway.offhandX*unit*meters,-sway.offhandY*unit*meters,0)
+           .applyQuaternion(inverse.copy(root.quaternion).invert()).divideScalar(root.scale.x);
+-        left.position.add(offset.clampLength(0,.085));
++        left.position.add(offset.clampLength(0,sway.action==='inspect'?.035:.024));
+       }
+       root.updateMatrixWorld(true);effect.getWorldPosition(marker).project(camera);
+       const emitter={x:(marker.x+1)*width*.5,y:(1-marker.y)*height*.5};
+diff --git a/frontend/src/features/activities/relayViewPresentation.ts b/frontend/src/features/activities/relayViewPresentation.ts
+index 93b4d6c..98e0249 100644
+--- a/frontend/src/features/activities/relayViewPresentation.ts
++++ b/frontend/src/features/activities/relayViewPresentation.ts
+@@ -28,6 +28,16 @@ export function relayPresentationSample(id:RelayArtId,pulse:number,motion?:Prese
+  let action:ViewAction=move>.78?'run':move>.06?'walk':'idle';
+  let x=0,y=0,roll=0,scale=1,offhandX=0,offhandY=0,recoil=0,movable=false;
+  const step=(time%620)*Math.PI/310;
++ // Slow servo movement and soft gait roll keep the 3D held rig alive;
++ // the anchored effect origin stays fixed for idle and walk.
++ const breath=Math.sin((time%2400)*Math.PI/1200);
++ if(action==='idle'){
++   x+=breath*.45;y+=breath*.85;roll+=breath*.006/Math.sqrt(art.mass);scale+=breath*.003;
++ }else if(action==='walk'){
++   const weight=Math.sqrt(art.mass);
++   x+=Math.sin(step)*1.15/weight;y+=Math.abs(Math.sin(step))*2.2/weight;
++   roll+=Math.sin(step)*.025/weight;
++ }
+  if(action==='run'){
+    y+=Math.sin(step)*3.2/Math.sqrt(art.mass)+8; x+=Math.sin(step*.5)*2.1; roll+=art.runRoll; movable=true;
+  }
+diff --git a/frontend/src/features/activities/scrapline-combat-hud.css b/frontend/src/features/activities/scrapline-combat-hud.css
+index 81665d6..5f3597b 100644
+--- a/frontend/src/features/activities/scrapline-combat-hud.css
++++ b/frontend/src/features/activities/scrapline-combat-hud.css
+@@ -42,3 +42,34 @@
+ @media(max-width:850px){.sc-bearing{position:absolute;top:70px;left:50%;transform:translateX(-50%);white-space:nowrap}}
+ 
+ .sc-combat-score+.sc-bearing{position:absolute;top:55px;left:50%;transform:translateX(-50%);white-space:nowrap}
++
++.sc-combat-navigation{grid-column:3;justify-self:end;display:flex;gap:5px}
++.sc-combat-navigation [aria-pressed=true]{border-color:#ffaf7f;background:#44342a}
++.sc-touch-drive{position:absolute;inset:auto 0 0;display:flex;justify-content:space-between;align-items:end;gap:8px;
++  padding:0 clamp(12px,3vw,26px) max(10px,env(safe-area-inset-bottom));pointer-events:none;z-index:3;user-select:none;touch-action:none}
++.sc-touch-direction,.sc-touch-actions{display:grid;gap:5px;grid-template-columns:repeat(3,minmax(46px,1fr));grid-template-rows:repeat(2,48px)}
++.sc-touch-actions{grid-template-columns:repeat(2,minmax(52px,1fr));align-content:end}
++.sc-touch-drive button{pointer-events:auto;touch-action:none;display:grid;place-items:center;align-content:center;gap:1px;
++  background:#101a25d9;color:#f7f2eb;border:1px solid #718c9c;border-bottom:3px solid #405463;border-radius:8px;font:700 12px system-ui;min-width:0;padding:2px 6px}
++.sc-touch-drive button:active{border-color:#ffb284;background:#67412a;color:white}
++.sc-touch-drive button span{font-size:21px;line-height:1}.sc-touch-drive button small{font-size:9px;white-space:nowrap;line-height:1}
++.sc-touch-forward{grid-column:2;grid-row:1}.sc-touch-left{grid-column:1;grid-row:2}.sc-touch-reverse{grid-column:2;grid-row:2}.sc-touch-right{grid-column:3;grid-row:2}
++.sc-touch-up{grid-column:1;grid-row:1}.sc-touch-down{grid-column:2;grid-row:1}.sc-touch-brake{grid-column:1;grid-row:2}.sc-touch-pulse{grid-column:2;grid-row:2}
++.sc-combat-hud[data-touch=true] .sc-combat-bottom{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 109px)}
++@media(max-width:600px){
++ .sc-combat-top,.sc-combat-bottom{left:10px;right:10px;gap:7px;grid-template-columns:1fr auto}
++ .sc-combat-top{top:12px}.sc-combat-navigation{grid-column:2;grid-row:1}
++ .sc-combat-navigation button{font-size:11px;padding:7px 6px;min-height:36px}.sc-combat-navigation kbd{display:none}
++ .sc-combat-banner{padding:5px 8px;min-width:0}.sc-combat-banner strong{font-size:12px}
++ .sc-combat-score{position:absolute;left:50%;top:54px;translate:-50% 0;gap:10px}.sc-combat-score b,.sc-combat-score time{font-size:18px}
++ .sc-bearing,.sc-combat-score+.sc-bearing{top:105px;max-width:95%;font-size:11px;padding:5px 8px}.sc-bearing b{font-size:20px}
++ .sc-combat-bottom{grid-template-columns:1fr auto;align-items:end}.sc-combat-controls{grid-row:2;grid-column:1/-1;max-width:none;gap:2px}
++ .sc-tactical-map{grid-column:2;grid-row:1;width:70px}.sc-combat-vehicle{grid-row:1;grid-column:1;padding:5px 8px}.sc-combat-speed output{font-size:26px}
++ .sc-combat-tools button{font-size:11px}.sc-combat-controls [role=status]{font-size:10px}
++ .sc-combat-result{z-index:5;min-width:min(250px,90%);box-sizing:border-box}
++}
++@media(max-height:500px){
++ .sc-touch-direction,.sc-touch-actions{grid-template-rows:repeat(2,40px)}
++ .sc-combat-hud[data-touch=true] .sc-combat-bottom{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 88px)}
++ .sc-combat-vehicle{padding:4px 8px}.sc-combat-speed output{font-size:24px}.sc-tactical-map{width:62px}
++}
+diff --git a/frontend/src/features/activities/scrapline-workshop.css b/frontend/src/features/activities/scrapline-workshop.css
+index 466b2bf..4f85197 100644
+--- a/frontend/src/features/activities/scrapline-workshop.css
++++ b/frontend/src/features/activities/scrapline-workshop.css
+@@ -156,3 +156,27 @@
+ .sc-exit-actions .sc-exit-save{background:#80dce0;border-color:#96edf0;color:#10252d;}
+ .sc-exit-actions button:focus-visible{outline:2px solid #b5ffff;outline-offset:2px;}
+ @media(max-width:440px){.sc-exit-actions{grid-template-columns:1fr;}}
++
++/* Private playtest: preserve a central assembly area on phones. */
++@media(max-width:600px){
++ .sc-top{min-height:84px;align-items:flex-start;display:grid;grid-template-columns:1fr;gap:4px;padding:8px 10px 4px}
++ .sc-identity h1{font-size:1.04rem}.sc-identity p{font-size:.58rem}.sc-insignia{width:24px;height:24px}
++ .sc-top>.sc-actions{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:3px;scrollbar-width:thin}
++ .sc-top button{white-space:nowrap;min-height:32px;font-size:.67rem;padding:5px 7px}
++ .sc-drawer-nav{left:10px;right:10px;top:88px;gap:4px;flex-wrap:nowrap;overflow-x:auto}
++ .sc-drawer-nav button{min-height:32px;padding:5px 7px;font-size:.7rem;white-space:nowrap}
++ .sc-camera{left:10px;right:10px;top:124px;justify-content:flex-end;gap:4px;flex-wrap:wrap}
++ .sc-camera button{font-size:.69rem;padding:5px 7px;min-height:31px}
++ .sc-drawer{top:162px;left:10px;width:calc(100% - 20px);max-height:calc(100% - 310px);z-index:5}
++ .sc-bottom{padding:5px 8px max(5px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:stretch;gap:4px}
++ .sc-build-status{min-height:0;font-size:.67rem;padding:4px 6px}
++ .sc-tools-controls,.sc-palette{display:flex;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;max-width:100%;padding:2px;scrollbar-width:thin}
++ .sc-tools-controls button{flex:none;white-space:nowrap;min-height:32px;font-size:.68rem}
++ .sc-console button.sc-slot{flex:0 0 52px;width:52px;min-height:49px;max-height:49px}
++ .sc-slot kbd{display:none}
++}
++@media(max-width:600px) and (max-height:500px){
++ .sc-top{min-height:64px;grid-template-columns:minmax(88px,1fr) minmax(0,3fr);align-items:center}
++ .sc-drawer-nav{top:65px}.sc-camera{top:101px}.sc-drawer{top:136px;max-height:calc(100% - 245px)}
++ .sc-bottom .sc-build-status{max-height:32px;overflow:auto}
++}
+diff --git a/frontend/src/features/activities/scraplineDriveArena.ts b/frontend/src/features/activities/scraplineDriveArena.ts
+index afb003c..587e50a 100644
+--- a/frontend/src/features/activities/scraplineDriveArena.ts
++++ b/frontend/src/features/activities/scraplineDriveArena.ts
+@@ -370,15 +370,16 @@ export function mountScraplineDriveArena(
+   };
+ }
+ 
+-export function scraplineChaseFrame(position:Vec, yaw:number, scale:number, extent:number) {
++export function scraplineChaseFrame(position:Vec, yaw:number, scale:number, extent:number, aspect=16/9) {
+   const forwardX=Math.sin(yaw), forwardZ=Math.cos(yaw);
+-  const range=Math.max(8.7,Math.min(49,scale*.67));
++  const portrait=Number.isFinite(aspect)?Math.min(1.7,Math.max(1,.95/Math.max(.35,aspect))):1;
++  const range=Math.max(8.7,Math.min(49,scale*.67))*portrait;
+   // Tight near the apron so the structure behind the boundary does not
+   // block the chase camera. Favor looking down the route over the chassis.
+   const safe=Math.max(4.5,Math.min(range,extent+4.0-Math.max(Math.abs(position[0]),Math.abs(position[2]))+range*.28));
+   return {
+     eye:[position[0]-forwardX*safe, Math.max(4.3,position[1]+safe*.38+1), position[2]-forwardZ*safe] as Vec,
+-    target:[position[0]+forwardX*Math.max(3.2,safe*.56),position[1]+.92,
+-      position[2]+forwardZ*Math.max(3.2,safe*.56)] as Vec,
++    target:[position[0]+forwardX*Math.max(1.9,safe*.56/(portrait*portrait)),position[1]+.92,
++      position[2]+forwardZ*Math.max(1.9,safe*.56/(portrait*portrait))] as Vec,
+   };
+ }
+diff --git a/frontend/src/features/activities/scraplineDriveInput.ts b/frontend/src/features/activities/scraplineDriveInput.ts
+new file mode 100644
+index 0000000..0d51411
+--- /dev/null
++++ b/frontend/src/features/activities/scraplineDriveInput.ts
+@@ -0,0 +1,14 @@
++/** Browser-local input aggregation. Pointer IDs are distinct from keyboard
++ * bindings; releasing one source cannot cancel another held source. */
++export type ScraplineDriveKey='w'|'a'|'s'|'d'|'q'|'e'|' '|'f';
++export function readScraplineDriveInput(keys:ReadonlySet<string>,touch:ReadonlyMap<number,ScraplineDriveKey>){
++  const held=new Set<string>(keys);
++  for(const key of touch.values())held.add(key);
++  const has=(a:string,b:string)=>held.has(a)||held.has(b);
++  return {
++    throttle:Number(has('w','arrowup'))-Number(has('s','arrowdown')),
++    steer:Number(has('d','arrowright'))-Number(has('a','arrowleft')),
++    pitch:Number(held.has('q'))-Number(held.has('e')),
++    brake:held.has(' '),pulse:held.has('f'),
++  };
++}
+diff --git a/frontend/src/features/activities/scraplineProvingGround.ts b/frontend/src/features/activities/scraplineProvingGround.ts
+index 08e7f98..91ee09d 100644
+--- a/frontend/src/features/activities/scraplineProvingGround.ts
++++ b/frontend/src/features/activities/scraplineProvingGround.ts
+@@ -98,7 +98,7 @@ export const provingCircuit=[
+ export function newCircuit(){return {index:0,start:-1,best:0,last:0};}
+ export function advanceCircuit(run:ReturnType<typeof newCircuit>,body:{x:number;z:number;speed:number},tick:number){
+   if(run.start<0){
+-    if(body.speed<.25)return;
++    if(Math.abs(body.speed)<.25)return;
+     run.start=tick;
+   }
+   const gate=provingCircuit[run.index]!;
+diff --git a/frontend/src/features/activities/scraplineWorkshopScene.ts b/frontend/src/features/activities/scraplineWorkshopScene.ts
+index dca42a6..ea8647a 100644
+--- a/frontend/src/features/activities/scraplineWorkshopScene.ts
++++ b/frontend/src/features/activities/scraplineWorkshopScene.ts
+@@ -358,7 +358,7 @@ export async function openScraplineWorkshopScene(root:HTMLElement, options:Optio
+   function draw(now:number){
+     frame=0;if(!live||signal?.aborted)return;
+     if(drive){
+-      const frame=scraplineChaseFrame([drive.x,drive.y,drive.z],drive.yaw,distance,driveArenaExtent);
++      const frame=scraplineChaseFrame([drive.x,drive.y,drive.z],drive.yaw,distance,driveArenaExtent,camera.aspect);
+       camera.position.set(...frame.eye);camera.lookAt(...frame.target);
+       driveArena?.setContact(0,drive.x,drive.z,Math.max(3,Math.min(24,distance*.36)));
+       driveArena?.setContact(1,otherPose?.x??0,otherPose?.z??0,5,!!otherPose);
+diff --git a/frontend/src/features/activities/terraforge/TerraforgePreview.tsx b/frontend/src/features/activities/terraforge/TerraforgePreview.tsx
+index 427e62e..460b81a 100644
+--- a/frontend/src/features/activities/terraforge/TerraforgePreview.tsx
++++ b/frontend/src/features/activities/terraforge/TerraforgePreview.tsx
+@@ -30,7 +30,7 @@ export default function TerraforgePreview({ storageScope, onExit }: { storageSco
+   const { world } = initial;
+   const mount = useRef<HTMLDivElement>(null);
+   const scene = useRef<TerraforgeScene | null>(null);
+-  const [laid,setLaid]=useState(0);
++  const [laid,setLaid]=useState<ReadonlySet<string>>(()=>new Set());
+   const [status, notice] = useState('Mine two stone blocks to make your first forge brick.');
+   const [saveState, setSaveState] = useState(initial.saved);
+   const [, refreshInventory] = useState(0);
+@@ -140,7 +140,9 @@ export default function TerraforgePreview({ storageScope, onExit }: { storageSco
+     const change = action === 'mine' ? world.mine(position) : world.place(position, item);
+     notice(change.message);
+     if (change.remesh) {
+-      if(action==='place'&&item===BRICK)setLaid(n=>n+1);
++      const cell=position.join(',');
++      if(action==='place'&&item===BRICK)setLaid(previous=>new Set([...previous,cell]));
++      else if(action==='mine')setLaid(previous=>{if(!previous.has(cell))return previous;const next=new Set(previous);next.delete(cell);return next;});
+       // The logical block edits are immediate. Chunk jobs are revision-safe.
+       scene.current.remesh(change.remesh);
+       scene.current.highlight();
+@@ -244,9 +246,9 @@ export default function TerraforgePreview({ storageScope, onExit }: { storageSco
+         <span className="tf-reticle" aria-hidden="true">+</span>
+         <aside className="tf-guide">
+           <span>FIELD NOTES</span>
+-          <strong>{laid>=3?'Mason challenge complete':world.count(BRICK)?'Lay a forge brick':recipeReady?'Fire a brick':'Excavate stone'}</strong>
+-          <p>{laid>=3?'Build freely or search for copper.':world.count(BRICK)?'Select slot 6, then place on an exposed face.':recipeReady?'Use Craft brick below.':'Dig through the moss and loam. Stone '+world.count(BLOCK.STONE)+'/2'}</p>
+-          <progress aria-label="Bricks laid this session" max={3} value={Math.min(3,laid)}/> {laid} laid
++          <strong>{laid.size>=3?'Mason challenge complete':world.count(BRICK)?'Lay a forge brick':recipeReady?'Fire a brick':'Excavate stone'}</strong>
++          <p>{laid.size>=3?'Build freely or search for copper.':world.count(BRICK)?'Select slot 6, then place on an exposed face.':recipeReady?'Use Craft brick below.':'Dig through the moss and loam. Stone '+world.count(BLOCK.STONE)+'/2'}</p>
++          <progress aria-label="Bricks laid this session" max={3} value={Math.min(3,laid.size)}/> {laid.size} laid
+           <small>WASD to walk · Space to jump · click to look · left click to mine · right click to place · 1–6 / wheel select · G or middle click picks a block · F uses selected tool</small>
+         </aside>
+         <nav className="tf-nav" aria-label="Movement controls">
+diff --git a/frontend/src/features/activities/terraforge/terraforge.css b/frontend/src/features/activities/terraforge/terraforge.css
+index f7328d7..1ff46f9 100644
+--- a/frontend/src/features/activities/terraforge/terraforge.css
++++ b/frontend/src/features/activities/terraforge/terraforge.css
+@@ -49,3 +49,10 @@
+ .tf-tools button,.tf-header button { touch-action:manipulation; }
+ .tf-items .tf-hotkey{position:absolute;top:.21rem;left:.25rem;color:#dbbda7;font:700 .61rem/1 ui-monospace,monospace;}
+ .tf-items button[aria-pressed=true] .tf-hotkey{color:#fff1df;}
++
++.tf-guide progress{width:calc(100% - 3.5rem);height:.55rem;accent-color:#ffc08f;margin-right:.3rem}
++@media(max-width:760px) and (min-height:461px){
++ .tf-stage .tf-guide{display:block;top:5.7rem;width:calc(100% - 1.7rem);max-width:23rem;box-sizing:border-box;padding:.45rem .6rem;min-width:0}
++ .tf-guide p{margin:.12rem 0;font-size:.73rem}.tf-guide span{font-size:.57rem}.tf-guide strong{margin:0;font-size:.82rem}.tf-guide small{display:none}
++ .tf-guide progress{height:.35rem}
++}
+diff --git a/frontend/tests/parity/avalos-blueprint.test.ts b/frontend/tests/parity/avalos-blueprint.test.ts
+index c8dbc37..0c4dda1 100644
+--- a/frontend/tests/parity/avalos-blueprint.test.ts
++++ b/frontend/tests/parity/avalos-blueprint.test.ts
+@@ -79,3 +79,15 @@ describe('sectioned fits',()=>{
+     }
+   });
+ });
++import {startConvoyTrial,stepConvoyTrial,convoyResult} from '../../src/features/activities/avalosConvoyTrial';
++it('plays an entire convoy trial while validating distance, charge, power and terminal state',()=>{
++ const fit=designStats({...defaultBlueprint,drive:'arc',core:'stellar',utility:'shield',sections:doctrineSections('thorn','escort')});
++ let trial=startConvoyTrial(fit);
++ expect(trial.turn).toBe(1);expect(stepConvoyTrial(trial,fit,'fire')).toBe(trial);
++ for(let i=0;i<10&&!convoyResult(trial);i++)trial=stepConvoyTrial(trial,fit,trial.range>fit.reach?'close':trial.turn%3===0?'brace':'fire');
++ expect(convoyResult(trial)).toBeTruthy();expect(trial.log.length).toBeLessThanOrEqual(4);
++ expect(stepConvoyTrial(trial,fit,'fire')).toBe(trial);
++ let failed=startConvoyTrial(fit);
++ for(let i=0;i<10&&!convoyResult(failed);i++)failed=stepConvoyTrial(failed,fit,'brace');
++ expect(convoyResult(failed)).toBe('Convoy lost');
++});
+diff --git a/frontend/tests/parity/beta-local.test.ts b/frontend/tests/parity/beta-local.test.ts
+index 4679db7..909d167 100644
+--- a/frontend/tests/parity/beta-local.test.ts
++++ b/frontend/tests/parity/beta-local.test.ts
+@@ -44,3 +44,34 @@ it('launches and lands the experimental crawler',()=>{
+  expect(scraplineDriveStats(sim).airborne).toBe(false);
+  expect(sim.body.speed).toBeLessThan(2);
+ });
++import {readScraplineDriveInput,type ScraplineDriveKey} from '../../src/features/activities/scraplineDriveInput';
++it('combines simultaneous touch controls and keyboard without stuck or conflicting actions',()=>{
++ const keys=new Set(['w']),touch=new Map<number,ScraplineDriveKey>([[1,'d'],[2,'f'],[3,'w']]);
++ expect(readScraplineDriveInput(keys,touch)).toEqual({throttle:1,steer:1,pitch:0,brake:false,pulse:true});
++ touch.delete(3);expect(readScraplineDriveInput(keys,touch).throttle).toBe(1);
++ touch.set(4,'s');expect(readScraplineDriveInput(keys,touch).throttle).toBe(0);
++ touch.clear();keys.clear();expect(readScraplineDriveInput(keys,touch)).toEqual({throttle:0,steer:0,pitch:0,brake:false,pulse:false});
++});
++it('starts timing in reverse without allowing a wrong gate to count',()=>{
++ const run=newCircuit();
++ advanceCircuit(run,{...provingCircuit[1],speed:-1},30);
++ expect(run.start).toBe(30);expect(run.index).toBe(0);
++ advanceCircuit(run,{...provingCircuit[0],speed:-1},90);
++ expect(run.index).toBe(1);
++});
++import {scraplineChaseFrame} from '../../src/features/activities/scraplineDriveArena';
++it('fits the chase camera farther back and looks nearer the vehicle on portrait viewports',()=>{
++ const wide=scraplineChaseFrame([0,2,0],0,18,80,16/9);
++ const portrait=scraplineChaseFrame([0,2,0],0,18,80,390/844);
++ expect(portrait.eye[2]).toBeLessThan(wide.eye[2]);
++ expect(portrait.target[2]).toBeLessThan(wide.target[2]);
++ expect(scraplineChaseFrame([79,2,79],0,18,80,.4).eye.every(Number.isFinite)).toBe(true);
++});
++import {relayPresentationSample} from '../../src/features/activities/relayViewPresentation';
++it('adds restrained visual-only idle and walking motion without changing the anchored effect',()=>{
++ const idle=relayPresentationSample('carbine',0,{timeMs:600});
++ expect(idle.action).toBe('idle');expect(idle.roll).not.toBe(0);expect(idle.movable).toBe(false);
++ const walk=relayPresentationSample('scout',0,{timeMs:155,move:.5});
++ expect(walk.action).toBe('walk');expect(walk.y).toBeGreaterThan(0);expect(walk.movable).toBe(false);
++ expect(relayPresentationSample('carbine',0,{timeMs:600,reducedMotion:true}).roll).toBe(0);
++});
+diff --git a/frontend/tests/parity/rc3-convoy-route.test.ts b/frontend/tests/parity/rc3-convoy-route.test.ts
+new file mode 100644
+index 0000000..5924062
+--- /dev/null
++++ b/frontend/tests/parity/rc3-convoy-route.test.ts
+@@ -0,0 +1,21 @@
++import {it,expect} from 'vitest';
++import {defaultBlueprint,designStats} from '../../src/features/activities/avalosBlueprint';
++import {doctrineSections} from '../../src/features/activities/avalosSections';
++import {startConvoyTrial,stepConvoyTrial,convoyResult,type ConvoyAction} from '../../src/features/activities/avalosConvoyTrial';
++const fit=designStats({...defaultBlueprint,drive:'arc',core:'stellar',utility:'shield',sections:doctrineSections('thorn','escort')});
++it('wins Passage 04 using the default escort and capacitor management',()=>{
++ const route:ConvoyAction[]=['close','close','close','close','brace','brace','fire','brace','brace','fire'];
++ let state=startConvoyTrial(fit);
++ expect(stepConvoyTrial(state,fit,'fire')).toBe(state);
++ for(const action of route)state=stepConvoyTrial(state,fit,action);
++ expect(convoyResult(state)).toBe('Passage secured');
++ expect(state.hull).toBeGreaterThan(0);
++ expect(state.log).toHaveLength(4);
++ expect(stepConvoyTrial(state,fit,'brace')).toBe(state);
++});
++it('loses when the escort fails to clear the blockade in time',()=>{
++ let state=startConvoyTrial(fit);
++ for(let turn=0;turn<10;turn++)state=stepConvoyTrial(state,fit,'brace');
++ expect(convoyResult(state)).toBe('Convoy lost');
++ expect(stepConvoyTrial(state,fit,'close')).toBe(state);
++});
