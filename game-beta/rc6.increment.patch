@@ -1,0 +1,151 @@
+diff --git a/frontend/src/features/activities/relayArenaSets.ts b/frontend/src/features/activities/relayArenaSets.ts
+index c9d11ec..fcea7fe 100644
+--- a/frontend/src/features/activities/relayArenaSets.ts
++++ b/frontend/src/features/activities/relayArenaSets.ts
+@@ -7,6 +7,7 @@ import type { Face, Vec } from './relayModels';
+ export type SetBox = {x:number;z:number;w:number;d:number;h:number;kind?:string;name?:string;base?:number};
+ const p=(x:number,y:number,z:number):Vec=>({x,y,z});
+ const themes={
++  'sightline-local':{sky:['#253a50','#98b8c5'],floor:['#596c77','#637480'],path:'#69d9d8',edge:'#263e50',name:'SIGHTLINE / 09',zone:'FIELD CALIBRATION',fog:'#5e7d91'},
+   'frostline-local':{sky:['#2c425c','#9bb6cb'],floor:['#a5b5c1','#9cacb9'],path:'#85dbe9',edge:'#365364',name:'FROSTLINE / 11',zone:'POLAR RESEARCH',fog:'#5e7c91'},
+   'terminal-local':{sky:['#233547','#8e9ba1'],floor:['#696e69','#70756f'],path:'#74c7db',edge:'#263e49',name:'TERMINAL / NORTH',zone:'TRANSFER / 02',fog:'#687883'},
+   'foundry-local':{sky:['#242731','#8b6453'],floor:['#47494b','#505153'],path:'#ffac70',edge:'#262e35',name:'FOUNDRY / 07',zone:'07 / CASTING PLANT',fog:'#64574f'},
+@@ -16,7 +17,7 @@ const themes={
+   'signal-ring':{sky:['#131727','#49516d'],floor:['#414962','#4a5269'],path:'#a8a6f1',edge:'#272c46',name:'RELAY LAB',zone:'03 / SIGNAL LAB',fog:'#353b58'},
+ } as const;
+ export function arenaTheme(id?:string){
+-  return id==='switchback'||id==='signal-ring'||id==='meridian-array'||id==='foundry-local'||id==='terminal-local'||id==='frostline-local'?themes[id]:themes['ember-yard'];
++  return id==='sightline-local'||id==='switchback'||id==='signal-ring'||id==='meridian-array'||id==='foundry-local'||id==='terminal-local'||id==='frostline-local'?themes[id]:themes['ember-yard'];
+ }
+ 
+ export function paintBox(b:SetBox,accent:string,surface:string):Face[]{
+@@ -158,17 +159,17 @@ function meridianDish(x:number,z:number,side:number):Face[]{
+ export function arenaPaint(arena:Arena,scale:number):Face[]{
+   if(arena.id==='frostline-local')return paintFrostline();
+   if(arena.id==='terminal-local')return paintTerminal();
+-  const w=arena.width*scale,d=arena.height*scale,theme=arenaTheme(arena.id),meridian=arena.id==='meridian-array',foundry=arena.id==='foundry-local';
++  const w=arena.width*scale,d=arena.height*scale,theme=arenaTheme(arena.id),sightline=arena.id==='sightline-local',meridian=arena.id==='meridian-array',foundry=arena.id==='foundry-local';
+   const accent=arena.accent??'#fa8b4e',surface=arena.surface??'#535963';
+   const walls:SetBox[]=[
+     {x:w/2,z:-.2,w,d:.4,h:3.2,name:theme.name},{x:w/2,z:d+.2,w,d:.4,h:3.2,name:theme.name},
+     {x:-.2,z:d/2,w:.4,d,h:3.2,name:theme.name},{x:w+.2,z:d/2,w:.4,d,h:3.2,name:theme.name},
+     ...arena.walls.map((r,i)=>({x:(r.x+r.w/2)*scale,z:(r.y+r.h/2)*scale,w:r.w*scale,d:r.h*scale,h:2.55,
+-      kind:r.kind,name:foundry?(r.kind==='machine'?'FURNACE / HOT':r.kind==='battery'?'COOLANT / FEED':r.x*scale<17?'STOCK / INTAKE':r.x*scale>43?'DISPATCH / QA':'CASTING / 07'):meridian?(r.kind==='shield'?(r.x<arena.width/2?'WEST GATE':'EAST GATE'):
++      kind:sightline?'service':r.kind,name:sightline?'BAFFLE / 0'+(i+1):foundry?(r.kind==='machine'?'FURNACE / HOT':r.kind==='battery'?'COOLANT / FEED':r.x*scale<17?'STOCK / INTAKE':r.x*scale>43?'DISPATCH / QA':'CASTING / 07'):meridian?(r.kind==='shield'?(r.x<arena.width/2?'WEST GATE':'EAST GATE'):
+         r.kind==='blade'?(r.y<arena.height/2?'NORTH LINK':'SOUTH LINK'):
+         r.kind==='mast'?'ANTENNA RELAY':'POWER CELL'):r.kind==='core'?'SIGNAL CORE':r.kind==='container'?'FRT / 0'+(i+1):r.kind==='bulkhead'?'SERVICE '+(i+1):r.kind==='loading'?'LOAD '+(i+1):undefined})),
+   ];
+-  const overhead:SetBox[]=foundry?[
++  const overhead:SetBox[]=sightline?[]:foundry?[
+     // The accessible halls use 3.25 m roof ties and clear openings;
+     // the 5 m central runway carries an overhead foundry crane.
+     ...[4.2,15.8,44.2,55.8].map(x=>({x,z:20,w:.26,d:15.5,h:.23,base:3.25,kind:'beam'})),
+@@ -232,7 +233,7 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
+       result.push({points:points(x,X-.018,z,Z-.018),normal:p(0,-1,0),color:theme.edge,material:material.alloy,details:detail});
+     }
+   }
+-  const tile=foundry?2:meridian?1.52:1.2;
++  const tile=sightline?2:foundry?2:meridian?1.52:1.2;
+   for(let z=0,j=0;z<d;z+=tile,j++)for(let x=0,i=0;x<w;x+=tile,i++){
+     const X=Math.min(w,x+tile),Z=Math.min(d,z+tile);
+     const floor:Face={points:[p(x,0,z),p(X-.013,0,z),p(X-.013,0,Z-.013),p(x,0,Z-.013)],normal:p(0,1,0),color:theme.floor[(Math.floor(i/3)+Math.floor(j/3))%2]!,material:arena.id==='ember-yard'?material.concrete:material.steel};
+@@ -241,7 +242,7 @@ export function arenaPaint(arena:Arena,scale:number):Face[]{
+       stripe(.09,.08,.89,.105,theme.edge),stripe(.09,.105,.115,.85,theme.edge),
+       stripe(.16,.19,.3,.22,theme.path),stripe(.33,.19,.42,.22,theme.path),
+     ];
+-    const track=foundry?[3,9,10,16].includes(j):meridian?[2,Math.floor(d/tile/2),Math.floor(d/tile)-3].includes(j):arena.id==='signal-ring'?j===1||j===Math.floor(d/tile)-2:arena.id==='switchback'?j===0||j===Math.floor(d/tile)-1:j===Math.floor(d/tile/2);
++    const track=sightline?false:foundry?[3,9,10,16].includes(j):meridian?[2,Math.floor(d/tile/2),Math.floor(d/tile)-3].includes(j):arena.id==='signal-ring'?j===1||j===Math.floor(d/tile)-2:arena.id==='switchback'?j===0||j===Math.floor(d/tile)-1:j===Math.floor(d/tile/2);
+     if(track&&Z-z>.68&&X-x>.15){
+       const offset=foundry ? .62 : meridian ? .53:arena.id==='signal-ring' ? .43 : .18;
+       const laneColor=foundry?(j===3?'#7ea9cf':j===16?'#8dc1b0':theme.path):meridian&&j!==Math.floor(d/tile/2)?'#83b6bd':theme.path;
+diff --git a/frontend/src/features/activities/relayWorldArt.ts b/frontend/src/features/activities/relayWorldArt.ts
+index 5273eac..41bd241 100644
+--- a/frontend/src/features/activities/relayWorldArt.ts
++++ b/frontend/src/features/activities/relayWorldArt.ts
+@@ -5,6 +5,7 @@ import type { Face,Vec } from './relayModels';
+ import { relayMaterial as m } from './relayMaterials';
+ type Colors={zenith:string;horizon:string;lower:string;light:string;shadow:string;metal:string;signal:string};
+ const palettes:Record<string,Colors>={
++ 'sightline-local':{zenith:'#15324c',horizon:'#b2c8ce',lower:'#597684',light:'#dce4df',shadow:'#2a4558',metal:'#73919d',signal:'#72e3df'},
+  'terminal-local':{zenith:'#13283e',horizon:'#a8c0ce',lower:'#526878',light:'#cbd8d9',shadow:'#243b4d',metal:'#647f90',signal:'#67e6ec'},
+  'frostline-local':{zenith:'#192c50',horizon:'#b9d1e4',lower:'#677c9a',light:'#d7e4ea',shadow:'#344d69',metal:'#6387a0',signal:'#75e9ef'},
+  'foundry-local':{zenith:'#231f2f',horizon:'#db9374',lower:'#73524f',light:'#b8a198',shadow:'#302c35',metal:'#756b6c',signal:'#ffb86a'},
+@@ -30,7 +31,46 @@ export function relayEnvironmentArt(arena:Arena,scale:number):Face[]{
+  // Terminal's open transit concourse becomes a recognisable elevated transfer
+  // hall. Floating roof spans are supported beyond the visible traversal area;
+  // all artwork is well above the highest reachable height.
+- if(arena.id==='terminal-local'){
++ if(arena.id==='sightline-local'){
++  // Calibration hall: continuous side infrastructure and elevated station
++  // portals. All supports sit outside playable bounds, and portal crossbars
++  // clear the player height. No new movement or projectile blockers.
++  const cream={...c,light:'#dae7e8',metal:'#a3b8c3',shadow:'#5e7988'};
++  const graphite={...c,light:'#4b6475',metal:'#344c5e',shadow:'#1b3044'};
++  const copper={...c,light:'#f0b37b',metal:'#b17b51',shadow:'#775444'};
++  for(const z of [-1.25,D+.45]){
++   out.push(...slab(0,z,W,.74,3.8,.4,graphite));
++   out.push(...slab(0,z+.08,W,.58,5.75,.28,cream));
++   for(let x=3;x<W;x+=10){
++    out.push(...slab(x-.35,z,.7,.74,0,6.12,cream));
++    out.push(...slab(x-.49,z-.05,.98,.84,3.55,.65,graphite));
++    out.push(...slab(x-.38,z-.03,.76,.80,5.50,.54,copper));
++   }
++  }
++  for(const [distance,label] of [[12,'12 M'],[24,'24 M'],[36,'36 M'],[52,'52 M']] as const){
++   const x=(80*scale)+distance;
++   if(x>W-1)continue;
++   out.push(...slab(x-.24,-.62,.48,D+1.24,4.35,.40,cream));
++   out.push(...slab(x-.31,-.62,.62,D+1.24,4.75,.18,graphite));
++   out.push(ceilingLight(x-.10,1.1,.20,D-2.2,4.34,c.signal));
++   // Numbered panel is a genuine world-space sign, not an aiming overlay.
++   const Z=D*.5+5.5;
++   out.push(...slab(x-.47,Z-1.6,.16,3.2,4.35,.58,graphite));
++   const X=x-.476;
++   out.push({points:[p(X,4.42,Z+1.36),p(X,4.42,Z-1.36),p(X,4.86,Z-1.36),p(X,4.86,Z+1.36)],normal:p(-1,0,0),color:'#395d70',mark:label});
++   // Flush paint on the floor, clear of the center target sightline.
++   for(const z of [D*.5-2.15,D*.5+1.7])out.push({points:[p(x-.075,.009,z),p(x+.075,.009,z),p(x+.075,.009,z+.45),p(x-.075,.009,z+.45)],normal:p(0,1,0),color:'#a7e7e2'});
++  }
++  // Twin light guides visually establish the perspective of the long hall.
++  for(const z of [D*.5-1.75,D*.5+1.75]){
++   out.push({points:[p(.5,.008,z),p(W-.5,.008,z),p(W-.5,.008,z+.055),p(.5,.008,z+.055)],normal:p(0,1,0),color:'#60999c'});
++   for(let x=2;x<W-1;x+=4)out.push({points:[p(x,.009,z-.12),p(x+.54,.009,z-.12),p(x+.54,.009,z+.19),p(x,.009,z+.19)],normal:p(0,1,0),color:'#bbe9e5'});
++  }
++  // Terminal structure at the far end stays beyond the actual world boundary.
++  out.push(...slab(W+.4,-.5,2.1,D+1,0,8.1,cream));
++  out.push(...slab(W+.30,1, .16,D-2,3.45,3.7,graphite));
++  for(let z=1.5;z<D-1;z+=3.4)out.push(...slab(W+.16,z,.22,2.8,4.03,2.55,copper));
++ }else if(arena.id==='terminal-local'){
+   for(const z of [65.6,84.2]){
+    add(48,z,53,.42,5.75,.65);add(48,z,53,.35,8.0,.38);
+    for(const x of [49,61.5,75,88.5,100])add(x,z,.35,.42,6.4,1.6);
+diff --git a/frontend/tests/parity/rc6-sightline-art.test.ts b/frontend/tests/parity/rc6-sightline-art.test.ts
+new file mode 100644
+index 0000000..8696781
+--- /dev/null
++++ b/frontend/tests/parity/rc6-sightline-art.test.ts
+@@ -0,0 +1,25 @@
++import {it,expect} from 'vitest';
++import {sightline} from '../../src/features/activities/relayMaps';
++import {arenaScale,arenaScene,newRound,fire,step} from '../../src/features/activities/relayEngine';
++import {relayEnvironmentArt} from '../../src/features/activities/relayWorldArt';
++import {arenaTheme} from '../../src/features/activities/relayArenaSets';
++it('adds distinct calibrated visual landmarks and keeps the central play volume unobstructed',()=>{
++ const before=JSON.stringify(sightline),W=sightline.width*arenaScale,D=sightline.height*arenaScale;
++ const art=relayEnvironmentArt(sightline,arenaScale);
++ expect(art.filter(f=>f.mark).map(f=>f.mark)).toEqual(['12 M','24 M','36 M','52 M']);
++ expect(art.length).toBeLessThan(450);
++ for(const face of art){
++  expect(face.points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z))).toBe(true);
++  if(face.points.some(p=>p.x>=0&&p.x<=W&&p.z>=0&&p.z<=D))
++   expect(face.points.every(p=>p.y>=4.3||p.y<.012)).toBe(true);
++ }
++ expect(JSON.stringify(sightline)).toBe(before);
++ expect(arenaTheme(sightline.id).name).toContain('SIGHTLINE');
++ expect(arenaScene(sightline).length).toBeLessThan(2500);
++});
++it('keeps the existing fictional range trial playable at the original 36 m target',()=>{
++ const s=newRound(sightline.id,true,'range');s.state='playing';s.tagger='carbine';
++ expect(fire(s)).toBe(true);
++ for(let i=0;i<180;i++)step(s,1/60,0,0,0);
++ expect(s.practice?.hits).toBe(1);
++});
