@@ -1,0 +1,218 @@
+diff --git a/frontend/src/features/activities/ScraplineCombatHud.tsx b/frontend/src/features/activities/ScraplineCombatHud.tsx
+index 518d843..8828c99 100644
+--- a/frontend/src/features/activities/ScraplineCombatHud.tsx
++++ b/frontend/src/features/activities/ScraplineCombatHud.tsx
+@@ -7,6 +7,7 @@ type Snapshot={
+ };
+ type Score={player:number;bot:number;time:number;outcome:string|null;signal:string;roundParts:number;botParts:number;ready:number;pulseOnline:boolean};
+ type Rival={x:number;z:number}|null;
++type Trial={gate:{x:number;z:number;name:string};number:number;total:number;time:number;best:number;last:number;laps:number;delta:number|null};
+ const clock=(s:number)=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+ const mapCoord=(p:number,extent:number)=>64+Math.max(-1,Math.min(1,p/extent))*54;
+ function TacticalMap({x,z,yaw,rival,extent}:{x:number;z:number;yaw:number;rival:Rival;extent:number}){
+@@ -23,7 +24,7 @@ function TacticalMap({x,z,yaw,rival,extent}:{x:number;z:number;yaw:number;rival:
+ }
+ 
+ export function ScraplineCombatHud({view,score,rival,extent,combat,flightRig,notice,trial,touchMode,onToggleTouch,onExit,onRestart,onFault,onRepair}:{
+-  trial?:{gate:{x:number;z:number;name:string};number:number;total:number;time:number;best:number};
++  trial?:Trial;
+   view:Snapshot;score:Score;rival:Rival;extent:number;combat:boolean;flightRig:boolean;notice:string;
+   touchMode:boolean;onToggleTouch:()=>void;onExit:()=>void;onRestart:()=>void;onFault:()=>void;onRepair:()=>void;
+ }){
+@@ -39,7 +40,13 @@ export function ScraplineCombatHud({view,score,rival,extent,combat,flightRig,not
+       {rival?<div className="sc-bearing">
+         <b style={{display:'inline-block',transform:'rotate('+bearing+'rad)'}}>↑</b>
+         <span>{trial?trial.number+'/'+trial.total+' '+trial.gate.name:'Rival · '+score.botParts+' online'} · {Math.round(Math.hypot(dx,dz))} m
+-        {trial?<small>{trial.time.toFixed(1)} s · {trial.best?'Best '+trial.best.toFixed(1)+' s':'Pass within 3.5 m'}</small>:null}</span>
++        {trial?<><small>{trial.time.toFixed(1)} s · {trial.best?'Best '+trial.best.toFixed(1)+' s':'Pass within 3.5 m'}</small>
++        <span className="sc-circuit-progress" role="progressbar" aria-label="Circuit checkpoints" aria-valuemin={0} aria-valuemax={trial.total} aria-valuenow={trial.number-1}>
++          {Array.from({length:trial.total},(_,i)=><i key={i} data-state={i<trial.number-1?'done':i===trial.number-1?'next':'pending'}/>)}
++        </span>
++        {trial.laps>0?<small className="sc-lap-record">Lap {trial.laps+1} · Last {trial.last.toFixed(1)} s
++          {trial.delta!==null?<span data-ahead={trial.delta<=0}> · {trial.delta>0?'+':''}{trial.delta.toFixed(1)} s</span>:null}</small>:null}
++        </>:null}</span>
+       </div>:null}
+       <div className="sc-combat-navigation"><button type="button" aria-pressed={touchMode} onClick={onToggleTouch}>Touch</button><button type="button" onClick={onExit}>Return to workshop <kbd>ESC</kbd></button></div>
+     </div>
+diff --git a/frontend/src/features/activities/ScraplineDriveReview.tsx b/frontend/src/features/activities/ScraplineDriveReview.tsx
+index 5feb66e..327c1ba 100644
+--- a/frontend/src/features/activities/ScraplineDriveReview.tsx
++++ b/frontend/src/features/activities/ScraplineDriveReview.tsx
+@@ -22,7 +22,7 @@ const provingGroundExtent=SCRAPLINE_PROVING_GROUND_HALF_EXTENT_METRES;
+ function scenePose({x,y,z,yaw,pitch,roll}:ScraplineBody){
+   return {x:x/SCRAPLINE_CELL_METRES,y:y/SCRAPLINE_CELL_METRES,z:z/SCRAPLINE_CELL_METRES,yaw,pitch,roll};
+ }
+-import {advanceCircuit,newCircuit,provingCircuit} from './scraplineProvingGround';
++import {advanceCircuit,newCircuit,provingCircuit,resetCircuitAttempt,circuitSplitDelta} from './scraplineProvingGround';
+ export default function ScraplineDriveReview({chaotic=false,blueprint,onExit,combat=false,onResearchAward}:{
+   chaotic?:boolean;blueprint:ScraplineBlueprint;onExit:()=>void;combat?:boolean;onResearchAward?:(event:ResearchAward)=>boolean;
+ }){
+@@ -77,10 +77,15 @@ export default function ScraplineDriveReview({chaotic=false,blueprint,onExit,com
+             onResearchAward?.(match.outcome==='player'?'victory':'round');
+           }
+         }else{
+-          stepScraplineSimulation(sim,input,count);
+-          const previous=run.index;advanceCircuit(run,sim.body,sim.tick);
++          const previous=run.index;
++          // Sample each fixed simulation tick, not once per painted frame.
++          // Gate splits therefore do not depend on rendering frequency.
++          for(let i=0;i<count;i++){
++            stepScraplineSimulation(sim,input,1);
++            advanceCircuit(run,sim.body,sim.tick);
++          }
+           if(previous!==run.index){
+-            if(run.index===0)setNotice('Circuit complete · '+run.last.toFixed(1)+' s · Best '+run.best.toFixed(1)+' s');
++            if(run.index===0)setNotice('Circuit complete · '+run.last.toFixed(1)+' s · Best '+run.best.toFixed(1)+' s · Lap '+run.laps);
+             else if(!flightRig)setNotice('Gate '+run.index+'/'+provingCircuit.length+' cleared · '+provingCircuit[run.index]!.name+' next');
+           }
+           if(chaotic&&flightRig){
+@@ -145,12 +150,12 @@ export default function ScraplineDriveReview({chaotic=false,blueprint,onExit,com
+       {renderer==='fallback'?<div className="sc-drive-fallback" role="status">WebGL2 is unavailable. Keyboard driving and diagnostics still work.</div>:null}
+     </div>}
+     hud={<><ScraplineCombatHud view={view} score={score} rival={combat?score.rival:provingCircuit[run.index]!}
+-      trial={combat?undefined:{gate:provingCircuit[run.index]!,number:run.index+1,total:provingCircuit.length,time:run.start<0?0:(sim.tick-run.start)/60,best:run.best}}
++      trial={combat?undefined:{gate:provingCircuit[run.index]!,number:run.index+1,total:provingCircuit.length,time:run.start<0?0:(sim.tick-run.start)/60,best:run.best,last:run.last,laps:run.laps,delta:circuitSplitDelta(run)}}
+       extent={combat?SCRAPLINE_MATCH_HALF_EXTENT:provingGroundExtent} combat={combat} flightRig={flightRig} notice={touchMode&&!combat&&!flightRig&&notice.startsWith('WASD')?'Hold arrows to steer · Brake to stop':touchMode&&combat&&notice.startsWith('WASD')?'Hold arrows to steer · Pulse to charge':notice} touchMode={touchMode}
+       onToggleTouch={()=>{touch.current.clear();setTouchMode(value=>!value);viewport.current?.focus();}}
+       onExit={onExit} onFault={simulateFault}
+       onRestart={()=>{inputs.current.clear();touch.current.clear();resetMatch(createScraplineLocalMatch(blueprint));viewport.current?.focus();}}
+-      onRepair={()=>{inputs.current.clear();touch.current.clear();repairScraplineSimulation(sim);challenge.current=0;Object.assign(run,newCircuit(),{best:run.best});setNotice('Original build repaired.');viewport.current?.focus();}}/>
++      onRepair={()=>{inputs.current.clear();touch.current.clear();repairScraplineSimulation(sim);challenge.current=0;resetCircuitAttempt(run);setNotice('Original build repaired.');viewport.current?.focus();}}/>
+       {touchMode&&(!combat||!score.outcome)?<ScraplineTouchDrive flight={flightRig} combat={combat}
+        onHold={(id,key)=>touch.current.set(id,key)} onRelease={id=>touch.current.delete(id)}/>:null}</>}/>;
+ }
+diff --git a/frontend/src/features/activities/scrapline-combat-hud.css b/frontend/src/features/activities/scrapline-combat-hud.css
+index 5f3597b..c56f159 100644
+--- a/frontend/src/features/activities/scrapline-combat-hud.css
++++ b/frontend/src/features/activities/scrapline-combat-hud.css
+@@ -73,3 +73,11 @@
+  .sc-combat-hud[data-touch=true] .sc-combat-bottom{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 88px)}
+  .sc-combat-vehicle{padding:4px 8px}.sc-combat-speed output{font-size:24px}.sc-tactical-map{width:62px}
+ }
++
++.sc-circuit-progress{display:flex;gap:3px;margin:5px 0 1px}
++.sc-circuit-progress i{height:4px;flex:1;background:#41545e;min-width:9px;border-radius:1px}
++.sc-circuit-progress i[data-state=done]{background:#76d5cd}
++.sc-circuit-progress i[data-state=next]{background:#ffaf7f}
++.sc-lap-record{margin-top:4px}
++.sc-lap-record [data-ahead=true]{color:#95e3cf}
++.sc-lap-record [data-ahead=false]{color:#ffb68f}
+diff --git a/frontend/src/features/activities/scraplineDriveArena.ts b/frontend/src/features/activities/scraplineDriveArena.ts
+index 587e50a..4121705 100644
+--- a/frontend/src/features/activities/scraplineDriveArena.ts
++++ b/frontend/src/features/activities/scraplineDriveArena.ts
+@@ -158,7 +158,7 @@ function signTexture(text:string, color:string) {
+   const ctx=canvas.getContext('2d');if(!ctx)return null;
+   ctx.fillStyle='#19242c';ctx.fillRect(0,0,768,192);
+   ctx.strokeStyle=color;ctx.lineWidth=7;ctx.strokeRect(12,12,744,168);
+-  ctx.fillStyle='#b7c6cb';ctx.font='700 27px system-ui';ctx.fillText('SCRAPLINE  /  MATERIALS RECOVERY',44,62);
++  ctx.fillStyle='#b7c6cb';ctx.font='700 27px system-ui';ctx.fillText('CHAOTIC ASSEMBLY  /  FIELD LAB',44,62);
+   ctx.fillStyle=color;ctx.font='800 61px system-ui';ctx.fillText(text,42,132);
+   const texture=new CanvasTexture(canvas);texture.colorSpace=SRGBColorSpace;
+   return texture;
+diff --git a/frontend/src/features/activities/scraplineProvingGround.ts b/frontend/src/features/activities/scraplineProvingGround.ts
+index 91ee09d..52b625e 100644
+--- a/frontend/src/features/activities/scraplineProvingGround.ts
++++ b/frontend/src/features/activities/scraplineProvingGround.ts
+@@ -95,17 +95,40 @@ export const provingCircuit=[
+   {x:-12,z:-12,name:'Descent'}, {x:12,z:-12,name:'Crossing'},
+   {x:12,z:11,name:'Rough lane'}, {x:0,z:-16,name:'Home'}
+ ] as const;
+-export function newCircuit(){return {index:0,start:-1,best:0,last:0};}
+-export function advanceCircuit(run:ReturnType<typeof newCircuit>,body:{x:number;z:number;speed:number},tick:number){
++export type ProvingCircuitRun={
++  index:number;start:number;best:number;last:number;
++  splits:number[];lastSplits:number[];bestSplits:number[];laps:number;
++};
++export function newCircuit():ProvingCircuitRun{
++  return {index:0,start:-1,best:0,last:0,splits:[],lastSplits:[],bestSplits:[],laps:0};
++}
++/** In-session records belong to the unchanged workshop chassis. Repair resets
++ * the active attempt but preserves completed laps; an unfinished lap never
++ * becomes a personal best. */
++export function resetCircuitAttempt(run:ProvingCircuitRun){
++  run.index=0;run.start=-1;run.splits=[];
++}
++export function advanceCircuit(run:ProvingCircuitRun,body:{x:number;z:number;speed:number},tick:number){
++  if(!Number.isFinite(tick)||!Number.isFinite(body.x)||!Number.isFinite(body.z)||!Number.isFinite(body.speed)||tick<0)return;
+   if(run.start<0){
+     if(Math.abs(body.speed)<.25)return;
+     run.start=tick;
+   }
++  if(tick<run.start)return;
+   const gate=provingCircuit[run.index]!;
+   if(Math.hypot(body.x-gate.x,body.z-gate.z)>3.5)return;
++  const split=(tick-run.start)/60;
++  if(run.splits.length&&split<=run.splits[run.splits.length-1]!)return;
++  run.splits.push(split);
+   if(++run.index===provingCircuit.length){
+-    run.last=(tick-run.start)/60;
+-    run.best=run.best?Math.min(run.best,run.last):run.last;
+-    run.index=0;run.start=tick;
++    run.last=split;run.lastSplits=[...run.splits];run.laps++;
++    if(!run.best||run.last<run.best){run.best=run.last;run.bestSplits=[...run.lastSplits];}
++    run.index=0;run.start=tick;run.splits=[];
+   }
+ }
++/** Delta to the personal-best lap at the latest passed waypoint. */
++export function circuitSplitDelta(run:ProvingCircuitRun):number|null{
++  const i=run.splits.length-1;
++  return i>=0&&run.bestSplits.length===provingCircuit.length
++    ?run.splits[i]!-run.bestSplits[i]!:null;
++}
+diff --git a/frontend/tests/parity/rc5-circuit-splits.test.ts b/frontend/tests/parity/rc5-circuit-splits.test.ts
+new file mode 100644
+index 0000000..f40ca03
+--- /dev/null
++++ b/frontend/tests/parity/rc5-circuit-splits.test.ts
+@@ -0,0 +1,50 @@
++import {it,expect} from 'vitest';
++import {newCircuit,resetCircuitAttempt,advanceCircuit,circuitSplitDelta,provingCircuit} from '../../src/features/activities/scraplineProvingGround';
++const start=(run:ReturnType<typeof newCircuit>,tick=0)=>advanceCircuit(run,{x:0,z:-16,speed:1},tick);
++const lap=(run:ReturnType<typeof newCircuit>,from:number,interval:number)=>provingCircuit.forEach((g,i)=>advanceCircuit(run,{...g,speed:2},from+(i+1)*interval));
++it('retains the complete personal-best split sequence rather than independent sector records',()=>{
++ const run=newCircuit();start(run);lap(run,0,120);
++ expect(run.bestSplits).toEqual([2,4,6,8,10,12]); expect(run.laps).toBe(1);
++ advanceCircuit(run,{...provingCircuit[0],speed:2},810);
++ expect(circuitSplitDelta(run)).toBe(-.5);
++ provingCircuit.slice(1).forEach((g,i)=>advanceCircuit(run,{...g,speed:2},720+(i+2)*150));
++ expect(run.last).toBe(15);expect(run.best).toBe(12);expect(run.bestSplits).toEqual([2,4,6,8,10,12]);
++ lap(run,1620,90);expect(run.best).toBe(9);expect(run.bestSplits).toEqual([1.5,3,4.5,6,7.5,9]);
++});
++it('repair clears partial checkpoints without losing lap records',()=>{
++ const run=newCircuit();start(run);lap(run,0,120);
++ advanceCircuit(run,{...provingCircuit[0],speed:1},800);
++ resetCircuitAttempt(run);expect(run.index).toBe(0);expect(run.splits).toEqual([]);expect(run.start).toBe(-1);
++ expect(run.best).toBe(12);expect(run.last).toBe(12);expect(run.laps).toBe(1);
++ start(run,0);advanceCircuit(run,{...provingCircuit[0],speed:2},180);
++ expect(circuitSplitDelta(run)).toBe(1);
++});
++it('cannot advance via out-of-order, invalid or repeated gate positions',()=>{
++ const run=newCircuit();start(run);advanceCircuit(run,{...provingCircuit[1],speed:2},60);
++ advanceCircuit(run,{x:NaN,z:0,speed:2},120);expect(run.index).toBe(0);
++ advanceCircuit(run,{...provingCircuit[0],speed:2},120);
++ advanceCircuit(run,{...provingCircuit[0],speed:2},121);
++ expect(run.index).toBe(1);expect(run.splits).toEqual([2]);
++ advanceCircuit(run,{...provingCircuit[1],speed:2},100);
++ expect(run.index).toBe(1);expect(run.splits).toEqual([2]);
++});
++import {switchbackFrame} from '../../src/features/activities/scraplineAssembly';
++import {createScraplineSimulation,stepScraplineSimulation} from '../../src/features/activities/scraplineSimulation';
++import {sampleScraplineProvingGround,SCRAPLINE_PROVING_GROUND_SPAWN} from '../../src/features/activities/scraplineProvingGround';
++it('drives an actual workshop chassis through all six waypoints at fixed ticks',()=>{
++ const run=newCircuit(),sim=createScraplineSimulation(switchbackFrame,{groundHeight:sampleScraplineProvingGround,spawn:SCRAPLINE_PROVING_GROUND_SPAWN});
++ const original=JSON.stringify(sim.original),source=JSON.stringify(switchbackFrame);
++ for(let i=0;i<60*90&&!run.laps;i++){
++  const gate=provingCircuit[run.index]!,body=sim.body;
++  const heading=Math.atan2(gate.x-body.x,gate.z-body.z)-body.yaw;
++  const error=Math.atan2(Math.sin(heading),Math.cos(heading));
++  const steer=Math.max(-1,Math.min(1,error*2));
++  stepScraplineSimulation(sim,{throttle:Math.abs(error)>1?.42:.85,steer});
++  advanceCircuit(run,sim.body,sim.tick);
++ }
++ expect(run.laps).toBe(1);expect(run.lastSplits).toHaveLength(6);
++ expect(run.lastSplits.every((s,i)=>i===0||s>run.lastSplits[i-1]!)).toBe(true);
++ expect(run.last).toBeGreaterThan(5);
++ expect(JSON.stringify(sim.original)).toBe(original);expect(JSON.stringify(sim.blueprint)).toBe(original);
++ expect(JSON.stringify(switchbackFrame)).toBe(source);
++});
