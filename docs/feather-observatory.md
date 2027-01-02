@@ -128,3 +128,17 @@ building the client. A 12-second idle comparison records actual job claim
 queries and separate CPU/RSS/wake numbers; tiny software-cloud runs are not
 a physical Pi CPU/memory guarantee. No migrations, live config, push, signing
 or public deployment were performed.
+
+## Confirmed outage observations (local Longevity checkpoint, Jan 1)
+
+The independent monitor now retains one latest confirmed outage per enabled
+component in `/status.json` as `observedOutage` (null until observed). The
+`startedAt` timestamp is confirmation at the failure threshold, not an estimate
+of the actual interruption; `recoveredAt` stays null until the configured
+consecutive timely checks pass. Intermittent success, slow responses and repeated
+failures retain the same outage episode and down state rather than generating
+duplicate recoveries. A later confirmed outage replaces the prior episode.
+No probe URLs, response content or account data enter this field. Memory use is
+constant per configured component, and observations reset on monitor restart.
+They are not durable incident history, outbound notifications, or automatically
+published operator-authored notices. No production configuration is required.

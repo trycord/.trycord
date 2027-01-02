@@ -26,6 +26,7 @@ function createMonitor(config, deps) {
     consecutiveHealthy: 0,
     lastCheck: null,
     lastError: null,
+    observedOutage: null,
   }));
 
   let startedAt = null;
@@ -60,7 +61,12 @@ function createMonitor(config, deps) {
     const timely = result.ok && result.ms <= slowMs;
     target.consecutiveHealthy = timely ? target.consecutiveHealthy + 1 : 0;
     let next;
-    if (target.consecutiveFailures >= config.failureThreshold) {
+    // Once confirmed down, a partial recovery (including a slow success)
+    // is not a new degraded incident. Require the configured run of timely
+    // successful checks before resolving the outage.
+    if (target.state === 'down' && target.consecutiveHealthy < (config.recoveryThreshold || 1)) {
+      next = 'down';
+    } else if (target.consecutiveFailures >= config.failureThreshold) {
       next = 'down';
     } else if (!result.ok) {
       // One failure below the threshold is a warning, not an outage: it is the
@@ -78,6 +84,13 @@ function createMonitor(config, deps) {
     if (next !== target.state) {
       target.state = next;
       target.since = now();
+      // One bounded, measured outage episode per component. This is separate
+      // from operator-authored notices and never publishes an incident there.
+      if (next === 'down') {
+        target.observedOutage = { startedAt: target.since, recoveredAt: null };
+      } else if (next === 'up' && target.observedOutage && target.observedOutage.recoveredAt === null) {
+        target.observedOutage.recoveredAt = target.since;
+      }
     }
     target.lastError = result.ok ? null : (target.lastCheck.detail || 'check failed');
   }
@@ -186,6 +199,10 @@ function createMonitor(config, deps) {
           detail: t.lastCheck.detail,
         } : null,
         lastError: t.lastError,
+        observedOutage: t.observedOutage ? {
+          startedAt: iso(t.observedOutage.startedAt),
+          recoveredAt: iso(t.observedOutage.recoveredAt),
+        } : null,
         window: windowOf(t),
       })),
     };

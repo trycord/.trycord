@@ -48,3 +48,71 @@ test('public status hides private probe URLs, honors failure/recovery thresholds
 test('history configuration cannot allocate an unbounded public status window',()=>{
   assert.equal(loadConfig({STATUS_MONITOR_HISTORY:'999999999'}).history,1440);
 });
+
+test('a confirmed outage is a single episode until enough consecutive timely checks recover it',async()=>{
+  let next={ok:false,ms:10,error:'unavailable'};
+  let time=0;
+  const cfg={title:'Test',instance:'test',intervalMs:1000,history:3,failureThreshold:2,recoveryThreshold:2,slowMs:100,timeoutMs:100,
+    targets:[{id:'one',type:'http',url:'/health',enabled:true},{id:'paused',type:'tcp',enabled:false}]};
+  const monitor=createMonitor(cfg,{runCheck:async()=>next,now:()=>time+=1000});
+  const read=()=>monitor.report().components[0];
+  const sample=async(result)=>{next=result;await monitor.tick();return read();};
+  const failure={ok:false,ms:10}, healthy={ok:true,ms:10}, slow={ok:true,ms:200};
+  assert.equal((await sample(failure)).state,'degraded');
+  assert.equal(read().observedOutage,null);
+  assert.equal((await sample(failure)).state,'down');
+  const opened=read().observedOutage.startedAt;
+  assert.equal(read().observedOutage.recoveredAt,null);
+  assert.equal((await sample(healthy)).state,'down');
+  assert.equal((await sample(failure)).state,'down');
+  assert.equal((await sample(slow)).state,'down');
+  assert.equal((await sample(healthy)).state,'down');
+  assert.equal(read().observedOutage.startedAt,opened);
+  assert.equal((await sample(healthy)).state,'up');
+  const recovered=read().observedOutage.recoveredAt;
+  assert.ok(Date.parse(recovered)>Date.parse(opened));
+  assert.equal((await sample(failure)).state,'degraded');
+  assert.equal(read().observedOutage.recoveredAt,recovered);
+  assert.equal((await sample(failure)).state,'down');
+  assert.ok(Date.parse(read().observedOutage.startedAt)>Date.parse(recovered));
+  assert.equal(read().observedOutage.recoveredAt,null);
+  const external=read().observedOutage;external.startedAt='tampered';
+  assert.notEqual(read().observedOutage.startedAt,'tampered');
+  assert.equal(monitor.report().components[1].observedOutage,null);
+});
+
+test('status.json reports one observed outage from an actual loopback probe and recovery',async t=>{
+  const {createServer}=require('../../src/status-monitor/server');
+  let alive=false;
+  const service=http.createServer((req,res)=>{
+    res.writeHead(alive?200:503,{'content-type':'application/json'});
+    res.end(JSON.stringify({ok:alive}));
+  });
+  const listen=server=>new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  await listen(service);
+  t.after(()=>new Promise(resolve=>service.close(resolve)));
+  const cfg={title:'Test',instance:'test',intervalMs:60000,history:3,failureThreshold:2,recoveryThreshold:2,slowMs:1000,timeoutMs:1000,
+    targets:[{id:'one',name:'API',type:'http',url:'http://127.0.0.1:'+service.address().port+'/private?token=fixture-secret',
+      expect:{status:[200],json:{ok:true}},enabled:true}]};
+  const monitor=createMonitor(cfg);
+  const api=createServer(cfg,monitor);
+  await listen(api);
+  t.after(()=>new Promise(resolve=>api.close(resolve)));
+  const base='http://127.0.0.1:'+api.address().port;
+  const read=async()=>{const r=await fetch(base+'/status.json');assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');const body=await r.json();assert.doesNotMatch(JSON.stringify(body),/fixture-secret|127\.0\.0\.1/);return body;};
+  await monitor.tick();await monitor.tick();
+  const confirmed=await read();
+  assert.equal(confirmed.overall,'down');
+  const opened=confirmed.components[0].observedOutage.startedAt;
+  alive=true;await monitor.tick();alive=false;await monitor.tick();
+  const interrupted=await read();
+  assert.equal(interrupted.overall,'down');
+  assert.deepEqual(interrupted.components[0].observedOutage,{startedAt:opened,recoveredAt:null});
+  alive=true;await monitor.tick();await monitor.tick();
+  const recovered=await read();
+  assert.equal(recovered.overall,'up');
+  assert.equal(recovered.components[0].observedOutage.startedAt,opened);
+  assert.ok(recovered.components[0].observedOutage.recoveredAt);
+  assert.equal((await fetch(base+'/health')).status,200);
+  assert.match(await (await fetch(base+'/metrics')).text(),/trycord_status_up\{target="one"\} 1/);
+});
